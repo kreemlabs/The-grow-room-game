@@ -9,6 +9,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Grow Room">
+<meta name="description" content="A realistic grow-room and garden simulator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -620,9 +625,46 @@ h4.lh .kbadge{width:22px;height:22px;flex-basis:22px;border-radius:6px;display:i
 .phead .pname small{display:flex;align-items:center;gap:5px}.phead .pname small svg{width:14px;height:14px}
 .gday.hot{border-color:rgba(240,140,60,.6);background:rgba(240,140,60,.12)}.gseason{display:flex;align-items:center;gap:6px;margin:6px 0 0}.gseason svg{width:14px;height:14px}.hotw{color:#f0a050}
 @media (max-width:600px){.bar .chips{flex-wrap:nowrap}.bar .speed button{width:29px}.bar .chip{padding-left:8px;padding-right:8px}.bar .setc{padding:0 6px}}
+
+.xpop{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:90;font:700 18px/1 var(--ui);color:#ffd27a;text-shadow:0 2px 10px rgba(0,0,0,.6);pointer-events:none;animation:xpop 1.4s ease-out forwards}
+@keyframes xpop{0%{opacity:0;transform:translate(-50%,10px) scale(.8)}15%{opacity:1;transform:translate(-50%,0) scale(1.1)}100%{opacity:0;transform:translate(-50%,-70px) scale(1)}}
+#celebrate{position:fixed;inset:0;z-index:95;display:grid;place-items:center;background:rgba(5,8,8,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity .2s;padding:16px}
+#celebrate[hidden]{display:none}#celebrate.on{opacity:1}
+.celcard{position:relative;width:min(360px,100%);text-align:center;padding:26px 22px 18px;border-radius:22px;background:linear-gradient(170deg,rgba(32,40,38,.97),rgba(16,20,21,.97));border:1px solid rgba(255,255,255,.1);box-shadow:0 20px 60px rgba(0,0,0,.5);transform:scale(.85);transition:transform .35s cubic-bezier(.2,1.4,.4,1)}
+#celebrate.on .celcard{transform:scale(1)}
+.celcard small{display:block;letter-spacing:.12em;text-transform:uppercase;font-size:11px;opacity:.6;margin-top:8px}.celcard h2{margin:6px 0 6px;font-size:22px}.celcard p{margin:0 0 14px;opacity:.85;font-size:14px;line-height:1.4}
+.celic{display:grid;place-items:center;margin:0 auto;width:84px;height:84px;border-radius:50%;background:radial-gradient(circle,rgba(240,190,80,.3),rgba(240,190,80,0) 70%)}.celic svg{width:46px;height:46px;stroke:#ffd27a}
+.cel.badge .celic svg{stroke:#ff8fa3}.cel.harvest .celic,.cel.order .celic{background:radial-gradient(circle,rgba(127,208,138,.3),rgba(127,208,138,0) 70%)}.cel.order .celic svg,.cel.harvest .celic svg{stroke:#7fd08a}
+.celcard .btn+.btn{margin-top:8px}.celord{font-size:13px;color:#ffd27a}
+.grade{display:inline-grid;place-items:center;min-width:30px;height:22px;padding:0 6px;border-radius:7px;font:800 13px/1 var(--ui);background:#3a3f3e;color:#e8e2d0}
+.celic .grade{min-width:70px;height:70px;border-radius:20px;font-size:34px;animation:gpop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes gpop{0%{transform:scale(.2) rotate(-20deg);opacity:0}100%{transform:none;opacity:1}}
+.grade.gAp{background:linear-gradient(135deg,#f5d36b,#c98f2a);color:#2a1d05}.grade.gA{background:linear-gradient(135deg,#9ee6a6,#4f9a5a);color:#0d2410}.grade.gB{background:#5d8fb8;color:#08131d}.grade.gC{background:#8a7a5a;color:#1d160a}.grade.gD{background:#7a4a44}
+.confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}.confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;background:hsl(var(--h),80%,62%);animation:conf var(--d) ease-in forwards;animation-delay:.1s}
+@keyframes conf{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(calc(var(--x)*160px),100vh) rotate(540deg);opacity:.2}}
+.dtrack{display:flex;gap:5px;justify-content:center;margin:0 0 14px}.dtrack span{flex:1;padding:6px 0;border-radius:9px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}.dtrack span.on{background:rgba(240,190,80,.18);border-color:rgba(240,190,80,.5)}.dtrack b{display:block;font-size:13px}.dtrack small{margin:2px 0 0;letter-spacing:0;font-size:10px}
+.repcard{display:flex;gap:12px;align-items:stretch;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);margin:0 0 12px}.repcard>div:first-child{flex:1;min-width:0}.repcard small{display:block;font-size:11px;opacity:.65}.repcard b{font-size:17px}
+.repbar{display:block;height:6px;border-radius:4px;background:rgba(255,255,255,.08);margin:6px 0 4px;overflow:hidden}.repbar i{display:block;height:100%;background:linear-gradient(90deg,#c98f2a,#f5d36b)}
+.repst{text-align:center;padding-left:12px;border-left:1px solid rgba(255,255,255,.08);min-width:84px}.repst b{font-size:22px;color:#ffd27a}
+.ocard{padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);margin:0 0 10px}.ocard.ready{border-color:rgba(127,208,138,.55);background:rgba(127,208,138,.07)}.ocard.late{border-color:rgba(224,97,74,.45)}
+.ohd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.ohd small{display:block;font-size:11px;opacity:.6}.ohd b{font-size:15px}.ohd em{font-style:normal;font:700 17px/1.2 var(--ui);color:#7fd08a}
+.otags{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0;font-size:12px;opacity:.85}.otags span{display:inline-flex;align-items:center;gap:4px}.otags svg{width:13px;height:13px}
+.obar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin:4px 0 4px}.obar i{display:block;height:100%;background:#7fd08a}
+.oact{display:flex;gap:8px;margin-top:8px;align-items:center}.oact .btn.pri{flex:1}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-bottom:12px}.bdg{padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);opacity:.55}.bdg.on{opacity:1;border-color:rgba(240,190,80,.45);background:rgba(240,190,80,.08)}
+.bdg svg{width:16px;height:16px;stroke:#ffd27a;fill:none;stroke-width:1.8}.bdg b{display:block;font-size:13px;margin-top:3px}.bdg small{font-size:11px;opacity:.7}
+.badge.good{background:#4f9a5a}
+.bdgtoast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:92;display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:14px;background:linear-gradient(90deg,rgba(60,46,14,.96),rgba(30,26,14,.96));border:1px solid rgba(240,190,80,.5);box-shadow:0 10px 30px rgba(0,0,0,.4);animation:bdgin .35s cubic-bezier(.2,1.4,.4,1);transition:opacity .4s,transform .4s;pointer-events:none}.bdgtoast.off{opacity:0;transform:translate(-50%,-20px)}.bdgtoast svg{width:22px;height:22px;stroke:#ffd27a;fill:none;stroke-width:1.8}.bdgtoast small{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.7}.bdgtoast b{font-size:14px}
+@keyframes bdgin{0%{opacity:0;transform:translate(-50%,-24px) scale(.9)}100%{opacity:1;transform:translateX(-50%)}}
+@media(max-width:860px){.phd{touch-action:none;cursor:grab}.dragging .panel{transition:none!important}.phd .grab{width:48px;height:5px;top:7px}}
+.toast.hasundo{display:flex;align-items:center;gap:12px}.tundo{flex:0 0 auto;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#ffd27a;font:700 13px/1 var(--ui);padding:7px 12px;border-radius:9px;cursor:pointer}
+.updbar{position:fixed;left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top,0px));z-index:93;display:flex;align-items:center;gap:12px;padding:9px 10px 9px 14px;border-radius:14px;background:rgba(18,30,22,.96);border:1px solid rgba(127,208,138,.5);box-shadow:0 10px 30px rgba(0,0,0,.45);font-size:13px;max-width:calc(100% - 24px)}.updbar span{display:flex;align-items:center;gap:6px}.updbar svg{width:16px;height:16px;stroke:#7fd08a;fill:none;stroke-width:1.8}
+#splash{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#16201b,#0b0d0e 70%);transition:opacity .45s}#splash.off{opacity:0;pointer-events:none}.spl{display:flex;flex-direction:column;align-items:center;gap:8px;color:#e8e2d0}.spl svg{width:64px;height:64px;fill:none;stroke:#7fd08a;stroke-width:1.5;stroke-linecap:round;animation:splb 1.6s ease-in-out infinite}.spl b{font:700 24px/1 Barlow,sans-serif;letter-spacing:.02em}.spl small{opacity:.6;font-size:13px}.spl i{display:block;width:120px;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,#7fd08a,transparent);background-size:200% 100%;animation:spll 1.2s linear infinite;margin-top:8px}@keyframes splb{50%{transform:translateY(-4px) scale(1.04)}}@keyframes spll{from{background-position:200% 0}to{background-position:-200% 0}}
 </style>
 </head>
 <body>
+<div id="splash"><div class="spl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9M12 12c0-4 3-7 8-7 0 5-3 8-8 7zM12 14c0-3-2.5-5.5-7-5.5 0 4 2.5 6.5 7 5.5z"/></svg><b>Grow Room</b><small>Preparing your grow…</small><i></i></div></div>
+<script>setTimeout(function(){var s=document.getElementById("splash");if(s)s.remove()},8000)</script>
 <div class="app" id="app">
   <section class="stage" id="stage">
     <canvas id="scene" aria-label="Grow tent"></canvas>
@@ -657,7 +699,7 @@ h4.lh .kbadge{width:22px;height:22px;flex-basis:22px;border-radius:6px;display:i
     <button data-t="room">Room</button>
     <button data-t="garden">Garden</button>
     <button data-t="nurs">Nursery</button>
-    <button data-t="proc">Process</button>
+    <button data-t="proc">Market</button>
     <button data-t="shop">Shop</button>
     <button data-t="notes">Notebook</button>
   </nav>
@@ -671,6 +713,7 @@ h4.lh .kbadge{width:22px;height:22px;flex-basis:22px;border-radius:6px;display:i
 <script src="js/pheno.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/process.js"></script>
+<script src="js/orders.js"></script>
 <script src="js/garden.js"></script>
 <script src="js/nursery.js"></script>
 <script src="js/render.js"></script>

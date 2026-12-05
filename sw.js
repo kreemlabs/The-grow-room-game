@@ -1,12 +1,18 @@
 /* Offline cache: serves the app shell when there is no network. Bump VERSION on each release. */
-const VERSION = 'growroom-v23';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './js/plants.js', './js/catalog.js', './js/library.js', './js/pheno.js', './js/guide.js', './js/sim.js', './js/process.js', './js/garden.js', './js/nursery.js', './js/sfx.js', './js/render.js', './js/vendor/three.min.js', './js/plant3d.js', './js/ui.js', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const VERSION = 'growroom-v24';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './js/plants.js', './js/catalog.js', './js/library.js', './js/pheno.js', './js/guide.js', './js/sim.js', './js/process.js', './js/orders.js', './js/garden.js', './js/nursery.js', './js/sfx.js', './js/render.js', './js/vendor/three.min.js', './js/plant3d.js', './js/ui.js', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+// game files: network first (so one refresh gets the new version), cache when offline. Everything else: cache first.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
-    if (res.ok && new URL(e.request.url).origin === location.origin) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
-    return res;
-  }).catch(() => caches.match('./index.html'))));
+  const url = new URL(e.request.url), same = url.origin === location.origin;
+  const fresh = same && (e.request.mode === 'navigate' || /\.(html|js|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/')) && !/vendor\//.test(url.pathname);
+  const put = res => { if (res.ok && same) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); } return res; };
+  if (fresh) {
+    e.respondWith(Promise.race([fetch(e.request, { cache: 'no-cache' }).then(put), new Promise((_, rej) => setTimeout(rej, 3500))])
+      .catch(() => caches.match(e.request).then(hit => hit || caches.match('./index.html'))));
+    return;
+  }
+  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(put).catch(() => caches.match('./index.html'))));
 });

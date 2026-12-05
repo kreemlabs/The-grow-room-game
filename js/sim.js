@@ -579,7 +579,7 @@
     if (S.yield.part === 'leaf') {
       const take = p.leaf * 0.55;
       const q = clamp((p.stage === 'flower' ? 0.6 : 1) * p.health / 100, 0, 1);
-      return { can: p.ageH / 24 >= S.photo.harvestFromDay && p.leaf > 1.5, why: `Let it establish (day ${S.photo.harvestFromDay}+).`, grams: take * S.yield.fresh, q, take, label: 'Harvest top growth' };
+      return { can: p.ageH / 24 >= S.photo.harvestFromDay && p.leaf > 1.5, why: p.ageH / 24 < S.photo.harvestFromDay ? `Let it establish (day ${S.photo.harvestFromDay}+).` : (p.stage === "flower" ? "It bolted and is putting energy into flowers: pinch the spikes off and let new leaves grow." : "Not enough leaf yet: let it bush out a little more."), grams: take * S.yield.fresh, q, take, label: 'Harvest top growth' };
     }
     if (S.lifecycle === 'micro') {
       const d = p.ageH / 24, hd = S.photo.harvestDay;
@@ -603,7 +603,7 @@
     G.harvests.unshift({ h: G.hour, sp: S.name, id: S.id, cat: S.category, grams: h.grams, unit: S.yield.unit, grade, value, ph: p.ph && p.ph.drift !== 'none' ? p.ph.name : null, w: G.outdoor ? 'g' : 't', clone: !!p.motherId });
     if (window.PHENO && p.ph && p.ph.drift !== 'none') log(G, `Phenotype: ${p.ph.name}. ${PHENO.aromaText(p, S, G)}`);
     if (window.PHENO && p.ph && p.ph.mut && p.ph.mut.length) log(G, `Mutation harvested: ${p.ph.mut.map(k => PHENO.mutOf(k).name).join(', ')}. A collector's curiosity.`, 'good');
-    log(G, `Harvested ${Math.round(h.grams)} ${S.yield.unit} of ${S.yield.label.toLowerCase()}, grade ${grade}. ${store ? `Moved to your store, worth about $${value.toFixed(0)} as it is. Sell it or process it in the Process room.` : `Sold for $${value.toFixed(0)}.`}`, 'good');
+    log(G, `Harvested ${Math.round(h.grams)} ${S.yield.unit} of ${S.yield.label.toLowerCase()}, grade ${grade}. ${store ? `Moved to your store, worth about $${value.toFixed(0)} as it is. Sell it or process it in the Market tab (Make).` : `Sold for $${value.toFixed(0)}.`}`, 'good');
     p.harvests++;
     if (S.yield.part === 'leaf') { p.leaf -= h.take; p.biomass -= h.take; p.recoverH = 24; p.colas = Math.min(16, p.colas * 2); }
     else if (S.yield.part === 'fruit' && p.health > 30 && p.harvests < (S.photo.harvests || 4)) { p.biomass -= p.yieldMass; p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'flower'; p.stageH = 0; p.pollen = 0; p.setFail = 0; }
@@ -624,6 +624,7 @@
     G.hour++;
     if (G.garden && window.GARDEN) GARDEN.refresh(G);
     if (window.PROC) PROC.tick(G);
+    if (window.ORDERS && !G.outdoor && !G.nurs && !(G.story && G.story.ch === 'lab')) ORDERS.tick(G);
   }
 
   /* ---------- diagnosis text for the plant panel ---------- */

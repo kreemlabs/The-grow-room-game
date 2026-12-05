@@ -12,7 +12,7 @@
   let notesTab = 'journal';
   let ctlKind = null, lastFix = '', sheetHold = false;
   let drawer = false, cam = 'pot', focus = 0, swipe = null, swallowClick = false;
-  let place = 'grow', procTab = 'store', recSel = null;
+  let place = 'grow', procTab = 'orders', recSel = null;
   let MAIN = null, world = 'room', gCat = 'shade';
   /* the garden is a second small world sharing money, store and clock with the tent (garden.js) */
   const GW = () => { if (!MAIN) return G; if (!MAIN.garden) { GARDEN.create(MAIN, 'kl'); GARDEN.refresh(MAIN); } else if (!MAIN.garden.main) GARDEN.link(MAIN); const W = MAIN.garden; if (!W.C) W.C = SIM.cap(W); if (!W.wx) W.wx = GARDEN.wxHour(W, W.hour); return W; };
@@ -71,7 +71,10 @@
   }
   const pill = (t, tone) => `<span class="pill ${tone || ''}">${t}</span>`;
   const tone = (v, lo, hi, tol) => { tol = tol || 0; return v < lo - tol || v > hi + tol ? 'bad' : v < lo || v > hi ? 'warn' : 'good'; };
-  function toast(text, level) { if (!/Tap to fix/.test(text)) lastFix = ''; const t = $('#toast'); t.textContent = text; t.className = 'toast ' + (level || ''); t.hidden = false; toastT = performance.now() + 4500; }
+  let undoFn = null;
+  function toast(text, level, undo) { if (!/Tap to fix/.test(text)) lastFix = ''; undoFn = undo || null; const t = $('#toast'); t.textContent = text; if (undo) { const b = document.createElement('button'); b.className = 'tundo'; b.textContent = 'Undo'; t.appendChild(b); } t.className = 'toast ' + (level || '') + (undo ? ' hasundo' : ''); t.hidden = false; toastT = performance.now() + (undo ? 6000 : 4500); }
+  // undo for care actions: snapshot the plants touched, put them back exactly
+  function snap(list) { const keep = list.map(p => [p, JSON.parse(JSON.stringify(p))]); return () => { for (const [p, c] of keep) { const rev = (p.rev || 0) + 1; for (const k of Object.keys(p)) delete p[k]; Object.assign(p, c); p.rev = rev + 1; } view(); toast('Undone.'); }; }
   function range(id, label, min, max, step, val, unit, info) {
     return `<label class="f" for="${id}">${label}${info ? ` <button class="qi" data-info="${info}" aria-label="Explain">${ic('info')}</button>` : ''}<output id="${id}o">${val}${unit || ''}</output></label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}" data-unit="${unit || ''}">`;
   }
@@ -277,6 +280,7 @@
     { const L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((G.xp || 0) - lo) / (hi - lo) * 100); const lh = `<span class="lv">${L}</span><span class="xp"><i style="width:${pct.toFixed(0)}%"></i></span>`; const le = $('#lvl'); if (le.dataset.h !== lh) { le.dataset.h = lh; le.innerHTML = lh; le.title = `Grower level ${L} · ${G.xp || 0} / ${hi} XP`; } }
     if (!sheetHold) { const st = $('#strip'), sh = potCards(); if (st.dataset.h !== sh) { st.dataset.h = sh; st.innerHTML = sh; } }
     { let bad = 0, warn = 0; for (const q of G.plants) { const j = topJob(q)[0]; if (j === 'bad') bad++; else if (j === 'warn') warn++; } const gb = $('#tabs [data-t=plant]'); let bd = gb.querySelector('.badge'); const n = bad || warn; if (!n && bd) bd.remove(); else if (n) { if (!bd) { bd = document.createElement('i'); bd.className = 'badge'; gb.appendChild(bd); } bd.textContent = n; bd.classList.toggle('warn', !bad); } }
+    if (window.ORDERS) { const n = (MAIN.orders || []).filter(o => ORDERS.canDeliver(MAIN, o)).length, gb = $('#tabs [data-t=proc]'); let bd = gb && gb.querySelector('.badge'); if (gb) { if (!n && bd) bd.remove(); else if (n) { if (!bd) { bd = document.createElement('i'); bd.className = 'badge good'; gb.appendChild(bd); } bd.textContent = n; } } }
     $('#pilot').style.background = R.on ? 'var(--green)' : '#33403a';
     $('#pilot').style.boxShadow = R.on ? '0 0 10px var(--green)' : 'none';
     const gm = RENDER.geom(); if (!gm) return;
@@ -341,7 +345,7 @@
   function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && b.dataset.t === tab)); }
   function view() {
     setDrawer(drawer);
-    $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? shortName(SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Room', shop: 'Shop', notes: 'Notebook', proc: 'Processing room', garden: 'Garden', nurs: 'Nursery' }[tab];
+    $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? shortName(SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Room', shop: 'Shop', notes: 'Notebook', proc: 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
     if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
     if (tab === 'plant') v.innerHTML = (nextGoal() && (ptab === 'care' || !sel()) ? `<button class="goalbar slim" data-gotonotes="1">${ic('star')}<span><b>Goal: ${esc(nextGoal()[1])}</b></span><em>+${nextGoal()[3]} XP</em></button>` : '') + `<div class="pots" id="pots">${potCards()}</div>` + (plantingSlot != null ? plantChooser() : plantView());
@@ -573,7 +577,7 @@
     ['cannabis', 'Full cycle', 'Grow cannabis from seed to harvest.', 120, 150, () => harvested(h => h.cat === 'Cannabis')],
     ['upgrade_light', 'Better light', 'Own a mid-range or pro light.', 60, 0, () => ownsLightTier('Mid-range') || ownsLightTier('Pro')],
     ['three_species', 'Variety grower', 'Harvest three different plants.', 150, 250, () => new Set(G.harvests.map(h => h.id || h.sp)).size >= 3],
-    ['first_batch', 'Value added', 'Process a harvest into a product in the Process room.', 80, 0, () => (G.made || 0) > 0],
+    ['first_batch', 'Value added', 'Process a harvest into a product in the Market tab (Make).', 80, 0, () => (G.made || 0) > 0],
     ['earn_1k', 'Paying hobby', 'Earn $1,000 from sales.', 150, 0, () => G.earned >= 1000],
     ['grade_aplus5', 'Master grower', 'Five harvests at grade A+.', 300, 500, () => G.harvests.filter(h => h.grade === 'A+').length >= 5],
     ['earn_10k', 'Commercial', 'Earn $10,000 from sales.', 400, 0, () => G.earned >= 10000],
@@ -601,11 +605,53 @@
       let ok = false; try { ok = test(); } catch (e) { }
       if (!ok) continue;
       const before = level();
-      G.goals[id] = day(G.hour); G.xp = (G.xp || 0) + xp; if (cash) { G.money += cash; G.earned += 0; }
+      G.goals[id] = day(G.hour); gainXP(xp, true); if (cash) { G.money += cash; G.earned += 0; }
       G.log.unshift({ h: G.hour, text: `Goal: ${t}. +${xp} XP${cash ? `, +${money(cash)} bonus` : ''}.`, level: 'good' });
       toast(`Goal complete: ${t}. +${xp} XP${cash ? ` +${money(cash)}` : ''}`, 'good');
-      if (level() > before) { G.log.unshift({ h: G.hour, text: `Grower level ${level()}! New gear unlocked in the shop.`, level: 'good' }); setTimeout(() => toast(`Level ${level()}! New gear unlocked in the shop.`, 'good'), 2600); }
-    } } finally { G = g0; }
+      if (level() > before) G.log.unshift({ h: G.hour, text: `Grower level ${level()}! New gear unlocked in the shop.`, level: 'good' });
+    }
+    if (window.ORDERS) for (const b of ORDERS.badges(MAIN)) { G.log.unshift({ h: G.hour, text: `Badge earned: ${b[1]}. ${b[2]}.`, level: 'good' }); queueFx(() => celebrate({ kind: 'badge', title: b[1], sub: b[2] })); }
+    } finally { G = g0; }
+  }
+  /* ---------- rewards: XP pop-ups, level-ups, badges, harvest reveals, daily bonus ---------- */
+  const buzz = p => { try { if (!(MAIN.opt || {}).nohaptic && navigator.vibrate) navigator.vibrate(p); } catch (e) { } };
+  function pop(text, cls) {
+    const d = document.createElement('div'); d.className = 'xpop ' + (cls || ''); d.textContent = text; document.body.appendChild(d);
+    setTimeout(() => d.remove(), 1500);
+  }
+  function gainXP(n, quiet) {
+    if (!n) return; const g0 = G; G = MAIN; const before = level(); MAIN.xp = (MAIN.xp || 0) + n; const after = level(); G = g0;
+    pop(`+${n} XP`, 'xp');
+    if (after > before) queueFx(() => celebrate({ kind: 'level', title: `Level ${after}`, sub: LEVEL_UNLOCK[after] || 'New gear unlocked in the shop.' }));
+  }
+  const LEVEL_UNLOCK = { 2: 'Raised garden beds and more shop gear unlocked.', 3: 'Mid-range lights, fans and climate gear unlocked.', 4: 'In-ground garden plots unlocked.', 5: 'Pro gear unlocked: top lights, controllers and processing machines.' };
+  const fxQ = []; let fxOn = false;
+  function queueFx(fn) { fxQ.push(fn); if (!fxOn) nextFx(); }
+  function nextFx() { const fn = fxQ.shift(); if (!fn) { fxOn = false; return; } fxOn = true; fn(); }
+  function celebrate(o) {
+    if (window.__noCel) { setTimeout(nextFx, 0); return; } // automated tests
+    if (story() && o.kind !== 'badge') { toast(`${o.title}. ${String(o.sub || '').replace(/<[^>]+>/g, '')}`, 'good'); setTimeout(nextFx, 800); return; } // the tutorial coach owns the screen
+    if (o.kind === 'badge') { // badges slide in without blocking play
+      const b = document.createElement('div'); b.className = 'bdgtoast'; b.innerHTML = `${ic('star')}<span><small>Badge earned</small><b>${esc(o.title)}</b></span>`; document.body.appendChild(b);
+      buzz([20, 30, 20]); snd('plant'); setTimeout(() => b.classList.add('off'), 3200); setTimeout(() => b.remove(), 3700); setTimeout(nextFx, 600); return;
+    }
+    let el = $('#celebrate'); if (!el) { el = document.createElement('div'); el.id = 'celebrate'; document.body.appendChild(el); }
+    const conf = Array.from({ length: o.kind === 'level' ? 36 : 18 }, (_, i) => `<i style="--x:${(Math.random() * 2 - 1).toFixed(2)};--d:${(0.6 + Math.random() * 0.9).toFixed(2)}s;--h:${Math.floor(Math.random() * 360)};left:${(10 + Math.random() * 80).toFixed(1)}%"></i>`).join('');
+    const icon = o.kind === 'level' ? 'star' : o.kind === 'badge' ? 'heart' : o.kind === 'daily' ? 'clock' : 'leaf';
+    el.className = 'cel ' + o.kind;
+    el.innerHTML = `<div class="confetti">${conf}</div><div class="celcard"><div class="celic">${o.grade ? `<span class="grade g${o.grade.replace('+', 'p')}">${o.grade}</span>` : ic(icon, 'huge')}</div><small>${{ level: 'Level up', badge: 'Badge earned', harvest: 'Harvest', daily: 'Daily bonus', order: 'Order delivered' }[o.kind] || ''}</small><h2>${esc(o.title)}</h2><p>${o.sub || ''}</p>${o.extra || ''}<button class="btn pri wide" data-celok="1">${o.btn || 'Nice'}</button></div>`;
+    el.hidden = false; requestAnimationFrame(() => el.classList.add('on'));
+    buzz(o.kind === 'level' ? [30, 50, 30, 50, 80] : [25, 40, 40]); snd(o.kind === 'level' || o.kind === 'order' ? 'harvest' : 'plant');
+    clearTimeout(el._t); el._t = setTimeout(closeCel, o.kind === 'level' || o.kind === 'daily' ? 7000 : 4200);
+  }
+  function closeCel() { const el = $('#celebrate'); if (!el || el.hidden) return; clearTimeout(el._t); el.classList.remove('on'); setTimeout(() => { el.hidden = true; nextFx(); }, 220); }
+  document.addEventListener('click', e => { if (e.target.closest('[data-celok]') || (e.target.id === 'celebrate')) closeCel(); });
+  function harvestXP(r) { return { 'A+': 30, A: 22, B: 15, C: 10, D: 6 }[r.grade] || 8; }
+  function revealHarvest(S, r) {
+    const xp = harvestXP(r), store = window.PROC && !MAIN.opt.autosell;
+    const fill = window.ORDERS ? (MAIN.orders || []).filter(o => o.sp === S.id && ORDERS.canDeliver(MAIN, o)) : [];
+    queueFx(() => celebrate({ kind: 'harvest', grade: r.grade, title: `${fmt(r.grams, r.grams < 10 ? 2 : 0)} ${S.yield.unit} of ${shortName(S)}`, sub: `${store ? 'In your store, worth about' : 'Sold for'} ${money(r.value)} · +${xp} XP`, extra: fill.length ? `<p class="celord">${ic('box')} This fills an order from ${esc(fill[0].buyer)} for ${money(fill[0].pay)}.</p><button class="btn wide" data-celok="1" data-goorders="1">Deliver it in Market</button>` : '' }));
+    gainXP(xp);
   }
   function nextGoal() { const gs = MAIN.goals = MAIN.goals || {}; const out = !!G.outdoor; return GOALS.find(g => !gs[g[0]] && (g[6] === 'g') === out) || GOALS.find(g => !gs[g[0]]); }
   function careerCard(full) {
@@ -949,7 +995,9 @@
   }
   function logView() {
     const hv = G.harvests.slice(0, 20);
-    return `${careerCard(true)}<div class="mixsum"><div class="mstat"><b>${money(G.earned)}</b><span>sales</span></div><div class="mstat"><b>${money(G.kwh * 0.15)}</b><span>power</span></div><div class="mstat"><b>${money(G.nutSpend || 0)}</b><span>nutrients</span></div></div>
+    const BG = window.ORDERS ? ORDERS.BADGES : [], got = MAIN.badges || {};
+    const badgeRow = BG.length ? `<h3>Badges <small>${Object.keys(got).length} of ${BG.length}</small></h3><div class="badges">${BG.map(b => `<div class="bdg ${got[b[0]] ? 'on' : ''}" title="${esc(b[2])}">${ic(got[b[0]] ? 'star' : 'lock')}<b>${esc(b[1])}</b><small>${got[b[0]] ? 'day ' + got[b[0]] : esc(b[2])}</small></div>`).join('')}</div>` : '';
+    return `${careerCard(true)}${badgeRow}<div class="mixsum"><div class="mstat"><b>${money(G.earned)}</b><span>sales</span></div><div class="mstat"><b>${money(G.kwh * 0.15)}</b><span>power</span></div><div class="mstat"><b>${money(G.nutSpend || 0)}</b><span>nutrients</span></div></div>
       ${hv.length ? `<h3>Harvests</h3><div class="scroll"><table><thead><tr><th>Day</th><th>Crop</th><th>Yield</th><th>Grade</th><th>Sold</th></tr></thead><tbody>${hv.map(h => `<tr><td>${day(h.h)}</td><td>${esc(h.sp.split(' (')[0])}</td><td>${fmt(h.grams, h.grams < 10 ? 2 : 0)} ${esc(h.unit)}</td><td>${h.grade}</td><td>${money(h.value)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <h3>Settings</h3>
       <div class="list">${row({ icon: 'gear', title: 'Settings', sub: 'Graphics detail, sound, music, auto-pause, mode', data: { settings: 1 } })}${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
@@ -984,6 +1032,7 @@
       ${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces the current game with a backup', data: { act: 'importsave' } })}
       ${row({ icon: 'leaf', title: 'Copy save as text', sub: 'For pasting into a message or note', data: { act: 'copysave' } })}
       <div class="lrow col"><span class="ltx"><b>Paste a save</b><small>Paste the text from "Copy save as text" and tap Load</small></span><div class="pastebox"><input id="savepaste" placeholder="Paste save text here" autocomplete="off"><button class="btn sm" data-act="pastesave">Load</button></div></div>
+      ${row({ icon: 'leaf', title: 'Share Grow Room', sub: 'Send the game link to a friend', data: { act: 'share' } })}
       ${installable() ? row({ icon: 'sprout', title: 'Install the app', sub: installHint(), data: { act: 'install' } }) : ''}</div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
@@ -1215,13 +1264,26 @@
   }
   let procOnlyReady = false;
   function procView() {
-    const tabs = [['store', 'Store'], ['make', 'Make'], ['gear', 'Equipment']];
+    const tabs = [['orders', 'Orders'], ['store', 'Store'], ['make', 'Make'], ['gear', 'Equipment']];
     return `<div class="subtabs">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
   }
   function batchCards() {
     return (G.batches || []).map(b => { const f = Math.min(1, (G.hour - b.start) / Math.max(1, b.done - b.start)), left = b.done - G.hour; return `<div class="batch"><div class="bhd"><b>${esc(b.name)}</b><small>${left > 48 ? fmt(left / 24, 1) + ' days' : left + ' h'} left</small></div><div class="bbar"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small class="sub">${amt(b.g1, 'g')} of ${esc(b.from.split(' · ')[0].toLowerCase())} · ${esc(b.eq.map(id => PROC.eq(id).name).join(' + '))}</small></div>`; }).join('');
   }
+  function ordersBody() {
+    const M = ORDERS.state(MAIN), os = M.orders.slice().sort((a, b) => (ORDERS.canDeliver(M, b) - ORDERS.canDeliver(M, a)) || a.due - b.due);
+    const rep = M.rep, tier = ORDERS.repTier(rep), nextAt = [10, 30, 55, 80, 100].find(x => x > rep) || 100, prevAt = [0, 10, 30, 55, 80].filter(x => x <= rep).pop();
+    const card = `<div class="repcard"><div><small>Reputation</small><b>${tier}</b><span class="repbar"><i style="width:${Math.min(100, (rep - prevAt) / Math.max(1, nextAt - prevAt) * 100).toFixed(0)}%"></i></span><small>${rep} / ${nextAt}${rep < 100 ? ' to the next tier: bigger buyers, better pay' : ''}</small></div><div class="repst"><b>${M.ordStreak || 0}</b><small>on-time streak${M.ordStreak > 1 ? ` · +${Math.min(25, (M.ordStreak - 1) * 5)}% pay` : ''}</small></div></div>`;
+    const auto = MAIN.opt.autosell ? `<div class="step warn"><b>Harvests are being sold straight away</b><p>Orders are filled from your store. Turn off instant selling to keep crops for buyers.</p><button class="btn sm" data-opt="autosell">Keep harvests in the store</button></div>` : '';
+    const oc = o => { const have = ORDERS.have(M, o), ok = have >= o.grams - 0.01, left = (o.due - M.hour) / 24, f = Math.min(1, have / o.grams);
+      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''}"><div class="ohd"><span><small>${esc(o.buyer)}</small><b>${o.grams} ${esc(o.unit)} ${esc(shortName(SIM.species(o.sp)))}</b></span><em>${money(o.pay)}</em></div>
+        <div class="otags"><span class="grade g${o.grade.replace('+', 'p')}">${o.grade}</span><span>or better</span><span>${ic('clock')} ${left < 1 ? Math.max(0, Math.round(left * 24)) + ' h left' : Math.round(left) + ' days left'}</span><span>+${o.xp} XP · +${o.rep} rep</span></div>
+        <div class="obar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to deliver from your store.' : `In store: ${fmt(have)} of ${o.grams} ${esc(o.unit)} at grade ${o.grade} or better.`}</small>
+        <div class="oact">${ok ? `<button class="btn pri" data-odeliver="${o.id}">Deliver · ${money(o.pay)}</button>` : `<button class="btn" data-oplant="${o.sp}">Grow it</button>`}<button class="btn ghost sm" data-odecline="${o.id}">Decline</button></div></div>`; };
+    return card + auto + (os.length ? os.map(oc).join('') : `<div class="empty">${ic('box', 'huge')}<h2>No orders yet</h2><p class="sub">Buyers send orders most mornings, usually for crops you are growing. Deliver on time for a premium, XP and reputation.</p></div>`) + `<p class="sub" style="margin-top:10px">New orders arrive around 08:00 every day or two, up to ${3 + (rep >= 50 ? 1 : 0)} at a time. Late orders cost reputation.</p>`;
+  }
   function procBody() {
+    if (procTab === 'orders' && window.ORDERS) return ordersBody();
     if (procTab === 'store') {
       const st = (G.stock || []).slice().sort((a, b) => (a.prod ? 1 : 0) - (b.prod ? 1 : 0) || PROC.value(G, b) - PROC.value(G, a));
       const raw = st.filter(i => !i.prod), prod = st.filter(i => i.prod);
@@ -1300,7 +1362,7 @@
     const el = $('#labtags'); if (!el) return;
     if (place !== 'lab') { if (el.dataset.h) { el.dataset.h = ''; el.innerHTML = ''; } return; }
     const A = (window.RENDER && RENDER.labAnchors && RENDER.labAnchors()) || {};
-    const h = Object.entries(A).filter(([id]) => (G.batches || []).some(q => q.eq.includes(id))).map(([id, [x, y]]) => { const b = (G.batches || []).find(q => q.eq.includes(id)), left = b ? b.done - G.hour : 0; return `<span class="labtag ${b ? '' : 'idle'}" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px">${esc(PROC.eq(id).name.split(',')[0])}${b ? `<i>${left > 48 ? fmt(left / 24, 1) + ' d' : left + ' h'}</i>` : ''}</span>`; }).join('') || (Object.keys(G.procEq || {}).length ? '' : `<span class="labtag idle" style="left:50%;top:45%">Empty room · buy equipment in Process › Equipment</span>`);
+    const h = Object.entries(A).filter(([id]) => (G.batches || []).some(q => q.eq.includes(id))).map(([id, [x, y]]) => { const b = (G.batches || []).find(q => q.eq.includes(id)), left = b ? b.done - G.hour : 0; return `<span class="labtag ${b ? '' : 'idle'}" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px">${esc(PROC.eq(id).name.split(',')[0])}${b ? `<i>${left > 48 ? fmt(left / 24, 1) + ' d' : left + ' h'}</i>` : ''}</span>`; }).join('') || (Object.keys(G.procEq || {}).length ? '' : `<span class="labtag idle" style="left:50%;top:45%">Empty room · buy equipment in Market › Equipment</span>`);
     if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   }
 
@@ -1376,7 +1438,18 @@
   $('#lvl').addEventListener('click', onClick);
   $('#setbtn').addEventListener('click', () => openSettings());
   $('#phd').addEventListener('click', e => { if (e.target.closest('[data-act=drawerclose]')) setDrawer(false); });
-  { let dy0 = null; const ph = $('#phd'); ph.addEventListener('pointerdown', e => { if (!e.target.closest('button')) dy0 = e.clientY; }); ph.addEventListener('pointerup', e => { if (dy0 != null && e.clientY - dy0 > 50 && innerWidth <= 860) setDrawer(false); dy0 = null; }); ph.addEventListener('pointercancel', () => { dy0 = null; }); }
+  // phone drawer: drag the handle to peek, half or full height (remembered on this device); drag far down to close
+  { const SN = [34, 56, 88]; let d = null; const ph = $('#phd'), root = document.documentElement;
+    const setH = v => { root.style.setProperty('--drawerH', v + 'dvh'); };
+    try { const v = +localStorage.getItem('growroom.drawerH'); if (SN.includes(v)) setH(v); } catch (e) { }
+    ph.addEventListener('pointerdown', e => { if (e.target.closest('button') || innerWidth > 860) return; d = { y: e.clientY, h: $('#panel') ? $('#panel').getBoundingClientRect().height : innerHeight * 0.56, moved: false }; ph.setPointerCapture(e.pointerId); root.classList.add('dragging'); });
+    ph.addEventListener('pointermove', e => { if (!d) return; const dy = e.clientY - d.y; if (Math.abs(dy) > 4) d.moved = true; setH(Math.max(18, Math.min(92, (d.h - dy) / innerHeight * 100))); });
+    const end = e => { if (!d) return; root.classList.remove('dragging'); const dy = e.clientY - d.y, vh = (d.h - dy) / innerHeight * 100;
+      if (!d.moved) { const cur = SN.find(x => Math.abs(x - d.h / innerHeight * 100) < 6) || 56, nx = SN[(SN.indexOf(cur) + 1) % SN.length]; setH(nx); try { localStorage.setItem('growroom.drawerH', nx); } catch (er) { } }
+      else if (vh < 24) { setDrawer(false); const keep = SN.reduce((a, b) => Math.abs(b - d.h / innerHeight * 100) < Math.abs(a - d.h / innerHeight * 100) ? b : a); setH(keep); }
+      else { const sn = SN.reduce((a, b) => Math.abs(b - vh) < Math.abs(a - vh) ? b : a); setH(sn); buzz(10); try { localStorage.setItem('growroom.drawerH', sn); } catch (er) { } }
+      d = null; };
+    ph.addEventListener('pointerup', end); ph.addEventListener('pointercancel', e => { if (d) { root.classList.remove('dragging'); d = null; } }); }
   $('#strip').addEventListener('pointerdown', () => { sheetHold = true; });
   $('#speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; speed = +b.dataset.s; markSpeed(); });
   function markSpeed() { document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', +b.dataset.s === speed)); if (G) hud(); }
@@ -1400,7 +1473,7 @@
   $('#sheet').addEventListener('pointerdown', () => { sheetHold = true; });
   $('#view').addEventListener('pointerdown', () => { sheetHold = true; });
   document.addEventListener('pointerup', () => { setTimeout(() => { sheetHold = false; }, 0); });
-  $('#toast').addEventListener('click', () => { if (lastFix) doFix(lastFix); $('#toast').hidden = true; });
+  $('#toast').addEventListener('click', e => { if (e.target.closest('.tundo') && undoFn) { const f = undoFn; undoFn = null; $('#toast').hidden = true; f(); return; } if (lastFix) doFix(lastFix); $('#toast').hidden = true; });
   const stageEl = document.getElementById('stage');
   stageEl.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; swipe = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   stageEl.addEventListener('pointerup', e => {
@@ -1765,6 +1838,10 @@
     const p = sel(), d = b.dataset;
     if (d.info) { if (d.info.startsWith('rec:')) recSel = null; info(d.info); return; }
     if (d.proctab) { procTab = d.proctab; view(); return; }
+    if (d.odeliver) { const r = ORDERS.deliver(MAIN, +d.odeliver); if (typeof r === 'string') { toast(r, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} from ${r.o.buyer}`, sub: `${r.o.grams} ${r.o.unit} of ${shortName(SIM.species(r.o.sp))} delivered · +${r.o.rep} reputation${r.bonus ? ` · ${Math.round(r.bonus * 100)}% streak bonus` : ''}` })); gainXP(r.xp); checkGoals(); view(); return; }
+    if (d.odecline) { ORDERS.decline(MAIN, +d.odecline); toast('Order declined.'); view(); return; }
+    if (d.oplant) { tab = 'plant'; world = 'room'; place = 'grow'; syncWorld(); const free = Array.from({ length: SIM.slots(G) }, (_, i) => i).find(i => !G.plants.some(q => q.slot === i)); if (free == null) { toast('Every tent site is busy. Harvest or move a plant first.'); view(); return; } plantingSlot = free; focus = free; pickSp = d.oplant; setDrawer(true); view(); return; }
+    if (d.goorders) { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); return; }
     if (d.ponly) { procOnlyReady = d.ponly === '1'; procLive(); return; }
     if (d.pbuy) { if (PROC.buyEq(G, d.pbuy)) { toast(`Bought ${PROC.eq(d.pbuy).name}. It's in your processing room.`, 'good'); renderSheet(true); view(); } return; }
     if (d.psell) { const [u, f] = d.psell.split(':'), it = (G.stock || []).find(x => x.u === +u); if (it) { const v = PROC.sell(G, +u, it.g * +f); toast(`Sold for ${money(v)}.`, 'good'); renderSheet(true); procLive(); } return; }
@@ -1845,7 +1922,7 @@
       if (G.plants.some(q => q.slot >= T.slots)) { toast(`That tent has ${T.slots} site${T.slots > 1 ? 's' : ''}. Harvest the plants in higher sites first.`, 'bad'); return; }
       G.tent = T.id; SIM.syncCells(G); focus = Math.min(focus, T.slots - 1); view(); toast(`Moved into the ${T.name}.`); return;
     }
-    if (d.train && p) { if (d.train === 'pinch') sflag('pinched'); SIM.train(G, p, d.train); snd(TRAIN_SND[d.train] || 'prune'); toast(`${SIM.TRAIN[d.train].label} done.`, 'good'); closeSheet(); view(); return; }
+    if (d.train && p) { if (d.train === 'pinch') sflag('pinched'); const u = story() ? null : snap([p]); SIM.train(G, p, d.train); snd(TRAIN_SND[d.train] || 'prune'); toast(`${SIM.TRAIN[d.train].label} done.`, 'good', u); closeSheet(); view(); return; }
     if (d.buy) {
       const [k, id] = d.buy.split(':');
       const list = { l: EQUIPMENT.lights, f: EQUIPMENT.fans, g: EQUIPMENT.gear, t: EQUIPMENT.tents, s: EQUIPMENT.supp }[k];
@@ -1882,20 +1959,21 @@
       case 'shopcat': closeSheet(); tab = 'shop'; drawer = true; shopCat = d.cat; view(); break;
       case 'lightrec': if (p && !G.outdoor) { sflag('lightrec'); const r = lightRec(p), c = r.c, S = SIM.species(p.sp); if (c) { c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
       case 'scale': if (p) { const env = SIM.stageEnv(p); scaleTank(ensureTank(p), (env.ec[0] + env.ec[1]) / 2); tankView(); } break;
-      case 'feed': if (p) { snd('water'); sflag('fed'); const r = recipeOf(p); SIM.water(G, p, r); toast(`${p.mk === 'hydro' ? 'Reservoir topped up' : 'Watered to runoff'} at EC ${fmt(r.ec, 1)}, pH ${fmt(r.ph, 1)}.`, 'good'); live(); } break;
+      case 'feed': if (p) { snd('water'); sflag('fed'); const u = story() ? null : snap([p]); const r = recipeOf(p); SIM.water(G, p, r); buzz(12); toast(`${p.mk === 'hydro' ? 'Reservoir topped up' : 'Watered to runoff'} at EC ${fmt(r.ec, 1)}, pH ${fmt(r.ph, 1)}.`, 'good', u); live(); } break;
       case 'gcompost': { const err = GARDEN.compost(GW()); if (err) toast(err, 'bad'); else { snd('plant'); toast('Compost spread.', 'good'); } view(); break; }
-      case 'waterall': case 'gwaterall': case 'gfeedall': { const W = d.act === 'waterall' ? G : GW(); if (d.act === 'waterall') d.act = 'gfeedall'; let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; const r = d.act === 'gfeedall' ? recipeOf(q) : { ec: 0.05, ph: 6.6, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }; const keep = q.lastFeed; SIM.water(W, q, r, true); if (d.act !== 'gfeedall') q.lastFeed = keep; n++; } snd('water'); toast(n ? `${d.act === 'gfeedall' ? 'Watered and fed' : 'Watered'} ${n} ${W.outdoor ? 'garden ' : ''}plant${n > 1 ? 's' : ''}.` : 'Every plant is still moist.', n ? 'good' : ''); SIM.log(W, n ? `${W.outdoor ? 'Garden' : 'Tent'}: ${d.act === 'gfeedall' ? 'watered and fed' : 'watered'} ${n} plant${n > 1 ? 's' : ''}.` : 'All plants still moist, nothing watered.'); live(); view(); break; }
+      case 'waterall': case 'gwaterall': case 'gfeedall': { const W = d.act === 'waterall' ? G : GW(); const uAll = snap(W.plants.slice()); if (d.act === 'waterall') d.act = 'gfeedall'; let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; const r = d.act === 'gfeedall' ? recipeOf(q) : { ec: 0.05, ph: 6.6, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }; const keep = q.lastFeed; SIM.water(W, q, r, true); if (d.act !== 'gfeedall') q.lastFeed = keep; n++; } snd('water'); toast(n ? `${d.act === 'gfeedall' ? 'Watered and fed' : 'Watered'} ${n} ${W.outdoor ? 'garden ' : ''}plant${n > 1 ? 's' : ''}.` : 'Every plant is still moist.', n ? 'good' : '', n ? uAll : null); if (n) buzz(12); SIM.log(W, n ? `${W.outdoor ? 'Garden' : 'Tent'}: ${d.act === 'gfeedall' ? 'watered and fed' : 'watered'} ${n} plant${n > 1 ? 's' : ''}.` : 'All plants still moist, nothing watered.'); live(); view(); break; }
       case 'moveplant': if (p) { const fromW = G, toW = G.outdoor ? MAIN : GW(); const r = NURSERY.move(MAIN, p, fromW, toW); if (typeof r === 'string') { toast(r, 'bad'); break; } world = toW.outdoor ? 'garden' : 'room'; place = toW.outdoor ? 'garden' : 'grow'; syncWorld(); G.sel = r.id; focus = r.slot; toast(toW.outdoor ? 'Moved outside.' : 'Brought indoors.', 'good'); view(); } break;
       case 'lightfeed': if (p) { snd('water'); const r = Object.assign({}, recipeOf(p), { light: true }); SIM.water(G, p, r); toast(`Fed a small dose at EC ${fmt(r.ec, 1)} without soaking the pot.`, 'good'); live(); } break;
             case 'moresteps': moreSteps = !moreSteps; live(); break;
       case 'harden': if (p) { p.harden = !p.harden; view(); } break;
       case 'takecut': if (p) { const r = NURSERY.cut(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast('Cutting set in the nursery tray. Open Nursery to watch it root.', 'good'); } view(); } break;
-      case 'plain': if (p) { snd('water'); const keep = JSON.parse(JSON.stringify(p.lastFeed)); const w = WATER[keep.water || 'ro']; SIM.water(G, p, { ec: w.ec, ph: keep.ph, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }); p.lastFeed = keep; toast('Plain water given.'); live(); } break;
+      case 'plain': if (p) { snd('water'); const u = snap([p]); const keep = JSON.parse(JSON.stringify(p.lastFeed)); const w = WATER[keep.water || 'ro']; SIM.water(G, p, { ec: w.ec, ph: keep.ph, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }); p.lastFeed = keep; toast('Plain water given.', '', u); live(); } break;
       case 'flush': if (p) { snd('water'); const keep = JSON.parse(JSON.stringify(p.lastFeed)); SIM.water(G, p, { ec: 0, ph: keep.ph, formula: 'grow', flush: true }); p.lastFeed = keep; toast('Flushed with three pot volumes of plain water.'); live(); } break;
       case 'change': if (p) { snd('water'); SIM.water(G, p, recipeOf(p, { change: true })); toast('Fresh reservoir mixed.'); live(); } break;
       case 'mixall': if (p) { const f = ensureTank(p); G.plants.forEach(q => { if (q !== p) { ensureTank(q); q.lastFeed.tank = f.tank.map(t => ({ ...t })); q.lastFeed.water = f.water; } }); toast('Every plant now uses this mix. pH stays per plant.'); } break;
-      case 'harvest': if (p) { const r = SIM.harvest(G, p); if (r) snd('harvest'); if (r) toast(`Harvested ${fmt(r.grams, r.grams < 10 ? 2 : 0)} ${SIM.species(p.sp).yield.unit}, grade ${r.grade}: +${money(r.value)}.`, 'good'); else toast('Removed.'); view(); } break;
+      case 'harvest': if (p) { const S = SIM.species(p.sp), r = SIM.harvest(G, p); if (r) { snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
       case 'exportsave': exportSave(); break;
+      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'Grow Room', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in Grow Room. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
       case 'importsave': importSave(); break;
       case 'copysave': { const t = saveText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Save copied. Paste it anywhere to keep it.', 'good'), () => { const i = $('#savepaste'); if (i) { i.value = t; i.select(); } toast('Copy the text in the box below.'); }); break; }
       case 'pastesave': { const i = $('#savepaste'); if (i && i.value.trim()) loadSaveObj(parseSave(i.value)); else toast('Paste a save first.'); break; }
@@ -1978,6 +2056,8 @@
     G.C = SIM.cap(G); applySound();
     knownAlerts = new Set(alertsNow().map(a => a[0]));
     speed = 0; markSpeed(); view(); requestAnimationFrame(frame);
+    { const sp = document.getElementById('splash'); if (sp) { setTimeout(() => sp.classList.add('off'), 350); setTimeout(() => sp.remove(), 900); } }
+    if (loaded && G.opt.welcomed && window.ORDERS && !story()) { const d = ORDERS.daily(MAIN); if (d) { queueFx(() => celebrate({ kind: 'daily', title: `Day ${d.streak} streak`, sub: `+${money(d.cash)} · +${d.xp} XP. Come back tomorrow for more${d.day7 === 7 ? '' : `; day 7 pays ${money(500)}`}.`, extra: `<div class="dtrack">${[50, 75, 100, 150, 200, 250, 500].map((c, i) => `<span class="${i < d.day7 ? 'on' : ''}"><b>${i + 1}</b><small>$${c}</small></span>`).join('')}</div>`, btn: 'Collect' })); gainXP(d.xp); } }
     if (!loaded || !G.opt.welcomed) info('welcome');
     else toast(`Welcome back. Your room was paused at day ${day(G.hour)} while you were away. Press play to continue.`);
   }
@@ -1986,6 +2066,13 @@
   window.claude?.hot?.snapshot?.(() => G);
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? null);
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+  // offline support + a banner when a new version has been installed while you play
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const hadCtl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => { setInterval(() => reg.update().catch(() => { }), 30 * 60 * 1000); }).catch(() => { });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of Grow Room is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
+  }
+  // home-screen shortcuts
+  if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
   window.GAME = { get: () => MAIN, info };
 }
