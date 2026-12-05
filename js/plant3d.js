@@ -433,8 +433,8 @@
       }
     }
     for (let i = 0; i < 4200; i++) { const px = Math.random() * N, py = Math.random() * N, r = 0.35 + Math.random() * 0.6, w = 200 + Math.random() * 55; x.fillStyle = `rgba(${w},${w},${w - 6},0.8)`; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); }
-    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.repeat.set(3, 2);
-    const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(3, 2);
+    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.repeat.set(6, 4);
+    const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(6, 4);
     coreTexC = { t, bt }; return coreTexC;
   }
   const lowSphere = new T.SphereGeometry(1, 7, 5), hiSphere = new T.SphereGeometry(1, 16, 12);
@@ -553,7 +553,7 @@
         let count = idx < 1 ? 1 : idx < 2 ? 3 : idx < 4 ? 5 : idx < 6 ? 7 : idx < 8 ? 9 : idx < 10 ? 11 : 13;
         count = Math.min(count, FM.leafMax || 9);
         if (!young && MU.has('mono')) count = 1; else if (!young && MU.has('webbed')) count = Math.min(count, 3); else if (!young && MU.has('freak') && R(65, idx * 31 + leafN) < 0.5) count = Math.max(1, count + Math.round((R(66, leafN) - 0.5) * 4)) | 1;
-        const pet = size * 0.55 * FM.pet, pd = rotAround(d, side, -0.12 - droop * 0.25);
+        const pet = size * (M.flower === 'cola' ? 0.4 : 0.55) * FM.pet, pd = rotAround(d, side, -0.12 - droop * 0.25);
         const Q = O.clone().addScaledVector(pd, pet);
         stemTube(bez(O, O.clone().addScaledVector(d, pet * 0.4), Q.clone().addScaledVector(pd, -pet * 0.3).addScaledVector(UP, pet * 0.05), Q), Math.max(0.06, size * 0.022), Math.max(0.04, size * 0.012), 5, 5);
         const spread = count === 1 ? 0 : Math.min(2.9, 0.56 * (count - 1) * FM.spread * (count > 9 ? 0.82 : 1)) * (1 - heat * 0.4 * clamp((frac - 0.55) * 3, 0, 1));
@@ -766,7 +766,7 @@
       const pruneL = p.prune == null ? 1 : p.prune;
       const G_hour = (window.GAME && GAME.get && GAME.get().hour) || p.ageH;
       const defolRecent = G_hour - (Tr.defolH || -9999) < 24 * 14;
-      const bareBelow = Math.max(Tr.lollipop ? 0.38 : 0, m8 ? 0.2 : 0, pruneL === 2 ? 0.3 : pruneL === 3 ? 0.4 : 0);
+      const bareBelow = Math.max(Tr.lollipop ? 0.27 : 0, m8 ? 0.2 : 0, pruneL === 2 ? 0.3 : pruneL === 3 ? 0.4 : 0);
       let mains = 1;
       if (m8) mains = 8;
       else { mains = Math.pow(2, Math.min(3, Tr.topped || 0)); if (Tr.fim) mains = Math.min(8, mains * 3); if (!palm) mains = Math.max(mains, Math.min(8, Math.round(p.colas || 1))); }
@@ -796,7 +796,7 @@
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
             if (!dropped && !fanSkip(id)) {
               const budZone = palm && flowering && S.yield.part === 'flower' && tFlower > 0.12 && (isMain ? fy > 0.8 : u > 0.58);
-              const sag = palm && flowering && S.yield.part === 'flower' ? clamp(tFlower * 2, 0, 1) * (Tr.lollipop ? 0.38 : 0.26) : 0;
+              const sag = palm && flowering && S.yield.part === 'flower' ? clamp(tFlower * 2, 0, 1) * (Tr.lollipop ? 0.16 : 0.1) : 0;
               const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25 - sag - (budZone ? 0.3 : 0);
               const d = out.clone().multiplyScalar(Math.cos(el)).addScaledVector(UP, Math.sin(el));
               const age = 1 - u;
@@ -808,7 +808,7 @@
             if (isMain && depth < 2 && !m8 && !scrog && i < n - 1 && brScale > 0.05 && !(R(301, id) < FM.skip + (FM.shape === 'lanky' ? 0.15 : 0))) {
               const prof = FM.shape === 'candle' ? 1.2 * Math.pow(1 - fy, 0.45) : FM.shape === 'bush' ? 0.95 * Math.pow(1 - fy, 0.4) : FM.shape === 'lanky' ? 0.8 * Math.pow(1 - fy, 0.9) : FM.shape === 'spread' ? 1.12 * Math.pow(1 - fy, 0.7) : Math.pow(1 - fy, 0.85);
               const side1 = 1 + FM.asym * Math.cos(az - FM.asymAz);
-              const bl = H * 0.55 * brScale * prof * side1 * FM.brLen * (0.85 + R(302, id) * 0.3) * clamp(fy * 5, 0.12, 1) * (depth ? 0.55 : 1) * (lst ? 1.1 : 1) * (pruneL === 0 ? 1.1 : 1);
+              const bl = H * (palm ? 0.47 : 0.55) * brScale * prof * side1 * FM.brLen * (0.85 + R(302, id) * 0.3) * clamp(fy * 5, 0.12, 1) * (depth ? 0.55 : 1) * (lst ? 1.1 : 1) * (pruneL === 0 ? 1.1 : 1);
               if (bl > 1.5 && fy >= bareBelow) {
                 const o2 = V(Math.cos(az + 0.3), 0, Math.sin(az + 0.3));
                 const S0 = P.clone().addScaledVector(o2, rHere * 0.4).addScaledVector(UP, rHere * 0.8);
@@ -820,7 +820,7 @@
                   c = bez(S0, S0.clone().addScaledVector(o2, bl * 0.42).addScaledVector(UP, bl * 0.08), E.clone().addScaledVector(o2, -bl * 0.08).addScaledVector(UP, -bl * 0.3), E);
                 }
                 const bn = Math.max(1, Math.round(bl / (5 * sizeK + 2.5)));
-                axis(c, bn, Math.max(0.07, rHere * 0.5), 0.05, 0.62, false, depth + 1, az + Math.PI / 2);
+                axis(c, bn, Math.max(0.07, rHere * (palm ? 0.6 : 0.5)), palm && flowering ? Math.max(0.09, stemR * 0.22) : 0.05, 0.62, false, depth + 1, az + Math.PI / 2); // bud-laden branches thicken
                 tips.push({ c, main: false, frac: fy });
               }
             }
@@ -934,7 +934,7 @@
         const larf = tp.main || hop ? 0 : clamp((0.62 - low) * 1.8, 0, 1) * (tr.lollipop ? 0.25 : 1) * (CARE.light < 0.85 ? 1.3 : 0.85);
         const dens = clamp(dens0 * (1 - larf * 0.5), 0.25, 1.2);
         const len = clamp(Math.pow(share / tips.length, 0.42) * 7.5 * w * (tp.main ? 1.5 : 1) * (p.stage === 'stretch' ? 0.4 : 1), 1.5, H * 0.45) * (hop ? 0.5 : BF.len * (1 + fox * 0.12));
-        const wid = clamp(len * 0.5, 1.8, 11) * (hop ? 1.2 : BF.wid * (0.72 + 0.28 * dens) * (1 - larf * 0.25));
+        const wid = clamp(len * 0.5, 1.8, 11) * (tp.main && !hop ? 1.1 : 1) * (hop ? 1.2 : BF.wid * (0.72 + 0.28 * dens) * (1 - larf * 0.25));
         const cal = clamp(wid * 0.085, 0.24, 0.5) * BF.calyx * (0.92 + 0.3 * clamp(rip - 0.55, 0, 0.6) * BF.swell);
         const gap = hop ? 2 : BF.gap * (1.25 - dens * 0.3) * (1 + larf * 0.6);
         const dir = tp.c.getTangent(1).lerp(UP, 0.7).normalize();
@@ -959,22 +959,35 @@
           nugs.push({ t, r, e, c, n, d: at.d }); est += n;
           s = cy + r * e * (2 * gap - 1);
         }
+        // bud sites further down the branch: smaller nugs at the nodes below the cola, so flowers run down the
+        // stem the way they do on a real plant instead of one bud perched on a bare stick
+        if (!hop && nugs.length) {
+          const step = Math.max(cal * 7, len * 0.26) * (1 + larf * 0.4), nb = Math.min(4, Math.floor(cLen * 0.75 / step));
+          for (let m = 0; m < nb; m++) {
+            const cy = -step * (m + 0.8 + R(135, j * 7 + m) * 0.3), sz = (0.42 - m * 0.07) * (0.75 + R(136, j * 7 + m) * 0.5);
+            if (sz < 0.12) break;
+            const r = Math.max(cal * 1.7, wid * 0.5 * sz), at = along(cy), ja = R(137, j * 5 + m) * TAU;
+            const c = at.c.addScaledVector(side0, Math.cos(ja) * r * 0.45).addScaledVector(side1, Math.sin(ja) * r * 0.45);
+            const n = Math.max(5, Math.round(4 * Math.PI * r * r / (cal * cal * 2.4) * (0.5 + dens * 0.4)));
+            nugs.unshift({ t: 0, r, e: 0.95, c, n, d: at.d, site: true }); est += n;
+          }
+        }
         return { tp, j, len, wid, cal, gap, dir, side0, base, nugs, est, larf, dens, top: tip };
       });
-      const total = colas.reduce((a, c) => a + c.est, 0), budget = INSP ? 6000 : HI ? 2600 : 760, kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.22, 1 / Math.sqrt(kS));
+      const total = colas.reduce((a, c) => a + c.est, 0), budget = INSP ? 6000 : HI ? 2600 : 760, kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.32, 1 / Math.sqrt(kS));
       // pass 2: build them
       colas.forEach(cl => {
         const { j, dir, side0, nugs, gap } = cl, cal = cl.cal * cScale;
         const last = nugs[nugs.length - 1];
         const airy = hop ? 0 : clamp((0.92 - cl.dens) / 0.5 + cl.larf * 0.5, 0, 1); // 0 rock-hard nugs .. 1 open, larfy flowers
-        if (last) { const sp = [cl.tp.c.getPointAt(clamp(1 - cl.len / Math.max(1, cl.tp.c.getLength()), 0, 0.9)), ...nugs.map(n => n.c)]; B.add('stem', stemMat, null, tube(sp, Math.max(0.12, cal * 0.55), Math.max(0.06, cal * 0.25), 5), ID, [0.95, 1, 0.92]); }
+        if (last) { const main = nugs.filter(n => !n.site), sp = [cl.tp.c.getPointAt(clamp(1 - cl.len / Math.max(1, cl.tp.c.getLength()), 0, 0.9)), ...main.map(n => n.c)]; B.add('stem', stemMat, null, tube(sp, Math.max(0.12, cal * 0.55), Math.max(0.06, cal * 0.25), 5), ID, [0.95, 1, 0.92]); }
         nugs.forEach((ng, k) => {
           const dir = ng.d;
           const ck = (hop ? 0.8 : 0.84 - airy * 0.46) * (0.94 + R(131, j * 19 + k) * 0.12);
           const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * ck, ng.r * ng.e * ck, ng.r * ck * (0.9 + R(132, j + k) * 0.2)));
           B.add('core', coreMat, null, hop ? sphere : coreG[(j + k) % 3], core, [0.6 + R(133, k) * 0.08, 0.64, 0.56]);
           const prev = nugs[k - 1], next = nugs[k + 1];
-          const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2)), ph = R(91, j * 17 + k) * TAU;
+          const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / (2.9 * cal * cal) * (1 - airy * 0.35))), ph = R(91, j * 17 + k) * TAU;
           for (let q = 0; q < nCl; q++) {
             const id0 = j * 7919 + k * 613 + q * 11;
             // calyx clusters on a jittered spiral: full coverage, but no visible rows or grid
