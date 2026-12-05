@@ -144,6 +144,12 @@
       for (let i = 0; i < 4200 * sc; i++) { const t = Math.pow(hash(i, 41), 1.6), x = (hash(i, 43) - 0.5) * Wd * 2, y = -t * L; if (hash(i, 45) > 1.05 - t) continue; const r = (0.35 + hash(i, 47) * 0.6) * sc, w = 200 + hash(i, 49) * 55; g.fillStyle = `rgba(${w},${w},${w - 8},${0.55 + hash(i, 51) * 0.4})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
       g.restore();
     }
+    const fz = /^f([\d.]+)/.exec(sig);
+    if (fz && k !== 'sugar') { // late bloom: resin dusts the upper fan leaves, thickest along the midrib and near the stem
+      const fa = +fz[1]; outline(g, k, L, Wd); g.save(); g.clip();
+      for (let i = 0; i < 2000 * sc * fa; i++) { const t = Math.pow(hash(i, 61), 1.3), x = (hash(i, 63) - 0.5) * Wd * 2 * Math.pow(hash(i, 65), 0.7), y = -t * L; if (hash(i, 67) > 1.1 - t * 0.7) continue; const r = (0.22 + hash(i, 69) * 0.35) * sc, w = 205 + hash(i, 71) * 50; g.fillStyle = `rgba(${w},${w},${w - 6},${0.45 + hash(i, 73) * 0.4})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+      g.restore();
+    }
     outline(g, k, L, Wd); g.strokeStyle = css(shade(col, -0.25), 0.35); g.lineWidth = 0.8 * sc; g.stroke();
     // bump: leaf body raised, veins sunk
     outline(b, k, L, Wd); b.fillStyle = '#9a9a9a'; b.fill();
@@ -373,7 +379,7 @@
   // level, each with its own belly, lean and lumpiness, so neighbouring calyxes never match.
   function mkCalyx(rings, sides, v) {
     const pts = [];
-    for (let i = 0; i <= rings; i++) { const t = i / rings; pts.push(new T.Vector2(Math.max(0.001, Math.pow(Math.sin(Math.PI * Math.min(0.94, Math.pow(t, 0.7))), 0.55) * (1 - t * 0.28)), t * 2 - 1)); }
+    for (let i = 0; i <= rings; i++) { const t = i / rings; pts.push(new T.Vector2(Math.max(0.001, Math.sqrt(Math.max(0, 1 - Math.pow(2 * Math.pow(t, [0.85, 0.68, 1, 0.6][v]) - 1, 2))) * (1 - t * [0.22, 0.36, 0.12, 0.42][v])), t * 2 - 1)); }
     const g = new T.LatheGeometry(pts, sides), P = g.attributes.position;
     const belly = [0.12, -0.08, 0.2, 0.05][v], lean = [0.06, 0.14, -0.04, 0.1][v], ph = v * 1.9;
     for (let i = 0; i < P.count; i++) {
@@ -384,18 +390,52 @@
     }
     g.computeVertexNormals(); return g;
   }
-  const calHi = [0, 1, 2, 3].map(v => mkCalyx(7, 10, v)), calLo = [0, 1, 2, 3].map(v => mkCalyx(4, 6, v));
+  const calHi = [0, 1, 2, 3].map(v => mkCalyx(6, 9, v)), calLo = [0, 1, 2, 3].map(v => mkCalyx(4, 6, v));
   // trichome frost: a speckled texture (stalked resin heads) used as colour and bump on calyxes
   let budTexC = null;
   function budTex() {
     if (budTexC) return budTexC;
     const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
     x.fillStyle = '#9a9e94'; x.fillRect(0, 0, N, N);
-    for (let i = 0; i < 5200; i++) { const px = Math.random() * N, py = Math.random() * N, r = 0.4 + Math.random() * 0.9, b = 190 + Math.random() * 65; x.fillStyle = `rgb(${b},${b},${b - 4})`; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); }
+    for (let i = 0; i < 7000; i++) { const px = Math.random() * N, py = Math.random() * N, r = 0.3 + Math.random() * 0.6, b = 190 + Math.random() * 65; x.fillStyle = `rgb(${b},${b},${b - 4})`; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); }
     x.strokeStyle = 'rgba(70,80,60,0.25)'; for (let i = 0; i < 12; i++) { x.lineWidth = 1.2; x.beginPath(); const u = i / 12 * N; x.moveTo(u, 0); x.bezierCurveTo(u + 6, N * 0.3, u - 6, N * 0.7, u, N); x.stroke(); }
     const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.repeat.set(3, 2);
     const bt = new T.CanvasTexture(cv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(3, 2);
     budTexC = { t, bt }; return budTexC;
+  }
+  function mkCore(v) {
+    const g = new T.SphereGeometry(1, 16, 12), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      const k = 1 + 0.13 * Math.sin(x * 3.1 + v * 2) * Math.sin(z * 2.7 + y * 1.3) + 0.09 * Math.sin(y * 4.3 + x * 2 + v) + 0.06 * Math.sin(z * 5.2 - y * 3.7 + v * 3);
+      P.setXYZ(i, x * k, y * k, z * k);
+    }
+    g.computeVertexNormals(); return g;
+  }
+  const coreG = [0, 1, 2].map(mkCore);
+  let coreTexC = null;
+  function coreTex() {
+    if (coreTexC) return coreTexC;
+    const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
+    const bv = document.createElement('canvas'); bv.width = bv.height = N; const b = bv.getContext('2d');
+    x.fillStyle = '#4a5a40'; x.fillRect(0, 0, N, N); b.fillStyle = '#202020'; b.fillRect(0, 0, N, N);
+    for (let i = 0; i < 260; i++) { // packed calyx bumps, tiled so the texture repeats seamlessly
+      const px = Math.random() * N, py = Math.random() * N, rx = 6 + Math.random() * 7, ry = rx * (1.2 + Math.random() * 0.5), a = (Math.random() - 0.5) * 0.9;
+      for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+        const cx = px + ox, cy = py + oy; if (cx < -20 || cx > N + 20 || cy < -20 || cy > N + 20) continue;
+        x.save(); x.translate(cx, cy); x.rotate(a); x.scale(1, ry / rx);
+        let gr = x.createRadialGradient(-rx * 0.25, -rx * 0.3, 0, 0, 0, rx); const l = 150 + Math.random() * 50;
+        gr.addColorStop(0, `rgb(${l},${l + 8},${l - 14})`); gr.addColorStop(0.7, `rgb(${l * 0.66 | 0},${l * 0.74 | 0},${l * 0.56 | 0})`); gr.addColorStop(1, 'rgba(50,62,42,0)');
+        x.fillStyle = gr; x.beginPath(); x.arc(0, 0, rx, 0, TAU); x.fill(); x.restore();
+        b.save(); b.translate(cx, cy); b.rotate(a); b.scale(1, ry / rx);
+        gr = b.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, '#d8d8d8'); gr.addColorStop(1, 'rgba(32,32,32,0)');
+        b.fillStyle = gr; b.beginPath(); b.arc(0, 0, rx, 0, TAU); b.fill(); b.restore();
+      }
+    }
+    for (let i = 0; i < 4200; i++) { const px = Math.random() * N, py = Math.random() * N, r = 0.35 + Math.random() * 0.6, w = 200 + Math.random() * 55; x.fillStyle = `rgba(${w},${w},${w - 6},0.8)`; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); }
+    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.repeat.set(3, 2);
+    const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(3, 2);
+    coreTexC = { t, bt }; return coreTexC;
   }
   const lowSphere = new T.SphereGeometry(1, 7, 5), hiSphere = new T.SphereGeometry(1, 16, 12);
 
@@ -422,7 +462,7 @@
   const roomLo = () => { const g = window.GAME && GAME.get && GAME.get(); return !!(g && g.opt && g.opt.roomLo); };
   function build(p, S, opt) {
     opt = opt || {};
-    HI = !!opt.hi;
+    HI = !!opt.hi; const INSP = !!opt.inspect;
     const sym = window.RENDER && RENDER.computeSym ? RENDER.computeSym(p, S) : {};
     if (window.PHENO && !(p.ph && p.ph.form)) PHENO.ensure(p, S);
     const SD = p.ph && p.ph.seed != null ? Math.floor(p.ph.seed * 999983) : p.id * 97;
@@ -479,10 +519,13 @@
       return t; };
 
     let colOver = null;
+    const leafFrost = M.flower === 'cola' && p.stage === 'flower' ? clamp(p.stageH / (S.photo.flowerDays * 24) * 0.9, 0, 1) * ((FM.bud || {}).frost || 1) : 0;
     const leafMat = (k, frac, top) => {
       const fb = Math.round(clamp(frac, 0, 1) * 4) / 4;
-      const c = colOver || (window.RENDER ? RENDER.leafColor(S, p, fb, top) : M.leafColor);
-      return leafTex(k, c, fb, Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join(''), burn * (top ? 0.6 : 1), gloss);
+      let c = colOver || (window.RENDER ? RENDER.leafColor(S, p, fb, top) : M.leafColor);
+      if (!colOver && M.flower === 'cola') c = mix(c, [30, 72, 36], 0.32);
+      const fr = !colOver && leafFrost > 0 && (top || frac > 0.7) ? Math.round(leafFrost * clamp((frac - 0.55) * 2.5, 0, 1) * 4) / 4 : 0;
+      return leafTex(k, c, fb, (fr ? 'f' + fr : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join(''), burn * (top ? 0.6 : 1), gloss);
     };
     let leafN = 0;
     // one blade
@@ -752,12 +795,14 @@
             // the leaf
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
             if (!dropped && !fanSkip(id)) {
-              const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25;
+              const budZone = palm && flowering && S.yield.part === 'flower' && tFlower > 0.12 && (isMain ? fy > 0.8 : u > 0.58);
+              const sag = palm && flowering && S.yield.part === 'flower' ? clamp(tFlower * 2, 0, 1) * (Tr.lollipop ? 0.38 : 0.26) : 0;
+              const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25 - sag - (budZone ? 0.3 : 0);
               const d = out.clone().multiplyScalar(Math.cos(el)).addScaledVector(UP, Math.sin(el));
               const age = 1 - u;
-              const sz = leafSz * sizeMul * (isMain ? 0.55 + 0.6 * Math.sin(Math.PI * clamp(0.2 + age * 0.8, 0, 1)) : 0.5 + age * 0.45) * (0.9 + R(11, id) * 0.2) * (flowering && fy > 0.75 ? 0.75 : 1);
+              const sz = leafSz * sizeMul * (isMain ? 0.55 + 0.6 * Math.sin(Math.PI * clamp(0.2 + age * 0.8, 0, 1)) : 0.5 + age * 0.45) * (0.9 + R(11, id) * 0.2) * (flowering && fy > 0.75 ? 0.75 : 1) * (budZone ? 0.62 : 1);
               const idx = isMain ? (depth === 0 ? i : i + 3) : i + 2; // leaflet count rises with node number
-              leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8);
+              leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, budZone ? Math.min(idx, 2 + (R(12, id) < 0.5 ? 1 : 0)) : palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8 || budZone);
             }
             // the side branch in the leaf's axil
             if (isMain && depth < 2 && !m8 && !scrog && i < n - 1 && brScale > 0.05 && !(R(301, id) < FM.skip + (FM.shape === 'lanky' ? 0.15 : 0))) {
@@ -790,6 +835,7 @@
           const cap = new T.Matrix4().makeScale(r1 * 0.72, r1 * 0.25, r1 * 0.72); cap.setPosition(stub); B.add('stem', stemMat, null, lowSphere, cap, [0.7, 0.58, 0.4]);
           return;
         }
+        if (palm && flowering && S.yield.part === 'flower' && tFlower > 0.12) return;
         const nt = opp ? 4 : 3;
         for (let k = 0; k < nt; k++) {
           const az = az0 + k * (TAU / nt) + R(13, depth * 31 + k) * 0.4, d = V(Math.cos(az) * 0.5, 0.86, Math.sin(az) * 0.5);
@@ -852,9 +898,10 @@
       let calyx = hop ? mix([150, 200, 110], [196, 190, 110], clamp(rip - 0.8, 0, 1)) : mix([132, 178, 78], [170, 168, 104], clamp(rip - 0.65, 0, 1));
       if (!hop) calyx = mix(calyx, [214, 222, 200], clamp(rip * 0.32 * BF.frost, 0, 0.42)); // trichome frost whitens the buds week by week
       const frostAmt = hop ? 0 : clamp((0.25 + rip * 0.8) * BF.frost, 0, 1.2);
-      const calBase = hop ? calyx : mix([84, 124, 58], [150, 160, 96], clamp(rip - 0.75, 0, 0.5)).map((v, i) => Math.min(255, v * 1.45));
+      const calBase = hop ? calyx : mix([84, 124, 58], [150, 160, 96], clamp(rip - 0.75, 0, 0.5)).map((v, i) => Math.min(255, v * 1.18));
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
-        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62, map: budTex().t, bumpMap: budTex().bt, bumpScale: HI ? 0.9 : 1.4, sheen: Math.min(1, frostAmt), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.32, vertexColors: true }));
+        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62, map: budTex().t, bumpMap: budTex().bt, bumpScale: HI ? 0.5 : 0.9, sheen: Math.min(1, frostAmt * 1.1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
+      const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: HI ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
       const CALG = HI ? calHi : calLo;
       const pist = mix([248, 244, 230], BF.pistRGB, clamp((rip - 0.45) * 1.7, 0, 1));
       const pistMat = solid('pistW', () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, vertexColors: true }));
@@ -862,7 +909,7 @@
       const pistNewMat = solid('pist' + pistNew.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(pistNew), roughness: 0.6, vertexColors: true }));
       const leafBase = window.RENDER ? RENDER.leafColor(S, p, 1, true) : M.leafColor;
       const frostK = BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600));
-      const sugarCol = mix(mix(leafBase, [34, 64, 32], 0.65), [210, 220, 204], clamp((0.06 + rip * 0.22) * frostK, 0, 0.32)); // dark sugar leaves, frosted white with resin
+      const sugarCol = mix(mix(leafBase, [34, 64, 32], 0.65), [210, 220, 204], clamp((0.04 + rip * 0.14) * frostK, 0, 0.2)); // dark sugar leaves, frosted white with resin
       const sugarTip = mix(leafBase, [200, 186, 90], clamp(rip - 0.7, 0, 0.5)); // tips yellow as harvest nears
       const bract = HI ? calHi[0] : calLo[0];
       const purpleGene = GP && GP.colour === 'purple';
@@ -894,27 +941,38 @@
         const side0 = new T.Vector3().crossVectors(dir, V(0, 0, 1)); if (side0.lengthSq() < 1e-4) side0.set(1, 0, 0); side0.normalize();
         const side1 = new T.Vector3().crossVectors(dir, side0).normalize();
         const base = tip.clone().addScaledVector(dir, -len * 0.85);
+        const cLen = tp.c.getLength(), tipDir = tp.c.getTangent(1).lerp(UP, 0.55).normalize();
+        const along = (cy) => { // position and heading at distance cy above the cola base
+          const back = len * 0.85 - cy;
+          if (back <= 0) return { c: tip.clone().addScaledVector(tipDir, -back), d: tipDir.clone() };
+          const u = clamp(1 - back / Math.max(1, cLen), 0, 1), P = tp.c.getPointAt(u), dd = tp.c.getTangentAt(u).lerp(UP, 0.35 + 0.3 * u).normalize();
+          if (back > cLen) P.addScaledVector(tp.c.getTangent(0), -(back - cLen));
+          return { c: P.lerp(base.clone().addScaledVector(dir, cy), 0.35), d: dd.lerp(dir, 0.4).normalize() };
+        };
         const nugs = []; let s = 0, est = 0;
         for (let k = 0; k < 40 && s < len; k++) {
           const t = s / len, r = Math.max(cal * 1.6, rN(t, k, j) * wid * 0.5), e = elongOf * (0.92 + R(97, j * 77 + k) * 0.16);
           const cy = s + r * e; if (k > 0 && cy > len + r * 0.4) break;
           const jit = type === 'popcorn' || larf > 0.4 ? r * 0.7 : r * 0.12, ja = R(98, j * 53 + k) * TAU;
-          const c = base.clone().addScaledVector(dir, cy).addScaledVector(side0, Math.cos(ja) * jit).addScaledVector(side1, Math.sin(ja) * jit);
+          const at = along(cy), c = at.c.addScaledVector(side0, Math.cos(ja) * jit).addScaledVector(side1, Math.sin(ja) * jit);
           const n = Math.max(5, Math.round(4 * Math.PI * r * r * Math.pow(e, 0.6) / (cal * cal * 2.4) * (0.55 + dens * 0.5) * (hop ? 0.7 : 1)));
-          nugs.push({ t, r, e, c, n }); est += n;
+          nugs.push({ t, r, e, c, n, d: at.d }); est += n;
           s = cy + r * e * (2 * gap - 1);
         }
         return { tp, j, len, wid, cal, gap, dir, side0, base, nugs, est, larf, dens, top: tip };
       });
-      const total = colas.reduce((a, c) => a + c.est, 0), budget = HI ? 2600 : 760, kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.7, 1 / Math.sqrt(kS));
+      const total = colas.reduce((a, c) => a + c.est, 0), budget = INSP ? 6000 : HI ? 2600 : 760, kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.22, 1 / Math.sqrt(kS));
       // pass 2: build them
       colas.forEach(cl => {
         const { j, dir, side0, nugs, gap } = cl, cal = cl.cal * cScale;
         const last = nugs[nugs.length - 1];
-        if (last && (gap > 0.95 || cl.larf > 0.3)) B.add('stem', stemMat, null, tube([cl.base, nugs[0].c, last.c], Math.max(0.12, cal * 0.5), Math.max(0.08, cal * 0.35), 5), ID, [0.95, 1, 0.92]);
+        const airy = hop ? 0 : clamp((0.92 - cl.dens) / 0.5 + cl.larf * 0.5, 0, 1); // 0 rock-hard nugs .. 1 open, larfy flowers
+        if (last) { const sp = [cl.tp.c.getPointAt(clamp(1 - cl.len / Math.max(1, cl.tp.c.getLength()), 0, 0.9)), ...nugs.map(n => n.c)]; B.add('stem', stemMat, null, tube(sp, Math.max(0.12, cal * 0.55), Math.max(0.06, cal * 0.25), 5), ID, [0.95, 1, 0.92]); }
         nugs.forEach((ng, k) => {
-          const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * 0.8, ng.r * ng.e * 0.8, ng.r * 0.8));
-          B.add('calyx', calMat, null, sphere, core, [0.5, 0.56, 0.42]);
+          const dir = ng.d;
+          const ck = (hop ? 0.8 : 0.84 - airy * 0.46) * (0.94 + R(131, j * 19 + k) * 0.12);
+          const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * ck, ng.r * ng.e * ck, ng.r * ck * (0.9 + R(132, j + k) * 0.2)));
+          B.add('core', coreMat, null, hop ? sphere : coreG[(j + k) % 3], core, [0.6 + R(133, k) * 0.08, 0.64, 0.56]);
           const prev = nugs[k - 1], next = nugs[k + 1];
           const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2)), ph = R(91, j * 17 + k) * TAU;
           for (let q = 0; q < nCl; q++) {
@@ -922,7 +980,8 @@
             // calyx clusters on a jittered spiral: full coverage, but no visible rows or grid
             const y = clamp(1 - 2 * (q + 0.2 + R(110, id0) * 0.6) / nCl, -1, 1), rad = Math.sqrt(Math.max(0, 1 - y * y)), az = q * 2.39996 + ph + (R(111, id0) - 0.5) * 1.3;
             const radial = side0.clone().applyAxisAngle(dir, az);
-            const bulge = 0.88 + R(112, id0) * 0.24 + 0.1 * Math.sin(az * 2 + y * 3 + k); // a lumpy, uneven surface
+            if (airy > 0.15 && R(130, id0) < airy * 0.32) continue; // open gaps in airy flowers
+            const bulge = (0.88 + R(112, id0) * 0.24 + 0.1 * Math.sin(az * 2 + y * 3 + k)) * (1 - airy * 0.18 * R(134, id0)) * (1 - (1 - airy) * 0.06); // a lumpy, uneven surface
             const Cc = ng.c.clone().addScaledVector(radial, rad * ng.r * bulge * 0.88).addScaledVector(dir, y * ng.r * ng.e * bulge * 0.88);
             if (prev && Cc.distanceTo(prev.c) < prev.r * Math.max(1, prev.e * 0.8) * 0.85) continue; // buried in the nug below
             if (next && Cc.distanceTo(next.c) < next.r * Math.max(1, next.e * 0.8) * 0.85) continue;
@@ -932,27 +991,27 @@
             const big = cal * (0.8 + R(114, id0) * 0.65);
             for (let c = 0; c < cn; c++) {
               const id = id0 * 7 + c;
-              const fan = cn > 1 ? (c / (cn - 1) - 0.5) * 2 : 0, a = (R(115, id) - 0.5) * 0.8 + fan * 0.9;
+              const fan = cn > 1 ? (c / (cn - 1) - 0.5) * 2 : 0, a = ((R(115, id) - 0.5) * 0.8 + fan * 0.9) * (1 + airy * 0.5);
               const r = big * (c === 0 ? 1 : 0.55 + R(116, id) * 0.45);
               const C = Cc.clone().addScaledVector(tng, Math.sin(a) * big * 0.85).addScaledVector(dir, (Math.cos(a) - 0.6) * big * 0.5 + (R(117, id) - 0.5) * big * 0.4);
               const bd = out.clone().multiplyScalar(0.5 + R(118, id) * 0.35).addScaledVector(dir, 0.72 + R(119, id) * 0.45).addScaledVector(tng, Math.sin(a) * 0.45).normalize();
               const m = basis(C, bd, out, 1, 1);
-              const sw = 0.72 + R(120, id) * 0.26, ln = 0.82 + R(121, id) * 0.3;
+              const sw = (0.72 + R(120, id) * 0.26) * (1 - airy * 0.15), ln = 0.82 + R(121, id) * 0.3 + airy * 0.35;
               m.scale(hop ? V(r * 1.5, r * 1.2, r * 0.45) : V(r * sw, r * ln, r * sw * (0.82 + R(122, id) * 0.28)));
               // colour: every calyx a slightly different green, darker down in the crevices, purple where the plant carries it
               const v = (0.8 + R(89, id) * 0.3) * (0.86 + 0.14 * bulge) * (c === 0 ? 1.04 : 0.95), hueY = (R(92, id) - 0.5) * 0.14;
               const pur = Math.min(1, ((sym.cold || 0) * 0.4 + (purpleGene ? clamp((rip - 0.45) * 2.2, 0, 1) * clamp(0.3 + CARE.cold * 0.9 + (sym.cold || 0) * 0.5, 0, 1.1) : CARE.cold * 0.12)) * (0.65 + R(123, id0) * 0.7));
               B.add('calyx', calMat, null, hop ? lowSphere : CALG[id % 4], m, [v * (1 + hueY + pur * 0.12), v * (1 - Math.abs(hueY) * 0.3) * (1 - pur * 0.5), v * (0.92 - hueY * 0.5) * (1 + pur * 0.3)]);
               // pistils grow from the calyx tip: fresh ones white and straight, older ones coloured and curled back in
-              if (!hop && R(93, id) < (HI ? 0.78 : 0.42) * BF.pist * (1 - CARE.heat * 0.25)) {
+              if (!hop && R(93, id) < (HI ? 0.5 : 0.3) * BF.pist * (1 - CARE.heat * 0.25)) {
                 const tipP = C.clone().addScaledVector(bd, r * ln * 0.9), nh = HI ? 2 : 1, segs = HI ? 5 : 3;
                 for (let h = 0; h < nh; h++) {
-                  const hid = id * 3 + h, turned = R(124, hid) < clamp((rip - 0.3) * 1.5, 0, 0.95);
+                  const hid = id * 3 + h, turned = R(124, hid) < clamp((rip - 0.3) * 1.6, 0, 0.98);
                   const col = turned ? mix(BF.pistRGB, [236, 196, 150], R(125, hid) * 0.3) : mix([252, 250, 240], BF.pistRGB, R(126, hid) * 0.18);
                   const curl = turned ? 0.5 + R(127, hid) * 0.6 : R(127, hid) * 0.3;
                   const L = (r * 1.7 + 0.3) * (0.55 + R(106, hid) * 0.7) * (turned ? 0.62 : 1) * (1 - CARE.heat * 0.2);
                   const sd = tng.clone().multiplyScalar((h ? 1 : -1) * (0.35 + R(128, hid) * 0.55));
-                  let P0 = tipP.clone(), dd = bd.clone().addScaledVector(out, 0.6).add(sd).normalize(); const pts = [tipP];
+                  let P0 = tipP.clone(), dd = bd.clone().addScaledVector(out, turned ? 0.15 : 0.6).add(sd).normalize(); const pts = [tipP];
                   for (let s = 1; s <= segs; s++) { dd = dd.clone().addScaledVector(sd, 0.22).addScaledVector(dir, -curl * 0.4 * s / segs).addScaledVector(out, curl * 0.12).normalize(); P0 = P0.clone().addScaledVector(dd, L / segs); pts.push(P0); }
                   B.add('pist', pistMat, null, tube(pts, 0.036, 0.012, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // vertex colours are linear
                 }
@@ -966,13 +1025,13 @@
           if (hop) return;
           // sugar leaves: long, serrated, radiating out and up from between the nugs. Frosted white near the
           // base, darker green out to the tip. Leafy phenos and larfy lower buds carry more of them.
-          const nS = Math.round((BF.l2c * (1.1 + ng.r * 0.25) + cl.larf * 1.5 + 0.5) * (HI ? 1 : 0.6) + R(99, j * 31 + k) * 1.0);
+          const nS = Math.round((BF.l2c * (1.1 + ng.r * 0.25) + cl.larf * 1.5 + airy * 1.2 + 0.5) * (HI ? 1 : 0.6) + R(99, j * 31 + k) * 1.0);
           for (let q = 0; q < nS; q++) {
             const sid = j * 97 + k * 11 + q, az = (q / Math.max(1, nS)) * TAU + R(100, sid) * 1.4 + k * 0.7, radial = side0.clone().applyAxisAngle(dir, az);
             const P0 = ng.c.clone().addScaledVector(radial, ng.r * 0.62).addScaledVector(dir, -ng.r * ng.e * (0.1 + R(101, sid) * 0.6));
             const up = 0.4 + R(107, sid) * 0.5, L = cal * (3.6 + R(95, sid) * 4.2) * (0.7 + BF.l2c * 0.35) * (ng.t > 0.85 ? 0.7 : 1);
             colOver = R(108, sid) < 0.55 ? sugarCol : mix(sugarCol, sugarTip, 0.45);
-            blade('sugar', P0, radial.clone().multiplyScalar(1 - up * 0.5).addScaledVector(dir, up), dir, L, 1, true, 0.3 + R(109, sid) * 0.35, 0.25 + R(129, sid) * 0.5, 0.1, { frac: 1, kind: 'bud' });
+            blade('sugar', P0, radial.clone().multiplyScalar(1 - up * 0.5).addScaledVector(dir, up), dir, L, 1, true, 0.08 + R(109, sid) * 0.22, 0.25 + R(129, sid) * 0.5, 0.1, { frac: 1, kind: 'bud' });
             colOver = null;
           }
           // foxtails: spires of new calyxes climbing out of the nug, worst at the top under heat or light stress
@@ -1270,7 +1329,7 @@
     const { p, S } = state;
     if (igrp) { iscene.remove(igrp); disposeGroup(igrp); }
     if (ipot) { iscene.remove(ipot); }
-    igrp = build(p, S, { hi: true }); iscene.add(igrp);
+    igrp = build(p, S, { hi: true, inspect: true }); iscene.add(igrp);
     ipot = potMesh(p); iscene.add(ipot);
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(10, bb.getSize(new T.Vector3()).length() * 0.5);
     ilights.aim(c, r * 1.2);
@@ -1284,6 +1343,7 @@
     const cp = Math.cos(s.pitch);
     icam.position.set(s.target.x + Math.sin(s.yaw) * cp * s.dist, s.target.y + Math.sin(s.pitch) * s.dist, s.target.z + Math.cos(s.yaw) * cp * s.dist);
     icam.lookAt(s.target);
+    const nr = s.dist < 70 ? Math.max(1, s.dist * 0.45) : 1; if (icam.near !== nr) { icam.near = nr; icam.updateProjectionMatrix(); } // close up, leaves in front of the bud are cut away
     WIND.t.value = performance.now() / 1000; WIND.amp.value = 1;
     IR.render(iscene, icam);
   }
@@ -1310,7 +1370,7 @@
   const ray = new T.Raycaster();
   function pick(e) {
     const el = IR.domElement, r = el.getBoundingClientRect();
-    ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, icam);
+    ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, icam); ray.near = icam.near;
     const hits = ray.intersectObjects(igrp.children, false);
     for (const h of hits) {
       // respect the alpha cut-out of leaf textures
