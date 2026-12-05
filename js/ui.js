@@ -26,6 +26,7 @@
 
   /* ---------- icons (24px stroke glyphs) ---------- */
   const IP = {
+    gear: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z"/>', music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>', eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     bug: '<path d="M8 9a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z"/><path d="M12 9v9M4 12h4M16 12h4M5 7l3 2M19 7l-3 2M5 18l3-2M19 18l-3-2M10 5 9 3M14 5l1-2"/>',
     shield: '<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
@@ -903,11 +904,34 @@
     return `${careerCard(true)}<div class="mixsum"><div class="mstat"><b>${money(G.earned)}</b><span>sales</span></div><div class="mstat"><b>${money(G.kwh * 0.15)}</b><span>power</span></div><div class="mstat"><b>${money(G.nutSpend || 0)}</b><span>nutrients</span></div></div>
       ${hv.length ? `<h3>Harvests</h3><div class="scroll"><table><thead><tr><th>Day</th><th>Crop</th><th>Yield</th><th>Grade</th><th>Sold</th></tr></thead><tbody>${hv.map(h => `<tr><td>${day(h.h)}</td><td>${esc(h.sp.split(' (')[0])}</td><td>${fmt(h.grams, h.grams < 10 ? 2 : 0)} ${esc(h.unit)}</td><td>${h.grade}</td><td>${money(h.value)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <h3>Settings</h3>
-      <div class="list"><button class="lrow" data-info="welcome"><span class="ltx"><b>Mode: ${guided() ? 'Guided' : 'Grower'}</b><small>${guided() ? 'ideal ranges and recommendations shown' : 'ranges hidden; your notebook fills in by trial and error'} · set when you start a new room</small></span><span class="chev">›</span></button><div class="lrow sw"><span class="ltx"><b>Pause when a plant needs me</b><small>Stops time on new problems, dry pots, or a crop that's ready</small></span><button class="tog ${G.opt.autopause ? 'on' : ''}" data-opt="autopause" aria-label="Toggle"></button></div><div class="lrow sw"><span class="ltx"><b>Still plants</b><small>Turn off the gentle sway animation to save battery</small></span><button class="tog ${G.opt.still ? 'on' : ''}" data-opt="still" aria-label="Toggle"></button></div><div class="lrow sw"><span class="ltx"><b>Sound effects</b><small>Snips, bends, watering, spraying, planting</small></span><button class="tog ${G.opt.nofx ? '' : 'on'}" data-opt="nofx" aria-label="Toggle"></button></div><div class="lrow sw"><span class="ltx"><b>Ambience</b><small>Fan rush, clip fan, wind, rain, birds and crickets outdoors</small></span><button class="tog ${G.opt.noamb ? '' : 'on'}" data-opt="noamb" aria-label="Toggle"></button></div><div class="lrow sw"><span class="ltx"><b>Music</b><small>A very quiet, slow ambient score</small></span><button class="tog ${G.opt.nomus ? '' : 'on'}" data-opt="nomus" aria-label="Toggle"></button></div><div class="lrow"><span class="ltx"><b>Volume</b><small>Sound starts after your first tap</small></span><input type="range" id="sndvol" min="0" max="100" step="5" value="${Math.round((G.opt.vol != null ? G.opt.vol : 0.7) * 100)}" style="width:42%"></div>
-      ${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
+      <div class="list">${row({ icon: 'gear', title: 'Settings', sub: 'Graphics detail, sound, music, auto-pause, mode', data: { settings: 1 } })}${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
       <h3>Events</h3><div class="log" id="loglist"></div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
+  /* ---------- settings ---------- */
+  function settingsView() {
+    const o = G.opt || {}, vol = Math.round((o.vol != null ? o.vol : 0.7) * 100), mv = Math.round((o.musVol != null ? o.musVol : 1) * 100);
+    const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
+    const slider = (id, title, sub, v) => `<div class="lrow"><span class="ltx"><b>${title}</b><small>${sub}</small></span><input type="range" id="${id}" min="0" max="100" step="5" value="${v}" style="width:42%"></div>`;
+    return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
+      <div class="ssec"><h4>Graphics</h4></div>
+      <div class="list">${tog('roomLo', 'Full plant detail in the room', 'Every calyx, pistil, foxtail and fruit, as in Inspect. Turn off for a lighter room on older phones; Inspect always stays full detail.', true)}
+      ${tog('still', 'Plants sway', 'Gentle movement in the fan\'s airflow. Off saves battery.', true)}</div>
+      <div class="ssec"><h4>Sound</h4></div>
+      <div class="list">${tog('nofx', 'Sound effects', 'Snips, bends, ties, watering, spraying, planting', true)}
+      ${tog('noamb', 'Ambience', 'Fan rush, clip fan, wind, rain, birds and crickets outdoors', true)}
+      ${tog('nomus', 'Music', 'A slow, very quiet ambient score', true)}
+      ${slider('sndvol', 'Master volume', 'Sound starts after your first tap', vol)}
+      ${slider('musvol', 'Music volume', 'Relative to the master volume', mv)}</div>
+      <div class="ssec"><h4>Gameplay</h4></div>
+      <div class="list">${tog('autopause', 'Pause when a plant needs me', 'Stops time on new problems, dry pots, or a crop that\'s ready')}
+      <button class="lrow" data-info="welcome"><span class="ltx"><b>Mode: ${guided() ? 'Guided' : 'Grower'}</b><small>${guided() ? 'Ideal ranges and recommendations shown' : 'Ranges hidden; your notebook fills in by trial and error'}. Set when you start a new room.</small></span><span class="chev">›</span></button></div>
+      <div class="ssec"><h4>Help</h4></div>
+      <div class="list">${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
+      <div class="ssec"><h4>Your game</h4></div>
+      <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
+  }
+  function openSettings() { const fn = () => settingsView(); openSheet(fn); }
   function logList() { const el = $('#loglist'); if (el) el.innerHTML = G.log.slice(0, 60).map(l => `<p class="${l.level}"><time>D${day(l.h)} ${hhmm(l.h)}</time>${esc(l.text)}</p>`).join(''); }
 
   /* ---------- explain cards ---------- */
@@ -1263,6 +1287,7 @@
     if (k === 'show' && st && st.show) st.show();
     if (k === 'skip') { if (b.dataset.confirm) storyEnd(); else { b.dataset.confirm = 1; b.textContent = 'Tap again to skip'; } } });
   $('#lvl').addEventListener('click', onClick);
+  $('#setbtn').addEventListener('click', () => openSettings());
   $('#phd').addEventListener('click', e => { if (e.target.closest('[data-act=drawerclose]')) setDrawer(false); });
   { let dy0 = null; const ph = $('#phd'); ph.addEventListener('pointerdown', e => { if (!e.target.closest('button')) dy0 = e.clientY; }); ph.addEventListener('pointerup', e => { if (dy0 != null && e.clientY - dy0 > 50 && innerWidth <= 860) setDrawer(false); dy0 = null; }); ph.addEventListener('pointercancel', () => { dy0 = null; }); }
   $('#strip').addEventListener('pointerdown', () => { sheetHold = true; });
@@ -1296,10 +1321,11 @@
 
   const snd = k => { if (window.SFX) SFX.play(k); };
   const TRAIN_SND = { top: 'top', fim: 'top', pinch: 'top', mainline: 'top', defoliate: 'defoliate', lollipop: 'defoliate', sucker: 'prune', deflower: 'prune', supercrop: 'bend', lst: 'tie', stake: 'tie', scrog: 'net' };
-  function applySound() { if (!window.SFX) return; const o = G.opt || {}; SFX.set({ fx: !o.nofx, amb: !o.noamb, mus: !o.nomus, vol: o.vol != null ? o.vol : 0.7 }); }
+  function applySound() { if (!window.SFX) return; const o = G.opt || {}; SFX.set({ fx: !o.nofx, amb: !o.noamb, mus: !o.nomus, vol: o.vol != null ? o.vol : 0.7, musVol: o.musVol != null ? o.musVol : 1 }); }
   function onInput(e) {
     const t = e.target, p = sel();
     if (t.id === 'sndvol') { G.opt.vol = (+t.value) / 100; applySound(); return; }
+    if (t.id === 'musvol') { G.opt.musVol = (+t.value) / 100; applySound(); return; }
     if (t.id === 'recg' && recSel) { recSel.g = +t.value; const o = document.getElementById('recgo'); if (o) o.textContent = t.value + ' g'; const pv = document.getElementById('recprev'); if (pv) pv.innerHTML = recPreview(); return; }
     if (t.id === 'pickq' || t.id === 'dbq') {
       if (t.id === 'pickq') pickQ = t.value; else dbQ = t.value;
@@ -1588,7 +1614,8 @@
     if (d.gear) { G.gear[d.gear] = !G.gear[d.gear]; G.C = SIM.cap(G); b.classList.toggle('on', !!G.gear[d.gear]); toast(`${byId(EQUIPMENT.gear, d.gear).name} ${G.gear[d.gear] ? 'on' : 'off'}.`); return; }
     if (d.supp) { G.supp[d.supp] = !G.supp[d.supp]; G.C = SIM.cap(G); b.classList.toggle('on', !!G.supp[d.supp]); return; }
     if (d.mode) { G.opt.mode = d.mode; renderSheet(true); return; }
-    if (d.opt) { G.opt[d.opt] = !G.opt[d.opt]; b.classList.toggle('on', !!G.opt[d.opt]); if (/^no(fx|amb|mus)$/.test(d.opt)) { b.classList.toggle('on', !G.opt[d.opt]); applySound(); } return; }
+    if (d.settings) { openSettings(); return; }
+    if (d.opt) { G.opt[d.opt] = !G.opt[d.opt]; b.classList.toggle('on', d.inv ? !G.opt[d.opt] : !!G.opt[d.opt]); if (/^no(fx|amb|mus)$/.test(d.opt)) applySound(); return; }
     if (d.uselight) { if (hangLight(focus, d.uselight)) { snd('light'); toast(`Hung over site ${focus + 1}.`); } closeSheet(); view(); return; }
     if (d.tent) {
       const T = byId(EQUIPMENT.tents, d.tent);

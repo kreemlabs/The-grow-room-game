@@ -336,6 +336,21 @@
       p.ber = clamp(p.ber + 0.0015 * t * S.risks.ber, 0, 0.6);
     }
     p.stress = s;
+    // growing history: how this plant has actually been treated. plant3d reads it to shape buds, fruit and leaves.
+    const hx = p.hx || (p.hx = { n: 0, lit: 0, rel: 0, hot: 0, hiL: 0, cold: 0, rh: 0, swing: 0, lw: wf, ema: 1, vhot: 0, vn: 0, uv: 0 });
+    const rel = on ? ppfd / Math.max(50, env.ppfd[1]) : 0;
+    if (on) hx.ema = hx.ema * 0.996 + clamp(rel, 0, 2) * 0.004;
+    if (p.stage === 'flower' || p.stage === 'fruit') {
+      const late = S.photo && S.photo.flowerDays ? clamp(p.stageH / (S.photo.flowerDays * 24) - 0.4, 0, 1) : 0.5;
+      hx.n++; if (on) { hx.lit++; hx.rel += clamp(rel, 0, 1.8); }
+      hx.hot += Math.max(0, T - topt - 3) / 4 * (0.5 + late * 1.5);
+      if (on && ppfd > env.ppfd[2] * 0.92 * (1 + 0.3 * Math.max(0, co2b))) hx.hiL += 0.5 + late;
+      if (!on && T < topt - 5) hx.cold += (topt - 5 - T) / 4;
+      if (R.rh > 62) hx.rh++;
+      hx.swing += Math.abs(wf - hx.lw);
+      if (C.uvb && on) hx.uv++;
+    } else { hx.vn++; if (T > tmax) hx.vhot++; }
+    hx.lw = wf;
     const total = Object.values(s).reduce((a, b) => a + b, 0);
     for (const k in p.fx) if (p.fx[k] > 0) p.fx[k]--;
     if (C.uvb && on && (p.stage === 'flower')) { p.uv = (p.uv || 0) + 1; if (cell.hours > 0 && p.uv > 24 * 25) s.uv = 0.05; }

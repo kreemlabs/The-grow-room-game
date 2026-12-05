@@ -383,6 +383,8 @@ html,body{overflow:hidden;overscroll-behavior:none;background:#060707}
 .clockc .clock small{display:block;margin:1px 0 0;font:500 11px/1 Barlow,sans-serif;color:var(--dim)}
 .chip.money{color:var(--green);font-size:17px}
 .lvlc{cursor:pointer;gap:8px;padding:0 10px 0 6px}
+@media (max-width:600px){.setc{display:none}}
+.setc{cursor:pointer;padding:0 9px}.setc .ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
 .lvlc .lv{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#8fd16a,#3c7a2b);color:#fff;font:700 14px/1 'Barlow Semi Condensed',sans-serif;box-shadow:0 0 12px -3px #8fd16a}
 .lvlc .xp{display:block;width:54px;height:5px;border-radius:3px;background:rgba(0,0,0,.5);overflow:hidden}.lvlc .xp i{display:block;height:100%;background:linear-gradient(90deg,#4f8f3a,#b7f08c)}
 .speed{margin-left:auto;display:flex;gap:2px;padding:3px;border-radius:13px}
@@ -619,6 +621,7 @@ h4.lh .kbadge{width:22px;height:22px;flex-basis:22px;border-radius:6px;display:i
         <div class="chip clockc"><i id="pilot"></i><span class="clock" id="clock">Day 1 · 06:00</span></div>
         <div class="chip money" id="money">$0</div>
         <button class="chip lvlc" id="lvl" data-gotonotes="1" aria-label="Grower level"></button>
+        <button class="chip setc" id="setbtn" aria-label="Settings" title="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg></button>
       </div>
       <div class="speed" id="speed">
         <button data-s="0" title="Pause" aria-label="Pause"><svg viewBox="0 0 16 16"><rect x="3.5" y="3" width="3" height="10" rx="1"/><rect x="9.5" y="3" width="3" height="10" rx="1"/></svg></button>

@@ -130,15 +130,62 @@
     for (const [re, fn] of RULES) if (re.test(S.id)) return fn(S);
     return { drift: 'low', why: 'Mostly uniform from seed.', list: [['True to type', 1, {}]] };
   }
+  /* ---------- form: how this individual grows (structure, buds, fruit, leaves) ----------
+   * Rolled from the plant's own random seed. Even clones and uniform seed lines differ a little
+   * (development is noisy); open-pollinated and hybrid seed differ a lot. What you do to the plant
+   * (light, heat, cold nights, watering, feeding, training) then shapes it further: see p.hx in sim.js. */
+  const BUDS = {
+    spear: { name: 'long tapering spears', len: 1.15, wid: 0.85, gap: 0.62 },
+    chunky: { name: 'fat, chunky colas', len: 0.95, wid: 1.3, gap: 0.55 },
+    golf: { name: 'round golf-ball nugs', len: 0.95, wid: 1.0, gap: 1.2 },
+    tower: { name: 'stacked "Christmas tree" colas', len: 1.1, wid: 1.12, gap: 0.82 },
+    popcorn: { name: 'loose popcorn nugs', len: 0.85, wid: 0.72, gap: 1.45 },
+    fox: { name: 'foxtailing sativa spires', len: 1.2, wid: 0.75, gap: 0.7 },
+  };
+  const PISTIL = { orange: [214, 104, 34], rust: [168, 64, 30], pink: [222, 120, 140], cream: [236, 214, 170], amber: [200, 130, 52] };
+  const SHAPES3 = { tree: 'Christmas-tree', candle: 'candelabra (strong side branches racing the top)', bush: 'bushy and even', lanky: 'lanky with long gaps between nodes', spread: 'wide and open' };
+  function rollForm(p, S, drift) {
+    const sd = Math.floor(p.ph.seed * 4294967295) | 0, g = k => hash(sd, k * 7 + 3);
+    const amt = { none: 0.4, low: 0.6, moderate: 0.85, high: 1 }[drift] || 0.7;
+    const bell = (k, a, b) => { const m = (a + b) / 2, v = ((g(k) + g(k + 50) + g(k + 90)) / 3 - 0.5) * 2; return m + v * (b - a) / 2 * amt * 1.5; };
+    const canna = S.category === 'Cannabis', M = S.morph || {}, lean = p.ph.lean || 'b';
+    const shape = pick([{ k: 'tree', w: 4 }, { k: 'candle', w: lean === 's' ? 3 : 1.5 }, { k: 'bush', w: lean === 'i' ? 4 : 2 }, { k: 'lanky', w: lean === 's' ? 3 : 1 }, { k: 'spread', w: 2 }], g(1)).k;
+    const f = {
+      shape, inter: bell(2, 0.72, 1.35) * (shape === 'lanky' ? 1.15 : shape === 'bush' ? 0.9 : 1),
+      brLen: bell(3, 0.72, 1.32), brAng: bell(4, 0.72, 1.3), skip: g(5) < 0.45 ? g(6) * 0.3 * amt : 0,
+      tilt: Math.abs(bell(7, -0.1, 0.1)), tiltAz: g(8) * 6.283, asym: Math.abs(bell(9, -0.35, 0.35)), asymAz: g(10) * 6.283,
+      spread: bell(11, 0.8, 1.2), pet: bell(12, 0.75, 1.3), droop: bell(13, -0.18, 0.18), size: bell(14, 0.84, 1.18),
+      leafMax: canna ? pick([{ k: 7, w: 2 }, { k: 9, w: 5 }, { k: 11, w: lean === 's' ? 3 : 1.5 }, { k: 13, w: 0.6 }], g(15)).k : 0,
+      serr: bell(16, 0.6, 1.4), twist: bell(17, -0.25, 0.25),
+    };
+    if (canna && /^cannabis/.test(S.id) && !/hops/.test(S.id)) {
+      const dens = p.ph.density || 'medium';
+      const type = pick([
+        { k: 'spear', w: 3 + (lean === 's' ? 2 : 0) }, { k: 'chunky', w: lean === 'i' ? 4 : 1.5 }, { k: 'golf', w: lean === 'i' ? 2.5 : 1.2 },
+        { k: 'tower', w: 3 }, { k: 'popcorn', w: dens === 'airy' ? 2 : 0.6 }, { k: 'fox', w: lean === 's' ? 3 : dens === 'airy' ? 2 : 0.4 }], g(20)).k;
+      const pc = pick([{ k: 'orange', w: 5 }, { k: 'rust', w: 2.5 }, { k: 'amber', w: 2 }, { k: 'pink', w: 0.8 }, { k: 'cream', w: p.ph.colour === 'lime' ? 3 : 0.6 }], g(21)).k;
+      f.bud = {
+        type, typeTxt: BUDS[type].name, len: BUDS[type].len * bell(22, 0.85, 1.18), wid: BUDS[type].wid * bell(23, 0.85, 1.18), gap: BUDS[type].gap * bell(24, 0.85, 1.18),
+        calyx: bell(25, 0.75, 1.35) * (dens === 'dense' ? 1.05 : 1), tight: bell(26, 0.7, 1.25) * (dens === 'dense' ? 1.15 : dens === 'airy' ? 0.8 : 1),
+        l2c: bell(27, 0.45, 1.6), pist: bell(28, 0.6, 1.5), pistCol: pc, pistRGB: PISTIL[pc], frost: bell(29, 0.65, 1.45) * (p.ph.colour === 'frosty' ? 1.3 : 1),
+        fox: type === 'fox' ? 0.45 + g(30) * 0.35 : dens === 'airy' ? g(31) * 0.3 : g(32) * 0.12, swell: bell(33, 0.85, 1.2),
+      };
+    }
+    if (S.lifecycle === 'fruiting' && M.fruit) f.fruit = { spread: bell(40, 0.12, 0.42), irreg: clamp(bell(41, 0, 1), 0, 1), truss: bell(42, 0.75, 1.3), curl: bell(43, 0, 1), lean: bell(44, -0.4, 0.4), ripen: bell(45, 0.6, 1.4) };
+    if (M.leaf === 'rosette') f.leafy = { frill: clamp(bell(50, 0.2, 1) + (/lollo|frill|oak|curl|frisee|endive|salad_bowl/i.test(S.id) ? 0.6 : 0), 0, 1.4), tight: bell(51, 0.6, 1.3), red: bell(52, 0.7, 1.3) };
+    return f;
+  }
   function assign(p, S) {
-    const r = k => hash(p.id * 131 + 7, k * 17 + (p.slot || 0) * 3 + Math.floor((p.seed || 0) * 1000));
+    if (p.seed == null) p.seed = Math.random();
+    const r = k => hash(Math.floor(p.seed * 4294967295) | 0, k * 17 + 11);
     const pr = profile(S);
-    if (pr.canna) { p.ph = Object.assign({ drift: pr.drift }, cannaPheno(S, r)); p.ph.aroma = p.ph.aroma.map(a => a.k); p.ph.mut = rollMut(p, S, r); return p.ph; }
+    if (pr.canna) { p.ph = Object.assign({ drift: pr.drift, seed: p.seed }, cannaPheno(S, r)); p.ph.aroma = p.ph.aroma.map(a => a.k); p.ph.mut = rollMut(p, S, r); p.ph.form = rollForm(p, S, pr.drift); return p.ph; }
     const [name, , fx] = pick(pr.list.map(x => Object.assign([x[0], x[1], x[2]], { w: x[1] })), r(1));
-    p.ph = { drift: pr.drift, name, leafW: fx.leafW || 1, tint: fx.tint || null, petal: fx.petal || null, fruitCol: fx.fruitCol || null, yieldMul: (fx.yieldMul || 1) * (pr.drift === 'none' ? 1 : 0.95 + r(2) * 0.1), heat: fx.heat || 1, smell: fx.aroma || null, mut: rollMut(p, S, r) };
+    p.ph = { drift: pr.drift, name, leafW: fx.leafW || 1, tint: fx.tint || null, petal: fx.petal || null, fruitCol: fx.fruitCol || null, yieldMul: (fx.yieldMul || 1) * (pr.drift === 'none' ? 1 : 0.95 + r(2) * 0.1), heat: fx.heat || 1, smell: fx.aroma || null, mut: rollMut(p, S, r), seed: p.seed };
+    p.ph.form = rollForm(p, S, pr.drift);
     return p.ph;
   }
-  const ensure = (p, S) => p.ph || assign(p, S);
+  const ensure = (p, S) => { if (!p.ph) return assign(p, S); if (!p.ph.form) { if (p.ph.seed == null) p.ph.seed = p.seed = Math.random(); p.ph.form = rollForm(p, S, p.ph.drift); } return p.ph; };
 
   /* ---------- what you notice ---------- */
   function aromaText(p, S, G) {
@@ -206,8 +253,16 @@
     const ph = ensure(p, S), pr = profile(S);
     const traits = ph.traits || [ph.smell ? `Aroma: ${ph.smell}` : null, ph.petal ? 'Flower colour differs from the usual' : null, ph.fruitCol ? 'Fruit colour differs from the usual' : null, ph.heat && ph.heat !== 1 ? `Heat: ${ph.heat > 1 ? 'hotter' : 'milder'} than typical` : null, ph.yieldMul > 1.05 ? 'Vigorous, above-average yield' : ph.yieldMul < 0.9 ? 'Weaker than average' : null].filter(Boolean);
     const muts = (ph.mut || []).map(mutOf).filter(Boolean);
-    return { name: ph.name, drift: pr.drift, why: pr.why, traits, muts };
+    const f = ph.form, extra = [];
+    if (f && !(S.morph && (S.morph.phyllo === 'tray' || S.morph.leaf === 'cactus'))) {
+      if (!(S.morph && S.morph.phyllo === 'rosette')) extra.push(`Growth habit: ${SHAPES3[f.shape]}${f.inter > 1.15 ? ', stretchy' : f.inter < 0.85 ? ', tight nodes' : ''}${f.asym > 0.25 ? ', leans to one side' : ''}`);
+      if (f.leafMax) extra.push(`Fan leaves: up to ${f.leafMax} leaflets`);
+      if (f.bud) extra.push(`Bud structure: ${f.bud.typeTxt}, ${f.bud.calyx > 1.12 ? 'big swollen calyxes' : f.bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${f.bud.l2c > 1.2 ? 'leafy (more trimming)' : f.bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}, ${f.bud.pistCol} pistils when ripe${f.bud.fox > 0.4 ? ', foxtails by nature' : ''}`);
+      if (f.fruit) extra.push(`Fruit: ${f.fruit.spread > 0.3 ? 'very uneven sizes' : f.fruit.spread < 0.18 ? 'even sizes' : 'mixed sizes'}${f.fruit.irreg > 0.6 ? ', irregular shapes' : ''}`);
+      if (f.leafy) extra.push(`Leaves: ${f.leafy.frill > 0.9 ? 'deeply frilled' : f.leafy.frill > 0.5 ? 'wavy' : 'smooth'}, ${f.leafy.tight > 1.1 ? 'tight head' : f.leafy.tight < 0.85 ? 'loose and open' : 'semi-open'}`);
+    }
+    return { name: ph.name, drift: pr.drift, why: pr.why, traits: traits.concat(extra), muts };
   }
   const mulOf = (p, key) => (p.ph && p.ph.mut || []).reduce((a, k) => { const m = mutOf(k); return a * (m && m[key] || 1); }, 1);
-  window.PHENO = { profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
+  window.PHENO = { BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();

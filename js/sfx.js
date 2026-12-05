@@ -5,7 +5,7 @@
  * A very quiet generative ambient score plays underneath. Audio starts on the first tap (browser rule). */
 (function () {
   let ac = null, master, fxBus, ambBus, musBus, revIn, noise = null, started = false;
-  const opt = { fx: true, amb: true, mus: true, vol: 0.7 };
+  const opt = { fx: true, amb: true, mus: true, vol: 0.7, musVol: 1 };
   const st = { place: 'grow', fan: 0.5, air: 0, wind: 0, rain: 0, storm: false, day: true, outdoor: false, batches: 0 };
   const L = {}; // ambient layers
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -32,7 +32,7 @@
     master = gainN(ac.destination, opt.vol);
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.connect(master);
     revIn = ac.createConvolver(); revIn.buffer = impulse(3.4, 2.6); const rg = gainN(comp, 0.45); revIn.connect(rg);
-    fxBus = gainN(comp, opt.fx ? 1 : 0); ambBus = gainN(comp, opt.amb ? 1 : 0); musBus = gainN(comp, opt.mus ? 0.9 : 0);
+    fxBus = gainN(comp, opt.fx ? 1 : 0); ambBus = gainN(comp, opt.amb ? 1 : 0); musBus = gainN(comp, opt.mus ? 0.9 * opt.musVol : 0);
     noise = pinkNoise(4);
     // inline exhaust fan: a broadband rush plus a faint motor tone
     L.fanF = filt('lowpass', 700, 0.4); L.fanG = gainN(ambBus, 0); L.fanF.connect(L.fanG); loopNoise(L.fanF);
@@ -149,7 +149,7 @@
     if (t > nextPluck) { nextPluck = t + rnd(2.5, 7); const ch = CHORDS[(ci - 1 + CHORDS.length) % CHORDS.length]; const pool = PENTA.filter(m => ch.some(c => (m - c) % 12 === 0) || Math.random() < 0.35); pluck(t + 0.05, pool[Math.floor(Math.random() * pool.length)] || 76); if (Math.random() < 0.3) pluck(t + rnd(0.3, 0.6), PENTA[Math.floor(Math.random() * PENTA.length)]); }
   }
 
-  function set(o) { Object.assign(opt, o); if (!ac) return; ramp(master.gain, opt.vol, 0.1); ramp(fxBus.gain, opt.fx ? 1 : 0, 0.1); ramp(ambBus.gain, opt.amb ? 1 : 0, 0.3); ramp(musBus.gain, opt.mus ? 0.9 : 0, 0.8); }
+  function set(o) { Object.assign(opt, o); if (!ac) return; ramp(master.gain, opt.vol, 0.1); ramp(fxBus.gain, opt.fx ? 1 : 0, 0.1); ramp(ambBus.gain, opt.amb ? 1 : 0, 0.3); ramp(musBus.gain, opt.mus ? 0.9 * opt.musVol : 0, 0.8); }
   function update(s) { const before = JSON.stringify(st); Object.assign(st, s); if (JSON.stringify(st) !== before) apply(); }
   document.addEventListener('pointerdown', () => start(), { once: false, passive: true });
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
