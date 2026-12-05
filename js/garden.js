@@ -455,14 +455,23 @@
       p.ppfdOut = wx.ppfd * lightK * (1 + (mu && mu.reflect || 0));
       p.leafCool = (sh ? sh.cool : 0) + (R.wind > 1 ? Math.min(1.5, R.wind * 0.25) : 0);
       p.shadeK = sh ? sh.shade : 0;
-      if (p.ppfdOut > 300) p.sunH = (p.sunH || 0) + 1;
+      // hardening off: out in the day, back under cover at night, part shade at first; leaves toughen to full sun over about two weeks
+      if (p.harden) {
+        const raw = p.ppfdOut; p.ppfdOut *= 0.45 + 0.4 * Math.min(1, (p.sunH || 0) / 336);
+        if (raw > 300) p.sunH = (p.sunH || 0) + 1;
+        if (T < 14) p.leafCool = T - 14; // brought in for the night
+        if ((p.sunH || 0) >= 336) { p.harden = false; S0.log(W, `${S.name} is hardened off: it can stay out day and night in full sun now.`, 'good'); }
+      } else if (p.ppfdOut > 300) p.sunH = (p.sunH || 0) + 1;
+      else if (p.ppfdOut > 150 && sh) p.sunH = (p.sunH || 0) + 0.5; // under shade cloth they still toughen, slowly
       // rain into the pot, minus what covers keep off
       if (wx.mm && p.health > 0) {
         const into = wx.mm * potArea(p.potL) * (1 - E.rain) * (1 + 0.6 * (p.leaf > 5 ? 0.5 : 0));
         const r = p.rz;
         if (p.mk !== 'hydro' && into > 0) {
-          const tot = r.water + into, keep = 1 - 0.5 * Math.max(0, tot - r.cap) / tot; p.leachedH = W.hour;
-          for (const x of ['n', 'p', 'k', 'ca']) r[x] *= keep;
+          // only the water that runs out the bottom carries food away; nitrate and potassium wash out, phosphorus and calcium mostly stay bound in soil
+          const tot = r.water + into, over = Math.max(0, tot - r.cap) / tot; if (over > 0) p.leachedH = W.hour;
+          const LK = { n: 0.3, k: 0.18, ca: 0.08, p: 0.04 }, org = /soil|living|super|compost/.test(p.mk || '') ? 0.6 : 1;
+          for (const x in LK) r[x] *= 1 - LK[x] * over * org;
           r.ph += (6.0 - r.ph) * Math.min(0.3, into / r.cap * 0.3);
           r.water = Math.min(r.cap, tot);
           
@@ -494,7 +503,11 @@
         let arrive = (C.pests[k] || 0.5) * sus * warm * fit * 0.006 * (0.4 + hash(p.id * 13 + PKEYS.indexOf(k), 5) * 1.2);
         if (k === 'mammal') arrive *= 0.3;
         const lands = hash(W.seed + h * 7 + p.id, PKEYS.indexOf(k) + 11) < arrive * (1 - prot) ? 0.12 : 0;
-        p.pests[k] = clamp(v + lands + v * 0.0026 * warm * fit * (1 - prot) - (0.0022 + prot * 0.03 + (wx.raining && k !== 'slug' ? 0.01 : 0)) * v, 0, 3);
+        // natural enemies (ladybirds, lacewings, wasps, birds) follow the pests and crash them, so outbreaks come in waves
+        p.pred = p.pred || {}; const pr = p.pred[k] || 0;
+        const eat = (k === 'mammal' || k === 'bird' ? 0 : pr * 0.012 * v);
+        p.pred[k] = clamp(pr + v * 0.0011 * (1 + E.pollin * 0.5) * (k === 'slug' ? 0.6 : 1) - pr * 0.0035 - (prot > 0.5 && !/bene/.test(Object.keys(W.sprays || {}).join()) ? pr * 0.004 : 0), 0, 3);
+        p.pests[k] = clamp(v + lands + v * 0.0026 * warm * fit * (1 - prot) * (1 - v / 2.4) - (0.0022 + prot * 0.03 + (wx.raining && k !== 'slug' ? 0.01 : 0)) * v - eat, 0, 3);
         if (p.pests[k] < 0.01) p.pests[k] = 0;
       }
       // what they cost the plant

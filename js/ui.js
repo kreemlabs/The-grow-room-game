@@ -44,6 +44,7 @@
     scissors: '<circle cx="6" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M8.5 7.5L20 18M8.5 16.5L20 6"/>',
     fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2 3-1 5M14 12c4 0 7 1 7 4 0 2-3 2-5-1M12 14c0 4-1 7-4 7-2 0-2-3 1-5M10 12c-4 0-7-1-7-4 0-2 3-2 5 1"/>',
     box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+    tray: '<rect x="3" y="12" width="18" height="7" rx="1"/><path d="M8 12v7M13 12v7M18 12v0M6 12c0-3 1-5 3-6M11 12c0-2 1-4 3-5M16 12c0-3 1-4 2-5"/>',
     sprout: '<path d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 10c0-3 2-6 7-6 0 4-3 6-7 6"/>',
     heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
     co2: '<circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/>',
@@ -303,7 +304,7 @@
     const S = SIM.species(p.sp), env = SIM.stageEnv(p), out = [], c = C();
     const d = SIM.diagnose(G, p).filter(x => x.lvl === 'bad' || x.lvl === 'warn');
     d.slice(0, 2).forEach(x => out.push([x.lvl, x.title, vague(x.body)]));
-    if (guided() && p.health > 0) {
+    if (guided() && p.health > 0 && !G.outdoor) {
       const R = G.room, has = t => d.some(x => new RegExp(t, 'i').test(x.title));
       if (R.t > env.temp[2] && !has('heat')) out.push(['warn', 'Too warm for it', `${fmt(R.t, 1)} °C is above its ${env.temp[2]} °C limit. Lower the day target, raise the light, or add an AC.`]);
       else if (R.t < env.temp[0] && !has('cold')) out.push(['warn', 'Too cold for it', `${fmt(R.t, 1)} °C is under its ${env.temp[0]} °C minimum. Raise the target or add a heater.`]);
@@ -316,6 +317,7 @@
     const h = SIM.harvestInfo(G, p);
     if (h.can && !h.dead) out.push(['good', 'Ready to harvest', h.trich ? 'Check the trichomes in the Harvest tab. Peak is mostly cloudy with some amber.' : 'Open the Harvest tab.']);
     if (p.stage === 'seedling' && !guided()) out.push(['info', 'Seedling care', 'Seedlings are delicate. Long, thin stems mean too little light; pale, curled or crispy leaves mean too much light, heat or food. Your notebook fills in as you learn what this one likes.']);
+    else if (p.stage === 'seedling' && G.outdoor) out.push(['info', 'Seedling care', 'Young seedlings scorch in full sun and get flattened by heavy rain. Give them shade cloth or a cloche for the first couple of weeks, or raise them in the Nursery and plant them out once they have a few true leaves.']);
     else if (p.stage === 'seedling') out.push(['info', 'Seedling care', `Keep light gentle (${env.ppfd[0]}–${env.ppfd[1]} PPFD: dim the light or hang it high), humidity ${env.rh[0]}–${env.rh[1]}%, and a light feed. Don't drown it.`]);
     if (p.stage === 'veg' && S.lifecycle === 'shortday') {
       const ageD = p.ageH / 24;
@@ -324,8 +326,9 @@
     }
     const trainable = (S.training || []).filter(k => SIM.TRAIN[k] && SIM.TRAIN[k].ok(p, G) && ['top', 'fim', 'lst', 'mainline', 'scrog', 'sucker', 'pinch'].includes(k));
     if (p.stage === 'veg' && trainable.length && !p.train.topped && !p.train.lst && !p.train.mainline) out.push(['info', 'Shape it now', `Veg is the time to train. Try ${trainable.slice(0, 2).map(k => SIM.TRAIN[k].label.toLowerCase()).join(' or ')} in the Train tab.`]);
-    if ((p.stage === 'flower' || p.stage === 'fruit') && S.risks.botrytis && G.room.rh > 55) out.push(['warn', 'Dry the air', `Flowering ${S.yield.part === 'flower' ? 'buds' : 'fruit'} rot in humid air. Bring RH under 50–55% with the humidity target or a dehumidifier.`]);
-    if (S.lifecycle === 'fruiting' && p.stage === 'flower' && S.photo.pollination && S.photo.pollination !== 'none' && p.pollen < 0.6) out.push(['info', 'Pollinate', S.photo.pollination === 'insect' ? 'No bees indoors: hand-pollinate in the Train tab every couple of days.' : 'Shake the flowers or run a clip fan so pollen moves.']);
+    if ((p.stage === 'flower' || p.stage === 'fruit') && S.risks.botrytis && G.room.rh > 85 && G.outdoor) out.push(['warn', 'Wet weather', `Humid, rainy weather rots ${S.yield.part === 'flower' ? 'dense buds' : 'ripening fruit'}. Keep rain off with a cover, thin inner leaves, and check daily for grey mould.`]);
+    else if ((p.stage === 'flower' || p.stage === 'fruit') && S.risks.botrytis && G.room.rh > 55 && !G.outdoor) out.push(['warn', 'Dry the air', `Flowering ${S.yield.part === 'flower' ? 'buds' : 'fruit'} rot in humid air. Bring RH under 50–55% with the humidity target or a dehumidifier.`]);
+    if (S.lifecycle === 'fruiting' && p.stage === 'flower' && S.photo.pollination && S.photo.pollination !== 'none' && p.pollen < 0.6) out.push(['info', 'Pollinate', S.photo.pollination === 'insect' && G.outdoor ? 'Bees and hoverflies do this outdoors. Flowering herbs nearby bring more of them.' : S.photo.pollination === 'insect' ? 'No bees indoors: hand-pollinate in the Train tab every couple of days.' : 'Shake the flowers or run a clip fan so pollen moves.']);
     if (!out.length) out.push(['good', 'All good', 'Conditions are on target. Let it grow, or speed time up.']);
     return out.slice(0, 4);
   }
@@ -334,7 +337,7 @@
   function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && b.dataset.t === tab)); }
   function view() {
     setDrawer(drawer);
-    $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? shortName(SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Room', shop: 'Shop', notes: 'Notebook', proc: 'Processing room', garden: 'Garden' }[tab];
+    $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? shortName(SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Room', shop: 'Shop', notes: 'Notebook', proc: 'Processing room', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
     if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
     if (tab === 'plant') v.innerHTML = (nextGoal() ? `<button class="goalbar" data-gotonotes="1">${ic('star')}<span><b>Goal: ${esc(nextGoal()[1])}</b><small>${esc(nextGoal()[2])}</small></span><em>+${nextGoal()[3]} XP</em></button>` : '') + `<div class="pots" id="pots">${potCards()}</div>` + (plantingSlot != null ? plantChooser() : plantView());
@@ -343,6 +346,7 @@
     if (tab === 'notes') v.innerHTML = notesView();
     if (tab === 'proc') v.innerHTML = procView();
     if (tab === 'garden') v.innerHTML = gardenView();
+    if (tab === 'nurs') v.innerHTML = nursView();
     placeSync();
     if (tab === 'plant' && plantingSlot == null && sel() && ptab === 'feed') tankView();
     live();
@@ -356,6 +360,7 @@
     if (tab === 'room') roomLive();
     if (tab === 'proc') procLive();
     if (tab === 'garden') gardenLive();
+    if (tab === 'nurs') nursLive();
     labTags();
     if (tab === 'notes' && notesTab === 'journal') logList();
     if (tab === 'plant' && !sheetHold) { const ps = $('#pots'); if (ps) ps.innerHTML = potCards(); }
@@ -455,9 +460,18 @@
       <h3>Nutrient status <small>in the leaves</small></h3>
       <div class="list">${['n', 'p', 'k', 'ca'].map(x => { const v = Math.min(1.2, p.st[x]); const t = v < 0.6 ? 'bad' : v < 0.8 ? 'warn' : 'good'; return `<button class="lrow nrow" data-info="stat:${x}"><span class="ltx"><b>${GD.stats[x].title}</b></span><span class="meter"><i style="width:${v / 1.2 * 100}%" class="${t}"></i></span><span class="lrt ${t}">${fmt(v * 100)}%</span><span class="chev">›</span></button>`; }).join('')}</div>
       ${window.PHENO ? phenoBlock(p, S) : ''}
+      ${window.NURSERY && p.health > 0 ? moveBlock(p, S) : ''}
       <p class="sub">Dry biomass ${fmt(p.biomass, 1)} g · leaf ${fmt(p.leaf, 1)} g${p.yieldMass > 0.05 && S.yield.part !== 'leaf' ? ` · ${S.yield.part} ${fmt(p.yieldMass, 1)} g` : ''} · ${esc(mediumName(p.medium))}${p.pot ? ', ' + esc(byId(EQUIPMENT.pots, p.pot).name) : ''}</p>`;
   }
 
+  function moveBlock(p, S) {
+    const toW = G.outdoor ? MAIN : GW(), free = SIM.slots(toW) - toW.plants.length, cutWhy = NURSERY.canCut(G, p);
+    return `<h3>Move and propagate</h3><div class="list">
+      <div class="lrow"><span class="lic">${ic(G.outdoor ? 'thermo' : 'leaf')}</span><span class="ltx"><b>${G.outdoor ? 'Bring it indoors' : 'Move it outside'}</b><small>${p.mk === 'hydro' ? 'Water-culture plants are plumbed into the tent.' : free ? (G.outdoor ? 'Into a free tent site, under your lamps and climate control.' : 'Into a free garden spot. Lamp-grown plants harden off for about two weeks.') : G.outdoor ? 'Every tent site is taken.' : 'All 4 garden spots are taken.'}</small></span><button class="btn sm pri" data-act="moveplant" ${free && p.mk !== 'hydro' ? '' : 'disabled'}>Move</button></div>
+      ${G.outdoor ? `<div class="lrow"><span class="lic ${p.harden ? 'good' : ''}">${ic('sun')}</span><span class="ltx"><b>Hardening off</b><small>${p.harden ? `Out by day in part shade, in at night. ${fmt(Math.min(100, (p.sunH || 0) / 3.36))}% hardened.` : (p.sunH || 0) >= 336 ? 'Fully used to the sun and open air.' : 'Not hardening: full sun day and night.'}</small></span><button class="btn sm ${p.harden ? 'pri' : 'ghost'}" data-act="harden">${p.harden ? 'On' : 'Off'}</button></div>` : ''}
+      <div class="lrow"><span class="lic">${ic('scissors')}</span><span class="ltx"><b>Take a cutting</b><small>${cutWhy ? esc(cutWhy) : 'A clone of this plant goes into the nursery tray to root.'}</small></span><button class="btn sm ${cutWhy ? 'ghost' : 'pri'}" data-act="takecut" ${cutWhy ? 'disabled' : ''}>Cut</button></div>
+    </div>`;
+  }
   function feedView(p) {
     const env = SIM.stageEnv(p), S = SIM.species(p.sp), f = ensureTank(p), hydro = p.mk === 'hydro';
     const [plo, phi] = S.ph[p.mk];
@@ -477,6 +491,7 @@
       <div class="actions">
         <button class="btn pri" data-act="feed">${hydro ? 'Top up reservoir' : 'Water and feed'}</button>
         <button class="btn" data-act="plain">Plain water</button>
+        ${hydro ? '' : '<button class="btn" data-act="lightfeed">Light feed (no runoff)</button>'}
         ${hydro ? '<button class="btn" data-act="change">Fresh reservoir</button>' : '<button class="btn warnb" data-act="flush">Flush</button>'}
         <button class="btn ghost" data-act="mixall">Use for all plants</button>
       </div>
@@ -1079,6 +1094,7 @@
   function sheetInfo(key) {
     if (key.startsWith('gi:')) return sheetGItem(key.slice(3));
     if (key === 'gclim') return sheetClimate();
+    if (key === 'sow') return sheetSow();
     const [kind, a, b] = key.split(':');
     if (kind === 'stat') return sheetStat(a);
     if (kind === 'train') return sheetTrain(a);
@@ -1279,7 +1295,7 @@
   }
 
   /* ---------- events ---------- */
-  document.querySelectorAll('#tabs button').forEach(b => { b.innerHTML = ic({ plant: 'sprout', room: 'thermo', shop: 'box', notes: 'clock', proc: 'flask', garden: 'leaf' }[b.dataset.t] || 'info') + `<span>${b.textContent}</span>`; });
+  document.querySelectorAll('#tabs button').forEach(b => { b.innerHTML = ic({ plant: 'sprout', room: 'thermo', shop: 'box', notes: 'clock', proc: 'flask', garden: 'leaf', nurs: 'tray' }[b.dataset.t] || 'info') + `<span>${b.textContent}</span>`; });
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (drawer && tab === b.dataset.t) { setDrawer(false); return; } tab = b.dataset.t; drawer = true; $('#view').scrollTop = 0; if (tab !== 'plant') plantingSlot = null; if (tab === 'proc') place = 'lab'; if (tab === 'room') { world = 'room'; place = 'grow'; } if (tab === 'garden') { world = 'garden'; place = 'garden'; } if (tab === 'plant') place = world === 'garden' ? 'garden' : 'grow'; syncWorld(); view(); });
   $('#strip').addEventListener('click', onClick);
   $('#coach').addEventListener('click', e => { const b = e.target.closest('[data-coach]'); if (!b) return; const st = storyStep(), k = b.dataset.coach;
@@ -1331,6 +1347,7 @@
       if (t.id === 'pickq') pickQ = t.value; else dbQ = t.value;
       const pos = t.selectionStart; view(); const n = document.getElementById(t.id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return;
     }
+    if (t.id === 'sowq') { sowQ = t.value; const pos = t.selectionStart; renderSheet(true); const n = document.getElementById('sowq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (t.id === 'nq') { nutQ = t.value; const el = $('#nres'); if (el) el.innerHTML = nutRows(nutList()); return; }
     if (t.dataset.ml != null && p) { const f = ensureTank(p), i = +t.dataset.ml; if (f.tank[i]) f.tank[i].ml = Math.max(0, Math.min(20, +t.value || 0)); tankSum(); return; }
     if (t.type !== 'range') return;
@@ -1405,6 +1422,66 @@
     if (W.C.drip) fx.push('automatic watering'); else if (E.auto) fx.push('some automatic watering'); if (E.rainwater) fx.push('free rainwater'); if (E.pollin) fx.push(`pollinators +${fmt(E.pollin * 100)}%`); if (E.drain > 0) fx.push('better drainage');
     const work = `<h3>What your gear is doing</h3><p class="sub">${fx.length ? fx.join(' · ') : 'Nothing yet: your pots are in the open.'}</p>${pk.length ? `<p class="sub">Pest protection: ${pk.map(k => `${GARDEN.PESTS[k].name.toLowerCase()} ${fmt(E.pest[k] * 100)}%`).join(' · ')}</p>` : ''}<button class="btn ghost wide" data-gshop="1">${ic('box')} Garden shop: ${GARDEN.ITEMS.length} outdoor items</button>`;
     return now + sun + fcs + pots + prot + work;
+  }
+  /* ---------- Nursery: seedlings and cuttings ---------- */
+  const NW = () => NURSERY.get(MAIN);
+  const thumbs = {};
+  function nThumb(p) {
+    if (!(window.PLANT3D && PLANT3D.ok)) return `<span class="nthumb">${ic('sprout')}</span>`;
+    const key = `${p.stage}|${Math.round(p.height)}|${p.nodes}|${p.health > 0 ? 1 : 0}|${p.cut ? Math.round((p.root || 0) * 4) : 9}`, t = thumbs[p.id];
+    if (!t || (t.key !== key && !nThumb.busy)) {
+      nThumb.busy = true;
+      try {
+        const S = SIM.species(p.sp), q = Object.assign({}, p, { stage: p.stage === 'seedling' || p.stage === 'veg' ? p.stage : 'veg', slot: 0 });
+        const sc = 56 / Math.max(5, p.height + 2), cv = PLANT3D.sprite(q, S, sc, 2, 72, 72, 6);
+        thumbs[p.id] = { key, url: cv.toDataURL('image/png') };
+      } catch (e) { thumbs[p.id] = { key, url: '' }; }
+      setTimeout(() => { nThumb.busy = false; }, 250);
+    }
+    const u = (thumbs[p.id] || {}).url;
+    return u ? `<img class="nthumb" src="${u}" alt="">` : `<span class="nthumb">${ic('sprout')}</span>`;
+  }
+  function nursView() { return `<div class="vhead"><h2>Nursery</h2><button class="sub linky" data-nsheet="sow">Sow seeds ›</button></div><div id="nursbody">${nursBody()}</div>`; }
+  function nursLive() { const el = $('#nursbody'); if (!el || sheetHold) return; const h = nursBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
+  function nursBody() {
+    const N = NW(), e = NURSERY.env(N, MAIN.hour), capN = NURSERY.cap(N), sel = N.plants.find(q => q.id === N.sel);
+    const L = N.light && NURSERY.GI(N.light), D = N.dome && NURSERY.GI(N.dome);
+    const head = `<div class="gwx"><div class="gwxl">${ic('tray', 'huge')}<div><b>${fmt(e.t, 1)}°</b><small>${N.tent ? 'Seedling tent' : 'Windowsill shelf'} · ${esc((NURSERY.GI(N.tray) || {}).name || '')}</small></div></div><div class="gwxs"><span>${ic('drop')} ${fmt(e.rh)}% RH${e.dome !== 'off' ? ` · dome ${e.dome === 'vent' ? 'vented' : 'sealed'}` : ''}</span><span>${ic('sun')} ${fmt(e.ppfd)} PPFD${L ? ` · ${N.hours} h light` : ' · daylight'}</span><span>${ic('thermo')} roots ${fmt(e.t + (N.mat ? 1.5 : 0), 1)} °C${N.mat ? ' (heat mat)' : ''}</span><span>${ic('box')} ${N.plants.length} of ${capN} cells used</span></div></div>`;
+    const tips = NURSERY.advice(N).map(([l, t, b]) => `<div class="step ${l}"><b>${esc(t)}</b><p>${esc(b)}</p></div>`).join('');
+    const cells = `<h3>Tray <small>tap a start to look after it</small></h3><div class="ncells">${Array.from({ length: capN }, (_, i) => {
+      const p = N.plants.find(q => q.slot === i); if (!p) return `<button class="ncell empty" data-nsheet="sow">${ic('plus')}<small>Sow</small></button>`;
+      const S = SIM.species(p.sp), st = NURSERY.status(N, p);
+      return `<button class="ncell ${N.sel === p.id ? 'on' : ''} ${st.lvl}" data-nsel="${p.id}">${nThumb(p)}<b>${esc(shortName(S))}</b><small>${esc(st.txt)}</small><i class="nbar"><i style="width:${p.cut ? Math.round((p.root || 0) * 100) : Math.round(p.health)}%"></i></i></button>`;
+    }).join('')}</div>`;
+    let detail = '';
+    if (sel) {
+      const S = SIM.species(sel.sp), st = NURSERY.status(N, sel), tent = MAIN, gw = GW();
+      const free = W => SIM.slots(W) - W.plants.length;
+      detail = `<div class="card ndet"><div class="gph"><b>${esc(S.name)}</b><small>${esc(st.txt)} · ${fmt(sel.height, 1)} cm · ${sel.nodes} node${sel.nodes > 1 ? 's' : ''} · health ${fmt(sel.health)}%${sel.motherId ? ' · clone' + (sel.gelled ? ', rooting gel' : '') : ''}</small></div>
+        ${sel.cut ? `<p class="sub">Roots ${fmt((sel.root || 0) * 100)}% formed. Cuttings drink through their leaves until roots grow, so keep the air humid and the light gentle.</p>` : `<p class="sub">${st.lvl === 'good' ? 'Roots are filling the plug. Pot it up now or it will stall.' : 'Pot it up when roots fill the plug, or earlier into a small pot.'}</p>`}
+        ${sel.health > 0 && !sel.cut ? `<div class="row wrap"><button class="btn pri sm" data-ntp="room" ${free(tent) ? '' : 'disabled'}>${ic('thermo')} Into the tent${free(tent) ? '' : ' (full)'}</button><button class="btn pri sm" data-ntp="garden" ${free(gw) ? '' : 'disabled'}>${ic('leaf')} Into the garden${free(gw) ? '' : ' (full)'}</button></div><p class="sub">Potted into ${esc(byId(EQUIPMENT.media, nMed()).name.toLowerCase())} in a ${esc(byId(EQUIPMENT.pots, pickPot).name.toLowerCase())} (the medium and pot you last picked). Garden plants harden off for about two weeks.</p>` : ''}
+        <div class="row wrap">${window.PLANT3D && PLANT3D.ok && sel.health > 0 ? `<button class="btn ghost sm" data-ninsp="${sel.id}">${ic('search')} Inspect</button>` : ''}<button class="btn ghost sm" data-nrm="${sel.id}">${sel.health > 0 ? 'Discard' : 'Remove'}</button></div></div>`;
+    }
+    const domeCtl = D ? `<div class="lrow"><span class="lic">${ic('drop')}</span><span class="ltx"><b>Humidity dome</b><small>${esc(D.name)}</small></span><span class="seg">${[['off', 'Off'], ['vent', 'Vented'], ['on', 'Sealed']].map(([k, n]) => `<button class="${N.domeMode === k ? 'on' : ''}" data-ndome="${k}">${n}</button>`).join('')}</span></div>${N.domeMode === 'vent' ? `<div class="lrow"><span class="lic">${ic('wind')}</span><span class="ltx"><b>Vents open</b><small>${D.vent ? 'twist vents' : 'lid propped open'}</small></span><span class="seg">${[0.25, 0.5, 0.75].map(v => `<button class="${Math.abs(N.vent - v) < 0.01 ? 'on' : ''}" data-nvent="${v}">${v * 100}%</button>`).join('')}</span></div>` : ''}` : '';
+    const lightCtl = L ? `<div class="lrow"><span class="lic">${ic('sun')}</span><span class="ltx"><b>${esc(L.name)}</b><small>hours of light per day</small></span><span class="seg">${[16, 18, 20, 24].map(h => `<button class="${N.hours === h ? 'on' : ''}" data-nhours="${h}">${h}</button>`).join('')}</span></div>${L.dim ? `<div class="lrow"><span class="lic">${ic('gauge')}</span><span class="ltx"><b>Dimmer</b><small>about ${fmt(L.ppfd * N.dimP / 100 * (N.tent ? 1.15 : 1))} PPFD · cuttings 100–200, seedlings 200–350</small></span><span class="seg">${[30, 60, 100].map(v => `<button class="${N.dimP === v ? 'on' : ''}" data-ndim="${v}">${v}%</button>`).join('')}</span></div>` : ''}` : '';
+    const ctl = domeCtl || lightCtl ? `<h3>Controls</h3><div class="list">${domeCtl}${lightCtl}</div>` : '';
+    const cutFrom = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p])).filter(([, p]) => p.health > 0);
+    const cuts = `<h3>Take cuttings <small>clones keep the mother's genetics</small></h3><div class="list">${cutFrom.length ? cutFrom.map(([W, p]) => { const S = SIM.species(p.sp), why = NURSERY.canCut(W, p); return `<div class="lrow"><span class="lic">${ic(W.outdoor ? 'leaf' : 'thermo')}</span><span class="ltx"><b>${esc(shortName(S))}</b><small>${W.outdoor ? 'garden spot' : 'tent site'} ${p.slot + 1} · ${why ? esc(why) : `roots in about ${NURSERY.cloneDays(S)} days${N.gel > 0 ? ' · rooting gel ready' : ''}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-ncut="${W.outdoor ? 'g' : 'r'}:${p.id}" ${why ? 'disabled' : ''}>${ic('scissors')} Cut</button></div>`; }).join('') : '<p class="sub">Grow a plant in the tent or garden first. Take cuttings while it is in veg.</p>'}</div>`;
+    const gear = `<h3>Propagation gear</h3><div class="list">${NURSERY.GEAR.filter(g => g.cost || g.id !== 'cups').map(g => {
+      const own = g.slot === 'gel' ? N.gel > 0 : NURSERY.owns(N, g.id), using = N.tray === g.id || N.dome === g.id || N.light === g.id || (g.id === 'mat' && N.mat) || (g.id === 'stent' && N.tent);
+      const btn = g.slot === 'gel' ? `<button class="btn sm pri" data-nbuy="${g.id}" ${MAIN.money >= g.cost ? '' : 'disabled'}>${N.gel > 0 ? N.gel + ' left · ' : ''}${money(g.cost)}</button>` : own ? `<button class="btn sm ${using ? 'pri' : 'ghost'}" data-nbuy="${g.id}">${using ? (g.slot === 'tray' || g.slot === 'dome' ? 'In use' : 'On') : g.slot === 'tray' || g.slot === 'dome' ? 'Use' : 'Off'}</button>` : `<button class="btn sm pri" data-nbuy="${g.id}" ${MAIN.money >= g.cost ? '' : 'disabled'}>${money(g.cost)}</button>`;
+      return `<div class="lrow"><span class="lic ${using ? 'good' : ''}">${ic({ tray: 'tray', dome: 'drop', mat: 'thermo', light: 'sun', tent: 'tent', gel: 'flask' }[g.slot])}</span><span class="ltx"><b>${esc(g.name)}</b><small>${esc(g.desc)}</small></span>${btn}</div>`;
+    }).join('')}</div>`;
+    return head + tips + cells + detail + ctl + cuts + gear;
+  }
+  const nMed = () => { const m = byId(EQUIPMENT.media, pickMed); return m && m.kind !== 'hydro' ? pickMed : 'coco'; };
+  let sowQ = '';
+  function sheetSow() {
+    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).slice(0, 60);
+    return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}
+      <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
+      ${sowQ ? '' : catBar(pickCat, 'pcat')}
+      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}${s.growth.startMass > 3 ? ' · sold as a young plant' : ''}</small></span><button class="btn sm pri" data-nsow="${s.id}" ${free > 0 && MAIN.money >= s.seedCost + 0.5 ? '' : 'disabled'}>$${fmt(s.seedCost + 0.5, s.seedCost % 1 ? 2 : 1)}</button></div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
   }
   function sheetClimate() {
     const W = GW(), C = GARDEN.climate(W), si = GARDEN.sunInfo(W);
@@ -1507,7 +1584,7 @@
   function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); $('#inspect').hidden = true; insp = null; }
   function inspLive() {
     if (!insp) return;
-    const p = G.plants.find(x => x.id === insp.id);
+    const p = G.plants.find(x => x.id === insp.id) || (MAIN.nursery && MAIN.nursery.plants.find(x => x.id === insp.id));
     if (!p) { closeInspect(); return; }
     const k = inspKey(p);
     if (k !== insp.key) { insp.key = k; PLANT3D.inspectUpdate(p); const S = SIM.species(p.sp); $('#inspect .ititle small').textContent = inspStats(p); const hp = $('#inspect .ihealth'); if (hp && !hp.hidden) hp.innerHTML = inspHealth(p); }
@@ -1566,6 +1643,18 @@
     if (d.rsel2) { recSel.u2 = +d.rsel2; renderSheet(true); return; }
     if (d.gshop) { tab = 'shop'; shopCat = 'garden'; gCat = d.gshop === '1' ? gCat : d.gshop; syncWorld(); view(); return; }
     if (d.gspray) { const W = GW(), x = GARDEN.ITEM(d.gspray), err = GARDEN.use(W, d.gspray); if (err) toast(err, 'bad'); else { toast(x.bene ? `Released ${x.name.toLowerCase()} into the garden.` : `Sprayed the garden with ${x.name.toLowerCase()}.`, 'good'); if (window.SFX) SFX.play('spray'); } view(); return; }
+    if (d.nsheet) { sowQ = ''; info(d.nsheet); return; }
+    if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
+    if (d.nsel) { const N = NW(); N.sel = N.sel === +d.nsel ? null : +d.nsel; view(); return; }
+    if (d.ndome) { NW().domeMode = d.ndome; view(); return; }
+    if (d.nvent) { NW().vent = +d.nvent; view(); return; }
+    if (d.nhours) { NW().hours = +d.nhours; view(); return; }
+    if (d.ndim) { NW().dimP = +d.ndim; view(); return; }
+    if (d.nbuy) { const err = NURSERY.buy(MAIN, d.nbuy); if (err) toast(err, 'bad'); else snd('buy'); view(); return; }
+    if (d.nrm) { const N = NW(), q = N.plants.find(x => x.id === +d.nrm); if (q) NURSERY.remove(MAIN, q); view(); return; }
+    if (d.ninsp) { const q = NW().plants.find(x => x.id === +d.ninsp); if (q) openInspect(q, NW()); return; }
+    if (d.ncut) { const [w, id] = d.ncut.split(':'), W = w === 'g' ? GW() : MAIN, q = W.plants.find(x => x.id === +id); const r = q ? NURSERY.cut(MAIN, W, q) : 'Plant not found'; if (typeof r === 'string') toast(r, 'bad'); else { toast('Cutting taken and set in the tray.', 'good'); snd('snip'); } view(); return; }
+    if (d.ntp) { const N = NW(), q = N.plants.find(x => x.id === N.sel); if (!q) return; const toW = d.ntp === 'garden' ? GW() : MAIN; const r = NURSERY.transplant(MAIN, q, toW, nMed(), pickPot); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Transplanted into ${toW.outdoor ? 'the garden' : 'the tent'}.`, 'good'); snd('water'); } view(); return; }
     if (d.gbuy) { const W = GW(), x = GARDEN.ITEM(d.gbuy); if (!G.opt.sandbox && (x.tier || 1) > level()) { toast(`Unlocks at grower level ${x.tier}.`, 'bad'); return; } const err = GARDEN.buy(W, d.gbuy); if (err) toast(err, 'bad'); else { toast(`Bought ${x.name}.${x.slot ? ' Use it from the Garden panel.' : ''}`, 'good'); if (window.SFX) SFX.play('buy'); } renderSheet(true); view(); return; }
     if (d.gcat) { gCat = d.gcat; view(); return; }
     if (d.pstart) { const err = PROC.start(G, recSel.rid, recSel.u, recSel.g, PROC.recipe(recSel.rid).in2 ? recSel.u2 : null); if (err) { toast(err, 'bad'); return; } toast(`${PROC.recipe(recSel.rid).name} started.`, 'good'); closeSheet(); tab = 'proc'; procTab = 'store'; place = 'lab'; drawer = true; view(); return; }
@@ -1582,7 +1671,7 @@
     if (d.pickclose) { pickSp = d.pickclose; closeSheet(); view(); return; }
     if (d.setmed) { pickMed = d.setmed; closeSheet(); view(); return; }
     if (d.setpot) { pickPot = d.setpot; closeSheet(); view(); return; }
-    if (d.pcat) { pickCat = d.pcat; view(); return; }
+    if (d.pcat) { pickCat = d.pcat; view(); renderSheet(true); return; }
     if (d.dcat) { dbCat = d.dcat; view(); return; }
     if (d.scat) { shopCat = d.scat; view(); return; }
     if (d.tier) { shopTier = d.tier; view(); return; }
@@ -1659,6 +1748,10 @@
       case 'lightrec': if (p && !G.outdoor) { sflag('lightrec'); const r = lightRec(p), c = r.c, S = SIM.species(p.sp); if (c) { c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
       case 'scale': if (p) { const env = SIM.stageEnv(p); scaleTank(ensureTank(p), (env.ec[0] + env.ec[1]) / 2); tankView(); } break;
       case 'feed': if (p) { snd('water'); sflag('fed'); const r = recipeOf(p); SIM.water(G, p, r); toast(`${p.mk === 'hydro' ? 'Reservoir topped up' : 'Watered to runoff'} at EC ${fmt(r.ec, 1)}, pH ${fmt(r.ph, 1)}.`, 'good'); live(); } break;
+      case 'moveplant': if (p) { const fromW = G, toW = G.outdoor ? MAIN : GW(); const r = NURSERY.move(MAIN, p, fromW, toW); if (typeof r === 'string') { toast(r, 'bad'); break; } world = toW.outdoor ? 'garden' : 'room'; place = toW.outdoor ? 'garden' : 'grow'; syncWorld(); G.sel = r.id; focus = r.slot; toast(toW.outdoor ? 'Moved outside.' : 'Brought indoors.', 'good'); view(); } break;
+      case 'lightfeed': if (p) { snd('water'); const r = Object.assign({}, recipeOf(p), { light: true }); SIM.water(G, p, r); toast(`Fed a small dose at EC ${fmt(r.ec, 1)} without soaking the pot.`, 'good'); live(); } break;
+            case 'harden': if (p) { p.harden = !p.harden; view(); } break;
+      case 'takecut': if (p) { const r = NURSERY.cut(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast('Cutting set in the nursery tray. Open Nursery to watch it root.', 'good'); } view(); } break;
       case 'plain': if (p) { snd('water'); const keep = JSON.parse(JSON.stringify(p.lastFeed)); const w = WATER[keep.water || 'ro']; SIM.water(G, p, { ec: w.ec, ph: keep.ph, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }); p.lastFeed = keep; toast('Plain water given.'); live(); } break;
       case 'flush': if (p) { snd('water'); const keep = JSON.parse(JSON.stringify(p.lastFeed)); SIM.water(G, p, { ec: 0, ph: keep.ph, formula: 'grow', flush: true }); p.lastFeed = keep; toast('Flushed with three pot volumes of plain water.'); live(); } break;
       case 'change': if (p) { snd('water'); SIM.water(G, p, recipeOf(p, { change: true })); toast('Fresh reservoir mixed.'); live(); } break;

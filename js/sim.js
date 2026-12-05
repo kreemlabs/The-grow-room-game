@@ -168,6 +168,14 @@
   }
   function rzEC(p) { const r = p.rz; return r.water > 0.05 ? (r.n + r.p + r.k + r.ca) / r.water : 9.9; }
 
+  // degrees below zero a species survives without damage
+  function frostHardy(S) {
+    const id = S.id;
+    if (/garlic|chive|kale|spinach|parsley|pea_|carrot|leek|onion|brassica|cabbage/.test(id)) return 5;
+    if (/lettuce|strawberry|cilantro|mint|lemon_balm|chamomile|calendula|yarrow|lavender|feverfew|echinacea|thyme|sage|oregano|dill|blueberry|fig|hops/.test(id)) return 3;
+    if (/potato|cannabis|bean|beet/.test(id)) return 0.5;
+    return 0;
+  }
   function stepPlant(G, p, on, ppfd45) {
     const S = species(p.sp), env = stageEnv(p), R = G.room, cell = cellOf(G, p.slot) || newCell(null, 0), L = lightModel(cell) || { radiant: 0 };
     const gr = S.growth, C = G.C || cap(G), A = cellArea(G);
@@ -175,12 +183,13 @@
     p.ageH++; p.stageH++;
     const top = potH(p) + p.height;
     const out = !!G.outdoor;
-    const dist = out ? 999 : Math.max(2, cell.height - 10 - top);
+    const nurs = !!G.nurs; // nursery shelf: the station sets each plant's light itself
+    const dist = out || nurs ? 999 : Math.max(2, cell.height - 10 - top);
     p.dist = dist;
-    const ppfd = out ? (p.ppfdOut || 0) : on ? ppfdAt(ppfd45, dist) : 0;
+    const ppfd = out || nurs ? (p.ppfdOut || 0) : on ? ppfdAt(ppfd45, dist) : 0;
     p.ppfd = ppfd;
     p.dliAcc += ppfd * 0.0036;
-    const leafT = out ? R.t + ppfd / 2000 * 2.4 - (p.rz.water / p.rz.cap > 0.3 ? ppfd / 2000 * 1.2 : 0) - (p.leafCool || 0) - (on ? 0 : 0.6) : R.t + (on ? L.radiant * clamp(45 / Math.max(dist, 8), 0, 4) * 0.9 - 0.8 : -0.3);
+    const leafT = nurs ? R.t + ppfd / 2000 * 1.5 - 0.3 : out ? R.t + ppfd / 2000 * 2.4 - (p.rz.water / p.rz.cap > 0.3 ? ppfd / 2000 * 1.2 : 0) - (p.leafCool || 0) - (on ? 0 : 0.6) : R.t + (on ? L.radiant * clamp(45 / Math.max(dist, 8), 0, 4) * 0.9 - 0.8 : -0.3);
     p.leafT = leafT;
     const vpd = Math.max(0, svp(leafT) - svp(R.t) * R.rh / 100);
     p.vpd = vpd;
@@ -215,7 +224,7 @@
     const la = p.leaf * gr.sla;
     const absA = foot * (1 - Math.exp(-0.85 * la / foot));
     const eff = ppfd > 1 ? gr.lue * (gr.isat / ppfd) * (1 - Math.exp(-ppfd / gr.isat)) : 0;
-    const gross = ppfd * 0.0036 * absA * eff * fT * fV * fC * fW * fN * fH * recov * trainMul * fRoot * (C.fr && on ? 1.04 : 1);
+    const gross = ppfd * 0.0036 * absA * eff * fT * fV * fC * fW * fN * fH * (p.fS || 1) * recov * trainMul * fRoot * (C.fr && on ? 1.04 : 1);
     const resp = 0.0003 * (p.leaf + 0.25 * (p.biomass - p.leaf)) * Math.pow(2, (R.t - 20) / 10);
     const net = gross - resp;
 
@@ -277,7 +286,7 @@
       else if (on) p.st[x] += (clamp(avail, 0, 1.1) - p.st[x]) * 0.004;
     }
     // living soil mineralises nutrients for the first weeks
-    if (p.mk === 'soil' && p.ageH < 24 * 40) { const m = 0.0045 * (1 - p.ageH / (24 * 40)); p.rz.n += m * 0.4; p.rz.p += m * 0.15; p.rz.k += m * 0.3; p.rz.ca += m * 0.15; }
+    if (p.mk === 'soil' && p.ageH < 24 * 70) { const m = 0.0055 * (1 - p.ageH / (24 * 70)); p.rz.n += m * 0.4; p.rz.p += m * 0.15; p.rz.k += m * 0.3; p.rz.ca += m * 0.15; }
     // pH drift
     const drift = p.mk === 'soil' ? (6.5 - p.rz.ph) * 0.004 : p.mk === 'coco' ? 0.0008 : 0.0045 * (net > 0 ? 1 : 0.2);
     p.rz.ph = clamp(p.rz.ph + drift, 3.5, 8.5);
@@ -290,7 +299,8 @@
     const ec = rzEC(p);
     if (T > tmax + 1 + (out ? 2 : 0)) s.heat = (T - tmax - 1 - (out ? 2 : 0)) / 6;
     if (T < tmin - (out ? 6 : 2)) s.cold = (tmin - (out ? 6 : 2) - T) / (out ? 10 : 5); // outdoor plants ride out cool nights
-    if (T < 0) s.frost = 1.5 + -T * 0.6;
+    const hardy = frostHardy(S); // greens, peas, alliums and strawberries ride out light frost
+    if (T < -hardy) s.frost = 1.5 + (-hardy - T) * 0.6;
     if (p.pestDmg > 0.02) s.pest = p.pestDmg;
     const dmg = env.ppfd[2] * (1 + 0.3 * Math.max(0, co2b)) * (out ? 1.35 + 0.65 * Math.min(1, (p.sunH || 0) / 336) : 1); // sun-grown leaves harden off over about two weeks
     if (ppfd > dmg) s.light = Math.min(1, (ppfd / dmg - 1) * 2);
@@ -320,7 +330,7 @@
       const dense = clamp(p.yieldMass / 40, 0.2, 1.5);
       p.mold += R.rh > 60 ? (R.rh - 60) / 100 * S.risks.botrytis * dense * air * defol * pruneMold * 0.6 : -0.02;
       p.mold = Math.max(0, p.mold);
-      if (p.mold > 3) { p.yieldMass *= 0.82; p.mold = 1.2; log(G, `${S.name}: grey mould (Botrytis) in the ${S.yield.part === 'flower' ? 'colas' : 'fruit'}. Lost about 18% of the crop. Drop RH below 55% and add airflow.`, 'bad'); }
+      if (p.mold > 3) { p.yieldMass *= 0.82; p.mold = 0.2; log(G, `${S.name}: grey mould (Botrytis) in the ${S.yield.part === 'flower' ? 'colas' : 'fruit'}. Lost about 18% of the crop. Drop RH below 55% and add airflow.`, 'bad'); }
     }
     if (S.risks.mildew) {
       const swing = R.rh > 62 && !on ? 1 : 0;
@@ -355,9 +365,19 @@
     for (const k in p.fx) if (p.fx[k] > 0) p.fx[k]--;
     if (C.uvb && on && (p.stage === 'flower')) { p.uv = (p.uv || 0) + 1; if (cell.hours > 0 && p.uv > 24 * 25) s.uv = 0.05; }
     else if (C.uv && on && p.stage === 'flower') p.uv = (p.uv || 0) + 0.5;
-    const tot2 = total * (p.fx.silica > 0 ? 0.8 : 1);
-    if (tot2 > 0.05) p.health = Math.max(0, p.health - tot2 * 0.55);
-    else p.health = Math.min(100, p.health + 0.18 * (p.fx.kelp > 0 ? 1.6 : 1));
+    // Real plants slow down long before they die. Mild stress (a cool night, some pests, a deficiency, heat) cuts
+    // growth and holds the plant's condition down; only severe or lethal stress (frost, drowning, drying out,
+    // root rot, extreme heat or cold, a heavy infestation) actually damages it.
+    const LETHAL = { frost: 1, rootrot: 1, hypoxia: 1, overwater: 1 };
+    let mild = 0, harm = 0;
+    for (const k in s) { const v = s[k]; if (LETHAL[k] || (k === 'drought' && v >= 1)) harm += v; else { mild += Math.min(v, 1); harm += Math.max(0, v - 1) * 0.8; } }
+    const sil = p.fx.silica > 0 ? 0.8 : 1;
+    harm *= sil; mild *= sil;
+    p.fS = 1 / (1 + mild * 1.1); // growth multiplier next hour
+    const ceil = clamp(100 - mild * 55, 35, 100);
+    if (harm > 0.02) p.health = Math.max(0, p.health - harm * 0.55);
+    else if (p.health > ceil) p.health = Math.max(ceil, p.health - 0.12);
+    else p.health = Math.min(ceil, p.health + 0.18 * (p.fx.kelp > 0 ? 1.6 : 1));
     if (blooming) { p.flowerHealth += p.health; p.flowerHours++; }
     if (!p.flopped && !p.train.staked && !C.stake && !p.train.scrog && p.stage === 'flower' && p.yieldMass > 70 * Math.max(1, p.colas / 2)) { p.flopped = true; p.yieldMass *= 0.94; p.health -= 4; log(G, `${S.name}: heavy colas flopped over and some stems kinked. Stake them or use yo-yos. Lost about 6%.`, 'warn'); }
     if (p.health <= 0) log(G, `${S.name} in slot ${p.slot + 1} has died. Check its last issues in the plant panel.`, 'bad');
@@ -421,6 +441,15 @@
       if (recipe.change || r.water < 0.2) { for (const x in c) r[x] = c[x] * r.cap; r.water = r.cap; r.ph = ph; }
       else { const add = r.cap - r.water; for (const x in c) r[x] += c[x] * add; r.ph = (r.ph * r.water + ph * add) / r.cap; r.water = r.cap; }
     } else {
+      if (recipe.light) { // a small top-up dose: no runoff, so food goes in without drowning wet roots
+        const V = Math.max(0.05, Math.min(r.cap * 0.25, r.cap - r.water));
+        for (const x in c) r[x] += V * c[x];
+        r.ph += ((r.ph * r.water + ph * V) / (r.water + V) - r.ph) * (1 - M.buffer);
+        r.water = Math.min(r.cap, r.water + V); p.lastLitres = V;
+        if (recipe.cost && G) { const cc = recipe.cost * V; G.money -= cc; G.nutSpend = (G.nutSpend || 0) + cc; }
+        if (!auto) log(G, `${species(p.sp).name}: light feed, ${V.toFixed(1)} L at EC ${ec.toFixed(1)}.`);
+        return;
+      }
       const V = r.cap * (recipe.flush ? 3 : 1.25) - (recipe.flush ? 0 : r.water * 0.5);
       p.lastLitres = V;
       const tot = r.water + V, keep = Math.min(1, r.cap / tot);
@@ -536,6 +565,7 @@
     const on = stepRoom(G);
     for (const p of G.plants) { const c = cellOf(G, p.slot), lit = cellOn(G, p.slot); p.lit = lit; p.ppfd45 = lit ? cellPPFD45(G, c) : 0; stepPlant(G, p, lit, p.ppfd45); }
     if (G.garden && window.GARDEN) GARDEN.step(G);
+    if (G.nursery && window.NURSERY) NURSERY.step(G);
     G.hour++;
     if (window.PROC) PROC.tick(G);
   }
@@ -545,9 +575,9 @@
     const S = species(p.sp), env = stageEnv(p), out = [], s = p.stress, R = G.room, hrs = (cellOf(G, p.slot) || { hours: 0 }).hours;
     const add = (lvl, title, body) => out.push({ lvl, title, body });
     if (p.health <= 0) { add('bad', 'Dead', 'This plant is gone. Remove it to free the slot.'); return out; }
-    if (s.heat) add('bad', 'Heat stress', `Leaf surface is ${p.leafT.toFixed(1)} °C, above the ${env.temp[2]} °C limit. Leaves curl upward ("taco"). Raise the light, dim it, or vent harder.`);
-    if (s.cold) add('warn', 'Cold stress', `${R.t.toFixed(1)} °C is below ${env.temp[0]} °C. Growth stalls; purple stems. Add a heater or raise the night setpoint.`);
-    if (s.light) add('bad', p.dist < 8 ? 'Light touching canopy' : 'Light bleaching', `PPFD at the tops is ${Math.round(p.ppfd)}, above the ${env.ppfd[2]} this stage tolerates. Upper leaves bleach white. Raise the fixture or dim it.`);
+    if (s.heat) add('bad', 'Heat stress', `Leaf surface is ${p.leafT.toFixed(1)} °C, above the ${env.temp[2]} °C limit. Leaves curl upward ("taco"). ${G.outdoor ? 'Give it afternoon shade cloth, mulch the pot, water early, or move it indoors.' : 'Raise the light, dim it, or vent harder.'}`);
+    if (s.cold) add('warn', 'Cold stress', `${R.t.toFixed(1)} °C is below ${env.temp[0]} °C. Growth stalls; purple stems. ${G.outdoor ? 'Cover it with fleece at night, move it under a cloche or greenhouse, or bring it indoors.' : 'Add a heater or raise the night setpoint.'}`);
+    if (s.light) add('bad', p.dist < 8 ? 'Light touching canopy' : 'Light bleaching', `PPFD at the tops is ${Math.round(p.ppfd)}, above the ${env.ppfd[2]} this stage tolerates. Upper leaves bleach white. ${G.outdoor ? 'Shade cloth over the hottest hours helps while it hardens to full sun.' : 'Raise the fixture or dim it.'}`);
     if (s.drought) add('bad', 'Wilting', 'The medium is nearly dry. Water now.');
     if (s.overwater) add('warn', 'Overwatered', 'The soil has stayed soggy for days, so roots are short of oxygen. Leaves droop and feel heavy. Let it dry to about 40% before watering again.');
     if (s.hypoxia) add('bad', 'Roots suffocating', 'Deep water culture needs an air pump and stones. Buy one in the shop.');
@@ -561,8 +591,8 @@
         add(p.st[x] < 0.6 ? 'bad' : 'warn', `${names[x]} deficiency`, `${symptom[x]} ${lock ? `Root-zone pH ${p.rz.ph.toFixed(1)} is outside ${lo}–${hi} for ${p.mk}, so it's locked out: fix pH, don't add more food.` : `The root zone is running low. Feed at EC ${env.ec[0]}–${env.ec[1]}.`}`);
       }
     }
-    if (p.mold > 1.5) add('bad', 'Botrytis risk high', `RH ${Math.round(R.rh)}% with dense ${S.yield.part === 'flower' ? 'colas' : 'fruit'}. Bring RH under 55%, add a circulation fan, defoliate.`);
-    if (s.mildew) add('warn', 'Powdery mildew', 'White powder on leaves, from humid nights and still air. Lower night RH and move air.');
+    if (p.mold > 1.5) add('bad', 'Botrytis risk high', `RH ${Math.round(R.rh)}% with dense ${S.yield.part === 'flower' ? 'colas' : 'fruit'}. ${G.outdoor ? 'Keep rain off with a cover, thin inner leaves for airflow, space the pots and cut out any grey buds.' : 'Bring RH under 55%, add a circulation fan, defoliate.'}`);
+    if (s.mildew) add('warn', 'Powdery mildew', G.outdoor ? 'White powder on leaves, from humid nights and shade. Space the pots, prune for airflow, give it morning sun and spray milk or sulphur.' : 'White powder on leaves, from humid nights and still air. Lower night RH and move air.');
     if (p.tipburn > 0.2) add('warn', 'Tipburn', 'Inner leaf edges browning: calcium can\'t reach fast-growing leaves. Add airflow and keep RH 50–70%.');
     if (p.ber > 0.05) add('warn', 'Blossom-end rot', `${Math.round(p.ber * 100)}% of fruit has black, sunken ends. Keep moisture even and calcium up.`);
     if (p.hermie) add('warn', 'Hermaphrodite', 'Stress made this plant grow male flowers. Expect some seeds and lower quality.');
@@ -571,10 +601,10 @@
     if (!G.outdoor && !cellOf(G, p.slot)) add('bad', 'No light over this pot', 'This site has no fixture, so the plant is in the dark. Hang a light from the Light tab.');
     if (!G.outdoor && p.lit && p.ppfd < env.ppfd[0] && p.stage !== 'seedling') add('warn', 'Not enough light', `PPFD ${Math.round(p.ppfd)} is under the ${env.ppfd[0]} minimum. The plant stretches and stays thin. Lower the light or turn it up.`);
     const vd = p.vpd < env.vpd[0] ? 'low' : p.vpd > env.vpd[1] ? 'high' : '';
-    if (vd && G.room.on) add('info', `VPD ${vd}`, `Leaf VPD is ${p.vpd.toFixed(2)} kPa; this stage likes ${env.vpd[0]}–${env.vpd[1]}. ${vd === 'low' ? 'Air is too wet for its temperature: transpiration slows.' : 'Air is too dry: stomata close to save water.'}`);
+    if (vd && G.room.on && !G.outdoor) add('info', `VPD ${vd}`, `Leaf VPD is ${p.vpd.toFixed(2)} kPa; this stage likes ${env.vpd[0]}–${env.vpd[1]}. ${vd === 'low' ? 'Air is too wet for its temperature: transpiration slows.' : 'Air is too dry: stomata close to save water.'}`);
     if (S.lifecycle === 'shortday' && p.stage === 'veg' && hrs <= S.photo.critical && p.stageH / 24 < S.photo.minVegDays) add('info', 'Too young to flower', 'Photoperiod plants need a juvenile phase before they respond to 12/12.');
     if (S.lifecycle === 'auto' && hrs <= 13) add('info', 'Wasted light', 'Autoflowers do not need 12/12. Run 18/6 or 20/4 for bigger yields.');
-    if (S.lifecycle === 'fruiting' && p.stage === 'flower' && p.pollen < 0.5 && !(G.C && G.C.air)) add('info', 'Poor pollination', 'No airflow to move pollen. Pollinate by hand or buy a clip fan.');
+    if (S.lifecycle === 'fruiting' && p.stage === 'flower' && p.pollen < 0.5 && !G.outdoor && !(G.C && G.C.air)) add('info', 'Poor pollination', 'No airflow to move pollen. Pollinate by hand or buy a clip fan.');
     if (S.id === 'tomato_cherry' && p.stage !== 'seedling' && G.hour - p.train.suckerH > 24 * 9) add('info', 'Suckers running wild', 'Side shoots are stealing energy. Prune suckers weekly.');
     if (p.recoverH > 0) add('info', 'Recovering', `Healing from training: about ${Math.ceil(p.recoverH / 24)} day(s) of slower growth.`);
     if (!out.length) add('good', 'Thriving', 'Everything is in range for this stage.');
