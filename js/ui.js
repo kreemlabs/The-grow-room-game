@@ -14,7 +14,7 @@
   let place = 'grow', procTab = 'store', recSel = null;
   let MAIN = null, world = 'room', gCat = 'shade';
   /* the garden is a second small world sharing money, store and clock with the tent (garden.js) */
-  const GW = () => { if (!MAIN) return G; if (!MAIN.garden) GARDEN.create(MAIN, 'kl'); else if (!MAIN.garden.main) GARDEN.link(MAIN); const W = MAIN.garden; if (!W.C) W.C = SIM.cap(W); if (!W.wx) W.wx = GARDEN.wxHour(W, W.hour); return W; };
+  const GW = () => { if (!MAIN) return G; if (!MAIN.garden) { GARDEN.create(MAIN, 'kl'); GARDEN.refresh(MAIN); } else if (!MAIN.garden.main) GARDEN.link(MAIN); const W = MAIN.garden; if (!W.C) W.C = SIM.cap(W); if (!W.wx) W.wx = GARDEN.wxHour(W, W.hour); return W; };
   const SW = () => world === 'garden' && place !== 'lab' ? GW() : MAIN;
   function syncWorld() { G = world === 'garden' && (tab === 'plant' || tab === 'garden') ? GW() : MAIN; if (!G.plants.some(p => p.id === G.sel)) { const q = G.plants.find(x => x.slot === focus) || G.plants[0]; G.sel = q ? q.id : null; if (q) focus = q.slot; } }
   function setMain(g) { MAIN = G = g; world = 'room'; if (g.garden) GARDEN.link(g); }
@@ -382,9 +382,10 @@
     return `<div class="vhead"><h2>What to grow in site ${plantingSlot + 1}?</h2>${G.plants.length ? '<button class="btn ghost sm" data-act="cancelplant">Cancel</button>' : ''}</div>
       <input id="pickq" class="search" type="search" placeholder="Search ${PLANTS.length} plants: habanero, durian, CBD, basil…" value="${esc(pickQ)}" autocomplete="off">
       ${pickQ ? '' : catBar(pickCat, 'pcat')}
-      <div class="list plist">${list.map(s => { const [dl, dt] = difficulty(s); return `<button class="lrow ${pickSp === s.id ? 'on' : ''}" data-pick="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin)} · ${esc(timeToHarvest(s))}</small></span><span class="lrt">${pill(dl, dt)}<em>$${s.seedCost}</em></span></button>`; }).join('') || '<p class="sub">No match.</p>'}</div>
+      <div class="list plist">${list.map(s => { const [dl, dt] = G.outdoor ? (sz => [sz.tag, sz.lvl])(GARDEN.season(G, s)) : difficulty(s); return `<button class="lrow ${pickSp === s.id ? 'on' : ''}" data-pick="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin)} · ${esc(timeToHarvest(s))}</small></span><span class="lrt">${pill(dl, dt)}<em>$${s.seedCost}</em></span></button>`; }).join('') || '<p class="sub">No match.</p>'}</div>
       ${S ? `<div class="pickbar">
         <div class="pickhead"><div><b>${esc(S.name)}</b><div class="sub"><i>${esc(S.latin)}</i></div></div><div class="row"><button class="btn ghost sm" data-info="plant:${S.id}">${ic('info')} About</button><button class="btn ghost sm" data-act="unpick" aria-label="Close">×</button></div></div>
+        ${G.outdoor ? (sz => `<div class="step ${sz.lvl === 'good' ? 'good' : sz.lvl === 'warn' ? 'warn' : 'bad'}"><b>${esc(sz.tag)} in ${esc(GARDEN.MONTHS[Math.floor(GARDEN.doy(G) / 30.42) % 12])}</b><p>${esc(sz.txt)}</p></div>`)(GARDEN.season(G, S)) : ''}
         <div class="list tight">
           ${row({ icon: 'box', title: 'Medium', sub: esc(M.name), right: '$' + M.cost, data: { info: 'pickmed' } })}
           ${M.kind === 'hydro' ? row({ icon: 'drop', title: 'Reservoir', sub: `${M.res} L, included`, data: { info: 'pickmed' } }) : row({ icon: 'box', title: 'Container', sub: esc(P.name), right: '$' + P.cost, data: { info: 'pickpot' } })}
@@ -552,7 +553,15 @@
     ['first_batch', 'Value added', 'Process a harvest into a product in the Process room.', 80, 0, () => (G.made || 0) > 0],
     ['earn_1k', 'Paying hobby', 'Earn $1,000 from sales.', 150, 0, () => G.earned >= 1000],
     ['grade_aplus5', 'Master grower', 'Five harvests at grade A+.', 300, 500, () => G.harvests.filter(h => h.grade === 'A+').length >= 5],
-    ['earn_10k', 'Commercial', 'Earn $10,000 from sales.', 400, 0, () => G.earned >= 10000]
+    ['earn_10k', 'Commercial', 'Earn $10,000 from sales.', 400, 0, () => G.earned >= 10000],
+    // garden goals (checked against the garden, shown while you are outside)
+    ['g_plant', 'Plant out', 'Plant something in the garden.', 20, 0, () => (MAIN.garden && MAIN.garden.plants.length > 0) || MAIN.harvests.some(h => h.w === 'g'), 'g'],
+    ['g_season', 'Right on time', 'Plant a crop in the garden in its season (check the planting calendar).', 40, 30, () => !!((MAIN.garden || {}).flags || {}).inseason, 'g'],
+    ['g_nursery', 'From the nursery', 'Raise a seedling or a cutting in the Nursery and transplant it.', 50, 50, () => !!(MAIN.nursery && MAIN.nursery.done), 'g'],
+    ['g_harden', 'Hardened off', 'Take a lamp-grown plant through hardening off in the garden.', 60, 0, () => !!((MAIN.garden || {}).flags || {}).hardened, 'g'],
+    ['g_frost', 'Frost survivor', 'Keep a garden plant alive through a night below 0 °C.', 80, 0, () => !!((MAIN.garden || {}).flags || {}).frost, 'g'],
+    ['g_harvest', 'From the garden', 'Harvest a crop grown outdoors.', 80, 100, () => MAIN.harvests.some(h => h.w === 'g'), 'g'],
+    ['g_clone', 'True to the mother', 'Harvest a plant you grew from a cutting.', 120, 150, () => MAIN.harvests.some(h => h.clone), 'g']
   ];
   function reqLevel(kind, x) {
     if (x.tier === 'Pro') return 5; if (x.tier === 'Mid-range') return 3;
@@ -562,8 +571,9 @@
   }
   const locked = (kind, x) => (G.opt.sandbox ? 0 : reqLevel(kind, x) > level()) ? reqLevel(kind, x) : 0;
   function checkGoals() {
-    G.goals = G.goals || {};
-    for (const [id, t, , xp, cash, test] of GOALS) {
+    MAIN.goals = MAIN.goals || {};
+    const g0 = G; G = MAIN; // tent goals read the tent, never the garden
+    try { for (const [id, t, , xp, cash, test] of GOALS) {
       if (G.goals[id]) continue;
       let ok = false; try { ok = test(); } catch (e) { }
       if (!ok) continue;
@@ -572,9 +582,9 @@
       G.log.unshift({ h: G.hour, text: `Goal: ${t}. +${xp} XP${cash ? `, +${money(cash)} bonus` : ''}.`, level: 'good' });
       toast(`Goal complete: ${t}. +${xp} XP${cash ? ` +${money(cash)}` : ''}`, 'good');
       if (level() > before) { G.log.unshift({ h: G.hour, text: `Grower level ${level()}! New gear unlocked in the shop.`, level: 'good' }); setTimeout(() => toast(`Level ${level()}! New gear unlocked in the shop.`, 'good'), 2600); }
-    }
+    } } finally { G = g0; }
   }
-  function nextGoal() { G.goals = G.goals || {}; return GOALS.find(g => !G.goals[g[0]]); }
+  function nextGoal() { const gs = MAIN.goals = MAIN.goals || {}; const out = !!G.outdoor; return GOALS.find(g => !gs[g[0]] && (g[6] === 'g') === out) || GOALS.find(g => !gs[g[0]]); }
   function careerCard(full) {
     const L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, xp = G.xp || 0, pct = Math.min(100, (xp - lo) / (hi - lo) * 100);
     const done = GOALS.filter(g => (G.goals || {})[g[0]]).length;
@@ -920,7 +930,7 @@
       ${hv.length ? `<h3>Harvests</h3><div class="scroll"><table><thead><tr><th>Day</th><th>Crop</th><th>Yield</th><th>Grade</th><th>Sold</th></tr></thead><tbody>${hv.map(h => `<tr><td>${day(h.h)}</td><td>${esc(h.sp.split(' (')[0])}</td><td>${fmt(h.grams, h.grams < 10 ? 2 : 0)} ${esc(h.unit)}</td><td>${h.grade}</td><td>${money(h.value)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <h3>Settings</h3>
       <div class="list">${row({ icon: 'gear', title: 'Settings', sub: 'Graphics detail, sound, music, auto-pause, mode', data: { settings: 1 } })}${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
-      <h3>Events</h3><div class="log" id="loglist"></div>
+      <h3>Events</h3><div class="seg logf">${[['', 'All'], ['t', 'Tent'], ['g', 'Garden'], ['n', 'Nursery']].map(([k, n]) => `<button class="${logF === k ? 'on' : ''}" data-logf="${k}">${n}</button>`).join('')}</div><div class="log" id="loglist"></div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
   /* ---------- settings ---------- */
@@ -947,7 +957,9 @@
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
   function openSettings() { const fn = () => settingsView(); openSheet(fn); }
-  function logList() { const el = $('#loglist'); if (el) el.innerHTML = G.log.slice(0, 60).map(l => `<p class="${l.level}"><time>D${day(l.h)} ${hhmm(l.h)}</time>${esc(l.text)}</p>`).join(''); }
+  let logF = '';
+  const logWhere = l => l.w || (/garden|outdoor/i.test(l.text) ? 'g' : /^Nursery/.test(l.text) ? 'n' : 't');
+  function logList() { const el = $('#loglist'); if (el) el.innerHTML = MAIN.log.filter(l => !logF || logWhere(l) === logF).slice(0, 60).map(l => `<p class="${l.level}"><time>D${day(l.h)} ${hhmm(l.h)}${logF ? '' : ` · ${{ t: 'tent', g: 'garden', n: 'nursery' }[logWhere(l)]}`}</time>${esc(l.text)}</p>`).join('') || '<p class="sub">Nothing here yet.</p>'; }
 
   /* ---------- explain cards ---------- */
   function sheetStat(key) {
@@ -1094,6 +1106,7 @@
   function sheetInfo(key) {
     if (key.startsWith('gi:')) return sheetGItem(key.slice(3));
     if (key === 'gclim') return sheetClimate();
+    if (key === 'gcal') return sheetCal();
     if (key === 'sow') return sheetSow();
     const [kind, a, b] = key.split(':');
     if (kind === 'stat') return sheetStat(a);
@@ -1376,7 +1389,8 @@
     if (t.dataset.gmulch != null && t.value) { const err = GARDEN.use(GW(), t.value, +t.dataset.gmulch); toast(err || `Mulched pot ${+t.dataset.gmulch + 1} with ${GARDEN.ITEM(t.value).name.toLowerCase()}.`, err ? 'bad' : 'good'); view(); }
     if (t.dataset.gfeed != null && t.value) { const err = GARDEN.use(GW(), t.value, +t.dataset.gfeed); toast(err || `Top-dressed pot ${+t.dataset.gfeed + 1} with ${GARDEN.ITEM(t.value).name.toLowerCase()}. It releases slowly with warmth and water.`, err ? 'bad' : 'good'); view(); }
     if (t.id === 'gstruct') { GARDEN.setStruct(GW(), t.value); toast(t.value ? `${GARDEN.ITEM(t.value).name} is now in use.` : 'Plants are out in the open.'); view(); }
-    if (t.id === 'gclim') { const W = GW(); if (W.plants.length) { toast('Harvest or remove the garden plants before you move.', 'bad'); view(); return; } W.climate = t.value; W.days = {}; W.wx = GARDEN.wxHour(W, W.hour); toast(`Your garden is now in ${GARDEN.climate(W).name}.`); view(); }
+    if (t.id === 'gstart') { const W = GW(); if (W.plants.length) return; GARDEN.setStart(W, +t.value); GARDEN.refresh(MAIN); toast(`Your garden season now starts in ${GARDEN.MONTHS[+t.value]}.`); renderSheet(true); view(); return; }
+    if (t.id === 'gclim') { const W = GW(); if (W.plants.length) { toast('Harvest or remove the garden plants before you move.', 'bad'); view(); return; } W.climate = t.value; W.days = {}; if (GARDEN.START[t.value] != null) GARDEN.setStart(W, Math.floor(GARDEN.START[t.value] / 30.42)); GARDEN.refresh(MAIN); renderSheet(true); toast(`Your garden is now in ${GARDEN.climate(W).name}.`); view(); }
     if (t.id === 'presetsel' && p && t.value) {
       const f = ensureTank(p), env = SIM.stageEnv(p);
       f.tank = presetTank(t.value, presetBrand); scaleTank(f, (env.ec[0] + env.ec[1]) / 2);
@@ -1399,7 +1413,7 @@
     const sun = `<div class="list">${row({ icon: 'sun', title: `Sunrise ${hm(rise)} · sunset ${hm(rise + si.dl)}`, sub: `${fmt(si.dl, 1)} h of daylight in ${si.month} · the sun climbs to ${fmt(si.noonEl)}° at noon`, data: { info: 'gclim' } })}${row({ icon: 'gauge', title: `Daily light: ${fmt(si.avgDLI)} mol/m² typical`, sub: `${fmt(si.clearDLI)} on a cloudless day. Fruiting crops want 25–40, leafy greens 12–17.`, data: { info: 'stat:dli' } })}${W.yday ? row({ icon: 'thermo', title: `Yesterday ${fmt(W.yday.tmin)}–${fmt(W.yday.tmax)} °C`, sub: `${fmt(W.yday.rain, 1)} mm of rain${gOwn('tool_rain') || gOwn('tool_station') ? ' in the gauge' : ''}` }) : ''}</div>`;
     const fcs = `<h3>Forecast <small>${gOwn('tool_station') ? '5 days from your weather station' : '3 days · a weather station gives 5'}</small></h3><div class="gfc">${fc.map((d, i) => `<div class="gday ${d.storm ? 'storm' : d.mm ? 'wet' : ''}"><small>${i ? i === 1 ? 'Tomorrow' : 'Day ' + (Math.floor(W.hour / 24) + 1 + i) : 'Today'}</small>${ic(d.storm ? 'bolt' : d.mm ? 'drop' : d.cloud > 0.6 ? 'wind' : 'sun')}<b>${fmt(d.hi)}° / ${fmt(d.lo)}°</b><span>${d.mm ? fmt(d.mm) + ' mm' : 'dry'}${d.lo < 2 ? ' · frost' : ''}</span></div>`).join('')}</div>`;
     const shades = GARDEN.owned(W, 'shade'), mulches = GARDEN.owned(W, 'mulch'), feeds = GARDEN.owned(W, 'feed');
-    const pots = `<h3>Your four pots <small>shade, mulch and slow feeds per pot</small></h3><div class="gpots">${[0, 1, 2, 3].map(i => {
+    const pots = `<h3>Your four pots <small>shade, mulch and slow feeds per pot</small></h3>${W.plants.some(q => q.health > 0) ? `<div class="row gwall"><button class="btn sm" data-act="gwaterall">${ic('drop')} Water all</button><button class="btn sm" data-act="gfeedall">${ic('flask')} Water and feed all</button></div>` : ''}<div class="gpots">${[0, 1, 2, 3].map(i => {
       const p = W.plants.find(q => q.slot === i), c = W.cells[i], mu = c.mulch ? GARDEN.ITEM(c.mulch) : null, S = p ? SIM.species(p.sp) : null, pests = p ? GARDEN.pestText(p) : [];
       return `<div class="gpot"><div class="gph"><b>Pot ${i + 1}${p ? ' · ' + esc(shortName(S)) : ''}</b><small>${p ? `${STAGE[p.stage]} · ${fmt(p.rz.water / p.rz.cap * 100)}% moist · roots ${fmt(p.soilT || R.t)} °C · ${fmt(p.ppfd)} PPFD` : 'empty'}</small></div>
         <label>Shade <select data-gshade="${i}"><option value="">None (full sun)</option>${shades.map(x => `<option value="${x.id}" ${c.shade === x.id ? 'selected' : ''}>${esc(x.name.replace(' shade cloth', ''))}</option>`).join('')}</select></label>
@@ -1421,7 +1435,9 @@
     if (E.heat) fx.push(`+${fmt(E.heat)} °C warmer by day`); if (E.frost) fx.push(`${fmt(E.frost, 1)} °C frost protection`); if (E.rain) fx.push(`${fmt(E.rain * 100)}% of rain kept off`); if (E.wind) fx.push(`wind cut by ${fmt(E.wind * 100)}%`); if (E.light < 0.99) fx.push(`covers pass ${fmt(E.light * 100)}% of the light`);
     if (W.C.drip) fx.push('automatic watering'); else if (E.auto) fx.push('some automatic watering'); if (E.rainwater) fx.push('free rainwater'); if (E.pollin) fx.push(`pollinators +${fmt(E.pollin * 100)}%`); if (E.drain > 0) fx.push('better drainage');
     const work = `<h3>What your gear is doing</h3><p class="sub">${fx.length ? fx.join(' · ') : 'Nothing yet: your pots are in the open.'}</p>${pk.length ? `<p class="sub">Pest protection: ${pk.map(k => `${GARDEN.PESTS[k].name.toLowerCase()} ${fmt(E.pest[k] * 100)}%`).join(' · ')}</p>` : ''}<button class="btn ghost wide" data-gshop="1">${ic('box')} Garden shop: ${GARDEN.ITEMS.length} outdoor items</button>`;
-    return now + sun + fcs + pots + prot + work;
+    const m0 = Math.floor(GARDEN.doy(W) / 30.42) % 12, cal = `<div class="list">${row({ icon: 'clock', title: `${GARDEN.MONTHS[m0]} in the garden`, sub: 'Planting calendar: what can go out now and what to start in the nursery', data: { info: 'gcal' } })}</div>`;
+    const gl = MAIN.log.filter(l => logWhere(l) === 'g').slice(0, 5), glog = gl.length ? `<h3>Garden diary</h3><div class="log">${gl.map(l => `<p class="${l.level}"><time>D${day(l.h)} ${hhmm(l.h)}</time>${esc(l.text)}</p>`).join('')}</div>` : '';
+    return now + cal + sun + fcs + pots + prot + glog + work;
   }
   /* ---------- Nursery: seedlings and cuttings ---------- */
   const NW = () => NURSERY.get(MAIN);
@@ -1483,11 +1499,22 @@
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
       <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}${s.growth.startMass > 3 ? ' · sold as a young plant' : ''}</small></span><button class="btn sm pri" data-nsow="${s.id}" ${free > 0 && MAIN.money >= s.seedCost + 0.5 ? '' : 'disabled'}>$${fmt(s.seedCost + 0.5, s.seedCost % 1 ? 2 : 1)}</button></div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
   }
+  const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
+  function sheetCal() {
+    const W = GW(), C = GARDEN.climate(W), m0 = Math.floor(GARDEN.doy(W) / 30.42) % 12;
+    const list = CAL_IDS.map(id => PLANTS.find(p => p.id === id)).filter(Boolean);
+    const cell = (sz, m) => { const st = sz.starts[m], f = sz.fits[m]; return `<i class="cc ${st ? 'go' : f === 'ok' ? 'grow' : f}" title="${GARDEN.MONTHS[m]}"></i>`; };
+    return `${sheetHead('clock', 'Planting calendar', esc(C.name))}<p class="lead">When each crop can go outside here and finish its season in the open. Green: plant out. Pale green: it grows, but planted now it won't finish before the weather turns. Blue: frost. Grey: too cold. Orange: too hot.</p>
+      <div class="cal"><div class="calh"><span></span>${GARDEN.MONTHS.map((m, i) => `<b class="${i === m0 ? 'now' : ''}">${m[0]}</b>`).join('')}</div>
+      ${list.map(S => { const sz = GARDEN.season(W, S, m0 * 30.42 + 10); return `<div class="calr"><span>${esc(shortName(S))}</span>${GARDEN.MONTHS.map((_, m) => cell(sz, m)).join('')}</div>`; }).join('')}</div>
+      <p class="sub">Start tender crops in the Nursery a few weeks before the green months, then harden them off. Every plant in the shop list shows its own season while you pick it for the garden.</p>`;
+  }
   function sheetClimate() {
     const W = GW(), C = GARDEN.climate(W), si = GARDEN.sunInfo(W);
     return `${sheetHead('sun', esc(C.name), C.short)}<p class="lead">${esc(C.note)}</p>
       <div class="specs"><div><span>Latitude</span><b>${Math.abs(C.lat)}° ${C.lat >= 0 ? 'N' : 'S'}</b></div><div><span>Day length now</span><b>${fmt(si.dl, 1)} h</b></div><div><span>Noon sun</span><b>${fmt(si.noonEl)}° up</b></div><div><span>Typical daily light</span><b>${fmt(si.avgDLI)} mol/m²</b></div></div>
       ${sec('How the sun works here', `The sun's height and the day length come from your latitude and the date. Near the equator days stay close to 12 hours all year, so short-day plants (cannabis, chrysanthemums, some peppers) flower almost as soon as they are old enough, and autoflowers or long-day crops behave normally. Far from the equator, summer days are long (big vegetative growth) and autumn's shortening days trigger flowering. Clouds cut the light by up to three quarters; rain days are darker still.`)}
+      <div class="ssec"><h4>Season</h4><p class="sub">It is ${esc(GARDEN.MONTHS[Math.floor(GARDEN.doy(W) / 30.42) % 12])} in your garden.</p>${W.plants.length ? '' : `<label class="f" for="gstart">Start the garden in</label><select id="gstart">${GARDEN.MONTHS.map((m, i) => `<option value="${i}" ${i === Math.floor(GARDEN.doy(W) / 30.42) % 12 ? 'selected' : ''}>${m}</option>`).join('')}</select>`}<button class="btn ghost wide" data-info="gcal">${ic('clock')} Planting calendar</button></div>
       <div class="ssec"><h4>Move your garden</h4><select id="gclim">${GARDEN.CLIMATES.map(c => `<option value="${c.id}" ${c.id === C.id ? 'selected' : ''}>${esc(c.name)} · ${esc(c.short)}</option>`).join('')}</select><p class="sub">${W.plants.length ? 'Harvest or remove the garden plants first.' : 'Pick where your garden is. Weather, sun and pests follow the real climate.'}</p></div>`;
   }
   function gEff(x) {
@@ -1643,6 +1670,7 @@
     if (d.rsel2) { recSel.u2 = +d.rsel2; renderSheet(true); return; }
     if (d.gshop) { tab = 'shop'; shopCat = 'garden'; gCat = d.gshop === '1' ? gCat : d.gshop; syncWorld(); view(); return; }
     if (d.gspray) { const W = GW(), x = GARDEN.ITEM(d.gspray), err = GARDEN.use(W, d.gspray); if (err) toast(err, 'bad'); else { toast(x.bene ? `Released ${x.name.toLowerCase()} into the garden.` : `Sprayed the garden with ${x.name.toLowerCase()}.`, 'good'); if (window.SFX) SFX.play('spray'); } view(); return; }
+    if (d.logf != null) { logF = d.logf; view(); return; }
     if (d.nsheet) { sowQ = ''; info(d.nsheet); return; }
     if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
     if (d.nsel) { const N = NW(); N.sel = N.sel === +d.nsel ? null : +d.nsel; view(); return; }
@@ -1737,6 +1765,7 @@
         const r = SIM.plant(G, pickSp, pickMed, plantingSlot, pickPot);
         if (typeof r === 'string') toast(r, 'bad');
         else { snd('plant'); r.lastFeed = { ph: r.mk === 'soil' ? 6.5 : 5.9, water: 'ro', formula: 'grow' }; pickSp = null; ensureTank(r);
+          if (G.outdoor) { const sz = GARDEN.season(G, SIM.species(r.sp)); if (sz.lvl === 'good') (G.flags = G.flags || {}).inseason = 1; r.ppfdOut = r.ppfd = G.wx ? G.wx.ppfd : 0; if (sz.lvl !== 'good') SIM.log(G, `${SIM.species(r.sp).name}: planted out of season. ${sz.txt}`, 'warn'); }
           if (!SIM.cellOf(G, r.slot)) { const sp = Object.keys(G.spareLights).find(k => G.spareLights[k] > 0); if (sp) hangLight(r.slot, sp); }
           const rc = SIM.cellOf(G, r.slot); r.dist = rc ? Math.max(2, rc.height - 10 - SIM.potH(r) - r.height) : 0; r.lit = SIM.cellOn(G, r.slot); r.ppfd45 = rc ? SIM.cellPPFD45(G, rc) : 0; r.ppfd = r.lit ? SIM.ppfdAt(r.ppfd45, r.dist) : 0; G.sel = r.id; plantingSlot = null; ptab = 'care'; toast(SIM.cellOf(G, r.slot) ? `Planted. Check its Light tab, then press play.` : `Planted, but site ${r.slot + 1} has no light. Buy one in Shop › Lights.`, SIM.cellOf(G, r.slot) ? 'good' : 'bad'); }
         view(); break;
@@ -1748,6 +1777,7 @@
       case 'lightrec': if (p && !G.outdoor) { sflag('lightrec'); const r = lightRec(p), c = r.c, S = SIM.species(p.sp); if (c) { c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
       case 'scale': if (p) { const env = SIM.stageEnv(p); scaleTank(ensureTank(p), (env.ec[0] + env.ec[1]) / 2); tankView(); } break;
       case 'feed': if (p) { snd('water'); sflag('fed'); const r = recipeOf(p); SIM.water(G, p, r); toast(`${p.mk === 'hydro' ? 'Reservoir topped up' : 'Watered to runoff'} at EC ${fmt(r.ec, 1)}, pH ${fmt(r.ph, 1)}.`, 'good'); live(); } break;
+      case 'gwaterall': case 'gfeedall': { const W = GW(); let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; const r = d.act === 'gfeedall' ? recipeOf(q) : { ec: 0.05, ph: 6.6, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }; const keep = q.lastFeed; SIM.water(W, q, r, true); if (d.act !== 'gfeedall') q.lastFeed = keep; n++; } snd('water'); toast(n ? `${d.act === 'gfeedall' ? 'Fed' : 'Watered'} ${n} garden pot${n > 1 ? 's' : ''}.` : 'Every pot is still moist.', n ? 'good' : ''); SIM.log(W, n ? `Garden: ${d.act === 'gfeedall' ? 'watered and fed' : 'watered'} ${n} pot${n > 1 ? 's' : ''}.` : 'Garden: pots still moist, nothing watered.'); view(); break; }
       case 'moveplant': if (p) { const fromW = G, toW = G.outdoor ? MAIN : GW(); const r = NURSERY.move(MAIN, p, fromW, toW); if (typeof r === 'string') { toast(r, 'bad'); break; } world = toW.outdoor ? 'garden' : 'room'; place = toW.outdoor ? 'garden' : 'grow'; syncWorld(); G.sel = r.id; focus = r.slot; toast(toW.outdoor ? 'Moved outside.' : 'Brought indoors.', 'good'); view(); } break;
       case 'lightfeed': if (p) { snd('water'); const r = Object.assign({}, recipeOf(p), { light: true }); SIM.water(G, p, r); toast(`Fed a small dose at EC ${fmt(r.ec, 1)} without soaking the pot.`, 'good'); live(); } break;
             case 'harden': if (p) { p.harden = !p.harden; view(); } break;

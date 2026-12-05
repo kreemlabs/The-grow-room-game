@@ -188,7 +188,7 @@
     p.recoverH = Math.max(p.recoverH || 0, 36); // transplant shock: a day or two of slow growth
     if (toW.outdoor) { p.sunH = 0; p.harden = true; }
     N.plants = N.plants.filter(q => q !== p); if (N.sel === p.id) N.sel = null;
-    toW.plants.push(p); toW.sel = p.id;
+    toW.plants.push(p); toW.sel = p.id; N.done = (N.done || 0) + 1;
     SIM.log(toW, `Transplanted ${S.name} from the nursery into ${toW.outdoor ? `garden spot ${slot + 1}. Hardening off: it goes out by day and comes in at night for about two weeks` : `tent site ${slot + 1}`}.`, 'good');
     return p;
   }

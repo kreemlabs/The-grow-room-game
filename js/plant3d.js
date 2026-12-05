@@ -1331,6 +1331,7 @@
       for (const f of [0.35, 0.6, 0.85]) { const tg = new T.TorusGeometry(sx * 0.7, 0.18, 6, 16); tg.rotateX(Math.PI / 2); tg.translate(sx * 0.45, sh * f, -sx * 0.2); B.add('post', tie, null, tg, ID, [1, 1, 1]); }
     }
     const grp = B.toGroup();
+    if (p.health <= 0) grp.traverse(o => { if (o.isPoints) o.visible = false; }); // dead resin is dull, no glints
     grp.userData.H = H;
     return grp;
   }
@@ -1719,6 +1720,13 @@
   }
   function roomPlantsKey(G, keys) { return G.plants.map(p => p.id + ':' + p.slot + ':' + (keys.get(p.id) || '')).join(','); }
   /* opts: { G0, focus, keys: Map(id->look key), slotX3(i) } */
+  // trichome glints are unlit points: fade them with the light that actually falls on the plant
+  function glint(o, lv) {
+    if (!o.pts) { o.pts = []; o.grp.traverse(m => { if (m.isPoints && m.visible) o.pts.push(m); }); }
+    const q = Math.round(lv * 20) / 20; if (o.lv === q) return false; o.lv = q;
+    for (const m of o.pts) { m.material.opacity = 0.95 * q; m.visible = q > 0.04; }
+    return true;
+  }
   function room(G, opts, W, H, dpr, tnow) {
     if (!RR) roomInit();
     if (opts.G0 && opts.G0.outdoor && window.GARDEN) return garden(opts.G0, opts, W, H, dpr, tnow);
@@ -1784,6 +1792,7 @@
       if (o) { rscene.remove(o.grp); disposeGroup(o.grp); }
       rscene.add(grp); rplants.set(p.id, { key: k, grp, t: now }); rLastBuild = now; built = true; rNeed = true;
     }
+    for (const p of G.plants) { const o = rplants.get(p.id); if (o && glint(o, p.health > 0 ? (p.lit ? 1 : 0.06) : 0)) rNeed = true; }
     // wind: gentle sway, stronger with a circulation fan; re-render about 15 times a second
     if (opts.anim && G.plants.length) { const tA = performance.now(); if (tA - (room.lastAnim || 0) > (room.animEvery || 66)) { room.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = (G0.C && G0.C.air ? 1.3 : 0.5) * (opts.focus != null ? 0.8 : 1); rNeed = true; } }
     // camera: whole tent, or framed on one pot
@@ -1954,7 +1963,7 @@
       structMesh(G, w, d, gdyn);
       // rain: streaks that fall a little further each frame
       gRain = null;
-      if (wx.raining) { const n = Math.min(2600, 600 + wx.mm * 120), pos = new Float32Array(n * 6); for (let k = 0; k < n; k++) { const x = (Math.random() - 0.5) * 900, y = Math.random() * 600, z = (Math.random() - 0.5) * 700 + 100; pos.set([x, y, z, x + 2, y - 14, z], k * 6); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); gRain = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.35 })); gdyn.add(gRain); }
+      if (wx.raining) { const n = Math.round(Math.min(2600, 600 + wx.mm * 120)), pos = new Float32Array(n * 6); for (let k = 0; k < n; k++) { const x = (Math.random() - 0.5) * 900, y = Math.random() * 600, z = (Math.random() - 0.5) * 700 + 100; pos.set([x, y, z, x + 2, y - 14, z], k * 6); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); gRain = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.35 })); gdyn.add(gRain); }
     }
     // plants: rebuilt one at a time, like the tent
     const now = performance.now();
@@ -1971,6 +1980,7 @@
       if (o) { gscene.remove(o.grp); disposeGroup(o.grp); }
       gscene.add(grp); gplants.set(p.id, { key: k, grp, t: now }); gLastBuild = now; built = true; gNeed = true;
     }
+    { const wx = G.wx || {}, lv = wx.el > 0 ? clamp(Math.sin(wx.el) * 2.5, 0.1, 1) * (1 - 0.5 * (wx.cloud || 0)) : 0.05; for (const p of G.plants) { const o = gplants.get(p.id); if (o && glint(o, p.health > 0 ? lv : 0)) gNeed = true; } }
     // wind sways plants with the real breeze; rain keeps falling
     if (opts.anim) { const tA = performance.now(); if (tA - (garden.lastAnim || 0) > (room.animEvery || 66)) { garden.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = 0.6 + clamp(((G.room && G.room.wind) || 1) / 3, 0, 2.2) * (opts.focus != null ? 0.8 : 1); if (gRain) gRain.position.y = -((tA / 4) % 600) + 300; if (G.plants.length || gRain) gNeed = true; } }
     // camera

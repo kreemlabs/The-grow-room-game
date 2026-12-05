@@ -312,6 +312,47 @@
     W.outdoor = true;
     return W;
   }
+  // the usual time to start a garden in each climate (day of year): after the last frost, or at the start of the cool season in the desert
+  const START = { kl: null, highland: null, med: 75, temperate: 135, arid: 274, subtrop: 244 };
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function setStart(W, month) { // start the garden on the 10th of a month, counted from today's game day
+    const d = Math.round(month * 30.42 + 9); W.doy0 = d - dayOf(W); W.days = {}; W.wx = wxHour(W, W.hour); W._fx = null;
+  }
+  /* planting calendar: which months a crop can go out and finish without frost, killing cold or burning heat */
+  function cropDays(S) {
+    const P = S.photo || {};
+    if (S.lifecycle === 'micro') return 14;
+    if (S.lifecycle === 'leafy') return (P.harvestFromDay || 30) + 40;
+    if (S.lifecycle === 'head') return P.minDays || 60;
+    if (S.lifecycle === 'auto') return Math.round((P.flowerAtDay || 30) + (P.stretchDays || 14) + (P.flowerDays || 50));
+    if (S.lifecycle === 'shortday') return 60 + (P.flowerDays || 60);
+    if (S.lifecycle === 'fruiting') { if (P.flowerAtDay > 365) return 999; return Math.round((P.flowerAtDay || (P.flowerAtNodes || 9) * 6) + (P.setDays || 14) + (P.ripenDays || 40) + 20); }
+    return 90;
+  }
+  function monthFit(C, S, m) {
+    const env = S.stages.veg || S.stages.seedling, [tmin, , tmax] = env.temp, hardy = window.SIM && SIM.frostHardy ? SIM.frostHardy(S) : 0;
+    const hi = C.hi[m], lo = C.lo[m], mean = (hi + lo) / 2;
+    if (lo - 4 < -hardy && lo < (hardy ? 1 - hardy : 3)) return 'frost';
+    if (mean < tmin - 7) return 'cold';
+    if (hi > tmax + 9) return 'hot';
+    if (S.lifecycle === 'head' && S.photo && S.photo.boltTemp && hi > S.photo.boltTemp + 7) return 'bolt';
+    return 'ok';
+  }
+  function season(W, S, dOfYear) {
+    const C = climate(W), d = dOfYear == null ? doy(W) : dOfYear, m0 = monthOf(d), days = cropDays(S);
+    const fits = Array.from({ length: 12 }, (_, m) => monthFit(C, S, m));
+    const span = days >= 999 ? 12 : Math.max(1, Math.min(12, Math.ceil(days / 30.4)));
+    const goodFrom = m => { for (let i = 0; i < span; i++) if (fits[(m + i) % 12] !== 'ok') return fits[(m + i) % 12]; return 'ok'; };
+    const starts = Array.from({ length: 12 }, (_, m) => fits[m] === 'ok' && goodFrom(m) === 'ok');
+    const why = { frost: 'frost', cold: 'cold weather', hot: 'fierce heat', bolt: 'heat that makes it bolt' }, whyN = { frost: 'frost', cold: 'cold', hot: 'heat', bolt: 'heat (it bolts)' };
+    const nameRange = () => { const ms = starts.map((v, i) => v ? i : -1).filter(i => i >= 0); if (ms.length === 12) return 'any month'; if (!ms.length) return ''; const runs = []; let a = ms[0], b = ms[0]; for (let i = 1; i < ms.length; i++) { if (ms[i] === b + 1) b = ms[i]; else { runs.push([a, b]); a = b = ms[i]; } } runs.push([a, b]); if (runs.length > 1 && runs[0][0] === 0 && runs[runs.length - 1][1] === 11) { runs[0][0] = runs.pop()[0]; } return runs.map(([x, y]) => x === y ? MONTHS[x].slice(0, 3) : MONTHS[x].slice(0, 3) + '–' + MONTHS[y].slice(0, 3)).join(', '); };
+    const range = nameRange();
+    if (starts[m0]) return { lvl: 'good', tag: 'In season', txt: `Good time to plant. Outdoors here it goes in ${range}.`, starts, fits, range };
+    if (fits[m0] === 'ok') { const bad = goodFrom(m0); let k = 0; for (let i = 0; i < span; i++) if (fits[(m0 + i) % 12] !== 'ok') { k = i; break; } return { lvl: 'warn', tag: 'Risky', txt: `It would grow for now, but it needs about ${Math.round(days / 30.4)} months and meets ${why[bad]} in ${MONTHS[(m0 + k) % 12]}.${range ? ` Best planted ${range}.` : ' Plan to cover it or bring it indoors.'}`, starts, fits, range }; }
+    if (!range) { const worst = fits.includes('hot') ? 'hot' : fits.includes('bolt') ? 'bolt' : fits.includes('cold') ? 'cold' : 'frost'; return { lvl: 'bad', tag: 'Not here', txt: `Too much ${whyN[worst]} here for a full season in the open. Grow it in the tent, a greenhouse, or start it in the nursery and protect it.`, starts, fits, range }; }
+    let next = 0; for (let i = 1; i <= 12; i++) if (starts[(m0 + i) % 12]) { next = (m0 + i) % 12; break; }
+    return { lvl: 'bad', tag: `Wait: ${MONTHS[next].slice(0, 3)}`, txt: `Now is too risky (${why[fits[m0]]}). Plant out from ${MONTHS[next]} (${range}), or start it early in the nursery.`, starts, fits, range };
+  }
   function doyNow() { const d = new Date(), s = new Date(d.getFullYear(), 0, 0); return Math.floor((d - s) / 864e5); }
   function create(MAIN, climateId) {
     MAIN.garden = {
@@ -319,13 +360,14 @@
       room: { t: 26, ah: 18, rh: 75, co2: 420, fan: 0, vpd: 1, on: false }, gear: {}, supp: {}, fan: { id: 'fan4', mode: 'auto', speed: 0 }, set: { day: 26, night: 21, rh: 60, co2: 420 },
       items: {}, struct: null, wx: null, days: {}, seed: Math.floor(Math.random() * 1e6), rainToday: 0, tmin: 99, tmax: -99,
     };
-    return link(MAIN);
+    const W = link(MAIN), st = START[W.climate]; if (st != null) { W.doy0 = st - dayOf(W); }
+    return W;
   }
   const sunCell = () => ({ id: 'sun', sun: 1, dim: 100, height: 9999, on: 6, hours: 12, shade: null, mulch: null });
 
   /* ---------- sun ---------- */
   function dayOf(W, h) { return Math.floor((h == null ? W.hour : h) / 24); }
-  function doy(W, h) { return ((W.doy0 || 1) + dayOf(W, h)) % 365; }
+  function doy(W, h) { return ((((W.doy0 || 1) + dayOf(W, h)) % 365) + 365) % 365; }
   function decl(d) { return 23.44 * Math.sin(2 * Math.PI * (284 + d) / 365) * RAD; }
   function dayLength(lat, d) { const x = -Math.tan(lat * RAD) * Math.tan(decl(d)); return x <= -1 ? 24 : x >= 1 ? 0 : 2 * Math.acos(x) / RAD / 15; }
   function sunAt(lat, d, hod) { // elevation and azimuth (radians) at solar time hod
@@ -345,7 +387,7 @@
   function wxDay(W, dayIdx) {
     W.days = W.days || {};
     if (W.days[dayIdx]) return W.days[dayIdx];
-    const C = climate(W), d = ((W.doy0 || 1) + dayIdx) % 365, r = k => hash(W.seed + dayIdx * 31, k);
+    const C = climate(W), d = ((((W.doy0 || 1) + dayIdx) % 365) + 365) % 365, r = k => hash(W.seed + dayIdx * 31, k);
     const pr = norm(C, d, 'rain') / 30, wet = r(1) < pr;
     const cloud = clamp(C.cloud + (wet ? 0.25 : -0.1) + (r(2) - 0.5) * 0.5, 0.02, 1);
     const hi = norm(C, d, 'hi') + (r(3) - 0.5) * 3.5 - (cloud - C.cloud) * 4, lo = norm(C, d, 'lo') + (r(4) - 0.5) * 3 + (cloud - C.cloud) * 2;
@@ -447,7 +489,7 @@
     R.t = T; R.ah = ah; R.rh = clamp(ah / satAH(T) * 100, 8, 99); R.co2 = 420; R.on = wx.ppfd > 5; R.fan = 0; R.wind = wx.wind * (1 - E.wind); R.watts = 0;
     W.C = cap(W);
     W.tmin = Math.min(W.tmin, T); W.tmax = Math.max(W.tmax, T);
-    if (((h % 24) + 24) % 24 === 0) { W.yday = { tmin: W.tmin, tmax: W.tmax, rain: W.rainToday }; W.tmin = 99; W.tmax = -99; W.rainToday = 0; }
+    if (((h % 24) + 24) % 24 === 0) { if (W.tmin < 0 && W.plants.some(q => q.health > 0)) (W.flags = W.flags || {}).frost = 1; W.yday = { tmin: W.tmin, tmax: W.tmax, rain: W.rainToday }; W.tmin = 99; W.tmax = -99; W.rainToday = 0; }
     if (wx.mm) W.rainToday += wx.mm;
     for (const p of W.plants) {
       const S = S0.species(p.sp), sh = shadeOf(W, p.slot), mu = mulchOf(W, p.slot);
@@ -460,7 +502,7 @@
         const raw = p.ppfdOut; p.ppfdOut *= 0.45 + 0.4 * Math.min(1, (p.sunH || 0) / 336);
         if (raw > 300) p.sunH = (p.sunH || 0) + 1;
         if (T < 14) p.leafCool = T - 14; // brought in for the night
-        if ((p.sunH || 0) >= 336) { p.harden = false; S0.log(W, `${S.name} is hardened off: it can stay out day and night in full sun now.`, 'good'); }
+        if ((p.sunH || 0) >= 336) { p.harden = false; (W.flags = W.flags || {}).hardened = 1; S0.log(W, `${S.name} is hardened off: it can stay out day and night in full sun now.`, 'good'); }
       } else if (p.ppfdOut > 300) p.sunH = (p.sunH || 0) + 1;
       else if (p.ppfdOut > 150 && sh) p.sunH = (p.sunH || 0) + 0.5; // under shade cloth they still toughen, slowly
       // rain into the pot, minus what covers keep off
@@ -528,7 +570,15 @@
     }
     if (wx.storm && hash(W.seed, h) < 0.15) S0.log(W, `Thunderstorm in the garden: ${Math.round(wx.mm)} mm of rain this hour, gusts around ${Math.round(R.wind * 3.6)} km/h.`, 'warn');
     if (((h % 24) + 24) % 24 === 18 && E.alarm !== false) { const n = wxDay(W, Math.floor(h / 24) + 1); if (n.lo < 2 && W.plants.length) S0.log(W, `Frost warning: tonight drops to about ${Math.round(n.lo)} °C. Cover tender plants with fleece or move them under cover.`, 'warn'); }
+    for (const p of W.plants) p.lightK = wx.ppfd > 5 ? p.ppfdOut / wx.ppfd : (p.lightK || 1);
     for (const p of W.plants) { const c = W.cells[p.slot]; const lit = p.ppfdOut > 5; p.lit = lit; p.ppfd45 = 0; S0.stepPlant(W, p, lit, 0); }
+  }
+  // after the clock ticks: show this hour's sky and sunlight (plants grew on last hour's)
+  function refresh(MAIN) {
+    const W = MAIN.garden; if (!W) return; if (!W.main) link(MAIN);
+    const wx = wxHour(W, W.hour); W.wx = wx; W.room.on = wx.ppfd > 5;
+    if (!W.struct) { W.room.t = wx.T; W.room.rh = wx.rh; }
+    for (const p of W.plants) { p.ppfdOut = p.ppfd = wx.ppfd * (p.lightK || 1); p.lit = wx.ppfd > 5; }
   }
   const k_cat = S => S.yield && S.yield.part;
 
@@ -565,5 +615,5 @@
   }
   function pestText(p) { const out = []; for (const k of PKEYS) { const v = (p.pests || {})[k] || 0; if (v > 0.35) out.push(`${v > 1.5 ? 'Lots of' : v > 0.8 ? 'Some' : 'A few'} ${PESTS[k].name.toLowerCase()}: ${PESTS[k].seen.split(';')[0].toLowerCase()}`); } return out; }
 
-  window.GARDEN = { CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea };
+  window.GARDEN = { refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea };
 })();

@@ -61,7 +61,7 @@
 
   const isOn = (c, h) => { const hod = ((h % 24) + 24) % 24; const end = c.on + c.hours; return c.hours >= 24 || (hod >= c.on && hod < end) || (end > 24 && hod < end - 24); };
 
-  function log(G, text, level) { G.log.unshift({ h: G.hour, text, level: level || 'info' }); if (G.log.length > 120) G.log.length = 120; }
+  function log(G, text, level) { G.log.unshift({ h: G.hour, text, level: level || 'info', w: G.outdoor ? 'g' : G.nurs ? 'n' : 't' }); if (G.log.length > 120) G.log.length = 120; }
 
   function stageEnvKey(p) { return p.stage === 'bolt' ? 'flower' : p.stage; }
   function stageEnv(p) { const S = species(p.sp); return S.stages[stageEnvKey(p)] || S.stages.veg; }
@@ -197,11 +197,11 @@
     // response factors
     const [tmin, topt, tmax] = env.temp;
     const T = leafT;
-    const w = (T < topt ? (topt - tmin) * 1.15 : (tmax - topt) * 1.15) * (out ? 1.6 : 1); // field plants keep growing across a wider band
+    const w = (T < topt ? Math.max(topt - tmin, out ? 6 : 0) * 1.15 : Math.max(tmax - topt, out ? 6 : 0) * 1.15) * (out ? 1.6 : 1); // field plants keep growing across a wider band
     const fT = Math.exp(-(((T - topt) / w) ** 2));
     const [v0, v1] = env.vpd;
     const vd = vpd < v0 ? v0 - vpd : vpd > v1 ? vpd - v1 : 0;
-    const fV = clamp(1 - vd * 0.3, 0.6, 1);
+    const fV = out ? clamp(1 - vd * 0.15, 0.8, 1) : clamp(1 - vd * 0.3, 0.6, 1); // field plants acclimate to swinging outdoor air
     const co2b = clamp((R.co2 - AMB_CO2) / 800, -0.1, 1);
     const fC = 1 + 0.3 * co2b;
     const wf = p.rz.water / p.rz.cap;
@@ -221,9 +221,11 @@
     const foot = Math.min(S.footprint * (p.tray ? 0.5 : 1), A);
     const rootCap = (p.mk === "hydro" ? 110 : 60) * potL(p);
     const fRoot = 1 / (1 + Math.pow(p.biomass / rootCap, 2.5));
-    const la = p.leaf * gr.sla;
+    const la = p.leaf * gr.sla * (1 + (out ? 0.6 : 0.12) * Math.exp(-p.biomass / 4)); // young leaves are thin: seedlings spread more leaf per gram
     const absA = foot * (1 - Math.exp(-0.85 * la / foot));
-    const eff = ppfd > 1 ? gr.lue * (gr.isat / ppfd) * (1 - Math.exp(-ppfd / gr.isat)) : 0;
+    // field canopies share sunlight through several leaf layers (plus diffuse skylight), so they saturate far later than a single leaf
+    const isat = out ? gr.isat * (1 + Math.min(1.5, la / foot * 0.5)) : gr.isat;
+    const eff = ppfd > 1 ? gr.lue * (isat / ppfd) * (1 - Math.exp(-ppfd / isat)) : 0;
     const gross = ppfd * 0.0036 * absA * eff * fT * fV * fC * fW * fN * fH * (p.fS || 1) * recov * trainMul * fRoot * (C.fr && on ? 1.04 : 1);
     const resp = 0.0003 * (p.leaf + 0.25 * (p.biomass - p.leaf)) * Math.pow(2, (R.t - 20) / 10);
     const net = gross - resp;
@@ -233,10 +235,10 @@
     if (p.stage === 'stretch') { fr.leaf = 0.4; fr.yield = 0.12; }
     if (p.stage === 'flower') {
       if (S.yield.part === 'flower') { const t = p.stageH / (S.photo.flowerDays * 24); fr.leaf = 0.12; fr.yield = S.yield.hi * clamp(0.5 + t, 0.5, 1.05); }
-      else if (S.lifecycle === 'fruiting') { fr.leaf = 0.4; fr.yield = 0; }
+      else if (S.lifecycle === 'fruiting') { fr.leaf = 0.5; fr.yield = 0; }
       else { fr.leaf = 0.35; }
     }
-    if (p.stage === 'fruit') { fr.leaf = 0.25; fr.yield = S.yield.hi * clamp(p.fruitSet, 0, 1); }
+    if (p.stage === 'fruit') { fr.leaf = 0.32; fr.yield = S.yield.hi * clamp(p.fruitSet, 0, 1); } // vines and bushes keep growing leaves while they crop
     if (p.stage === 'bolt') fr.leaf = 0.2;
     if (p.hermie) fr.yield *= 0.8;
     p.biomass = Math.max(0.02, p.biomass + net);
@@ -425,9 +427,10 @@
       if (p.stage === 'veg' && hours >= S.photo.boltAboveHours && age >= S.photo.boltAge && G.hour - p.train.lastPinch > 24 * 7) return go('flower', `${S.name} is bolting: flower spikes forming. Leaves will turn bitter; pinch the spikes off.`);
     }
     if (S.lifecycle === 'head') {
-      p.heatH = (p.heatH || 0) + (G.room.t > S.photo.boltTemp ? 1 : -0.3);
-      p.heatH = Math.max(0, p.heatH);
-      if (p.stage === 'veg' && (p.heatH > 72 || (hours >= S.photo.boltAboveHours && age > 30 && p.heatH > 24))) return go('bolt', `${S.name} has bolted: the head is stretching into a seed stalk. Harvest now; it only gets more bitter.`);
+      // bolting builds up over weeks of heat (hotter = faster), and young plants resist it
+      const over = G.room.t - S.photo.boltTemp;
+      p.heatH = Math.max(0, (p.heatH || 0) + (over > 0 ? 0.5 + over * 0.12 : -0.4) * (age < 14 ? 0.3 : 1));
+      if (p.stage === 'veg' && (p.heatH > 24 * 14 || (hours >= S.photo.boltAboveHours && age > 30 && p.heatH > 24 * 5))) return go('bolt', `${S.name} has bolted: the head is stretching into a seed stalk. Harvest now; it only gets more bitter.`);
     }
   }
 
@@ -550,7 +553,7 @@
     const value = h.grams * S.yield.price * (0.4 + 0.9 * h.q);
     const store = window.PROC && !(G.opt && G.opt.autosell);
     if (store) PROC.addRaw(G, S, h.grams, h.q); else { G.money += value; G.earned += value; }
-    G.harvests.unshift({ h: G.hour, sp: S.name, id: S.id, cat: S.category, grams: h.grams, unit: S.yield.unit, grade, value, ph: p.ph && p.ph.drift !== 'none' ? p.ph.name : null });
+    G.harvests.unshift({ h: G.hour, sp: S.name, id: S.id, cat: S.category, grams: h.grams, unit: S.yield.unit, grade, value, ph: p.ph && p.ph.drift !== 'none' ? p.ph.name : null, w: G.outdoor ? 'g' : 't', clone: !!p.motherId });
     if (window.PHENO && p.ph && p.ph.drift !== 'none') log(G, `Phenotype: ${p.ph.name}. ${PHENO.aromaText(p, S, G)}`);
     if (window.PHENO && p.ph && p.ph.mut && p.ph.mut.length) log(G, `Mutation harvested: ${p.ph.mut.map(k => PHENO.mutOf(k).name).join(', ')}. A collector's curiosity.`, 'good');
     log(G, `Harvested ${Math.round(h.grams)} ${S.yield.unit} of ${S.yield.label.toLowerCase()}, grade ${grade}. ${store ? `Moved to your store, worth about $${value.toFixed(0)} as it is. Sell it or process it in the Process room.` : `Sold for $${value.toFixed(0)}.`}`, 'good');
@@ -567,6 +570,7 @@
     if (G.garden && window.GARDEN) GARDEN.step(G);
     if (G.nursery && window.NURSERY) NURSERY.step(G);
     G.hour++;
+    if (G.garden && window.GARDEN) GARDEN.refresh(G);
     if (window.PROC) PROC.tick(G);
   }
 
@@ -611,5 +615,5 @@
     return out;
   }
 
-  window.SIM = { stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
