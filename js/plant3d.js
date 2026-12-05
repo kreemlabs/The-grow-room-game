@@ -1862,6 +1862,13 @@
       for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { const v = 150 + Math.random() * 40 | 0, w = (Math.random() - 0.5) * 14; g.fillStyle = `rgb(${v + 8 + w},${v + w},${v - 10 + w})`; g.fillRect(c * s + 3, r * s + 3, s - 6, s - 6); for (let k = 0; k < 300; k++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},.06)`; g.fillRect(c * s + 3 + Math.random() * (s - 6), r * s + 3 + Math.random() * (s - 6), 2, 2); } }
     }, [2, 2]);
   }
+  function soilTex() {
+    return canvasTex(512, (g, N) => {
+      g.fillStyle = '#3b2a1e'; g.fillRect(0, 0, N, N);
+      for (let i = 0; i < 9000; i++) { const v = 30 + Math.random() * 50 | 0, r = 0.6 + Math.random() * 2.2; g.fillStyle = `rgba(${v + 22},${v + 8},${v - 6},0.75)`; g.beginPath(); g.arc(Math.random() * N, Math.random() * N, r, 0, Math.PI * 2); g.fill(); }
+      for (let i = 0; i < 260; i++) { const v = 120 + Math.random() * 60 | 0; g.fillStyle = `rgba(${v},${v - 10},${v - 30},0.5)`; g.fillRect(Math.random() * N, Math.random() * N, 2 + Math.random() * 3, 2 + Math.random() * 2); }
+    }, [3, 2]);
+  }
   function plankTex() {
     return canvasTex(512, (g, N) => {
       const n = 8, w = N / n;
@@ -1882,7 +1889,18 @@
     if (gstat) { gscene.remove(gstat); gstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
     const grp = gstat = new T.Group(); gscene.add(grp);
     const grass = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.MeshStandardMaterial({ map: grassTex(), roughness: 0.95 })); grass.rotation.x = -Math.PI / 2; grass.position.y = -1; grass.receiveShadow = true; grp.add(grass);
-    const pav = new T.Mesh(new T.BoxGeometry(w + 60, 4, d + 60), new T.MeshStandardMaterial({ map: paverTex(), roughness: 0.85 })); pav.position.y = -2; pav.receiveShadow = true; grp.add(pav);
+    const LY = GARDEN.layoutOf(G);
+    if (LY.id !== 'plot') { const pav = new T.Mesh(new T.BoxGeometry(w + 60, 4, d + 60), new T.MeshStandardMaterial({ map: paverTex(), roughness: 0.85 })); pav.position.y = -2; pav.receiveShadow = true; grp.add(pav); }
+    if (LY.id === 'bed') { // cedar frame filled with dark mix
+      const pm = new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.8, color: col3([200, 150, 110]) }), bh = LY.bedH, t = 5;
+      box(w * 0.98, bh, t, pm, 0, bh / 2, d * 0.48, grp); box(w * 0.98, bh, t, pm, 0, bh / 2, -d * 0.48, grp); box(t, bh, d * 0.98, pm, w * 0.49, bh / 2, 0, grp); box(t, bh, d * 0.98, pm, -w * 0.49, bh / 2, 0, grp);
+      const soil = new T.Mesh(new T.BoxGeometry(w * 0.96, bh - 2, d * 0.94), new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 })); soil.position.y = (bh - 2) / 2; soil.receiveShadow = true; grp.add(soil);
+    }
+    if (LY.id === 'plot') { // two dug rows with a path between, edged into the lawn
+      const sm = new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 });
+      for (const zr of [d * 0.23, -d * 0.23]) { const g = new T.BoxGeometry(w * 0.98, LY.bedH, d * 0.4, 24, 1, 6), pos = g.attributes.position; for (let k = 0; k < pos.count; k++) if (pos.getY(k) > 0) pos.setY(k, pos.getY(k) - Math.pow(Math.abs(pos.getZ(k)) / (d * 0.2), 2) * LY.bedH * 0.6 + Math.sin(pos.getX(k) * 0.08) * 0.6); g.computeVertexNormals(); const m = new T.Mesh(g, sm); m.position.set(0, LY.bedH / 2 - 1, zr); m.receiveShadow = true; grp.add(m); }
+      const path = new T.Mesh(new T.BoxGeometry(w * 0.98, 1.5, d * 0.12), new T.MeshStandardMaterial({ color: col3([150, 135, 105]), roughness: 1 })); path.position.y = 0; path.receiveShadow = true; grp.add(path);
+    }
     // timber fence along the back and one side, with posts
     const fm = new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.8 }), fh = 180;
     const fence = (len, x, z, ry) => { const f = new T.Mesh(new T.BoxGeometry(len, fh, 3), fm); f.position.set(x, fh / 2, z); f.rotation.y = ry; f.castShadow = f.receiveShadow = true; grp.add(f); };
@@ -1920,11 +1938,11 @@
   }
   function garden(G, opts, W, H, dpr, tnow) {
     if (!gscene) gardenInit();
-    const Tn = SIM.tent(G), w = Tn.w * 100, d = Tn.d * 100, ns = 4, wx = G.wx || GARDEN.wxHour(G, G.hour);
-    const cwid = w * 0.94 / 2, cdep = d * 0.92 / 2;
-    const slotPos = i => { const c = i % 2, r = Math.floor(i / 2); return [-w * 0.47 + cwid * (c + 0.5), d * 0.46 - cdep * (r + 0.5)]; };
+    const Tn = SIM.tent(G), w = Tn.w * 100, d = Tn.d * 100, LY = GARDEN.layoutOf(G), ncol = LY.cols, wx = G.wx || GARDEN.wxHour(G, G.hour);
+    const cwid = w * 0.94 / ncol, cdep = d * 0.92 / 2;
+    const slotPos = i => { const c = i % ncol, r = Math.floor(i / ncol); return [-w * 0.47 + cwid * (c + 0.5), d * 0.46 - cdep * (r + 0.5)]; };
     const slotX3 = i => slotPos(i)[0], slotZ3 = i => slotPos(i)[1];
-    if (gKeyS !== 'g' + w) { gKeyS = 'g' + w; gardenStatic(G, w, d); gNeed = true; }
+    if (gKeyS !== 'g' + w + LY.id) { gKeyS = 'g' + w + LY.id; gardenStatic(G, w, d); gNeed = true; }
     // sky follows the sun every in-game hour
     const skyKey = [Math.round(wx.el * 20), Math.round(wx.cloud * 5), wx.raining ? 1 : 0].join(':');
     if (skyKey !== gSky) { gSky = skyKey; if (gscene.background && gscene.background.dispose) gscene.background.dispose(); gscene.background = skyTex(wx.el, wx.cloud, wx.raining); const fc = mix([20, 26, 44], [175, 205, 230], clamp(Math.sin(wx.el) * 3, 0, 1)); gscene.fog = new T.Fog(col3(fc), 900, 3200); gNeed = true; }
@@ -1946,7 +1964,7 @@
       gdyn.add(hemi);
       if (!up) { const moon = new T.DirectionalLight(col3([140, 170, 255]), 0.18); moon.position.set(300, 700, 400); gdyn.add(moon); const porch = new T.PointLight(col3([255, 200, 140]), 0.6, 700, 1.6); porch.position.set(-w / 2 - 60, 200, -d / 2 - 120); gdyn.add(porch); }
       gscene.environment = up ? rscene.environment : null; gExp = up ? 0.95 : 0.55;
-      for (const p of G.plants) { const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); gdyn.add(pot); }
+      for (const p of G.plants) { if (p.ground) continue; const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); gdyn.add(pot); }
       // mulch disc on top of each mulched pot
       G.cells.forEach((c, i) => { if (!c.mulch) return; const p = G.plants.find(q => q.slot === i); if (!p) return; const col = /black|silver|red|bio/.test(c.mulch) ? (/silver/.test(c.mulch) ? [200, 205, 210] : /red/.test(c.mulch) ? [150, 30, 30] : [25, 25, 25]) : /straw|rice/.test(c.mulch) ? [200, 170, 100] : /bark|wood|cocoa|coir/.test(c.mulch) ? [110, 70, 45] : /pine/.test(c.mulch) ? [150, 95, 50] : /gravel/.test(c.mulch) ? [160, 155, 145] : /clover/.test(c.mulch) ? [70, 130, 50] : [70, 55, 40]; const r = 16 * Math.cbrt(SIM.potL(p) / 19); const m = new T.Mesh(new T.CylinderGeometry(r * 0.95, r * 0.95, 1.2, 28), new T.MeshStandardMaterial({ color: col3(col), roughness: /silver/.test(c.mulch) ? 0.3 : 0.95, metalness: /silver/.test(c.mulch) ? 0.6 : 0 })); m.position.set(slotX3(i), SIM.potH(p) - 0.6, slotZ3(i)); m.receiveShadow = true; gdyn.add(m); });
       // shade cloth on a frame of four posts over each shaded pot
@@ -2020,7 +2038,7 @@
     const a = proj(-w / 2, 0, 0), b = proj(w / 2, 0, 0), top = proj(0, 200, 0);
     const s = Math.abs(b[0] - a[0]) / w;
     const slotXY = i => { const j = opts.focus != null ? opts.focus : i; return proj(slotX3(j), 0, slotZ3(j) + 17); };
-    return { canvas: gOut, slotXY, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns, th: 200, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
+    return { canvas: gOut, slotXY, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns: LY.slots, th: 200, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
   }
 
   /* ---------- processing room: tiled kitchen-lab with stainless benches and the machines you own ---------- */

@@ -104,7 +104,7 @@
     if (e.t < 18) p.health -= 0.03;
     p.health = Math.min(100, p.health + (e.rh > 80 ? 0.02 : 0));
     p.leaf = Math.max(0.05, p.leaf * (e.rh < 65 && !aero ? 0.999 : 1));
-    if (p.root >= 1) { p.cut = false; p.stage = 'veg'; p.stageH = 0; p.recoverH = 24; SIM.log(N, `Nursery: the ${S.name} cutting has rooted. Wean it off the dome over a few days, then transplant.`, 'good'); }
+    if (p.root >= 1) { p.cut = false; p.stage = 'veg'; p.stageH = 0; SIM.tlEv(N, p, 'Cutting rooted', 'stage'); p.recoverH = 24; SIM.log(N, `Nursery: the ${S.name} cutting has rooted. Wean it off the dome over a few days, then transplant.`, 'good'); }
     if (p.health <= 0) { p.health = 0; SIM.log(N, `Nursery: the ${S.name} cutting wilted and died before it rooted. Cuttings need a dome or a cloner.`, 'bad'); }
   }
 
@@ -186,20 +186,24 @@
     for (const k of ['medium', 'mk', 'potL', 'tray', 'pot', 'rz']) p[k] = tmp[k];
     p.lastFeed = tmp.lastFeed; p.slot = slot; delete p.nurs; delete p.readyLog; delete p.damp; delete p.dampLog;
     p.recoverH = Math.max(p.recoverH || 0, 36); // transplant shock: a day or two of slow growth
-    if (toW.outdoor) { p.sunH = 0; p.harden = true; }
+    if (toW.outdoor) { p.sunH = 0; p.harden = true; if (window.GARDEN) GARDEN.ground(toW, p); }
     N.plants = N.plants.filter(q => q !== p); if (N.sel === p.id) N.sel = null;
     toW.plants.push(p); toW.sel = p.id; N.done = (N.done || 0) + 1;
+    SIM.tlEv(toW, p, toW.outdoor ? 'Transplanted into the garden' : 'Transplanted into the tent', 'move');
     SIM.log(toW, `Transplanted ${S.name} from the nursery into ${toW.outdoor ? `garden spot ${slot + 1}. Hardening off: it goes out by day and comes in at night for about two weeks` : `tent site ${slot + 1}`}.`, 'good');
     return p;
   }
   /* move a growing plant between the tent and the garden */
   function move(MAIN, p, fromW, toW) {
     if (p.mk === 'hydro') return 'Water-culture buckets are plumbed into the tent. Only potted plants can move.';
+    if (p.ground) return 'It is planted in the ground now. Take a cutting to bring its genetics indoors.';
     const slot = freeSlot(toW, SIM.slots(toW)); if (slot < 0) return toW.outdoor ? 'All 4 garden spots are taken.' : 'Every tent site is taken.';
     const S = SIM.species(p.sp);
     fromW.plants = fromW.plants.filter(q => q !== p); if (fromW.sel === p.id) fromW.sel = null;
     p.slot = slot; toW.plants.push(p); toW.sel = p.id;
     p.recoverH = Math.max(p.recoverH || 0, 6);
+    SIM.tlEv(toW, p, toW.outdoor ? 'Moved outdoors' : 'Moved indoors', 'move');
+    if (toW.outdoor && window.GARDEN && GARDEN.layoutOf(toW).L) { GARDEN.ground(toW, p, true); p.recoverH = 48; }
     if (toW.outdoor) { if ((p.sunH || 0) < 200) p.harden = true; SIM.log(toW, `Moved ${S.name} out to garden spot ${slot + 1}.${p.harden ? ' It has grown under lamps, so it is hardening off: part shade by day and in at night for about two weeks.' : ''}`); }
     else { p.harden = false; p.sunH = (p.sunH || 0) * 0.6; p.ppfdOut = 0; SIM.log(toW, `Moved ${S.name} into tent site ${slot + 1}.${SIM.cellOf(toW, slot) ? '' : ' That site has no light yet.'}`, SIM.cellOf(toW, slot) ? 'info' : 'warn'); }
     return p;

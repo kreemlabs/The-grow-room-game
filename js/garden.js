@@ -308,9 +308,68 @@
     const W = MAIN.garden; if (!W) return null;
     for (const k of SHARED) Object.defineProperty(W, k, { get: () => MAIN[k], set: v => { MAIN[k] = v; }, enumerable: false, configurable: true });
     Object.defineProperty(W, 'main', { value: MAIN, enumerable: false, configurable: true, writable: true });
-    W._tent = { id: 'garden', name: 'Garden patio', w: 2.4, d: 2.4, h: 260, slots: 4, cost: 0 };
+    applyLayout(W);
     W.outdoor = true;
     return W;
+  }
+  /* ---------- layouts: patio pots, a raised bed, an in-ground plot in rows ---------- */
+  const LAYOUTS = {
+    pots: { id: 'pots', name: 'Patio pots', short: 'Pots', slots: 4, cols: 2, w: 2.4, d: 2.4, cost: 0, lvl: 1, bedH: 0, desc: 'Four pots on the patio. Easy to move, quick to dry out, roots limited by the pot.' },
+    bed: { id: 'bed', name: 'Raised bed 3 × 1.6 m', short: 'Raised bed', slots: 6, cols: 3, w: 3.0, d: 1.6, cost: 120, lvl: 2, bedH: 30, L: 160, desc: 'A cedar box filled with rich mix: six spots in two rows, warm soil, good drainage, and roots that can spread.' },
+    plot: { id: 'plot', name: 'In-ground plot 4 × 2 m', short: 'Plot', slots: 8, cols: 4, w: 4.0, d: 2.0, cost: 250, lvl: 4, bedH: 6, L: 320, native: true, desc: 'Dig two long rows into your own ground: eight spots, the deepest roots and the most water, on whatever soil your climate gives you. Build it up with compost.' },
+  };
+  // native soil in each climate, for in-ground plots
+  const SOILS = {
+    kl: { name: 'Red laterite clay', ph: 5.2, whc: 0.36, drain: 0.7, om: 2, fert: 0.5, note: 'Acid, iron-rich tropical clay. Drains well once dug, but locks up phosphorus; lime and compost help a lot.' },
+    highland: { name: 'Dark volcanic loam', ph: 5.8, whc: 0.42, drain: 0.6, om: 6, fert: 0.9, note: 'Cool, crumbly and rich. Hard to beat for vegetables.' },
+    med: { name: 'Alkaline clay loam', ph: 7.9, whc: 0.4, drain: 0.45, om: 1.5, fert: 0.7, note: 'Chalky and limey. Iron and manganese can run short; acid-loving plants struggle.' },
+    temperate: { name: 'Heavy London clay', ph: 6.8, whc: 0.46, drain: 0.3, om: 3, fert: 0.8, note: 'Holds water and food well but stays cold and soggy in spring. Compost opens it up.' },
+    arid: { name: 'Desert sand', ph: 8.1, whc: 0.22, drain: 0.95, om: 0.5, fert: 0.3, note: 'Drains in minutes and holds almost nothing. Compost, mulch and drip watering are a must.' },
+    subtrop: { name: 'Sandy loam', ph: 6.2, whc: 0.32, drain: 0.75, om: 2.5, fert: 0.6, note: 'Easy to work, drains freely, needs regular feeding.' },
+  };
+  const layoutOf = W => LAYOUTS[W.layout || 'pots'] || LAYOUTS.pots;
+  const soilOf = W => SOILS[W.climate] || SOILS.temperate;
+  function applyLayout(W) {
+    const L = layoutOf(W);
+    W._tent = { id: 'garden', name: L.name, w: L.w, d: L.d, h: 260, slots: L.slots, cost: 0 };
+    W.cells = W.cells || []; while (W.cells.length < L.slots) W.cells.push(sunCell()); if (W.cells.length > L.slots) W.cells.length = L.slots;
+    if (L.native && W.om == null) W.om = soilOf(W).om;
+    W.hist = W.hist || {};
+  }
+  function setLayout(W, id) {
+    const L = LAYOUTS[id]; if (!L) return 'Unknown layout';
+    if (W.plants.length) return 'Harvest or move the garden plants first.';
+    W.layouts = W.layouts || { pots: 1 };
+    if (!W.layouts[id]) { if (W.money < L.cost) return 'Not enough money'; W.money -= L.cost; W.spent = (W.spent || 0) + L.cost; W.layouts[id] = 1; }
+    W.layout = id; W.om = null; applyLayout(W); W._fx = null; W.C = null;
+    return null;
+  }
+  /* plant into the bed or plot: no pot, a big root run, and the soil you have */
+  function ground(W, p, keepCost) {
+    const L = layoutOf(W); if (!L.L) return p;
+    const S = window.SIM.species(p.sp), M = window.SIM.byId(EQUIPMENT.media, p.medium), P = p.pot ? window.SIM.byId(EQUIPMENT.pots, p.pot) : null;
+    if (!keepCost) W.money += (M ? M.cost : 0) + (P ? P.cost : 0); // no bag of mix or pot needed
+    const soil = L.native ? soilOf(W) : { name: 'Raised-bed mix (compost, loam, grit)', ph: 6.5, whc: 0.45, drain: 0.6, om: 7, fert: 1.0 };
+    const om = L.native ? (W.om || soil.om) : soil.om, whc = soil.whc + Math.min(0.08, om * 0.008);
+    const cap = L.L * whc, wf = p.rz.water / p.rz.cap, conc = { n: 0.24, p: 0.08, k: 0.2, ca: 0.22 }, ec = soil.fert * (1 + om * 0.06);
+    p.ground = true; p.bedH = L.bedH; p.pot = null; p.tray = false; p.potL = L.L; p.mk = 'soil'; p.groundName = soil.name;
+    p.rz.cap = cap; p.rz.water = cap * Math.max(0.5, wf); for (const x in conc) p.rz[x] = p.rz.water * ec * conc[x];
+    p.rz.ph = soil.ph; p.soilDrain = soil.drain;
+    // crop rotation: the same family in the same spot builds up its pests and diseases; beans leave nitrogen behind
+    const h = W.hist[p.slot] || [], last = h[h.length - 1];
+    if (last && last.fam === S.family && S.family) { p.rotPen = 1; window.SIM.log(W, `${S.name} follows another ${S.family} crop in spot ${p.slot + 1}. Same-family crops share soil pests and diseases: rotate families between spots.`, 'warn'); }
+    if (last && last.fam === 'Fabaceae' && S.family !== 'Fabaceae') { p.rz.n += p.rz.water * 0.25; window.SIM.log(W, `${S.name} follows beans or peas in spot ${p.slot + 1}: their roots left nitrogen in the soil.`, 'good'); }
+    h.push({ fam: S.family || '', sp: p.sp, h: W.hour }); W.hist[p.slot] = h.slice(-4);
+    return p;
+  }
+  function compost(W) {
+    const L = layoutOf(W); if (!L.L) return 'Compost goes into a bed or a plot.';
+    if (W.money < 15) return 'Not enough money';
+    W.money -= 15; W.spent = (W.spent || 0) + 15;
+    if (L.native) W.om = Math.min(9, (W.om || soilOf(W).om) + 0.5);
+    for (const p of W.plants) if (p.ground && p.health > 0) { p.rz.n += p.rz.water * 0.05; p.rz.p += p.rz.water * 0.02; p.rz.k += p.rz.water * 0.04; p.rz.ca += p.rz.water * 0.03; p.rz.ph += (6.6 - p.rz.ph) * 0.08; }
+    window.SIM.log(W, `Garden: spread a barrow of compost${L.native ? `. Soil organic matter is now about ${W.om.toFixed(1)}%` : ''}.`, 'good');
+    return null;
   }
   // the usual time to start a garden in each climate (day of year): after the last frost, or at the start of the cool season in the desert
   const START = { kl: null, highland: null, med: 75, temperate: 135, arid: 274, subtrop: 244 };
@@ -356,7 +415,7 @@
   function doyNow() { const d = new Date(), s = new Date(d.getFullYear(), 0, 0); return Math.floor((d - s) / 864e5); }
   function create(MAIN, climateId) {
     MAIN.garden = {
-      v: 3, climate: climateId || 'kl', doy0: doyNow(), plants: [], sel: null, cells: [0, 1, 2, 3].map(() => sunCell()), spareLights: {},
+      v: 3, climate: climateId || 'kl', doy0: doyNow(), plants: [], sel: null, cells: [0, 1, 2, 3].map(() => sunCell()), spareLights: {}, layout: 'pots', layouts: { pots: 1 },
       room: { t: 26, ah: 18, rh: 75, co2: 420, fan: 0, vpd: 1, on: false }, gear: {}, supp: {}, fan: { id: 'fan4', mode: 'auto', speed: 0 }, set: { day: 26, night: 21, rh: 60, co2: 420 },
       items: {}, struct: null, wx: null, days: {}, seed: Math.floor(Math.random() * 1e6), rainToday: 0, tmin: 99, tmax: -99,
     };
@@ -384,18 +443,48 @@
     const m = d / 30.42 - 0.5, i = Math.floor(m), f = m - i, a = C[key][(i + 12) % 12], b = C[key][(i + 13) % 12];
     return a + (b - a) * f;
   }
+  /* ---------- seasons, wet/dry spells and heat waves ---------- */
+  // named seasons per climate, by month (0 = Jan). Southern hemisphere already flipped in the data.
+  const SEASONS = {
+    kl: ['Northeast monsoon', 'Northeast monsoon', 'Northeast monsoon', 'Inter-monsoon storms', 'Inter-monsoon storms', 'Southwest monsoon (drier)', 'Southwest monsoon (drier)', 'Southwest monsoon (drier)', 'Southwest monsoon (drier)', 'Inter-monsoon storms', 'Northeast monsoon', 'Northeast monsoon'],
+    highland: ['Northeast monsoon', 'Northeast monsoon', 'Northeast monsoon', 'Inter-monsoon storms', 'Inter-monsoon storms', 'Southwest monsoon (drier)', 'Southwest monsoon (drier)', 'Southwest monsoon (drier)', 'Southwest monsoon (drier)', 'Inter-monsoon storms', 'Northeast monsoon', 'Northeast monsoon'],
+    med: ['Mild wet winter', 'Mild wet winter', 'Spring', 'Spring', 'Spring', 'Dry summer', 'Dry summer', 'Dry summer', 'Dry summer', 'Autumn rains', 'Autumn rains', 'Mild wet winter'],
+    temperate: ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Autumn', 'Autumn', 'Autumn', 'Winter'],
+    arid: ['Mild winter', 'Mild winter', 'Mild winter', 'Dry heat', 'Dry heat', 'Dry heat', 'Monsoon storms', 'Monsoon storms', 'Monsoon storms', 'Autumn', 'Autumn', 'Mild winter'],
+    subtrop: ['Wet season', 'Wet season', 'Wet season', 'Autumn', 'Autumn', 'Dry winter', 'Dry winter', 'Dry winter', 'Spring', 'Spring', 'Spring', 'Wet season'],
+  };
+  function seasonName(W, doy) { const C = climate(W); return (SEASONS[C.id] || SEASONS.temperate)[monthOf(doy == null ? curDoy(W) : doy)]; }
+  function curDoy(W) { return ((((W.doy0 || 1) + Math.floor(W.hour / 24)) % 365) + 365) % 365; }
+  // heat waves: a few days far above normal, likelier in the hottest months. Tropical heat waves are milder.
+  function heatAt(W, dayIdx) {
+    const C = climate(W), maxHi = Math.max(...C.hi), minHi = Math.min(...C.hi), trop = maxHi - minHi < 4;
+    let best = 0;
+    for (let w = Math.floor(dayIdx / 12) - 1; w <= Math.floor(dayIdx / 12); w++) {
+      const d = ((((W.doy0 || 1) + w * 12) % 365) + 365) % 365, summer = norm(C, d, 'hi') >= maxHi - (trop ? 1 : 4);
+      if (!summer || hash(W.seed + w * 977, 21) > (trop ? 0.12 : 0.3)) continue;
+      const st = w * 12 + Math.floor(hash(W.seed + w * 977, 22) * 6), len = 3 + Math.floor(hash(W.seed + w * 977, 23) * 5);
+      const amp = trop ? 1.8 + hash(W.seed + w * 977, 24) * 1.5 : 4 + hash(W.seed + w * 977, 24) * 4.5;
+      if (dayIdx < st || dayIdx >= st + len) continue;
+      const k = Math.sin(Math.PI * (dayIdx - st + 0.5) / len);
+      best = Math.max(best, amp * Math.min(1, k * 1.4));
+    }
+    return best;
+  }
+  // wet and dry spells: weeks that run wetter or drier than the month's average
+  function spellAt(W, dayIdx) { const r = hash(W.seed + Math.floor(dayIdx / 6) * 131, 25); return r < 0.16 ? 'dry' : r > 0.86 ? 'wet' : ''; }
   function wxDay(W, dayIdx) {
     W.days = W.days || {};
     if (W.days[dayIdx]) return W.days[dayIdx];
     const C = climate(W), d = ((((W.doy0 || 1) + dayIdx) % 365) + 365) % 365, r = k => hash(W.seed + dayIdx * 31, k);
-    const pr = norm(C, d, 'rain') / 30, wet = r(1) < pr;
+    const hw = heatAt(W, dayIdx), spell = spellAt(W, dayIdx);
+    const pr = norm(C, d, 'rain') / 30 * (spell === 'dry' ? 0.25 : spell === 'wet' ? 1.7 : 1) * (hw > 1 ? 0.35 : 1), wet = r(1) < pr;
     const cloud = clamp(C.cloud + (wet ? 0.25 : -0.1) + (r(2) - 0.5) * 0.5, 0.02, 1);
-    const hi = norm(C, d, 'hi') + (r(3) - 0.5) * 3.5 - (cloud - C.cloud) * 4, lo = norm(C, d, 'lo') + (r(4) - 0.5) * 3 + (cloud - C.cloud) * 2;
+    const hi = norm(C, d, 'hi') + (r(3) - 0.5) * 3.5 - (cloud - C.cloud) * 4 + hw, lo = norm(C, d, 'lo') + (r(4) - 0.5) * 3 + (cloud - C.cloud) * 2 + hw * 0.6;
     let rainStart = -1, rainHrs = 0, mm = 0;
     if (wet) { rainStart = C.storm === 'afternoon' || C.storm === 'monsoon' ? 13 + Math.floor(r(5) * 6) : Math.floor(r(5) * 24); rainHrs = 1 + Math.floor(r(6) * (C.storm === 'afternoon' ? 3 : 7)); mm = (C.storm === 'afternoon' || C.storm === 'monsoon' ? 8 : 3) + r(7) * (C.storm === 'afternoon' ? 35 : 14); }
     const storm = wet && mm > 25 && r(8) < 0.5;
     const wind = C.wind * (0.6 + r(9) * 0.9) * (storm ? 2.5 : 1);
-    const o = { day: dayIdx, doy: d, hi: Math.max(hi, lo + 2), lo, cloud, rainStart, rainHrs, mm, storm, wind, hail: storm && r(10) < 0.08 };
+    const o = { day: dayIdx, doy: d, hw, spell, season: (SEASONS[C.id] || SEASONS.temperate)[monthOf(d)], hi: Math.max(hi, lo + 2), lo, cloud, rainStart, rainHrs, mm, storm, wind, hail: storm && r(10) < 0.08 };
     W.days[dayIdx] = o;
     const keys = Object.keys(W.days).map(Number); if (keys.length > 14) for (const k of keys) if (k < dayIdx - 3) delete W.days[k];
     return o;
@@ -471,6 +560,18 @@
   const potArea = L => 0.0099 * Math.pow(L || 19, 2 / 3); // m² of pot surface
 
   /* ---------- one hour outdoors ---------- */
+  // taller neighbours shade shorter ones, more so in tight beds and when the sun is low
+  function shadeBy(W, p) {
+    const L = layoutOf(W), c = p.slot % L.cols, r = Math.floor(p.slot / L.cols), tight = L.id === 'pots' ? 0.4 : 1; let sh = 0;
+    for (const q of W.plants) {
+      if (q === p || q.health <= 0) continue; const qc = q.slot % L.cols, qr = Math.floor(q.slot / L.cols);
+      if (Math.abs(qc - c) + Math.abs(qr - r) !== 1) continue;
+      const hq = window.SIM.potH(q) + q.height, hp = window.SIM.potH(p) + p.height; if (hq <= hp) continue;
+      sh += 0.16 * tight * clamp((hq - hp) / Math.max(40, hq), 0, 1) * clamp(q.leaf / 40, 0.2, 1);
+    }
+    p.shadeN = Math.min(0.45, sh); return p.shadeN;
+  }
+  const cellArea = W => { const L = layoutOf(W); return L.w * L.d / L.slots; };
   function step(MAIN) {
     const W = MAIN.garden; if (!W) return;
     if (!W.main) link(MAIN);
@@ -494,7 +595,7 @@
     for (const p of W.plants) {
       const S = S0.species(p.sp), sh = shadeOf(W, p.slot), mu = mulchOf(W, p.slot);
       const lightK = E.light * (sh ? 1 - sh.shade : 1);
-      p.ppfdOut = wx.ppfd * lightK * (1 + (mu && mu.reflect || 0));
+      p.ppfdOut = wx.ppfd * lightK * (1 + (mu && mu.reflect || 0)) * (1 - shadeBy(W, p));
       p.leafCool = (sh ? sh.cool : 0) + (R.wind > 1 ? Math.min(1.5, R.wind * 0.25) : 0);
       p.shadeK = sh ? sh.shade : 0;
       // hardening off: out in the day, back under cover at night, part shade at first; leaves toughen to full sun over about two weeks
@@ -507,24 +608,24 @@
       else if (p.ppfdOut > 150 && sh) p.sunH = (p.sunH || 0) + 0.5; // under shade cloth they still toughen, slowly
       // rain into the pot, minus what covers keep off
       if (wx.mm && p.health > 0) {
-        const into = wx.mm * potArea(p.potL) * (1 - E.rain) * (1 + 0.6 * (p.leaf > 5 ? 0.5 : 0));
+        const into = wx.mm * (p.ground ? cellArea(W) * 0.6 : potArea(p.potL)) * (1 - E.rain) * (1 + 0.6 * (p.leaf > 5 ? 0.5 : 0));
         const r = p.rz;
         if (p.mk !== 'hydro' && into > 0) {
           // only the water that runs out the bottom carries food away; nitrate and potassium wash out, phosphorus and calcium mostly stay bound in soil
           const tot = r.water + into, over = Math.max(0, tot - r.cap) / tot; if (over > 0) p.leachedH = W.hour;
-          const LK = { n: 0.3, k: 0.18, ca: 0.08, p: 0.04 }, org = /soil|living|super|compost/.test(p.mk || '') ? 0.6 : 1;
+          const LK = { n: 0.3, k: 0.18, ca: 0.08, p: 0.04 }, org = (/soil|living|super|compost/.test(p.mk || '') ? 0.6 : 1) * (p.ground ? 0.5 + (p.soilDrain || 0.5) * 0.6 : 1);
           for (const x in LK) r[x] *= 1 - LK[x] * over * org;
           r.ph += (6.0 - r.ph) * Math.min(0.3, into / r.cap * 0.3);
           r.water = Math.min(r.cap, tot);
           
         }
         // rain on flowers and fruit raises rot; dense colas stay wet for hours
-        if ((p.stage === 'flower' || p.stage === 'fruit') && E.rain < 0.5) p.mold = (p.mold || 0) + 0.05 * (S.risks && S.risks.botrytis || 0.5) * (1 - E.dis.mold);
+        if ((p.stage === 'flower' || p.stage === 'fruit') && E.rain < 0.5) p.mold = (p.mold || 0) + 0.05 * (S.risks && S.risks.botrytis || 0.5) * (1 - E.dis.mold) * (p.rotPen ? 1.4 : 1);
         if (!(mu && mu.splash > 0.5) && E.rain < 0.5 && S.risks && S.risks.mildew) p.pm = Math.min(3, (p.pm || 0) + 0.01);
       }
       // sun and wind dry pots far faster than a tent: extra surface evaporation, cut by mulch
       if (p.mk !== 'hydro' && p.health > 0) {
-        const ev = 0.025 * (p.rz.water / p.rz.cap) * (0.3 + sunK) * (1 + R.wind * 0.08) * (1 - (mu ? mu.evap : 0)) * (/fabric|air/.test(p.pot || '') ? 1.5 : 1);
+        const ev = (p.ground ? 0.012 * p.rz.cap / 19 : 0.025) * (p.rz.water / p.rz.cap) * (0.3 + sunK) * (1 + R.wind * 0.08) * (1 - (mu ? mu.evap : 0)) * (/fabric|air/.test(p.pot || '') ? 1.5 : 1);
         p.rz.water = Math.max(0, p.rz.water - ev);
         if (E.auto > 0 && E.auto < 0.7 && p.rz.water / p.rz.cap < 0.3 && !(E.rainskip && D.rainStart >= 0)) { p.rz.water += (p.rz.cap * 0.3) * E.auto; }
       }
@@ -534,6 +635,10 @@
         p.slow = p.slow.filter(s => s.left > 0.01);
       }
       if (mu && mu.feed && p.health > 0) ['n', 'p', 'k', 'ca'].forEach((x, i) => p.rz[x] += mu.feed[i] * 0.004);
+      if (p.ground && p.health > 0) { // soil life turns organic matter into plant food when it is warm and moist
+        const om = layoutOf(W).native ? (W.om || soilOf(W).om) : 7, m = om * 0.00012 * p.rz.cap * clamp((T - 6) / 20, 0, 1.2) * clamp(p.rz.water / p.rz.cap * 2, 0.2, 1);
+        p.rz.n += m * 0.45; p.rz.p += m * 0.12; p.rz.k += m * 0.3; p.rz.ca += m * 0.2; p.rz.ph += ((layoutOf(W).native ? soilOf(W).ph : 6.5) - p.rz.ph) * 0.002;
+      }
       // pests build up from climate pressure, season and the plant's appeal; your defences knock them back
       p.pests = p.pests || {};
       const warm = clamp((T - 10) / 18, 0, 1.3), night = !R.on;
@@ -542,7 +647,7 @@
         // pests arrive now and then (more in warm weather and in their season), then breed unless something stops them
         const fit = (k === 'slug' ? (night && wx.rh > 80 ? 3 : 0.2) : k === 'mite' ? (wx.rh < 50 ? 2 : wx.rh > 75 ? 0.4 : 1) : 1) * (wx.raining && k !== 'slug' ? 0.3 : 1);
         const v = p.pests[k] || 0, prot = E.pest[k];
-        let arrive = (C.pests[k] || 0.5) * sus * warm * fit * 0.006 * (0.4 + hash(p.id * 13 + PKEYS.indexOf(k), 5) * 1.2);
+        let arrive = (C.pests[k] || 0.5) * sus * warm * fit * 0.006 * (0.4 + hash(p.id * 13 + PKEYS.indexOf(k), 5) * 1.2) * (p.rotPen ? 1.4 : 1) * ((S0.DIFF[(W.opt || {}).diff || 'real'] || S0.DIFF.real).pest);
         if (k === 'mammal') arrive *= 0.3;
         const lands = hash(W.seed + h * 7 + p.id, PKEYS.indexOf(k) + 11) < arrive * (1 - prot) ? 0.12 : 0;
         // natural enemies (ladybirds, lacewings, wasps, birds) follow the pests and crash them, so outbreaks come in waves
@@ -569,6 +674,13 @@
       p.soilT = T - 1.5 + (mu ? mu.soilT : 0) + (sunK * (/fabric/.test(p.pot || '') ? 2 : 5) * (mu ? 0.3 : 1)) + E.soilheat * (T < 15 ? 1 : 0);
     }
     if (wx.storm && hash(W.seed, h) < 0.15) S0.log(W, `Thunderstorm in the garden: ${Math.round(wx.mm)} mm of rain this hour, gusts around ${Math.round(R.wind * 3.6)} km/h.`, 'warn');
+    if (((h % 24) + 24) % 24 === 7) {
+      const di = Math.floor(h / 24), td = wxDay(W, di), yd = wxDay(W, di - 1);
+      if (td.hw > 1.5 && yd.hw <= 1.5) { let n = 0; while (n < 10 && wxDay(W, di + n).hw > 1.5) n++; S0.log(W, `Heat wave: about ${n} days up to ${Math.round(td.hi + 1)} °C or more. Water early, mulch, and put up shade cloth for the afternoons.`, 'warn'); }
+      if (td.season !== yd.season) S0.log(W, `The season has turned: ${td.season}.`, 'info');
+      if (td.spell === 'dry' && yd.spell !== 'dry') S0.log(W, 'A dry spell is setting in: expect little rain for about a week.', 'info');
+      if (td.spell === 'wet' && yd.spell !== 'wet') S0.log(W, 'A wet spell is coming: more rain than usual this week. Watch for mould and slugs.', 'info');
+    }
     if (((h % 24) + 24) % 24 === 18 && E.alarm !== false) { const n = wxDay(W, Math.floor(h / 24) + 1); if (n.lo < 2 && W.plants.length) S0.log(W, `Frost warning: tonight drops to about ${Math.round(n.lo)} °C. Cover tender plants with fleece or move them under cover.`, 'warn'); }
     for (const p of W.plants) p.lightK = wx.ppfd > 5 ? p.ppfdOut / wx.ppfd : (p.lightK || 1);
     for (const p of W.plants) { const c = W.cells[p.slot]; const lit = p.ppfdOut > 5; p.lit = lit; p.ppfd45 = 0; S0.stepPlant(W, p, lit, 0); }
@@ -615,5 +727,5 @@
   }
   function pestText(p) { const out = []; for (const k of PKEYS) { const v = (p.pests || {})[k] || 0; if (v > 0.35) out.push(`${v > 1.5 ? 'Lots of' : v > 0.8 ? 'Some' : 'A few'} ${PESTS[k].name.toLowerCase()}: ${PESTS[k].seen.split(';')[0].toLowerCase()}`); } return out; }
 
-  window.GARDEN = { refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea };
+  window.GARDEN = { SEASONS, seasonName, curDoy, heatAt, spellAt, LAYOUTS, SOILS, layoutOf, soilOf, setLayout, ground, compost, shadeBy, refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea };
 })();

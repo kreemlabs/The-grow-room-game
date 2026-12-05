@@ -42,7 +42,7 @@
   let spMap = null;
   const species = id => { if (!spMap || spMap.size !== PLANTS.length) spMap = new Map(PLANTS.map(p => [p.id, p])); return spMap.get(id) || PLANTS[0]; };
   const potL = p => p.potL || 19;
-  const potH = p => (p && (p.mk || p.medium) === 'hydro') ? 36 : (p && p.tray) ? 6 : 32 * Math.cbrt(potL(p) / 19);
+  const potH = p => (p && p.ground) ? (p.bedH || 0) : (p && (p.mk || p.medium) === 'hydro') ? 36 : (p && p.tray) ? 6 : 32 * Math.cbrt(potL(p) / 19);
 
   function newGame() {
     return {
@@ -169,6 +169,8 @@
   function rzEC(p) { const r = p.rz; return r.water > 0.05 ? (r.n + r.p + r.k + r.ca) / r.water : 9.9; }
 
   // degrees below zero a species survives without damage
+  // difficulty: how hard damage hits, how fast plants bounce back, how many pests turn up
+  const DIFF = { relaxed: { name: 'Relaxed', harm: 0.45, rec: 1.6, ceil: 0.6, pest: 0.6, desc: 'Plants forgive mistakes and recover fast. Good for learning.' }, real: { name: 'Real', harm: 1, rec: 1, ceil: 1, pest: 1, desc: 'Plants respond the way real ones do.' }, hard: { name: 'Hardcore', harm: 1.5, rec: 0.7, ceil: 1.25, pest: 1.35, desc: 'Damage bites harder, recovery is slow and pests are bolder.' } };
   function frostHardy(S) {
     const id = S.id;
     if (/garlic|chive|kale|spinach|parsley|pea_|carrot|leek|onion|brassica|cabbage/.test(id)) return 5;
@@ -176,11 +178,52 @@
     if (/potato|cannabis|bean|beet/.test(id)) return 0.5;
     return 0;
   }
+  /* ---------- plant timeline: daily snapshots + events, shown in Inspect ---------- */
+  const STAGE_NAME = { seedling: 'Seedling', veg: 'Vegetative', stretch: 'Flower stretch', flower: 'Flowering', fruit: 'Fruiting', bolt: 'Bolting' };
+  const TL_STRESS = { heat: 'Heat stress', cold: 'Cold stress', frost: 'Frost', light: 'Light bleaching', drought: 'Wilting (dry)', overwater: 'Overwatered', hypoxia: 'Roots short of air', rootrot: 'Root rot', salt: 'Nutrient burn', deficiency: 'Nutrient deficiency', mildew: 'Powdery mildew', pest: 'Pests', uv: 'UV stress' };
+  function tlEv(G, p, txt, ty) { const e = p.tlE || (p.tlE = []); e.push([Math.floor(p.ageH / 24), txt, ty || 'act']); if (e.length > 120) e.shift(); }
+  function tlHour(G, p) {
+    const seen = p.tlS || (p.tlS = {});
+    for (const k in p.stress) if (p.stress[k] > 0) { if (seen[k] == null || G.hour - seen[k] > 48) tlEv(G, p, TL_STRESS[k] || k, 'bad'); seen[k] = G.hour; }
+    if (p.ageH % 24 === 0) { const t = p.tl || (p.tl = []); t.push([Math.floor(p.ageH / 24), Math.round(p.height), Math.round(p.health), Math.round(p.yieldMass || 0), p.stage]); if (t.length > 500) t.splice(0, t.length - 500); }
+  }
+
+  /* ---------- hardy perennials: outdoors they go dormant for winter and come back in spring ---------- */
+  // [pattern, frost hardiness when dormant in °C below zero, 'herb' dies back to the roots / 'woody' keeps its frame]
+  const PEREN = [[/^strawberry_dn/, 15, 'herb'], [/peppermint|spearmint|lemon_balm|oregano|chives/, 20, 'herb'], [/rosemary/, 7, 'woody'], [/thyme|sage|lavender/, 14, 'woody'],
+    [/fig_chicago/, 20, 'woody'], [/fig_/, 9, 'woody'], [/blueberry/, 25, 'woody'], [/echinacea|yarrow|feverfew/, 25, 'herb'], [/hops_/, 25, 'herb']];
+  function perennial(S) { const m = PEREN.find(([re]) => re.test(S.id)); return m ? { hard: m[1], kind: m[2] } : null; }
+  function dormancy(G, p, S, hours) { // returns true while the plant is resting
+    const pe = G.outdoor && perennial(S); if (!pe) return false;
+    p.tEma = p.tEma == null ? G.room.t : p.tEma + (G.room.t - p.tEma) / 120;
+    if (p.rest && !p.dormant && ++p.restH > 24 * 150) { p.rest = false; } // frost-free climates: no winter, so it rests a while then grows on
+    if (!p.dormant && p.ageH > 24 * 30 && p.tEma < 7 && hours < 11.5) {
+      p.dormant = true; p.dormH = 0; p.leafPre = p.leaf; p.leaf *= pe.kind === 'woody' ? (/thyme|sage|rosemary|lavender/.test(S.id) ? 0.6 : 0.05) : 0.03;
+      if (pe.kind === 'herb') { p.height *= 0.15; p.baseH = p.height; }
+      const lost = p.yieldMass > 1; p.yieldMass = 0; p.ripe = 0; p.stage = 'veg'; p.stageH = 0; p.rest = false;
+      tlEv(G, p, 'Went dormant for winter', 'stage');
+      log(G, `${S.name} is going dormant: ${pe.kind === 'herb' ? 'the top dies back and the roots rest underground' : 'leaves drop and the frame rests'}. It can take about −${pe.hard} °C like this and will regrow in spring.${lost ? ' Unpicked crop was lost.' : ''}`, 'info');
+    }
+    if (!p.dormant) return false;
+    p.dormH++;
+    p.stress = {}; p.ppfd = 0;
+    if (G.room.t < -pe.hard) { p.health -= (-pe.hard - G.room.t) * 0.4; p.stress = { frost: 1 }; }
+    p.rz.water = Math.max(p.rz.water * 0.9995, 0);
+    if (p.dormH > 24 * 30 && p.tEma > 9 && hours > 11) {
+      p.dormant = false; p.leaf = Math.max(p.leaf, (p.leafPre || 1) * 0.3); p.recoverH = 48; p.harvests = 0; p.stage = 'veg'; p.stageH = 0; p.nodes = Math.max(3, Math.round(p.nodes * 0.5));
+      tlEv(G, p, 'Woke up: spring growth', 'stage');
+      log(G, `${S.name} is waking up: fresh shoots after winter. It crops again this season.`, 'good');
+      return false;
+    }
+    return true;
+  }
+
   function stepPlant(G, p, on, ppfd45) {
     const S = species(p.sp), env = stageEnv(p), R = G.room, cell = cellOf(G, p.slot) || newCell(null, 0), L = lightModel(cell) || { radiant: 0 };
     const gr = S.growth, C = G.C || cap(G), A = cellArea(G);
     if (p.health <= 0) return;
     p.ageH++; p.stageH++;
+    if (dormancy(G, p, S, cell.hours || 12)) { tlHour(G, p); if (p.health <= 0) { tlEv(G, p, 'Died', 'bad'); log(G, `${S.name} died in the winter cold.`, 'bad'); } p.rev++; return; }
     const top = potH(p) + p.height;
     const out = !!G.outdoor;
     const nurs = !!G.nurs; // nursery shelf: the station sets each plant's light itself
@@ -376,12 +419,15 @@
     const sil = p.fx.silica > 0 ? 0.8 : 1;
     harm *= sil; mild *= sil;
     p.fS = 1 / (1 + mild * 1.1); // growth multiplier next hour
-    const ceil = clamp(100 - mild * 55, 35, 100);
-    if (harm > 0.02) p.health = Math.max(0, p.health - harm * 0.55);
+    const DF = DIFF[(G.opt && G.opt.diff) || 'real'] || DIFF.real;
+    const ceil = clamp(100 - mild * 55 * DF.ceil, 35, 100);
+    if (harm > 0.02) p.health = Math.max(0, p.health - harm * 0.55 * DF.harm);
     else if (p.health > ceil) p.health = Math.max(ceil, p.health - 0.12);
-    else p.health = Math.min(ceil, p.health + 0.18 * (p.fx.kelp > 0 ? 1.6 : 1));
+    else p.health = Math.min(ceil, p.health + 0.18 * DF.rec * (p.fx.kelp > 0 ? 1.6 : 1));
     if (blooming) { p.flowerHealth += p.health; p.flowerHours++; }
     if (!p.flopped && !p.train.staked && !C.stake && !p.train.scrog && p.stage === 'flower' && p.yieldMass > 70 * Math.max(1, p.colas / 2)) { p.flopped = true; p.yieldMass *= 0.94; p.health -= 4; log(G, `${S.name}: heavy colas flopped over and some stems kinked. Stake them or use yo-yos. Lost about 6%.`, 'warn'); }
+    tlHour(G, p);
+    if (p.health <= 0) { tlEv(G, p, 'Died', 'bad'); }
     if (p.health <= 0) log(G, `${S.name} in slot ${p.slot + 1} has died. Check its last issues in the plant panel.`, 'bad');
 
     if (p.ageH % 24 === 0 && window.PHENO) { const m = PHENO.daily(G, p, S); if (m) log(G, m, 'info'); }
@@ -392,10 +438,10 @@
 
   function stageMachine(G, p, S) {
     const env = S.stages, days = p.stageH / 24, age = p.ageH / 24, hours = (cellOf(G, p.slot) || { hours: 0 }).hours;
-    const go = (st, msg) => { p.stage = st; p.stageH = 0; if (msg) log(G, msg); };
+    const go = (st, msg) => { p.stage = st; p.stageH = 0; tlEv(G, p, 'Stage: ' + (STAGE_NAME[st] || st), 'stage'); if (msg) log(G, msg); };
     if (p.stage === 'seedling' && days >= (env.seedling.days || 14)) return go('veg', `${S.name} is in vegetative growth.`);
     if (S.lifecycle === 'shortday') {
-      if (p.stage === 'veg' && hours <= S.photo.critical && days >= S.photo.minVegDays) return go('stretch', `${S.name} sensed long nights and started the flowering stretch.`);
+      if (p.stage === 'veg' && !p.rest && hours <= S.photo.critical && days >= S.photo.minVegDays) return go('stretch', `${S.name} sensed long nights and started the flowering stretch.`);
       if ((p.stage === 'stretch' || p.stage === 'flower') && hours >= S.photo.revegAbove) {
         p.health -= 6; if (Math.random() < 0.3) p.hermie = true;
         return go('veg', `${S.name} re-vegged: the light period went back above ${S.photo.revegAbove} h. Flowering reset${p.hermie ? ', and stress made it throw male flowers' : ''}.`);
@@ -409,7 +455,7 @@
     if (S.lifecycle === 'fruiting') {
       const pol = S.photo.pollination || 'buzz';
       const ready = S.photo.flowerAtDay ? age >= S.photo.flowerAtDay : p.nodes >= S.photo.flowerAtNodes;
-      if (p.stage === 'veg' && ready) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
+      if (p.stage === 'veg' && ready && !p.rest) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
       if (p.stage === 'flower') {
         const fan = (G.C || cap(G)).air > 0;
         p.pollen = clamp(p.pollen + (pol === 'none' ? 1 : pol === 'self' ? 0.02 : pol === 'buzz' ? (fan ? 0.006 : 0.0012) : 0.0005), 0, 1);
@@ -486,6 +532,7 @@
   function train(G, p, act) {
     const S = species(p.sp), t = p.train, T = TRAIN[act];
     if (!T || !T.ok(p, G)) return;
+    tlEv(G, p, T.label, 'act');
     const snip = cap(G).snips ? 0.75 : 1;
     if (act === 'top') { t.topped++; p.colas *= 2; p.recoverH = Math.round((S.lifecycle === 'auto' ? 120 : 72) * snip); p.height *= 0.85; p.nodeProg -= 1; }
     if (act === 'lst') { t.lst = true; p.height *= 0.8; }
@@ -506,7 +553,7 @@
 
   const PRUNE = ['None', 'Light', 'Moderate', 'Heavy'];
   const PRUNE_DESC = ['No pruning: dense interior, lots of airy lower buds, highest mould risk.', 'Light: dead and yellow leaves only.', 'Moderate: clear the lower third and interior suckers. Better airflow, energy goes to the tops.', 'Heavy (schwazz-style): strip most fan leaves twice in flower. Lowest mould risk, but a stressed plant if overdone.'];
-  function setPrune(G, p, lvl) { p.prune = lvl; if (lvl === 3) { p.leaf *= 0.85; p.recoverH = Math.max(p.recoverH, 24); } log(G, `${species(p.sp).name}: pruning set to ${PRUNE[lvl].toLowerCase()}.`); }
+  function setPrune(G, p, lvl) { p.prune = lvl; tlEv(G, p, 'Pruning: ' + PRUNE[lvl].toLowerCase(), 'act'); if (lvl === 3) { p.leaf *= 0.85; p.recoverH = Math.max(p.recoverH, 24); } log(G, `${species(p.sp).name}: pruning set to ${PRUNE[lvl].toLowerCase()}.`); }
   function harvestInfo(G, p) {
     const S = species(p.sp);
     if (p.health <= 0) return { can: true, dead: true, grams: 0, label: 'Remove dead plant' };
@@ -560,6 +607,11 @@
     p.harvests++;
     if (S.yield.part === 'leaf') { p.leaf -= h.take; p.biomass -= h.take; p.recoverH = 24; p.colas = Math.min(16, p.colas * 2); }
     else if (S.yield.part === 'fruit' && p.health > 30 && p.harvests < (S.photo.harvests || 4)) { p.biomass -= p.yieldMass; p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'flower'; p.stageH = 0; p.pollen = 0; p.setFail = 0; }
+    else if (G.outdoor && perennial(S) && p.health > 30) {
+      p.biomass = Math.max(p.leaf + 1, p.biomass - p.yieldMass); p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'veg'; p.stageH = 0; p.rest = true; p.restH = 0;
+      tlEv(G, p, 'Harvested; resting until next season', 'act');
+      log(G, `${S.name} stays in the ground: a perennial. It rests now and crops again next season.`, 'good');
+    }
     else { G.plants = G.plants.filter(x => x !== p); G.sel = null; }
     return { grams: h.grams, grade, value };
   }
@@ -579,6 +631,8 @@
     const S = species(p.sp), env = stageEnv(p), out = [], s = p.stress, R = G.room, hrs = (cellOf(G, p.slot) || { hours: 0 }).hours;
     const add = (lvl, title, body) => out.push({ lvl, title, body });
     if (p.health <= 0) { add('bad', 'Dead', 'This plant is gone. Remove it to free the slot.'); return out; }
+    if (p.dormant) { add('info', 'Dormant for winter', `Resting until days lengthen and the soil warms (about 9 °C). It survives down to about −${(perennial(S) || {}).hard || 0} °C. Little or no water needed.`); return out; }
+    if (p.rest) add('info', 'Resting after harvest', 'A perennial: it keeps growing leaves but will not crop again until after its winter rest.');
     if (s.heat) add('bad', 'Heat stress', `Leaf surface is ${p.leafT.toFixed(1)} °C, above the ${env.temp[2]} °C limit. Leaves curl upward ("taco"). ${G.outdoor ? 'Give it afternoon shade cloth, mulch the pot, water early, or move it indoors.' : 'Raise the light, dim it, or vent harder.'}`);
     if (s.cold) add('warn', 'Cold stress', `${R.t.toFixed(1)} °C is below ${env.temp[0]} °C. Growth stalls; purple stems. ${G.outdoor ? 'Cover it with fleece at night, move it under a cloche or greenhouse, or bring it indoors.' : 'Add a heater or raise the night setpoint.'}`);
     if (s.light) add('bad', p.dist < 8 ? 'Light touching canopy' : 'Light bleaching', `PPFD at the tops is ${Math.round(p.ppfd)}, above the ${env.ppfd[2]} this stage tolerates. Upper leaves bleach white. ${G.outdoor ? 'Shade cloth over the hottest hours helps while it hardens to full sun.' : 'Raise the fixture or dim it.'}`);
@@ -615,5 +669,5 @@
     return out;
   }
 
-  window.SIM = { frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
