@@ -253,6 +253,7 @@
       const mesh = new T.Mesh(geo, b.mat); mesh.castShadow = true; mesh.receiveShadow = true;
       if (key !== 'post' && key !== 'root') windify(b.mat, !!b.depth);
       if (b.depth) mesh.customDepthMaterial = b.depth;
+      if (/^fruit/.test(key)) mesh.userData.fruit = true;
       mesh.userData.items = b.items.filter(it => it.info).map(it => ({ t0: it.t0, t1: it.t1, info: it.info }));
       grp.add(mesh);
     }
@@ -326,7 +327,7 @@
   const LEAF_CM = { palmate: 15, pinnate: 17, rosette: 13, trifoliate: 10, lobed: 14, paddle: 18, strap: 14, cactus: 14, fern: 11 };
 
   function fruitColor(F, rip) {
-    const un = F.unripe || [92, 150, 60], pale = mix(un, [168, 186, 92], 0.7), blush = mix(F.color, [240, 196, 104], 0.45);
+    const un = F.unripe || [92, 150, 60], pale = mix(un, [176, 198, 104], 0.6), blush = F.color[0] > 150 && F.color[1] < 120 ? mix(F.color, [244, 170, 80], 0.5) : mix(F.color, [240, 196, 104], 0.45);
     return rip < 0.55 ? mix(un, pale, rip / 0.55) : rip < 0.8 ? mix(pale, blush, (rip - 0.55) / 0.25) : mix(blush, F.color, clamp((rip - 0.8) / 0.2, 0, 1));
   }
   // simple lathe profiles for fruit
@@ -447,8 +448,8 @@
     for (let i = 0; i < P.count; i++) {
       let x = P.getX(i), z = P.getZ(i), y = P.getY(i); const a = Math.atan2(z, x), t = clamp((y + 1.5) / 3, 0, 1);
       if (!long && ib) { // heirloom ribs and lobes, a flatter squat shape, one shoulder bigger than the other
-        const k = 1 + ib * 0.055 * Math.cos(a * lobes + ph) * Math.sin(Math.PI * t) + ib * 0.03 * Math.cos(a + ph);
-        x *= k; z *= k; y *= 1 - ib * 0.06;
+        const tl = clamp((y + 0.95) / 1.9, 0, 1), k = 1 + ib * 0.035 * Math.pow(0.5 + 0.5 * Math.cos(a * lobes + ph), 1.5) * (0.4 + tl) * Math.sin(Math.PI * Math.min(1, tl * 1.15)) + ib * 0.02 * Math.cos(a + ph);
+        x *= k; z *= k; y *= 1 - ib * 0.035;
       }
       if (long && (ib || cb)) { // pods bend and twist: some straight, some hooked or wrinkled
         const bend = (cb * 0.12 + ib * 0.03) * (y + 1.5) * (y + 1.5);
@@ -458,6 +459,94 @@
       P.setXYZ(i, x, y, z);
     }
     g.computeVertexNormals(); g.computeBoundingBox(); fruitGeoCache.set(key, g); return g;
+  }
+  // Fruit skins: a near-white detail map (multiplied by the fruit's colour) and a bump map, painted per kind.
+  // u runs round the fruit, v from blossom end to stem.
+  const skinCache = new Map();
+  function skinTex(kind) {
+    let t = skinCache.get(kind); if (t) return t;
+    const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d');
+    const bv = document.createElement('canvas'); bv.width = bv.height = N; const b = bv.getContext('2d');
+    const rnd = (i, k) => hash(i * 13 + kind.length * 101, k);
+    g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, N, N); b.fillStyle = '#808080'; b.fillRect(0, 0, N, N);
+    const dot = (ctx, x, y, r, c) => { ctx.fillStyle = c; for (const ox of [-N, 0, N]) { ctx.beginPath(); ctx.arc(x + ox, y, r, 0, TAU); ctx.fill(); } };
+    const mottle = (n, a) => { for (let i = 0; i < n; i++) { const v = 225 + rnd(i, 1) * 30 | 0; dot(g, rnd(i, 2) * N, rnd(i, 3) * N, 3 + rnd(i, 4) * 10, `rgba(${v},${v},${v},${a})`); } };
+    let rough = 0.35, cc = 0.6, bs = 0.3;
+    if (kind === 'tom' || kind === 'pep' || kind === 'egg' || kind === 'gloss') { // glossy: faint mottling, tiny pores, star-burst lines round the stem on tomatoes
+      mottle(220, 0.25); for (let i = 0; i < 900; i++) dot(b, rnd(i, 5) * N, rnd(i, 6) * N, 0.6, 'rgba(110,110,110,0.5)');
+      if (kind === 'tom') { g.strokeStyle = 'rgba(200,200,190,0.35)'; for (let i = 0; i < 26; i++) { const x = i / 26 * N; g.lineWidth = 1; g.beginPath(); g.moveTo(x, N); g.lineTo(x + (rnd(i, 7) - 0.5) * 8, N * (0.72 + rnd(i, 8) * 0.12)); g.stroke(); } }
+      rough = kind === 'egg' ? 0.22 : 0.26; cc = 0.9; bs = 0.15;
+    } else if (kind === 'pepw') { // habanero-type: glossy but crinkled
+      mottle(200, 0.22); b.strokeStyle = 'rgba(70,70,70,0.35)'; b.filter = 'blur(3px)';
+      for (let i = 0; i < 70; i++) { b.lineWidth = 1 + rnd(i, 9) * 2; b.beginPath(); const x = rnd(i, 10) * N, y = rnd(i, 11) * N; b.moveTo(x, y); b.bezierCurveTo(x + 10, y + 12, x - 8, y + 26, x + rnd(i, 12) * 10, y + 40); b.stroke(); }
+      b.filter = 'none'; rough = 0.28; cc = 0.85; bs = 0.35;
+    } else if (kind === 'straw') { // achenes sitting in little pits, in staggered rows
+      for (let r = 0; r < 18; r++) for (let c = 0; c < 22; c++) {
+        const x = (c + (r % 2) * 0.5) / 22 * N + (rnd(r * 31 + c, 13) - 0.5) * 4, y = (r + 0.5) / 18 * N + (rnd(r * 31 + c, 14) - 0.5) * 4;
+        dot(b, x, y, 3.2, 'rgba(70,70,70,0.8)'); dot(b, x, y - 0.4, 1.3, 'rgba(200,200,200,1)');
+        dot(g, x, y + 0.5, 2.6, 'rgba(150,140,120,0.3)'); dot(g, x, y, 1.25, `rgba(${230 + rnd(c, r) * 25 | 0},${200 + rnd(c, r + 1) * 40 | 0},120,1)`);
+      }
+      rough = 0.4; cc = 0.5; bs = 0.7;
+    } else if (kind === 'cuke' || kind === 'zuke') { // pale stripes down the length, warts and spines
+      for (let i = 0; i < 10; i++) { const x = i / 10 * N + rnd(i, 15) * 8; const gr = g.createLinearGradient(x - 9, 0, x + 9, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, `rgba(255,255,235,${kind === 'zuke' ? 0.25 : 0.55})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - 9, 0, 18, N); }
+      for (let i = 0; i < (kind === 'cuke' ? 160 : 900); i++) { const x = rnd(i, 16) * N, y = rnd(i, 17) * N; if (kind === 'cuke') { for (const ox of [-N, 0, N]) { const gr = b.createRadialGradient(x + ox, y, 0, x + ox, y, 3.4); gr.addColorStop(0, 'rgba(210,210,210,0.9)'); gr.addColorStop(1, 'rgba(128,128,128,0)'); b.fillStyle = gr; b.fillRect(x + ox - 4, y - 4, 8, 8); } dot(g, x, y, 0.9, 'rgba(255,255,240,0.9)'); } else dot(g, x, y, 0.9, 'rgba(255,255,220,0.6)'); }
+      rough = 0.42; cc = 0.4; bs = 0.8;
+    } else if (kind === 'net' || kind === 'netl') { // cantaloupe netting: a raised corky web
+      g.fillStyle = '#d6dccb'; g.fillRect(0, 0, N, N); g.strokeStyle = 'rgba(250,246,226,0.95)'; b.strokeStyle = 'rgba(230,230,230,1)';
+      const n = kind === 'net' ? 300 : 120, pts = [];
+      for (let i = 0; i < n; i++) pts.push([rnd(i, 18) * N, rnd(i, 19) * N]);
+      for (let i = 0; i < n; i++) {
+        const [x, y] = pts[i], near = pts.map((q, k) => { let dx = q[0] - x; if (dx > N / 2) dx -= N; if (dx < -N / 2) dx += N; return [dx * dx + (q[1] - y) ** 2, dx, q[1] - y, k]; }).filter(q => q[3] !== i).sort((p, q) => p[0] - q[0]).slice(0, 3);
+        for (const [, dx, dy] of near) for (const ctx of [g, b]) for (const ox of [-N, 0, N]) { ctx.lineWidth = 1.2 + rnd(i, 22) * 1.6; ctx.beginPath(); ctx.moveTo(x + ox, y); ctx.quadraticCurveTo(x + ox + dx * 0.5 + dy * 0.12, y + dy * 0.5 - dx * 0.12, x + ox + dx, y + dy); ctx.stroke(); }
+      }
+      if (kind === 'netl') { g.strokeStyle = 'rgba(120,150,100,0.5)'; for (let i = 0; i < 10; i++) { g.lineWidth = 2; g.beginPath(); g.moveTo(i / 10 * N, 0); g.lineTo(i / 10 * N, N); g.stroke(); } }
+      rough = 0.8; cc = 0; bs = 1.4;
+    } else if (kind === 'wmelon') { // dark irregular stripes
+      for (let i = 0; i < 9; i++) { const x0 = i / 9 * N; g.fillStyle = 'rgba(40,60,30,0.75)'; g.beginPath(); g.moveTo(x0, 0); for (let y = 0; y <= N; y += 16) g.lineTo(x0 + Math.sin(y * 0.08 + i) * 6 + (rnd(i, y) - 0.5) * 6, y); for (let y = N; y >= 0; y -= 16) g.lineTo(x0 + 11 + Math.sin(y * 0.07 + i * 2) * 6 + (rnd(i + 9, y) - 0.5) * 6, y); g.fill(); }
+      rough = 0.4; cc = 0.5; bs = 0.1;
+    } else if (kind === 'matte') { mottle(260, 0.3); for (let i = 0; i < 400; i++) dot(g, rnd(i, 23) * N, rnd(i, 24) * N, 0.8, 'rgba(255,255,230,0.6)'); rough = 0.62; cc = 0.1; bs = 0.2; }
+    else if (kind === 'banana') { // five faint ridges down the length, sugar-spot specks
+      for (let i = 0; i < 5; i++) { const x = i / 5 * N; for (const [ctx, c] of [[g, 'rgba(160,150,90,0.35)'], [b, 'rgba(200,200,200,1)']]) { ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, N); ctx.stroke(); } }
+      for (let i = 0; i < 160; i++) dot(g, rnd(i, 25) * N, rnd(i, 26) * N, 0.8 + rnd(i, 27) * 1.5, 'rgba(90,70,40,0.5)');
+      rough = 0.5; cc = 0.2; bs = 0.6;
+    } else if (kind === 'pine') { // hexagonal fruitlets, each with a spiny eye
+      g.fillStyle = '#d8c890'; g.fillRect(0, 0, N, N);
+      for (let r = 0; r < 12; r++) for (let c = 0; c < 9; c++) {
+        const x = (c + (r % 2) * 0.5) / 9 * N, y = (r + 0.5) / 12 * N, rr = N / 9 * 0.55;
+        for (const [ctx, c1, c2] of [[g, 'rgba(255,240,190,1)', 'rgba(150,110,50,1)'], [b, 'rgba(235,235,235,1)', 'rgba(40,40,40,1)']]) {
+          for (const ox of [-N, 0, N]) { const gr = ctx.createRadialGradient(x + ox, y, rr * 0.15, x + ox, y, rr); gr.addColorStop(0, c2); gr.addColorStop(0.3, c1); gr.addColorStop(1, c2); ctx.fillStyle = gr; ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.5; ctx.lineTo(x + ox + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.9); } ctx.fill(); }
+        }
+        dot(g, x, y, 2.2, 'rgba(70,60,30,1)');
+      }
+      rough = 0.7; cc = 0.1; bs = 1.8;
+    } else if (kind === 'pod') { // pods: seeds swell the wall in a row, fine fuzz
+      for (let i = 0; i < 7; i++) { const y = (i + 0.5) / 7 * N; for (const ox of [0, N / 2]) { const gr = b.createRadialGradient(ox + N / 4, y, 2, ox + N / 4, y, N / 7); gr.addColorStop(0, 'rgba(220,220,220,1)'); gr.addColorStop(1, 'rgba(128,128,128,0)'); b.fillStyle = gr; b.fillRect(0, y - N / 7, N, N / 3.5); } }
+      for (let i = 0; i < 1500; i++) dot(g, rnd(i, 28) * N, rnd(i, 29) * N, 0.5, 'rgba(255,255,255,0.4)');
+      rough = 0.6; cc = 0.1; bs = 1.0;
+    } else if (kind === 'bloom') { for (let i = 0; i < 2600; i++) dot(g, rnd(i, 30) * N, rnd(i, 31) * N, 0.7 + rnd(i, 32), 'rgba(235,240,255,0.45)'); rough = 0.85; cc = 0; bs = 0.1; } // the dusty bloom on blueberries and plums
+    else if (kind === 'dragon' || kind === 'durian' || kind === 'cacao' || kind === 'fig') {
+      mottle(200, 0.3); for (let i = 0; i < 600; i++) dot(b, rnd(i, 33) * N, rnd(i, 34) * N, 1 + rnd(i, 35) * 1.5, 'rgba(60,60,60,0.5)');
+      if (kind === 'fig') { g.strokeStyle = 'rgba(255,255,240,0.25)'; for (let i = 0; i < 14; i++) { g.lineWidth = 2; g.beginPath(); g.moveTo(i / 14 * N, 0); g.lineTo(i / 14 * N, N); g.stroke(); } }
+      rough = kind === 'dragon' ? 0.35 : 0.7; cc = kind === 'dragon' ? 0.5 : 0; bs = kind === 'durian' ? 1.6 : 0.8;
+    } else { mottle(200, 0.25); for (let i = 0; i < 300; i++) dot(g, rnd(i, 36) * N, rnd(i, 37) * N, 0.7, 'rgba(255,250,220,0.6)'); } // lenticels: mango, papaya, citrus-like
+    const tx = new T.CanvasTexture(cv); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.encoding = T.sRGBEncoding; tx.anisotropy = 4;
+    const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping;
+    if (/^net/.test(kind)) { tx.repeat.set(4, 3); bt.repeat.set(4, 3); } // melon netting is fine-meshed
+    t = { t: tx, bt, rough, cc, bs }; skinCache.set(kind, t); return t;
+  }
+  function skinKind(S, F) {
+    const id = S.id;
+    if (/tomato/.test(id)) return 'tom';
+    if (/^pepper/.test(id)) return F.shape === 'lantern' ? 'pepw' : 'pep';
+    if (F.shape === 'berry') return 'straw';
+    if (/eggplant/.test(id)) return 'egg';
+    if (/watermelon/.test(id)) return 'wmelon';
+    if (/honeydew/.test(id)) return 'matte';
+    if (/charentais/.test(id)) return 'netl';
+    if (/melon/.test(id)) return 'net';
+    if (/squash|zucchini/.test(id)) return 'zuke';
+    if (F.shape === 'cuke') return 'cuke';
+    return { banana: 'banana', pineapple: 'pine', bean: 'pod', berry_round: 'bloom', dragon: 'dragon', durian: 'durian', cacao: 'cacao', fig: 'fig', cherry: 'gloss', round: 'gloss' }[F.shape] || 'lent';
   }
   const roomLo = () => { const g = window.GAME && GAME.get && GAME.get(); return !!(g && g.opt && g.opt.roomLo); };
   function build(p, S, opt) {
@@ -788,7 +877,11 @@
           const P = curve.getPointAt(u), tan = curve.getTangentAt(u), fy = clamp(P.y / H, 0, 1), rHere = lerp(r0, r1, u);
           if (isMain && fy < bareBelow) continue; // lollipopped / stripped: bare lower stems
           if (isMain) knot(P, rHere);
-          const azs = opp ? [az0 + i * Math.PI / 2, az0 + i * Math.PI / 2 + Math.PI] : [az0 + i * 2.39996];
+          // opposite pairs rotate roughly a quarter turn per node, but never exactly: the stem twists, each pair is
+          // a little off true opposite, and cannabis drifts to alternate (spiral) nodes higher up, as real plants do
+          const jz = (R(303, depth * 131 + i) - 0.5) * 0.7 + i * (FM.twist || 0) * 0.3, alt = palm && opp && (isMain ? fy > 0.45 : i > 1) && R(304, depth * 17 + i) < 0.75;
+          const az1 = az0 + i * (Math.PI / 2 + (R(305, depth) - 0.5) * 0.35) + jz;
+          const azs = opp ? (alt ? [az0 + i * 2.39996 + jz] : [az1, az1 + Math.PI + (R(306, depth * 131 + i) - 0.5) * 0.6]) : [az0 + i * 2.39996 + jz * 0.5];
           azs.forEach((az, k) => {
             const id = depth * 997 + i * 7 + k + Math.round(az * 13);
             const out = V(Math.cos(az), 0, Math.sin(az)); out.addScaledVector(tan, -out.dot(tan)).normalize();
@@ -1090,19 +1183,19 @@
         return { P, tan, out, tp };
       };
       const truss = S.id.includes('tomato') && fruiting;
-      const perTruss = truss ? clamp(Math.round((4 + R(30, 1) * 3) * ((FM.fruit && FM.fruit.truss) || 1)), 2, 9) : 1;
+      const perTruss = truss ? clamp(Math.round((F.size > 5 ? 2 + R(30, 1) * 2 : 4 + R(30, 1) * 3) * ((FM.fruit && FM.fruit.truss) || 1)), 2, 9) : 1; // beefsteaks set two to four per truss
       const FF = FM.fruit || { spread: 0.2, irreg: 0.3, truss: 1, curl: 0.3, lean: 0, ripen: 1 };
-      const tom = S.id.includes('tomato'), pep = /^pepper/.test(S.id), beef = tom && F.size > 5;
+      const tom = S.id.includes('tomato'), pep = /^pepper/.test(S.id), beef = tom && F.size > 5, SK = skinKind(S, F), straw = F.shape === 'berry', cuc = S.family === 'Cucurbitaceae';
       const scarMat = (k, c) => solid(k, () => new T.MeshStandardMaterial({ color: col3(c), roughness: 0.95, vertexColors: true }));
       const fruitAt = (Ctop, i, size, rip) => {
         size *= 1 + (R(260, i) - 0.5) * 2 * FF.spread; // no two fruits the same size
         let c = fruitColor(F, fruiting ? rip : 0.05);
         if (MU.has('striped') && fruiting && rip > 0.6 && i % 2) c = mix(c, [250, 190, 50], 0.5);
         const fas = MU.has('fasciated') && i < 2, twin = MU.has('conjoined') && i % 5 === 1;
-        const key = 'fruit' + c.map(v => (v / 8) | 0).join();
-        const fmat = solid(key, () => new T.MeshPhysicalMaterial({ color: col3(c), roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.2, vertexColors: true }));
-        const irr = (beef ? 0.35 + FF.irreg * 0.65 : tom ? FF.irreg * 0.35 : FF.irreg * 0.6) * (0.6 + R(261, i) * 0.8) + (tom && CARE.cold > 0.25 ? CARE.cold * 0.5 : 0);
-        const g = fruitGeoVar(F.shape, irr, pep || /long|bean/.test(F.shape) ? FF.curl * (0.4 + R(262, i) * 0.9) : 0, i % 4); if (!g.boundingBox) g.computeBoundingBox();
+        const key = 'fruit' + SK + c.map(v => (v / 8) | 0).join();
+        const fmat = solid(key, () => { const sk = skinTex(SK); return new T.MeshPhysicalMaterial({ color: col3(c), roughness: sk.rough, clearcoat: sk.cc, clearcoatRoughness: 0.18, map: sk.t, bumpMap: sk.bt, bumpScale: sk.bs * (HI ? 1 : 1.6), vertexColors: true }); });
+        const irr = (beef ? 0.35 + FF.irreg * 0.65 : tom ? FF.irreg * 0.35 : straw ? 0.15 + FF.irreg * 0.4 : FF.irreg * 0.6) * (0.6 + R(261, i) * 0.8) + (tom && CARE.cold > 0.25 ? CARE.cold * 0.5 : 0) + (straw ? (CARE.heat + CARE.cold) * 0.5 * R(274, i) : 0); // poorly pollinated berries go lumpy
+        const g = fruitGeoVar(F.shape, irr, pep || /long|bean/.test(F.shape) ? FF.curl * (0.4 + R(262, i) * 0.9) : F.shape === 'cuke' ? clamp(FF.curl * 0.5 + CARE.swing * 0.5 + (p.stress.drought || 0) * 0.6, 0, 1) * R(262, i) : 0, i % 4); if (!g.boundingBox) g.computeBoundingBox();
         const flip = /long|cuke|bean|banana|cacao/.test(F.shape); // narrow tip hangs down
         const top = flip ? -g.boundingBox.min.y : g.boundingBox.max.y;
         const m = new T.Matrix4().makeRotationFromEuler(new T.Euler((flip ? Math.PI : 0) + (R(20, i) - 0.5) * 0.35, R(21, i) * TAU, (R(22, i) - 0.5) * 0.35));
@@ -1113,7 +1206,7 @@
         if (fruiting && (tom || pep) && !flip) {
           const bot = Ctop.clone().add(V(0, -top * size + g.boundingBox.min.y * size, 0)), mid = Ctop.clone().add(V(0, -top * size, 0));
           if ((p.ber || 0) > 0.05 && R(267, i) < p.ber * 1.6) { // blossom end rot: a sunken leathery brown patch at the base
-            const bm = new T.Matrix4().makeScale(size * 0.42, size * 0.12, size * 0.42); bm.setPosition(bot.clone().add(V(0, size * 0.06, 0))); B.add('ber', scarMat('ber', [74, 52, 32]), null, sphere, bm, [1, 1, 1]);
+            const sev = 0.6 + R(287, i) * 0.6, bm = new T.Matrix4().makeScale(size * 0.46 * sev, size * 0.1, size * 0.46 * sev); bm.setPosition(bot.clone().add(V(0, size * 0.07, 0))); B.add('ber2', scarMat('ber2', [128, 96, 54]), null, sphere, bm, [1, 1, 1]); const bm2 = new T.Matrix4().makeScale(size * 0.3 * sev, size * 0.09, size * 0.3 * sev); bm2.setPosition(bot.clone().add(V(0, size * 0.045, 0))); B.add('ber', scarMat('ber', [44, 30, 20]), null, sphere, bm2, [1, 1, 1]);
           }
           if (tom && CARE.swing > 0.35 && R(268, i) < (CARE.swing - 0.3) * 0.9 && rip > 0.4) { // cracking after uneven watering: concentric or radial splits round the shoulder
             const cm = scarMat('crack', [150, 110, 64]);
@@ -1131,7 +1224,39 @@
         const C = Ctop.clone().add(V(0, -top * size * 0.5, 0));
         if (F.shape === 'spikyball') for (let k = 0; k < 40; k++) { const a = R(25, k) * TAU, b = Math.acos(2 * R(26, k) - 1), n0 = V(Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)); const a0 = C.clone().addScaledVector(n0, size * 0.85); B.add(key, fmat, null, tube([a0, a0.clone().addScaledVector(n0, size * 0.3), a0.clone().addScaledVector(n0, size * 0.45).add(V(0, size * 0.12, 0))], size * 0.05, size * 0.01, 3), ID, [1, 1, 1]); }
         const cm = solid('fcalyx', () => new T.MeshStandardMaterial({ color: col3([66, 108, 44]), roughness: 0.6, side: T.DoubleSide, vertexColors: true }));
-        for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + i; B.add('fcalyx', cm, null, leafGeo(0.35, 0.15, 0.35, 0), basis(Ctop.clone().add(V(0, -size * 0.08, 0)), V(Math.cos(a), -0.35, Math.sin(a)), UP, size * 0.45, 1), [1, 1, 1]); }
+        const cTop = Ctop.clone().add(V(0, -size * 0.06, 0)), dryC = fruiting && rip > 0.9 ? [0.9, 0.86, 0.7] : [1, 1, 1];
+        if (tom) { // five to seven thin sepals, curling back as the fruit ripens, and a short knuckled stalk
+          const ns = 5 + Math.floor(R(275, i) * 3);
+          for (let k = 0; k < ns; k++) { const a = k / ns * TAU + i + R(276, i * 9 + k) * 0.4; B.add('fcalyx', cm, null, leafGeo(0.16, 0.25, 0.5 + rip * 0.4, 0.2), basis(cTop, V(Math.cos(a), -0.1 + (R(277, k + i) - 0.5) * 0.5 + rip * 0.25, Math.sin(a)), UP, size * (0.42 + R(278, k + i) * 0.2), 1), dryC); }
+        } else if (pep || SK === 'egg') { // a fleshy cup over the shoulder; eggplants carry a big prickly cap
+          const big = SK === 'egg', bb = g.boundingBox, cyL = (bb.max.y + bb.min.y) / 2, hy = (bb.max.y - bb.min.y) / 2 * size * elong * 1.03, hx = (bb.max.x - bb.min.x) / 2 * size * fat * 1.04;
+          const cg = new T.SphereGeometry(1, 14, 6, 0, TAU, 0, Math.PI * (big ? 0.24 : 0.14));
+          const cmx = new T.Matrix4().makeScale(hx, hy, hx); cmx.setPosition(Ctop.clone().add(V(0, -top * size * elong + (flip ? -cyL : cyL) * size * elong, 0)));
+          B.add('fcalyx', cm, null, cg, cmx, [0.95, 1, 0.9]);
+          if (big) for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + i; B.add('fcalyx', cm, null, leafGeo(0.4, 0.2, 0.6, 0.15), basis(Ctop.clone().add(V(Math.cos(a) * size * 0.25, -size * 0.18, Math.sin(a) * size * 0.25)), V(Math.cos(a), -1.1, Math.sin(a)), UP, size * 0.62, 1), [0.9, 0.95, 0.85]); }
+        } else if (straw) { // a flat green ruff of eight to ten sepals
+          for (let k = 0; k < 9; k++) { const a = k / 9 * TAU + i; B.add('fcalyx', cm, null, leafGeo(0.3, 0.1, -0.1, 0.2), basis(cTop, V(Math.cos(a), 0.05 + R(279, k + i) * 0.25, Math.sin(a)), UP, size * (0.5 + R(280, k + i) * 0.15), 1), [1, 1, 1]); }
+        } else if (F.shape === 'pineapple') { // the crown: a rosette of stiff, toothed straps
+          const crown = Ctop.clone().add(V(0, size * 0.1, 0));
+          for (let k = 0; k < 18; k++) { const a = k * 2.4, up = 0.9 + (k / 18) * 1.6; B.add('fcalyx', cm, null, leafGeo(0.08, 0.35, 0.15, 0), basis(crown, V(Math.cos(a), up, Math.sin(a)), UP, size * (0.9 - k * 0.025), 1), [0.85, 0.95, 0.9]); }
+        } else if (F.shape === 'berry_round') {
+          const bot = Ctop.clone().add(V(0, -size * 1.75, 0)), rg = new T.TorusGeometry(size * 0.18, size * 0.05, 4, 10); rg.rotateX(Math.PI / 2); rg.translate(bot.x, bot.y, bot.z); B.add(key, fmat, null, rg, ID, [0.7, 0.7, 0.75]);
+        } else if (!cuc && !/banana|bean|cuke|melon|dragon|durian|cacao/.test(F.shape)) {
+          for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + i; B.add('fcalyx', cm, null, leafGeo(0.35, 0.15, 0.35, 0), basis(cTop, V(Math.cos(a), -0.35, Math.sin(a)), UP, size * 0.45, 1), [1, 1, 1]); }
+        }
+        if (F.shape === 'dragon') for (let k = 0; k < 14; k++) { // fleshy bracts, pink with green-tipped points
+          const a = k * 2.4 + i, h = 0.15 + (k / 14) * 0.75, rr = Math.sin(Math.PI * h) * 0.8 * size;
+          const P = Ctop.clone().add(V(Math.cos(a) * rr, -size * 2.1 * (1 - h), Math.sin(a) * rr));
+          B.add('fcalyx', cm, null, leafGeo(0.32, 0.3, -0.3, 0), basis(P, V(Math.cos(a), 0.9, Math.sin(a)), UP, size * 0.55, 1), [1.4, 0.9, 0.9]);
+        }
+        if (fruiting && pep && /long/.test(F.shape) && CARE.swing > 0.3 && R(281, i) < CARE.swing * 0.8) { // corking: fine tan scars across jalapeño-type pods
+          const ckm = scarMat('cork', [170, 140, 96]);
+          for (let k = 0; k < 4 + Math.floor(R(282, i) * 5); k++) { const y = -size * (0.4 + R(283, i * 7 + k) * 1.4), a = R(284, i * 7 + k) * TAU, w = size * 0.32; const a0 = Ctop.clone().add(V(Math.cos(a) * w, y, Math.sin(a) * w)); B.add('cork', ckm, null, tube([a0, a0.clone().add(V(Math.cos(a + 1.4) * size * 0.14, size * 0.08, Math.sin(a + 1.4) * size * 0.14)), a0.clone().add(V(Math.cos(a + 1.6) * size * 0.26, size * 0.05, Math.sin(a + 1.6) * size * 0.26))], size * 0.012, size * 0.006, 3), ID, [1, 1, 1]); }
+        }
+        if (fruiting && cuc && /melon/.test(F.shape) && CARE.swing > 0.35 && R(285, i) < (CARE.swing - 0.3)) { // melons split after a flood following dry spells
+          const crm = scarMat('mcrack', [196, 170, 110]), a = R(286, i) * TAU;
+          const a0 = Ctop.clone().add(V(Math.cos(a) * size * 0.95, -size * 0.6, Math.sin(a) * size * 0.95)); B.add('mcrack', crm, null, tube([a0, a0.clone().add(V(Math.cos(a + 1.57) * size * 0.3, -size * 0.35, Math.sin(a + 1.57) * size * 0.3)), a0.clone().add(V(Math.cos(a + 1.57) * size * 0.45, -size * 0.8, Math.sin(a + 1.57) * size * 0.45))], size * 0.04, size * 0.02, 3), ID, [1, 1, 1]);
+        }
       };
       let made = 0;
       for (let i = 0; made < count && pool.length && i < 60; i++) {
@@ -1166,13 +1291,13 @@
           made++; continue;
         }
         if (truss) { // a zig-zag truss arching out and down, fruit on short pedicels
-          const n = Math.min(perTruss, count - made), L = 2.5 + n * size * 1.1;
+          const n = Math.min(perTruss, count - made), L = 2.5 + n * size * 1.15;
           const A = st.P, Bp = A.clone().addScaledVector(st.out, L * 0.45).add(V(0, L * 0.12, 0)), Cp = A.clone().addScaledVector(st.out, L * 0.85).add(V(0, -L * 0.25, 0)), Dp = A.clone().addScaledVector(st.out, L).add(V(0, -L * 0.55, 0));
           const tc = bez(A, Bp, Cp, Dp);
           B.add('stem', stemMat, null, tube(tc.getPoints(10), 0.16, 0.08, 5), ID, [1, 1, 1]);
           const sd = new T.Vector3().crossVectors(st.out, UP).normalize();
           for (let k = 0; k < n; k++) {
-            const q = tc.getPoint(0.35 + 0.65 * (k / Math.max(1, n - 1))), off = sd.clone().multiplyScalar((k % 2 ? 1 : -1) * size * 0.9);
+            const q = tc.getPoint(0.35 + 0.65 * (k / Math.max(1, n - 1))), off = sd.clone().multiplyScalar((k % 2 ? 1 : -1) * size * 1.0);
             const ped = q.clone().add(off).add(V(0, -0.8, 0));
             B.add('stem', stemMat, null, tube([q, q.clone().add(off.clone().multiplyScalar(0.6)), ped], 0.06, 0.05, 3), ID, [1, 1, 1]);
             fruitAt(ped, made * 7 + k, size * (0.85 + R(27, made + k) * 0.3), clamp(rip + (n - k) * 0.06 - 0.15, 0, 1.2)); // the truss ripens from its base
@@ -1405,6 +1530,17 @@
     if (!state) return; const t1 = V(state.home.t.x, (igrp.userData.H || 30) * ty, state.home.t.z), d1 = state.home.d * dist;
     if (!animate) { state.anim = null; state.yaw = yaw; state.pitch = pitch; state.dist = d1; state.target.copy(t1); return; }
     state.anim = { k: 0, t0: state.target.clone(), t1, d0: state.dist, d1, y0: state.yaw, y1: yaw, p0: state.pitch, p1: pitch };
+  }
+
+  // frame the fruit: aim at where the fruit actually hangs, close enough to see skins and calyxes
+  function inspectFruit(animate) {
+    if (!state || !igrp) return false;
+    const bb = new T.Box3(); let n = 0; igrp.updateMatrixWorld(true);
+    igrp.traverse(o => { if (o.userData && o.userData.fruit) { bb.expandByObject(o); n++; } });
+    if (!n || bb.isEmpty()) return false;
+    const c = bb.getCenter(new T.Vector3()), sz = bb.getSize(new T.Vector3()), d1 = clamp(Math.max(sz.x, sz.y, sz.z) * 1.15, 14, state.home.d * 0.7);
+    if (!animate) { state.anim = null; state.yaw = 0.9; state.pitch = 0.12; state.dist = d1; state.target.copy(c); return true; }
+    state.anim = { k: 0, t0: state.target.clone(), t1: c, d0: state.dist, d1, y0: state.yaw, y1: 0.9, p0: state.pitch, p1: 0.12 }; return true;
   }
 
   /* ---------- the grow room itself, in 3D ----------
@@ -2055,5 +2191,5 @@
     return { canvas: lOut, anchors: lab.anchors || {} };
   }
 
-  window.PLANT3D = { ok: true, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView };
+  window.PLANT3D = { ok: true, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit };
 })();
