@@ -1,0 +1,345 @@
+/* Processing room: turn harvests into products and sell them.
+ * Food, herb and essential-oil methods use real-world yields, times, shelf lives and
+ * effects. Cannabis products are game abstractions only (machine + flower -> product);
+ * no methods, settings or solvents are modelled.
+ * Loads after sim.js and before ui.js. */
+(function () {
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const H = 24;
+
+  /* ---------- equipment: [id, name, cost, tier, description, batch capacity (g of input)] ---------- */
+  const EQ = [
+    ['dehydrator', 'Food dehydrator, 6 trays', 90, 'Budget', 'Warm moving air dries herbs, fruit, chilies and roots slowly, so colour and aroma survive.', 1500],
+    ['dehydrator_pro', 'Commercial dehydrator, 16 trays', 420, 'Pro', 'Stainless cabinet with four times the tray space and even airflow.', 6000],
+    ['freezedryer', 'Home freeze dryer', 2800, 'Pro', 'Freezes food, then pulls the ice off under vacuum. Keeps colour, shape and vitamins far better than heat drying.', 1500],
+    ['stove', 'Induction hob and stockpot', 110, 'Budget', 'For jams, sauces, salves and blanching.', 4000],
+    ['canner', 'Water-bath canner and jars', 70, 'Budget', 'Seals jars of high-acid food (pickles, jam, tomato sauce) so they keep for a year on the shelf.', 4000],
+    ['crock', 'Fermentation crocks, 2 × 10 L', 85, 'Budget', 'Water-sealed stoneware for sauerkraut, kimchi, hot-sauce mash, coffee and cacao ferments, and tempoyak.', 8000],
+    ['blender', 'Commercial blender', 150, 'Mid-range', 'Purées sauces, pesto, juice and aloe gel.', 3000],
+    ['sealer', 'Vacuum sealer', 80, 'Budget', 'Packs dried goods airtight. Owning one doubles the shelf life of dry products and adds 10% to their price.', 0],
+    ['teakit', 'Tea blending and bagging kit', 60, 'Budget', 'Scales, a mixing drum and pyramid bags for loose-leaf and herbal teas.', 3000],
+    ['distiller', 'Copper alembic steam still, 10 L', 380, 'Mid-range', 'Steam carries the aromatic oils out of the plant; in the condenser they separate from the water as essential oil and hydrosol.', 1500],
+    ['distiller_pro', 'Stainless steam distiller, 50 L', 1400, 'Pro', 'Five times the charge of the copper still.', 7500],
+    ['tincture', 'Tincture jars, press and amber bottles', 95, 'Budget', 'Herbs steep in alcohol for weeks, then are pressed and bottled.', 2000],
+    ['roaster', 'Small-batch drum roaster', 320, 'Mid-range', 'Roasts green coffee and cacao beans.', 2000],
+    ['melanger', 'Stone melanger', 450, 'Mid-range', 'Granite wheels grind roasted nibs and sugar for days into smooth chocolate.', 2000],
+    ['garlicpot', 'Black garlic fermenter', 120, 'Budget', 'Holds whole bulbs warm and humid for weeks until they turn black, soft and sweet.', 3000],
+    ['curejars', 'Curing jars and hygrometers', 45, 'Budget', 'Glass jars with humidity packs for a slow cure of flower, hops and tobacco, and for sweating vanilla.', 3000],
+    ['siftscreens', 'Dry-sift screens', 40, 'Budget', 'Stacked mesh screens that collect kief from dried flower.', 1000],
+    ['rosinpress', 'Rosin press', 650, 'Mid-range', 'Heat-and-pressure press for solventless rosin.', 500],
+    ['infuser', 'Herbal infusion machine', 220, 'Mid-range', 'Countertop machine that infuses herbs into oil or butter.', 1000],
+    ['preroll', 'Pre-roll cone filler', 130, 'Mid-range', 'Fills and packs pre-roll cones.', 1000],
+  ].map(([id, name, cost, tier, desc, cap]) => ({ id, name, cost, tier, desc, cap }));
+  const eq = id => EQ.find(e => e.id === id);
+  const lvlFor = e => e.tier === 'Pro' ? 5 : e.tier === 'Mid-range' ? 3 : 1;
+
+  /* ---------- what kind of produce a plant gives ---------- */
+  const BLOCK = /kratom|coca|salvia_divinorum|kanna|wild_dagga|poppy|kava/;
+  const tagCache = new Map();
+  function tagsOf(S) {
+    if (tagCache.has(S.id)) return tagCache.get(S.id);
+    const id = S.id, t = new Set(), c = S.category;
+    const has = re => re.test(id);
+    if (has(BLOCK)) t.add('nopro');
+    else {
+      if (has(/hops/)) t.add('hops');
+      else if (c === 'Cannabis') t.add(has(/^hemp/) ? 'hemp' : 'cannabis');
+      if (has(/tobacco/)) t.add('tobacco');
+      if (c === 'Peppers') { t.add('pepper'); t.add(S.traits && S.traits.shu === 0 ? 'sweetpep' : 'chili'); }
+      if (c === 'Tomatoes') t.add('tomato');
+      if (has(/cucumber/)) t.add('cuke');
+      if (has(/eggplant|squash|bean_|pea_|okra/)) t.add('veg');
+      if (c === 'Leafy greens') t.add('greens');
+      if (c === 'Microgreens') t.add('micro');
+      if (c === 'Herbs' || has(/holy_basil/)) t.add('herb');
+      if (has(/peppermint|spearmint|lemon_balm|rosemary|thyme|lemongrass|basil|sage|oregano|lavender|chamomile/)) t.add('aromatic');
+      if (has(/mint|lemon_balm/)) t.add('mint');
+      if (S.template === 'flower_herb') t.add('flowerherb');
+      if (has(/carrot|beet|radish|turnip|potato/)) t.add('root');
+      if (has(/garlic|onion/)) t.add('allium');
+      if (has(/garlic/)) t.add('garlic');
+      if (has(/ginger|turmeric/)) t.add('spiceroot');
+      if (has(/ashwagandha|valerian|ginseng/)) t.add('medroot');
+      if (has(/strawberry|blueberry|mango|papaya|banana|pineapple|dragon|passion|rambutan|mangosteen|fig|melon|miracle/)) t.add('fruit');
+      if (has(/meyer_lemon|key_lime|calamansi|kumquat|yuzu/)) { t.add('citrus'); t.add('fruit'); }
+      if (has(/durian/)) t.add('durian');
+      if (has(/coffee/)) t.add('coffee');
+      if (has(/cacao/)) t.add('cacao');
+      if (has(/vanilla/)) t.add('vanilla');
+      if (has(/camellia/)) t.add('tea');
+      if (has(/moringa|yerba|gotu|damiana/)) t.add('tealeaf');
+      if (has(/aloe/)) t.add('aloe');
+      if (has(/avocado/)) t.add('avocado');
+    }
+    if (/dry/.test(S.yield.unit)) t.add('dry');
+    tagCache.set(S.id, t); return t;
+  }
+
+  /* fresh shelf life in days, by kind */
+  function rawShelf(S) {
+    const t = tagsOf(S);
+    if (t.has('dry')) return t.has('cannabis') || t.has('hemp') ? 240 : 365;
+    if (t.has('coffee')) return 3; if (t.has('durian')) return 4; if (t.has('micro')) return 5;
+    if (t.has('greens') || t.has('herb') || t.has('veg') || t.has('avocado')) return 7;
+    if (t.has('citrus')) return 30; if (t.has('fruit')) return 7;
+    if (t.has('tomato') || t.has('cuke')) return 10; if (t.has('pepper')) return 14;
+    if (t.has('vanilla')) return 10; if (t.has('cacao') || t.has('aloe')) return 14;
+    if (t.has('allium')) return 150; if (t.has('root') || t.has('spiceroot')) return 60; if (t.has('medroot')) return 30;
+    return 10;
+  }
+
+  /* ---------- essential oils: yield (fraction of input weight) and bulk price per mL ---------- */
+  const EO = [
+    [/lavender_munstead/, 0.012, 0.12, 'True lavender (L. angustifolia): sweet and floral. Inhaled, it has modest evidence for easing anxiety and helping sleep.'],
+    [/lavender_grosso/, 0.025, 0.045, 'Lavandin: twice the oil of true lavender but sharper, with more camphor. The workhorse of soaps and detergents.'],
+    [/peppermint/, 0.004, 0.045, 'Menthol makes it cooling. Rubbed on the temples it helps tension headaches; in coated capsules it eases IBS.'],
+    [/spearmint/, 0.004, 0.04, 'Carvone gives the softer, sweet mint of chewing gum and toothpaste.'],
+    [/rosemary/, 0.008, 0.035, 'Cineole and camphor: sharp and stimulating. Popular in hair and scalp products.'],
+    [/lemongrass/, 0.006, 0.03, 'Citral gives a strong lemon smell; used in soaps and as an insect repellent.'],
+    [/holy_basil/, 0.002, 0.2, 'Tulsi oil is rich in eugenol, which smells clove-like.'],
+    [/basil/, 0.0015, 0.12, 'Linalool and methyl chavicol: sweet, green and anise-like. Very low yield.'],
+    [/thyme/, 0.006, 0.15, 'Thymol is strongly antiseptic (it is in Listerine); it irritates skin undiluted.'],
+    [/sage/, 0.006, 0.12, 'Contains thujone, so it is used in small amounts.'],
+    [/oregano/, 0.005, 0.12, 'Carvacrol is strongly antimicrobial in the lab; it is harsh on skin.'],
+    [/lemon_balm/, 0.0003, 8, 'Melissa gives almost no oil (about 0.03%), which makes the pure oil one of the most expensive and most faked.'],
+    [/chamomile_german/, 0.006, 1.4, 'Chamazulene, formed in the still, turns the oil deep blue. Used on irritated skin.'],
+    [/yuzu/, 0.003, 1.0, 'Prized Japanese citrus oil; cold-pressed peel oil is the usual form.'],
+    [/meyer_lemon|key_lime|calamansi|kumquat/, 0.003, 0.05, 'Citrus peel oils are mostly limonene: bright and fresh, but they oxidise within a year.'],
+  ];
+  const eoOf = S => EO.find(e => e[0].test(S.id));
+
+  /* ---------- tincture herbs: real traditional uses and evidence ---------- */
+  const TINC = [
+    [/echinacea/, 0.15, 'Taken at the first sign of a cold. Trials show a small drop in colds at best.'],
+    [/valerian/, 0.15, 'Traditional sleep aid; some studies show slightly faster sleep onset.'],
+    [/st_john/, 0.14, 'Good evidence for mild to moderate depression, but it weakens many drugs, including the pill, antidepressants and blood thinners.'],
+    [/chamomile/, 0.12, 'Mildly calming; its apigenin binds weakly to the same receptors as anti-anxiety drugs.'],
+    [/calendula/, 0.12, 'Mostly used on skin for minor cuts and rashes.'],
+    [/ashwagandha/, 0.16, 'An adaptogen: several trials show lower stress scores and cortisol.'],
+    [/ginseng/, 0.4, 'Some evidence for less fatigue and fewer colds.'],
+    [/lemon_balm/, 0.14, 'Calming; small trials show better mood and calm.'],
+    [/holy_basil/, 0.14, 'An Ayurvedic adaptogen; small studies on stress.'],
+    [/passionflower/, 0.14, 'Mild anti-anxiety effect in small trials.'],
+    [/feverfew/, 0.13, 'Used to prevent migraines; modest evidence.'],
+    [/yarrow/, 0.12, 'Traditional wound herb; bitter.'],
+    [/gotu_kola/, 0.14, 'Traditional for memory and for skin healing.'],
+  ];
+  const tincOf = S => TINC.find(e => e[0].test(S.id));
+
+  /* ---------- recipes ----------
+   * in:   which stock fits (fn(item) -> bool) and in2: an optional or required second input
+   * y:    output per unit of main input (number or fn(S))
+   * pf:   output price per unit: max(raw price / y * mult, floor), or a fn
+   * eq:   groups of equipment; you need one item from each group
+   * hrs:  batch time; shelf: days; extra: ingredient cost per g of main input */
+  const isRaw = (it, ...tags) => !it.prod && tags.some(t => it.tags.includes(t));
+  const isProd = (it, ...ps) => it.prod && ps.includes(it.prod);
+  const R = [];
+  const rec = o => { o.eq = o.eq || []; o.unit = o.unit || 'g'; o.extra = o.extra || 0; o.mult = o.mult || 1.5; o.floor = o.floor || 0; R.push(o); };
+
+  // drying
+  rec({ id: 'dryherb', name: 'Dried herbs', grp: 'Drying', eq: [['dehydrator', 'dehydrator_pro', 'freezedryer']], in: it => isRaw(it, 'herb') && !it.tags.includes('dry'), y: S => /rosemary|thyme|sage|oregano/.test(S.id) ? 0.3 : 0.15, hrs: 10, shelf: 365, mult: 1.6, floor: 0.04, dry: 1,
+    how: 'Dried at about 35 °C until the leaves crumble. Fresh leafy herbs are 80–90% water, so 1 kg makes about 150 g (woody herbs about 300 g).', fx: 'Oregano, thyme and rosemary keep their flavour dried; basil loses most of its aroma.' });
+  rec({ id: 'drychili', name: 'Dried chilies and flakes', grp: 'Drying', eq: [['dehydrator', 'dehydrator_pro', 'freezedryer']], in: it => isRaw(it, 'chili'), y: 0.12, hrs: 14, shelf: 365, mult: 1.5, floor: 0.03, dry: 1,
+    how: 'Split and dried until brittle; chilies are about 88% water.', fx: 'Drying keeps the capsaicin, so the heat stays the same weight for weight and concentrates by mass.' });
+  rec({ id: 'dryfruit', name: 'Dried fruit', grp: 'Drying', eq: [['dehydrator', 'dehydrator_pro']], in: it => isRaw(it, 'fruit') && !it.tags.includes('citrus'), y: S => /banana|fig/.test(S.id) ? 0.25 : /strawberry|melon/.test(S.id) ? 0.1 : 0.16, hrs: 12, shelf: 365, mult: 1.6, floor: 0.02, dry: 1,
+    how: 'Sliced thin and dried at 55–60 °C until leathery.', fx: 'Concentrated sugar and fibre; some vitamin C is lost to heat.' });
+  rec({ id: 'drytom', name: 'Sun-dried style tomatoes', grp: 'Drying', eq: [['dehydrator', 'dehydrator_pro']], in: it => isRaw(it, 'tomato'), y: 0.1, hrs: 12, shelf: 365, mult: 1.7, floor: 0.03, dry: 1,
+    how: 'Halved, salted and dried. Tomatoes are about 94% water, so 10 kg makes 1 kg.', fx: 'Intense, savoury flavour: drying concentrates glutamate.' });
+  rec({ id: 'rootpowder', name: 'Root powder', grp: 'Drying', eq: [['dehydrator', 'dehydrator_pro']], in: it => isRaw(it, 'spiceroot', 'medroot'), y: 0.22, hrs: 18, shelf: 730, mult: 1.6, floor: 0.02, dry: 1,
+    how: 'Sliced, dried until it snaps, then milled.', fx: S => /turmeric/.test(S.id) ? 'Turmeric: curcumin is poorly absorbed alone; black pepper raises absorption about 20-fold.' : /ginger/.test(S.id) ? 'Ginger: good evidence against nausea, including morning and motion sickness.' : /ashwagandha/.test(S.id) ? 'Ashwagandha: trials show lower stress and cortisol.' : 'Sold by herbalists by weight.' });
+  rec({ id: 'freezefruit', name: 'Freeze-dried fruit', grp: 'Drying', eq: [['freezedryer']], in: it => isRaw(it, 'fruit', 'durian'), y: S => /durian/.test(S.id) ? 0.35 : 0.14, hrs: 30, shelf: 730, mult: 2.6, floor: 0.08, dry: 1, q: 1.08,
+    how: 'Frozen solid, then the ice is pulled straight to vapour under vacuum over about 30 hours.', fx: S => /durian/.test(S.id) ? 'Crunchy and much less smelly: freeze-dried durian is a big export snack from Malaysia and Thailand.' : 'Keeps most of the vitamins and the original shape; light and crunchy.' });
+
+  // jars and ferments
+  rec({ id: 'pickle', name: 'Pickles', grp: 'Jars & ferments', eq: [['canner']], in: it => isRaw(it, 'cuke', 'veg', 'pepper', 'root', 'allium'), y: 1.5, extra: 0.003, hrs: 48, shelf: 365, mult: 1.5, floor: 0.012,
+    how: 'Packed in jars with hot vinegar brine (at least 5% acidity) and water-bath processed. Jars come out about 60% vegetable, 40% brine.', fx: 'Vinegar keeps the pH under 4.6, which stops botulism; that is why tested recipes matter.' });
+  rec({ id: 'ferment', name: 'Lacto-fermented vegetables', grp: 'Jars & ferments', eq: [['crock']], in: it => isRaw(it, 'greens', 'cuke', 'root', 'veg', 'sweetpep'), y: 0.95, extra: 0.0005, hrs: 7 * H, shelf: 180, mult: 2.2, floor: 0.014,
+    how: 'Salted at about 2% of the weight and kept under brine. Lactic acid bacteria turn sugars into acid over 1–4 weeks.', fx: 'Sour and tangy, with live lactic acid bacteria. Store cold.' });
+  rec({ id: 'kimchi', name: 'Kimchi', grp: 'Jars & ferments', eq: [['crock']], in: it => isRaw(it, 'greens'), in2: { fit: it => isRaw(it, 'chili') || isProd(it, 'drychili'), r: 0.08, label: 'chili' }, y: 1.0, extra: 0.004, hrs: 5 * H, shelf: 120, mult: 2.4, floor: 0.02,
+    how: 'Salted greens rubbed with chili, garlic, ginger and fish sauce, then fermented.', fx: 'Spicy, sour and umami; full of lactic acid bacteria.' });
+  rec({ id: 'tempoyak', name: 'Tempoyak', grp: 'Jars & ferments', eq: [['crock']], in: it => isRaw(it, 'durian'), y: 0.9, extra: 0.0004, hrs: 7 * H, shelf: 60, mult: 1.4, floor: 0.02,
+    how: 'Durian flesh with a little salt, sealed for a week or more.', fx: 'Malay fermented durian: sour and pungent. The base of gulai tempoyak curry.' });
+  rec({ id: 'blackgarlic', name: 'Black garlic', grp: 'Jars & ferments', eq: [['garlicpot']], in: it => isRaw(it, 'garlic'), y: 0.65, hrs: 21 * H, shelf: 180, mult: 3, floor: 0.04,
+    how: 'Whole bulbs held at about 60–75 °C in high humidity for three weeks.', fx: 'Maillard browning, not true fermentation: sweet, balsamic and soft, with more S-allyl cysteine than raw garlic.' });
+
+  // kitchen
+  rec({ id: 'hotsauce', name: 'Fermented hot sauce', grp: 'Kitchen', eq: [['crock'], ['blender']], in: it => isRaw(it, 'chili'), y: 1.2, extra: 0.002, hrs: 14 * H, shelf: 365, mult: 2.5, floor: 0.03,
+    how: 'Chilies ferment as a 3% salt mash for two weeks, then are blended with vinegar and bottled.', fx: 'The pepper sets the heat, so superhot sauces sell for more. Fermenting adds depth and lowers the pH for safe storage.' });
+  rec({ id: 'fruithot', name: 'Fruit hot sauce', grp: 'Kitchen', eq: [['crock'], ['blender']], in: it => isRaw(it, 'chili'), in2: { fit: it => isRaw(it, 'fruit'), r: 1, label: 'fruit' }, y: 2.0, extra: 0.002, hrs: 14 * H, shelf: 365, mult: 2.4, floor: 0.04,
+    how: 'Chili mash fermented, then blended with an equal weight of fruit such as mango, pineapple or passion fruit.', fx: 'Fruit sugars soften the burn; a classic Caribbean style.' });
+  rec({ id: 'jam', name: 'Jam and marmalade', grp: 'Kitchen', eq: [['stove'], ['canner']], in: it => isRaw(it, 'fruit'), y: 1.3, extra: 0.0025, hrs: 3, shelf: 365, mult: 1.5, floor: 0.012,
+    how: 'Boiled with about 3 parts sugar to 4 parts fruit until it sets, then jarred.', fx: 'About 65% sugar preserves it; fruit pectin and acid set the gel. Low-pectin fruit like strawberry needs lemon.' });
+  rec({ id: 'passata', name: 'Tomato passata', grp: 'Kitchen', eq: [['stove'], ['canner']], in: it => isRaw(it, 'tomato'), y: S => /san_marzano|roma|amish/.test(S.id) ? 0.75 : 0.6, extra: 0.001, hrs: 4, shelf: 365, mult: 1.6, floor: 0.008,
+    how: 'Cooked, sieved, acidified with lemon juice and water-bath canned.', fx: 'Paste tomatoes (San Marzano, Roma) give a thicker sauce with less boiling. Cooking makes lycopene easier to absorb.' });
+  rec({ id: 'pesto', name: 'Pesto', grp: 'Kitchen', eq: [['blender']], in: it => isRaw(it, 'herb') && /basil/.test(it.sp), y: 2.2, extra: 0.012, hrs: 1, shelf: 10, mult: 1.3, floor: 0.03,
+    how: 'Basil blended with olive oil, pine nuts, garlic and cheese. Basil is about 45% of the jar.', fx: 'Browns fast once cut; a film of oil on top slows it. Keep cold.' });
+  rec({ id: 'herboil', name: 'Infused cooking oil', grp: 'Kitchen', eq: [['stove', 'infuser']], in: it => isRaw(it, 'herb', 'chili', 'allium') || isProd(it, 'dryherb', 'drychili'), y: 4, extra: 0.008, hrs: 3, shelf: 90, mult: 1.3, floor: 0.02,
+    how: 'Gently warmed in olive oil, then strained.', fx: 'Fresh garlic or herbs in oil can grow botulism at room temperature: keep it cold and use within a week, or infuse dried herbs.' });
+  rec({ id: 'juice', name: 'Cold-pressed juice', grp: 'Kitchen', eq: [['blender']], in: it => isRaw(it, 'fruit', 'micro', 'greens'), y: 0.55, hrs: 1, shelf: 3, mult: 1.4, floor: 0.012,
+    how: 'Blended and pressed through a fine bag.', fx: 'Fresh vitamins, but most of the fibre stays in the pulp. Lasts about three days cold.' });
+  rec({ id: 'aloegel', name: 'Aloe gel', grp: 'Kitchen', eq: [['blender']], in: it => isRaw(it, 'aloe'), y: 0.35, hrs: 1, shelf: 14, mult: 2, floor: 0.02,
+    how: 'The clear inner fillet is cut out, rinsed and blended.', fx: 'Soothes minor burns and sunburn. The yellow latex under the skin (aloin) is a strong laxative and must be drained off.' });
+  rec({ id: 'salve', name: 'Herbal salve', grp: 'Kitchen', eq: [['stove', 'infuser']], in: it => it.tags.includes('flowerherb') && /calendula|chamomile|lavender|st_john|yarrow/.test(it.sp), y: 8, extra: 0.03, hrs: 4, shelf: 730, mult: 1.5, floor: 0.05,
+    how: 'Dried flowers infused in olive oil, strained and set with beeswax.', fx: S => /calendula/.test(S.id) ? 'Calendula is a traditional skin healer; small studies support it for minor wounds and radiation skin burns.' : 'A soothing balm for dry or irritated skin.' });
+
+  // teas and blends
+  const teaIn = it => (isRaw(it, 'flowerherb', 'tealeaf', 'tea') && it.tags.includes('dry')) || isProd(it, 'dryherb');
+  rec({ id: 'tea', name: 'Loose-leaf herbal tea', grp: 'Teas & blends', eq: [['teakit']], in: teaIn, y: 1, hrs: 2, shelf: 540, mult: 1.5, floor: 0.04, dry: 1,
+    how: 'Graded, blended and bagged.', fx: S => /chamomile/.test(S.id) ? 'Chamomile: a mild calming tea.' : /mint/.test(S.id) ? 'Peppermint relaxes the gut and helps indigestion.' : /camellia/.test(S.id) ? 'Real tea: caffeine plus L-theanine for calm focus.' : /yerba/.test(S.id) ? 'Yerba mate has about as much caffeine as coffee.' : /moringa/.test(S.id) ? 'Moringa leaf is high in protein, iron and vitamin A.' : 'A caffeine-free herbal infusion.' });
+  rec({ id: 'sleeptea', name: 'Sleep tea blend', grp: 'Teas & blends', eq: [['teakit']], in: it => teaIn(it) && /chamomile/.test(it.sp), in2: { fit: it => teaIn(it) && /lemon_balm|lavender|valerian|passionflower/.test(it.sp), r: 0.5, label: 'lemon balm, lavender or passionflower' }, y: 1.5, hrs: 2, shelf: 540, mult: 1.9, floor: 0.07, dry: 1,
+    how: 'Two parts chamomile to one part lemon balm, lavender or passionflower.', fx: 'All traditional calming herbs; a gentle aid to winding down, not a sleeping pill.' });
+  rec({ id: 'digesttea', name: 'Digestive tea blend', grp: 'Teas & blends', eq: [['teakit']], in: it => isProd(it, 'dryherb') && /mint/.test(it.sp), in2: { fit: it => isProd(it, 'rootpowder') && /ginger/.test(it.sp), r: 0.3, label: 'dried ginger' }, y: 1.3, hrs: 2, shelf: 540, mult: 1.9, floor: 0.07, dry: 1,
+    how: 'Peppermint with dried ginger.', fx: 'Peppermint relaxes gut muscle; ginger has good evidence against nausea.' });
+  rec({ id: 'goldenblend', name: 'Golden milk blend', grp: 'Teas & blends', eq: [['teakit']], in: it => isProd(it, 'rootpowder') && /turmeric/.test(it.sp), in2: { fit: it => isProd(it, 'rootpowder') && /ginger/.test(it.sp), r: 0.4, label: 'ginger powder' }, y: 1.45, extra: 0.004, hrs: 1, shelf: 540, mult: 2, floor: 0.06, dry: 1,
+    how: 'Turmeric and ginger with cinnamon and black pepper.', fx: 'Black pepper\'s piperine raises curcumin absorption about 20-fold.' });
+  rec({ id: 'provence', name: 'Herbes de Provence', grp: 'Teas & blends', eq: [['teakit']], in: it => isProd(it, 'dryherb') && /thyme|rosemary|oregano|sage/.test(it.sp), in2: { fit: it => (isRaw(it, 'flowerherb') && /lavender/.test(it.sp)) || (isProd(it, 'dryherb') && /thyme|rosemary|oregano|sage/.test(it.sp)), r: 0.5, label: 'lavender or a second dried herb' }, y: 1.5, hrs: 1, shelf: 540, mult: 1.9, floor: 0.07, dry: 1,
+    how: 'Thyme, rosemary and oregano, often with a little lavender.', fx: 'The classic southern French blend for grilled meat and vegetables.' });
+  rec({ id: 'premtea', name: 'Hand-finished tea', grp: 'Teas & blends', eq: [['stove'], ['teakit']], in: it => isRaw(it, 'tea'), y: 0.95, hrs: 6, shelf: 540, mult: 2, floor: 0.12, dry: 1,
+    how: 'Leaves withered, pan-fired in a wok to stop oxidation, rolled and dried.', fx: 'Green, oolong and black teas are the same plant; only the oxidation differs.' });
+
+  // coffee, cacao, vanilla
+  rec({ id: 'greencoffee', name: 'Green coffee (washed)', grp: 'Coffee, cacao & vanilla', eq: [['crock'], ['dehydrator', 'dehydrator_pro']], in: it => isRaw(it, 'coffee'), y: 0.18, hrs: 10 * H, shelf: 365, mult: 1.3, floor: 0.008, dry: 1,
+    how: 'Cherries are pulped, fermented a day to loosen the mucilage, washed and dried to 11% moisture. 1 kg of cherry gives about 180 g of beans.', fx: 'Green beans keep for a year; roasting is what makes the flavour.' });
+  rec({ id: 'roastcoffee', name: 'Roasted coffee', grp: 'Coffee, cacao & vanilla', eq: [['roaster']], in: it => isProd(it, 'greencoffee'), y: 0.84, hrs: 1, shelf: 90, mult: 1.6, floor: 0.03, dry: 1,
+    how: 'Roasted 10–15 minutes; beans lose about 16% of their weight as water and gases.', fx: 'About 1–2% caffeine. Light roasts keep the fruit acids; dark roasts taste of the roast.' });
+  rec({ id: 'cacaobeans', name: 'Fermented cacao beans', grp: 'Coffee, cacao & vanilla', eq: [['crock'], ['dehydrator', 'dehydrator_pro']], in: it => isRaw(it, 'cacao'), y: 0.1, hrs: 12 * H, shelf: 365, mult: 1.3, floor: 0.008, dry: 1,
+    how: 'Beans and pulp ferment for about six days, then dry. A pod gives roughly a tenth of its weight in dry beans.', fx: 'Fermentation creates the chocolate flavour precursors; unfermented beans taste bitter and flat.' });
+  rec({ id: 'nibs', name: 'Cacao nibs', grp: 'Coffee, cacao & vanilla', eq: [['roaster']], in: it => isProd(it, 'cacaobeans'), y: 0.8, hrs: 1, shelf: 365, mult: 1.5, floor: 0.025, dry: 1,
+    how: 'Roasted, cracked and winnowed to blow away the shells.', fx: 'Theobromine, a gentle stimulant, and plenty of flavanols.' });
+  rec({ id: 'chocolate', name: 'Dark chocolate, 70%', grp: 'Coffee, cacao & vanilla', eq: [['melanger']], in: it => isProd(it, 'nibs'), y: 1.43, extra: 0.0006, hrs: 48, shelf: 365, mult: 1.8, floor: 0.06, dry: 1,
+    how: 'Nibs ground with 30% sugar for two days, then tempered into bars.', fx: 'Tempering lines up the cocoa butter crystals for snap and shine.' });
+  rec({ id: 'vanilla', name: 'Cured vanilla beans', grp: 'Coffee, cacao & vanilla', eq: [['curejars']], in: it => isRaw(it, 'vanilla'), y: 0.22, hrs: 90 * H, shelf: 730, mult: 1.3, floor: 0.4, dry: 1,
+    how: 'Blanched, sweated in wraps, then slowly dried over about three months. Beans lose nearly 80% of their weight.', fx: 'Vanillin only forms during curing; green pods hardly smell of vanilla.' });
+
+  // still and tinctures
+  rec({ id: 'eo', name: 'Essential oil', grp: 'Distilling & tinctures', unit: 'mL', eq: [['distiller', 'distiller_pro']], in: it => !it.prod && !!eoOf({ id: it.sp }), y: S => (eoOf(S) || [0, 0.003])[1] / 0.9, pf: (S, rp, y) => Math.max((eoOf(S) || [0, 0, 0.05])[2], rp / y * 1.4), hydrosol: 1, hrs: 3, shelf: 1095,
+    how: 'Steam passes through the plant charge for 1–3 hours; the oil floats on the condensed water and is drawn off. The water is sold as hydrosol.', fx: S => (eoOf(S) || [])[3] || 'A concentrated aromatic oil.' });
+  rec({ id: 'tincture', name: 'Herbal tincture', grp: 'Distilling & tinctures', unit: 'mL', eq: [['tincture']], in: it => !it.prod && !!tincOf({ id: it.sp }), y: S => /dry/.test(S.yield.unit) ? 4.5 : 1.8, pf: (S, rp, y) => Math.max((tincOf(S) || [0, 0.12])[1], (rp + 0.05) / y * 1.3), extra: 0.05, hrs: 28 * H, shelf: 1825,
+    how: 'Steeped in 40–60% alcohol for four weeks (1 part dried herb to 5 parts, or fresh root 1 to 2), then pressed and bottled.', fx: S => (tincOf(S) || [])[2] || 'A traditional herbal extract.' });
+
+  // cannabis, hemp, hops, tobacco: game mechanics only
+  const flower = it => isRaw(it, 'cannabis', 'hemp') || isProd(it, 'cured');
+  rec({ id: 'cured', name: 'Cured flower', grp: 'Flower products', eq: [['curejars']], in: it => isRaw(it, 'cannabis', 'hemp', 'hops', 'tobacco'), y: 0.97, hrs: 14 * H, shelf: 365, mult: 1.35, q: 1.05, dry: 1, game: 1,
+    how: 'A slow cure in sealed jars for a couple of weeks.', fx: 'Smoother and more aromatic than fresh-dried flower, so it sells for more.' });
+  rec({ id: 'kief', name: 'Kief', grp: 'Flower products', eq: [['siftscreens']], in: flower, y: 0.06, hrs: 2, shelf: 365, mult: 1.5, dry: 1, game: 1, keep: 0.94,
+    how: 'Game mechanic: sift dried flower; the sifted flower goes back to your store.', fx: 'A dusty, concentrated product.' });
+  rec({ id: 'rosin', name: 'Rosin', grp: 'Flower products', eq: [['rosinpress']], in: flower, y: 0.15, hrs: 2, shelf: 365, mult: 1.6, game: 1,
+    how: 'Game mechanic: press flower in the rosin press.', fx: 'A solventless concentrate, which sells well above flower per gram.' });
+  rec({ id: 'cannoil', name: 'Infused oil', grp: 'Flower products', unit: 'mL', eq: [['infuser']], in: flower, y: 10, extra: 0.01, hrs: 3, shelf: 180, mult: 1.35, game: 1,
+    how: 'Game mechanic: run flower through the infusion machine with oil.', fx: S => /^hemp/.test(S.id) ? 'Sold as CBD oil where hemp products are legal.' : 'Sold to licensed edible makers.' });
+  rec({ id: 'gummies', name: 'Infused fruit gummies', grp: 'Flower products', unit: 'pcs', eq: [['infuser'], ['stove']], in: it => isProd(it, 'cannoil'), in2: { fit: it => isRaw(it, 'fruit') || isProd(it, 'jam', 'juice'), r: 4, label: 'fruit, jam or juice' }, y: 2, extra: 0.04, hrs: 4, shelf: 180, mult: 1.6, game: 1,
+    how: 'Game mechanic: combine infused oil with fruit and set into gummies.', fx: 'A combination product: fruit adds value on top of the oil.' });
+  rec({ id: 'preroll', name: 'Pre-rolls', grp: 'Flower products', unit: 'pcs', eq: [['preroll']], in: flower, y: 1, extra: 0.15, hrs: 1, shelf: 180, mult: 1.25, game: 1,
+    how: 'Game mechanic: the cone filler packs 1 g pre-rolls.', fx: 'Convenience sells: a small premium over loose flower.' });
+
+  /* ---------- stock ---------- */
+  function newItem(G, o) {
+    G.stockUid = (G.stockUid || 0) + 1;
+    return Object.assign({ u: G.stockUid, made: G.hour, q: 0.7 }, o);
+  }
+  function addRaw(G, S, grams, q) {
+    if (grams <= 0) return null;
+    G.stock = G.stock || [];
+    const it = newItem(G, { sp: S.id, name: S.yield.label + (S.yield.label.toLowerCase().includes(shortSp(S).toLowerCase()) ? '' : ' · ' + shortSp(S)), src: S.name, prod: null, unit: 'g', g: grams, q, shelf: rawShelf(S), price: S.yield.price, dry: tagsOf(S).has('dry') ? 1 : 0, tags: [...tagsOf(S)] });
+    G.stock.push(it); return it;
+  }
+  const shortSp = S => S.name.replace(/\s*\(.*\)/, '');
+  // freshness 1 until half the shelf life, then falls to 0.3 at the end; 0 means spoiled
+  function fresh(G, it) {
+    const sh = it.shelf * (it.dry && G.procEq && G.procEq.sealer ? 2 : 1), age = (G.hour - it.made) / H;
+    if (age >= sh) return 0;
+    return age < sh * 0.5 ? 1 : 1 - (age - sh * 0.5) / (sh * 0.5) * 0.7;
+  }
+  // daily market swings, different for each kind of product
+  function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; }
+  function marketKey(it) { return it.prod || (it.tags.find(t => t !== 'dry' && t !== 'aromatic') || 'produce'); }
+  function market(G, it) {
+    const k = marketKey(it), d = G.hour / H, a = hash(k) * 6.28, b = hash(k + 'b') * 6.28;
+    return 1 + 0.12 * Math.sin(d * 6.283 / 23 + a) + 0.06 * Math.sin(d * 6.283 / 7 + b);
+  }
+  function unitValue(G, it) {
+    const seal = it.dry && G.procEq && G.procEq.sealer && it.prod ? 1.1 : 1;
+    return it.price * (0.4 + 0.9 * it.q) * fresh(G, it) * market(G, it) * seal;
+  }
+  function value(G, it, amt) { return unitValue(G, it) * (amt == null ? it.g : amt); }
+  function sell(G, u, amt) {
+    const it = (G.stock || []).find(x => x.u === u); if (!it) return 0;
+    amt = amt == null ? it.g : Math.min(it.g, amt);
+    const v = value(G, it, amt);
+    G.money += v; G.earned = (G.earned || 0) + v; G.sold = (G.sold || 0) + v;
+    it.g -= amt; if (it.g <= 0.01) G.stock = G.stock.filter(x => x !== it);
+    return v;
+  }
+
+  /* ---------- recipes in play ---------- */
+  const recipe = id => R.find(r => r.id === id);
+  const owned = (G, id) => !!(G.procEq && G.procEq[id]);
+  function eqFor(G, r) { // the owned item used from each group, or null for a missing group
+    return r.eq.map(grp => grp.find(id => owned(G, id)) || null);
+  }
+  const busy = (G, id) => (G.batches || []).some(b => b.eq.includes(id));
+  function capFor(G, r) { const ids = eqFor(G, r).filter(Boolean); return ids.length ? Math.min(...ids.map(id => eq(id).cap || 99999)) : 0; }
+  function yieldOf(r, S) { return typeof r.y === 'function' ? r.y(S) : r.y; }
+  function priceOf(r, S, srcPrice) {
+    if (r.pf) return r.pf(S, srcPrice, yieldOf(r, S));
+    return Math.max(srcPrice / yieldOf(r, S) * r.mult, r.floor);
+  }
+  const txt = (v, S) => typeof v === 'function' ? v(S) : v;
+  function inputs(G, r) { return (G.stock || []).filter(it => fresh(G, it) > 0 && r.in(it)); }
+  function inputs2(G, r) { return r.in2 ? (G.stock || []).filter(it => fresh(G, it) > 0 && r.in2.fit(it)) : []; }
+  // preview a batch: main item, grams of it, optional second item
+  function plan(G, r, it, grams, it2) {
+    const S = SIM.species(it.sp), y = yieldOf(r, S);
+    let g1 = Math.min(grams, it.g), g2 = 0;
+    if (r.in2) { if (!it2) return null; g2 = Math.min(it2.g, g1 * r.in2.r); g1 = Math.min(g1, g2 / r.in2.r); }
+    const qIn = it.q * fresh(G, it) ** 0.5, q2 = it2 ? it2.q * fresh(G, it2) ** 0.5 : qIn;
+    const tierQ = eqFor(G, r).some(id => id && eq(id).tier === 'Pro') ? 1.04 : 1;
+    const q = clamp((r.in2 ? (qIn * 0.6 + q2 * 0.4) : qIn) * (r.q || 1) * tierQ, 0, 1);
+    const srcPrice = it.price + (it2 ? it2.price * r.in2.r : 0);
+    const out = g1 * y, price = priceOf(r, S, srcPrice), cost = g1 * r.extra;
+    return { g1, g2, out, price, q, cost, hours: r.hrs, valueOut: price * (0.4 + 0.9 * q) * out, valueIn: value(G, it, g1) + (it2 ? value(G, it2, g2) : 0), hydro: r.hydrosol ? g1 * 1 : 0 };
+  }
+  function start(G, rid, u, grams, u2) {
+    const r = recipe(rid), it = (G.stock || []).find(x => x.u === u), it2 = u2 != null ? (G.stock || []).find(x => x.u === u2) : null;
+    if (!r || !it) return 'Nothing to process.';
+    const ids = eqFor(G, r);
+    if (ids.some(x => !x)) return 'You need the equipment first.';
+    const b0 = ids.find(id => busy(G, id)); if (b0) return `The ${eq(b0).name.toLowerCase()} is busy with another batch.`;
+    const cap = capFor(G, r); grams = Math.min(grams, cap || grams);
+    const P = plan(G, r, it, grams, it2); if (!P || P.g1 <= 0) return 'Not enough to make a batch.';
+    if (G.money < P.cost) return `You need $${Math.ceil(P.cost)} for ingredients.`;
+    const S = SIM.species(it.sp);
+    G.money -= P.cost; G.spent = (G.spent || 0) + P.cost;
+    it.g -= P.g1; if (it2) it2.g -= P.g2;
+    if (r.keep) it.g += P.g1 * r.keep; // sifted flower goes back
+    G.stock = G.stock.filter(x => x.g > 0.01);
+    const outs = [{ sp: S.id, src: S.name, prod: r.id, name: r.name + ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : ''), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [r.id], game: r.game || 0 }];
+    if (P.hydro) outs.push({ sp: S.id, src: S.name, prod: 'hydrosol', name: 'Hydrosol · ' + shortSp(S), unit: 'mL', g: P.hydro, q: P.q, shelf: 365, price: 0.012, tags: ['hydrosol'] });
+    G.batches = G.batches || [];
+    G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name });
+    return null;
+  }
+  function tick(G) {
+    if (G.batches && G.batches.length) {
+      const done = G.batches.filter(b => G.hour >= b.done);
+      for (const b of done) {
+        G.stock = G.stock || [];
+        for (const o of b.outs) G.stock.push(newItem(G, o));
+        G.batches = G.batches.filter(x => x !== b);
+        G.log.unshift({ h: G.hour, text: `${b.name} ready: ${b.outs.map(o => `${o.g < 10 ? o.g.toFixed(1) : Math.round(o.g)} ${o.unit} ${o.name.split(' · ')[0].toLowerCase()}`).join(' and ')}. It's in your store.`, level: 'good' });
+        G.made = (G.made || 0) + 1;
+      }
+    }
+    if (G.hour % H === 0 && G.stock && G.stock.length) {
+      const gone = G.stock.filter(it => fresh(G, it) <= 0);
+      if (gone.length) { G.stock = G.stock.filter(it => !gone.includes(it)); G.log.unshift({ h: G.hour, text: `Spoiled and thrown out: ${gone.map(i => i.name.split(' · ')[0].toLowerCase()).join(', ')}. Sell or process fresh produce sooner.`, level: 'warn' }); }
+    }
+  }
+  function buyEq(G, id) {
+    const e = eq(id); if (!e || owned(G, id) || G.money < e.cost) return false;
+    G.money -= e.cost; G.spent = (G.spent || 0) + e.cost; (G.procEq = G.procEq || {})[id] = true; return true;
+  }
+
+  window.PROC = { EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, tick, buyEq, owned, txt, yieldOf, rawShelf };
+})();

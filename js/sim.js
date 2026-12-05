@@ -1,0 +1,570 @@
+/* Grow-room simulation. One step = one simulated hour.
+ * Room air is solved as a ventilated box (heat and moisture balance),
+ * plants grow from intercepted light (light-use efficiency with saturation),
+ * scaled by temperature, VPD, water, nutrients, CO2 and health. */
+(function () {
+  const AMB_T = 21, AMB_RH = 45, AMB_CO2 = 420, KWH = 0.15;
+  const tent = G => G._tent || byId(EQUIPMENT.tents, G.tent || 't120');
+  const area = G => { const t = tent(G); return t.w * t.d; };
+  const slots = G => tent(G).slots;
+  /* One pot, one light: every site is a light-sealed cell with its own fixture, height, dimmer and day length.
+     Air (temperature, humidity, CO2) is shared by the whole tent. */
+  const cellArea = G => area(G) / slots(G);
+  const STARTER_LIGHT = 'lumora_qb_100_quantum_board';
+  const newCell = (id, height) => ({ id: id || STARTER_LIGHT, dim: 50, height: height || 150, on: 6, hours: 18 });
+  function syncCells(G) {
+    const n = slots(G); G.cells = G.cells || []; G.spareLights = G.spareLights || {};
+    while (G.cells.length < n) G.cells.push(null);
+    while (G.cells.length > n) { const c = G.cells.pop(); if (c) G.spareLights[c.id] = (G.spareLights[c.id] || 0) + 1; }
+    for (const c of G.cells) if (c) c.height = Math.min(c.height, tent(G).h);
+    return G.cells;
+  }
+  const cellOf = (G, slot) => (G.cells && G.cells[slot]) || null;
+  const lightModel = c => c && byId(EQUIPMENT.lights, c.id);
+  const lightsOwned = (G, id) => (G.spareLights[id] || 0) + (G.cells || []).filter(c => c && c.id === id).length;
+  const cellLive = (G, slot) => G.plants.some(p => p.slot === slot && p.health > 0);
+  const cellOn = (G, slot, h) => { const c = cellOf(G, slot); return !!c && cellLive(G, slot) && isOn(c, h == null ? G.hour : h); };
+  /* PPFD 45 cm under a cell's fixture at its current dimmer */
+  const cellPPFD45 = (G, c, dim) => { const L = lightModel(c); return L ? L.watts * ((dim == null ? c.dim : dim) / 100) * L.eff * 0.9 / (cellArea(G) * 0.8) : 0; };
+  const ppfdAt = (ppfd45, dist) => ppfd45 * clamp(Math.pow(45 / Math.max(dist, 8), 0.9), 0.15, 2.4);
+  /* Capabilities from owned, switched-on gear */
+  function cap(G) {
+    if (G.outdoor && window.GARDEN) return GARDEN.cap(G);
+    const C = { air: 0, hum: 0, dehum: 0, dehumW: 0, heat: 0, ac: 0, acEff: 2.8, co2: 0, co2heat: 0, ctrl: 0, ph: 0, ec: 0, par: 0, leaf: 0, loupe: 0, scope: 0, air_rz: 0, chill: 0, drip: 0, soilsafe: 0, net: 0, ties: 0, stake: 0, snips: 0, uc: 0, uv: 0, uvb: 0, fr: 0 };
+    for (const id in G.gear) { if (!G.gear[id]) continue; const g = byId(EQUIPMENT.gear, id); if (!g) continue; for (const k in g.eff) C[k] = k === 'acEff' ? Math.max(C[k], g.eff[k]) : k === 'hum' || k === 'dehum' || k === 'heat' || k === 'ac' || k === 'air' || k === 'dehumW' || k === 'co2heat' ? C[k] + g.eff[k] : Math.max(C[k], g.eff[k]); }
+    for (const id in (G.supp || {})) { if (!G.supp[id]) continue; const x = byId(EQUIPMENT.supp, id); if (!x) continue; if (x.kind === 'under') C.uc += x.watts * x.eff; if (x.kind === 'uv') { C.uv += x.watts; if (id === 'uvb') C.uvb = 1; } if (x.kind === 'fr') C.fr += x.watts; }
+    return C;
+  }
+  const byId = (list, id) => list.find(x => x.id === id);
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const svp = t => 0.6108 * Math.exp(17.27 * t / (t + 237.3));            // kPa
+  const satAH = t => 6.112 * Math.exp(17.67 * t / (t + 243.5)) * 100 * 2.1674 / (273.15 + t); // g/m³
+  let spMap = null;
+  const species = id => { if (!spMap || spMap.size !== PLANTS.length) spMap = new Map(PLANTS.map(p => [p.id, p])); return spMap.get(id) || PLANTS[0]; };
+  const potL = p => p.potL || 19;
+  const potH = p => (p && (p.mk || p.medium) === 'hydro') ? 36 : (p && p.tray) ? 6 : 32 * Math.cbrt(potL(p) / 19);
+
+  function newGame() {
+    return {
+      v: 3, hour: 6, money: 650, kwh: 0, spent: 0, earned: 0,
+      room: { t: 22, ah: satAH(22) * 0.55, rh: 55, co2: AMB_CO2, fan: 0.5, vpd: 1 },
+      tent: 't120', supp: {}, nut: { owned: [] },
+      cells: [newCell(), newCell(), newCell(), newCell()], spareLights: {},
+      fan: { id: 'fan4', mode: 'auto', speed: 50 },
+      set: { day: 26, night: 21, rh: 60, co2: 1000 },
+      ownedFans: ['fan4'], ownedTents: ['t120'], ownedSupp: [],
+      gear: { clipfan: true, loupe: true },
+      plants: [], log: [], dli: 0, dliAcc: 0, harvests: [],
+      sel: null, nextId: 1
+    };
+  }
+
+  const isOn = (c, h) => { const hod = ((h % 24) + 24) % 24; const end = c.on + c.hours; return c.hours >= 24 || (hod >= c.on && hod < end) || (end > 24 && hod < end - 24); };
+
+  function log(G, text, level) { G.log.unshift({ h: G.hour, text, level: level || 'info' }); if (G.log.length > 120) G.log.length = 120; }
+
+  function stageEnvKey(p) { return p.stage === 'bolt' ? 'flower' : p.stage; }
+  function stageEnv(p) { const S = species(p.sp); return S.stages[stageEnvKey(p)] || S.stages.veg; }
+
+  function plant(G, spId, medium, slot, potId) {
+    const S = species(spId), M = byId(EQUIPMENT.media, medium) || EQUIPMENT.media[0];
+    const P = M.kind === 'hydro' ? null : byId(EQUIPMENT.pots, potId || (S.lifecycle === 'micro' ? 'microgreen_tray_10_20' : 'fabric_pot_5_gal_19_l')) || EQUIPMENT.pots[1];
+    const cost = S.seedCost + M.cost + (P ? P.cost : 0);
+    if (G.money < cost) return 'Not enough money';
+    if (M.kind === 'hydro' && !cap(G).air_rz) log(G, 'Deep water culture without an air pump: roots will suffocate. Buy one in the shop.', 'warn');
+    G.money -= cost; G.spent += cost;
+    const holdL = M.kind === 'hydro' ? M.res : P.L * M.whc;
+    const water = holdL * 0.85;
+    const startEc = M.charge;
+    const fr = FORMULAS.grow;
+    const p = {
+      id: G.nextId++, sp: spId, medium, slot, ageH: 0, stage: 'seedling', stageH: 0,
+      biomass: S.growth.startMass || 0.06, leaf: (S.growth.startMass || 0.06) * 0.55, yieldMass: 0, height: 4, baseH: 0, nodes: 1, nodeProg: 1,
+      health: 100, mk: M.kind, potL: P ? P.L : M.res, tray: !!(P && P.tray), pot: P ? P.id : null, prune: 1, fx: {}, rz: { water, cap: holdL, n: startEc * water * fr.n, p: startEc * water * fr.p, k: startEc * water * fr.k, ca: startEc * water * fr.ca, ph: M.ph },
+      st: { n: 1, p: 1, k: 1, ca: 1 }, stress: {}, wetH: 0, dryEvents: 0, rootRot: 0, mold: 0, pm: 0, tipburn: 0, ber: 0,
+      train: { topped: 0, lst: false, scrog: false, defolH: -999, lollipop: false, pinched: 0, lastPinch: -999, suckerH: 0, runnerH: 0 },
+      recoverH: 0, pollen: 0, setFail: 0, fruitSet: 0, ripe: 0, colas: 1, hermie: false,
+      flowerHealth: 0, flowerHours: 0, lastFeed: { ec: M.kind === 'soil' ? 0 : 1.0, ph: M.kind === 'soil' ? 6.5 : 5.9, formula: 'grow' },
+      ppfd: 0, dli: 0, dliAcc: 0, leafT: 22, vpd: 1, issues: [], harvests: 0, rev: 0
+    };
+    if (S.growth.startMass > 3) {
+      p.baseH = S.growth.heightA * Math.pow(p.biomass * 0.45, S.growth.heightB); p.height = p.baseH;
+      p.nodeProg = Math.min(S.growth.maxNodes, 4 + Math.log2(S.growth.startMass) * 1.5); p.nodes = Math.floor(p.nodeProg);
+      if (S.lifecycle !== 'micro') p.stage = 'veg';
+    }
+    if (window.PHENO) { PHENO.assign(p, S); if (p.ph.mut && p.ph.mut.length) p.mutHidden = true; }
+    G.plants.push(p);
+    log(G, `Planted ${S.name} in ${P ? P.name.toLowerCase() + ', ' : ''}${M.name.toLowerCase()} (slot ${slot + 1}).`);
+    return p;
+  }
+
+  function suppW(G) { let w = 0; for (const id in (G.supp || {})) if (G.supp[id]) { const x = byId(EQUIPMENT.supp, id); if (x) w += x.watts; } return w; }
+  // Pro VPD controller retargets RH to hold the selected plant's ideal VPD
+  function rhTarget(G) {
+    if (!G.C || G.C.ctrl < 2) return G.set.rh;
+    const p = G.plants.find(q => q.id === G.sel) || G.plants[0]; if (!p) return G.set.rh;
+    const e = stageEnv(p), v = (e.vpd[0] + e.vpd[1]) / 2, T = G.room.t, leaf = T - 1;
+    return clamp((svp(leaf) - v) / svp(T) * 100, 35, 85);
+  }
+  /* ---------- room ---------- */
+  function stepRoom(G) {
+    syncCells(G);
+    const C = cap(G), A = area(G); G.C = C;
+    let lampW = 0, lampQ = 0, nOn = 0;
+    G.cells.forEach((c, i) => { if (!cellOn(G, i)) return; const L = lightModel(c); nOn++; lampW += L.watts * c.dim / 100; lampQ += L.watts * c.dim / 100 * L.heat; });
+    const on = nOn > 0, F = byId(EQUIPMENT.fans, G.fan.id);
+    const R = G.room;
+    const target = on ? G.set.day : G.set.night;
+    const gain = C.ctrl ? 0.3 : 0.22;
+    let speed = G.fan.mode === 'auto'
+      ? clamp((R.fan || 0.4) + (R.t - target) * gain * 0.35 + Math.max(0, R.rh - rhTarget(G)) * 0.012, C.ctrl ? 0.1 : 0.15, 1)
+      : G.fan.speed / 100;
+    if (C.co2 && on && G.fan.mode === 'auto' && R.t < target + 2 && R.rh < rhTarget(G) + 5) speed = Math.min(speed, 0.3);
+    R.fan = speed;
+    const flow = F.cfm * 1.699 * speed * 0.72 + 5; // m³/h, carbon-filter losses + leaks
+    const cond = 1206 * flow / 3600 + 6 * A + 1;     // W/K: ventilation + walls (scale with size)
+    let Q = lampQ;
+    Q += 25 * speed + C.air * 15 + (R.dehumOn ? C.dehumW : 0) + (on ? (C.uc + C.uv * 0.9 + C.fr * 0.9) * 0.0 + suppW(G) * 0.92 : 0) + (on && C.co2heat ? C.co2heat : 0);
+    let Tss = AMB_T + Q / cond;
+    let heatW = 0, acW = 0;
+    if (C.heat && Tss < target - 0.3) { heatW = Math.min(C.heat, (target - Tss) * cond); Tss += heatW / cond; }
+    if (C.ac && Tss > target + 0.3) { acW = Math.min(C.ac, (Tss - target) * cond); Tss -= acW / cond; }
+    R.t += (Tss - R.t) * 0.65;
+
+    // moisture: plant transpiration + pot evaporation computed last hour
+    const transp = G.plants.reduce((s, p) => s + (p.transp || 0) + 2, 0);
+    const ahAmb = satAH(AMB_T) * AMB_RH / 100;
+    let ahSS = ahAmb + transp / flow;
+    let humG = 0, dehG = 0;
+    const ahSet = satAH(R.t) * rhTarget(G) / 100;
+    if (C.hum && ahSS < ahSet) { humG = Math.min(C.hum, (ahSet - ahSS) * flow); ahSS += humG / flow; }
+    if (C.dehum && ahSS > ahSet) { dehG = Math.min(C.dehum, (ahSS - ahSet) * flow); ahSS -= dehG / flow; }
+    R.dehumOn = dehG > C.dehum * 0.08;
+    R.ah += (ahSS - R.ah) * 0.65;
+    R.rh = clamp(R.ah / satAH(R.t) * 100, 15, 99);
+    if (R.rh >= 99) R.ah = satAH(R.t) * 0.99;
+
+    let co2 = AMB_CO2;
+    if (on) co2 -= clamp(G.plants.reduce((s, p) => s + p.leaf, 0) * 0.6 / (flow / 50), 0, 120);
+    if (C.co2 && on) { const seal = clamp((0.45 - speed) / 0.15, 0, 1) * Math.min(1, C.co2 / Math.max(0.5, A / 1.44)); co2 = co2 + (Math.min(G.set.co2, C.co2 < 0.5 ? 600 : 2000) - co2) * seal; }
+    R.co2 = co2;
+    R.on = on;
+    R.heatW = heatW; R.acW = acW; R.humG = humG; R.dehG = dehG;
+
+    const watts = lampW + (on ? suppW(G) : 0) + 8 + (F.cfm / 4) * speed ** 2.2 * (F.ec ? 0.6 : 1) + heatW + acW / C.acEff + (R.dehumOn ? C.dehumW : 0) + (humG ? 30 : 0) + C.air * 15 + (C.air_rz ? 5 : 0) + (C.chill ? 120 : 0);
+    R.watts = watts;
+    G.kwh += watts / 1000;
+    G.money -= watts / 1000 * KWH;
+    return on;
+  }
+
+  /* ---------- plant ---------- */
+  function phAvail(p, x) {
+    const S = species(p.sp), [lo0, hi0] = S.ph[p.mk], ph = p.rz.ph, hw = p.fx && p.fx.humic > 0 ? 0.15 : 0, lo = lo0 - hw, hi = hi0 + hw;
+    let d = 0, sens = { n: 0.6, p: 1.1, k: 0.8, ca: 1.0 }[x];
+    if (ph < lo) d = (lo - ph) * (x === 'ca' ? 1.7 : x === 'p' ? 1.2 : 1);
+    if (ph > hi) d = (ph - hi) * (x === 'p' ? 1.5 : x === 'ca' ? 0.8 : 1);
+    return clamp((1 - Math.max(0, d - 0.3) * 0.6 * sens) * (p.fx && p.fx.microbes > 0 && p.mk !== 'hydro' ? 1.08 : 1), 0.05, 1);
+  }
+  function rzEC(p) { const r = p.rz; return r.water > 0.05 ? (r.n + r.p + r.k + r.ca) / r.water : 9.9; }
+
+  function stepPlant(G, p, on, ppfd45) {
+    const S = species(p.sp), env = stageEnv(p), R = G.room, cell = cellOf(G, p.slot) || newCell(null, 0), L = lightModel(cell) || { radiant: 0 };
+    const gr = S.growth, C = G.C || cap(G), A = cellArea(G);
+    if (p.health <= 0) return;
+    p.ageH++; p.stageH++;
+    const top = potH(p) + p.height;
+    const out = !!G.outdoor;
+    const dist = out ? 999 : Math.max(2, cell.height - 10 - top);
+    p.dist = dist;
+    const ppfd = out ? (p.ppfdOut || 0) : on ? ppfdAt(ppfd45, dist) : 0;
+    p.ppfd = ppfd;
+    p.dliAcc += ppfd * 0.0036;
+    const leafT = out ? R.t + ppfd / 2000 * 2.4 - (p.rz.water / p.rz.cap > 0.3 ? ppfd / 2000 * 1.2 : 0) - (p.leafCool || 0) - (on ? 0 : 0.6) : R.t + (on ? L.radiant * clamp(45 / Math.max(dist, 8), 0, 4) * 0.9 - 0.8 : -0.3);
+    p.leafT = leafT;
+    const vpd = Math.max(0, svp(leafT) - svp(R.t) * R.rh / 100);
+    p.vpd = vpd;
+
+    // response factors
+    const [tmin, topt, tmax] = env.temp;
+    const T = leafT;
+    const w = (T < topt ? (topt - tmin) * 1.15 : (tmax - topt) * 1.15) * (out ? 1.6 : 1); // field plants keep growing across a wider band
+    const fT = Math.exp(-(((T - topt) / w) ** 2));
+    const [v0, v1] = env.vpd;
+    const vd = vpd < v0 ? v0 - vpd : vpd > v1 ? vpd - v1 : 0;
+    const fV = clamp(1 - vd * 0.3, 0.6, 1);
+    const co2b = clamp((R.co2 - AMB_CO2) / 800, -0.1, 1);
+    const fC = 1 + 0.3 * co2b;
+    const wf = p.rz.water / p.rz.cap;
+    const fW = p.mk === 'hydro' ? (wf > 0.15 ? 1 : wf / 0.15) : clamp((wf - 0.12) / 0.23, 0.05, 1);
+    const nut = ['n', 'p', 'k', 'ca'];
+    const fN = Math.pow(clamp(Math.min(...nut.map(x => p.st[x])), 0.05, 1), 0.7);
+    const fH = 0.25 + 0.75 * p.health / 100;
+    const recov = p.recoverH > 0 ? (p.recoverH--, 0.55) : 1;
+
+    // training raises light capture during bloom (more tops in the sweet spot)
+    let trainMul = 1;
+    const blooming = p.stage === 'stretch' || p.stage === 'flower' || p.stage === 'fruit';
+    if (blooming) trainMul = 1 + 0.07 * p.train.topped + (p.train.lst ? 0.1 : 0) + (p.train.scrog ? 0.14 : 0) + (p.train.lollipop ? 0.05 : 0) + (p.train.supercrop ? 0.05 : 0) + (p.train.mainline ? 0.16 : 0) + (p.train.fim ? 0.08 : 0) + [-0.05, 0, 0.05, 0.02][p.prune == null ? 1 : p.prune] + (on ? Math.min(0.15, C.uc / A / 2400) * clamp(p.height / 60, 0, 1) : 0);
+    if (S.id === 'tomato_cherry' && blooming && G.hour - p.train.suckerH > 24 * 9) trainMul *= 0.85;
+    if (S.id === 'strawberry_dn' && p.ageH > 24 * 35 && G.hour - p.train.runnerH > 24 * 10) trainMul *= 0.85;
+
+    const foot = Math.min(S.footprint * (p.tray ? 0.5 : 1), A);
+    const rootCap = (p.mk === "hydro" ? 110 : 60) * potL(p);
+    const fRoot = 1 / (1 + Math.pow(p.biomass / rootCap, 2.5));
+    const la = p.leaf * gr.sla;
+    const absA = foot * (1 - Math.exp(-0.85 * la / foot));
+    const eff = ppfd > 1 ? gr.lue * (gr.isat / ppfd) * (1 - Math.exp(-ppfd / gr.isat)) : 0;
+    const gross = ppfd * 0.0036 * absA * eff * fT * fV * fC * fW * fN * fH * recov * trainMul * fRoot * (C.fr && on ? 1.04 : 1);
+    const resp = 0.0003 * (p.leaf + 0.25 * (p.biomass - p.leaf)) * Math.pow(2, (R.t - 20) / 10);
+    const net = gross - resp;
+
+    // allocation
+    const fr = { leaf: 0.55, yield: 0 };
+    if (p.stage === 'stretch') { fr.leaf = 0.4; fr.yield = 0.12; }
+    if (p.stage === 'flower') {
+      if (S.yield.part === 'flower') { const t = p.stageH / (S.photo.flowerDays * 24); fr.leaf = 0.12; fr.yield = S.yield.hi * clamp(0.5 + t, 0.5, 1.05); }
+      else if (S.lifecycle === 'fruiting') { fr.leaf = 0.4; fr.yield = 0; }
+      else { fr.leaf = 0.35; }
+    }
+    if (p.stage === 'fruit') { fr.leaf = 0.25; fr.yield = S.yield.hi * clamp(p.fruitSet, 0, 1); }
+    if (p.stage === 'bolt') fr.leaf = 0.2;
+    if (p.hermie) fr.yield *= 0.8;
+    p.biomass = Math.max(0.02, p.biomass + net);
+    if (net > 0) { p.leaf += net * fr.leaf; p.yieldMass += net * fr.yield * (p.ph && p.ph.yieldMul || 1) * (p.ph && p.ph.mut && p.ph.mut.length && window.PHENO ? PHENO.mulOf(p, 'yieldMul') : 1); }
+    else p.leaf = Math.max(0.01, p.leaf + net * 0.5);
+    if (p.stage === 'flower' && S.yield.part === 'flower') p.leaf *= 1 - 0.0025 / 24 * (1 + (1 - p.st.n) * 6);
+    if (S.lifecycle === 'head') p.yieldMass = p.biomass * S.yield.hi;
+    if (S.lifecycle === 'leafy') p.yieldMass = p.leaf;
+
+    // height and nodes
+    const stem = Math.max(0.01, p.biomass - p.leaf - (S.yield.part === 'leaf' || S.yield.part === 'head' ? 0 : p.yieldMass));
+    const base = gr.heightA * Math.pow(stem, gr.heightB);
+    const dBase = Math.max(0, base - p.baseH);
+    p.baseH = base;
+    let coef = 1;
+    if (p.stage === 'stretch') coef = (1 + (gr.stretch - 1) * 2.2) * (p.ph && p.ph.stretch || 1);
+    if (p.stage === 'flower') coef = S.lifecycle === 'fruiting' ? 1 : 0.25;
+    if (p.stage === 'bolt') coef = gr.stretch * 1.6;
+    if (on && ppfd < env.ppfd[0]) coef *= 1 + 0.6 * (1 - ppfd / env.ppfd[0]); // shade avoidance
+    if (p.train.lst) coef *= 0.6;
+    if (p.train.scrog) coef *= 0.5;
+    if (S.lifecycle === 'head') coef *= p.stage === 'bolt' ? 1 : 0.35;
+    if (p.ph && p.ph.mut && p.ph.mut.length && window.PHENO) coef *= PHENO.mulOf(p, 'height');
+    p.height += dBase * coef;
+    if (p.stage !== 'flower' || S.lifecycle === 'fruiting') {
+      p.nodeProg += fT * fH * clamp(ppfd / env.ppfd[0], 0, 1) * (on ? 1 : 0) / gr.internodeHours * 1.4;
+      p.nodes = Math.min(gr.maxNodes, Math.floor(p.nodeProg));
+    }
+
+    // water and nutrient uptake
+    const cover = foot * (1 - Math.exp(-0.6 * la / foot)); // canopy transpires per ground area it covers, not per leaf layer
+    const transp = cover * (on ? 330 : 30) * clamp(vpd, 0.1, 3) * clamp(fW * 1.2, 0.1, 1);
+    p.transp = transp;
+    const evap = p.mk === 'hydro' ? 0.002 : 0.003 * wf;
+    const prevW = p.rz.water;
+    p.rz.water = Math.max(0, p.rz.water - transp / 1000 - evap);
+    const sumN = env.npk.n + env.npk.p + env.npk.k + env.npk.ca;
+    for (const x of nut) {
+      const dem = Math.max(0, net) * env.npk[x] * 0.1;
+      const conc = p.rz.water > 0.05 ? p.rz[x] / p.rz.water : 0;
+      const need = env.ec[0] * env.npk[x] / sumN * 0.7;
+      const avail = clamp(conc / need, 0, 1) * phAvail(p, x) * (fW > 0.2 ? 1 : 0.3);
+      const pa = phAvail(p, x);
+      const up = Math.min(p.rz[x] * 0.3, Math.max(dem * avail * 1.05, transp / 1000 * conc * 0.8 * pa));
+      p.rz[x] -= up;
+      if (dem > 1e-4) p.st[x] += (clamp(up / dem, 0, 1.2) - p.st[x]) * 0.025;
+      else if (on) p.st[x] += (clamp(avail, 0, 1.1) - p.st[x]) * 0.004;
+    }
+    // living soil mineralises nutrients for the first weeks
+    if (p.mk === 'soil' && p.ageH < 24 * 40) { const m = 0.0045 * (1 - p.ageH / (24 * 40)); p.rz.n += m * 0.4; p.rz.p += m * 0.15; p.rz.k += m * 0.3; p.rz.ca += m * 0.15; }
+    // pH drift
+    const drift = p.mk === 'soil' ? (6.5 - p.rz.ph) * 0.004 : p.mk === 'coco' ? 0.0008 : 0.0045 * (net > 0 ? 1 : 0.2);
+    p.rz.ph = clamp(p.rz.ph + drift, 3.5, 8.5);
+
+    // drip irrigation
+    if (C.drip && (p.mk === 'hydro' ? wf < 0.7 : wf < 0.42)) water(G, p, p.lastFeed, true);
+
+    // ---------- stresses ----------
+    const s = {};
+    const ec = rzEC(p);
+    if (T > tmax + 1 + (out ? 2 : 0)) s.heat = (T - tmax - 1 - (out ? 2 : 0)) / 6;
+    if (T < tmin - (out ? 6 : 2)) s.cold = (tmin - (out ? 6 : 2) - T) / (out ? 10 : 5); // outdoor plants ride out cool nights
+    if (T < 0) s.frost = 1.5 + -T * 0.6;
+    if (p.pestDmg > 0.02) s.pest = p.pestDmg;
+    const dmg = env.ppfd[2] * (1 + 0.3 * Math.max(0, co2b)) * (out ? 1.35 + 0.65 * Math.min(1, (p.sunH || 0) / 336) : 1); // sun-grown leaves harden off over about two weeks
+    if (ppfd > dmg) s.light = Math.min(1, (ppfd / dmg - 1) * 2);
+    if (on && dist < 8) s.light = (s.light || 0) + 1.2;
+    if (p.mk !== 'hydro') {
+      if (wf < 0.12) s.drought = 1.4; else if (wf < 0.22) s.drought = 0.35;
+      if (prevW / p.rz.cap >= 0.22 && wf < 0.22) p.dryEvents++;
+      if (p.mk === 'soil' && !C.soilsafe) {
+        p.wetH = wf > (out ? (/fabric|air/.test(p.pot || '') ? 2 : 0.97) : 0.85) ? p.wetH + 1 : Math.max(0, p.wetH - 2);
+        if (p.wetH > 60) s.overwater = clamp((p.wetH - 60) / 80, 0, 0.45);
+      }
+    } else {
+      if (!C.air_rz) s.hypoxia = 0.6;
+      if (wf < 0.1) s.drought = 1.4;
+      const wt = C.chill ? 19 : R.t; p.rootRot = clamp(p.rootRot + (wt > 24 ? (wt - 24) * 0.006 / (p.fx.enzyme > 0 || p.fx.microbes > 0 ? 2 : 1) : -0.01) + (C.air_rz ? -0.004 * C.air_rz : 0.01), 0, 3);
+      if (p.rootRot > 1) s.rootrot = (p.rootRot - 1) * 0.5;
+    }
+    if (ec > env.ec[1] * 1.5 + 0.3 && p.rz.water > 0.3) s.salt = clamp((ec / (env.ec[1] * 1.5 + 0.3) - 1) * 1.5, 0, 1.2);
+    const defic = nut.filter(x => p.st[x] < 0.6);
+    if (defic.length) s.deficiency = defic.reduce((a, x) => a + (0.6 - p.st[x]), 0) * 0.3;
+
+    // disease and disorders
+    const air = 1 / (1 + C.air * 1.4);
+    const pruneMold = [1.3, 1, 0.8, 0.65][p.prune == null ? 1 : p.prune];
+    const defol = G.hour - p.train.defolH < 24 * 14 ? 0.7 : 1;
+    if ((p.stage === 'flower' || p.stage === 'fruit') && S.risks.botrytis) {
+      const dense = clamp(p.yieldMass / 40, 0.2, 1.5);
+      p.mold += R.rh > 60 ? (R.rh - 60) / 100 * S.risks.botrytis * dense * air * defol * pruneMold * 0.6 : -0.02;
+      p.mold = Math.max(0, p.mold);
+      if (p.mold > 3) { p.yieldMass *= 0.82; p.mold = 1.2; log(G, `${S.name}: grey mould (Botrytis) in the ${S.yield.part === 'flower' ? 'colas' : 'fruit'}. Lost about 18% of the crop. Drop RH below 55% and add airflow.`, 'bad'); }
+    }
+    if (S.risks.mildew) {
+      const swing = R.rh > 62 && !on ? 1 : 0;
+      p.pm = clamp(p.pm + (swing ? 0.012 * S.risks.mildew * air * clamp(la / 0.3, 0.3, 1.5) : -0.004), 0, 3);
+      if (p.pm > 1.5) s.mildew = (p.pm - 1.5) * 0.15;
+    }
+    if (S.risks.tipburn && net > 0) {
+      const t = (p.st.ca < 0.9 ? 1 : 0) + (R.rh > 78 ? 0.6 : 0) + (C.air ? 0 : 0.4) + (R.t > 24 ? 0.4 : 0);
+      p.tipburn = clamp(p.tipburn + (t > 0.9 ? 0.004 * t : -0.001), 0, 1);
+    }
+    if (S.risks.ber && p.stage === 'fruit') {
+      const t = (p.st.ca < 0.8 ? 1 : 0) + clamp(p.dryEvents / 8, 0, 1);
+      p.ber = clamp(p.ber + 0.0015 * t * S.risks.ber, 0, 0.6);
+    }
+    p.stress = s;
+    const total = Object.values(s).reduce((a, b) => a + b, 0);
+    for (const k in p.fx) if (p.fx[k] > 0) p.fx[k]--;
+    if (C.uvb && on && (p.stage === 'flower')) { p.uv = (p.uv || 0) + 1; if (cell.hours > 0 && p.uv > 24 * 25) s.uv = 0.05; }
+    else if (C.uv && on && p.stage === 'flower') p.uv = (p.uv || 0) + 0.5;
+    const tot2 = total * (p.fx.silica > 0 ? 0.8 : 1);
+    if (tot2 > 0.05) p.health = Math.max(0, p.health - tot2 * 0.55);
+    else p.health = Math.min(100, p.health + 0.18 * (p.fx.kelp > 0 ? 1.6 : 1));
+    if (blooming) { p.flowerHealth += p.health; p.flowerHours++; }
+    if (!p.flopped && !p.train.staked && !C.stake && !p.train.scrog && p.stage === 'flower' && p.yieldMass > 70 * Math.max(1, p.colas / 2)) { p.flopped = true; p.yieldMass *= 0.94; p.health -= 4; log(G, `${S.name}: heavy colas flopped over and some stems kinked. Stake them or use yo-yos. Lost about 6%.`, 'warn'); }
+    if (p.health <= 0) log(G, `${S.name} in slot ${p.slot + 1} has died. Check its last issues in the plant panel.`, 'bad');
+
+    if (p.ageH % 24 === 0 && window.PHENO) { const m = PHENO.daily(G, p, S); if (m) log(G, m, 'info'); }
+    stageMachine(G, p, S);
+    if (G.hour % 24 === 0) { p.dli = p.dliAcc; p.dliAcc = 0; }
+    p.rev++;
+  }
+
+  function stageMachine(G, p, S) {
+    const env = S.stages, days = p.stageH / 24, age = p.ageH / 24, hours = (cellOf(G, p.slot) || { hours: 0 }).hours;
+    const go = (st, msg) => { p.stage = st; p.stageH = 0; if (msg) log(G, msg); };
+    if (p.stage === 'seedling' && days >= (env.seedling.days || 14)) return go('veg', `${S.name} is in vegetative growth.`);
+    if (S.lifecycle === 'shortday') {
+      if (p.stage === 'veg' && hours <= S.photo.critical && days >= S.photo.minVegDays) return go('stretch', `${S.name} sensed long nights and started the flowering stretch.`);
+      if ((p.stage === 'stretch' || p.stage === 'flower') && hours >= S.photo.revegAbove) {
+        p.health -= 6; if (Math.random() < 0.3) p.hermie = true;
+        return go('veg', `${S.name} re-vegged: the light period went back above ${S.photo.revegAbove} h. Flowering reset${p.hermie ? ', and stress made it throw male flowers' : ''}.`);
+      }
+      if (p.stage === 'stretch' && days >= S.photo.stretchDays) return go('flower', `${S.name} set its buds; bulking phase.`);
+    }
+    if (S.lifecycle === 'auto') {
+      if (p.stage === 'veg' && age >= S.photo.flowerAtDay) return go('stretch', `${S.name} switched to flowering on its own clock (day ${Math.floor(age)}).`);
+      if (p.stage === 'stretch' && days >= S.photo.stretchDays) return go('flower', `${S.name} is bulking its buds.`);
+    }
+    if (S.lifecycle === 'fruiting') {
+      const pol = S.photo.pollination || 'buzz';
+      const ready = S.photo.flowerAtDay ? age >= S.photo.flowerAtDay : p.nodes >= S.photo.flowerAtNodes;
+      if (p.stage === 'veg' && ready) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
+      if (p.stage === 'flower') {
+        const fan = (G.C || cap(G)).air > 0;
+        p.pollen = clamp(p.pollen + (pol === 'none' ? 1 : pol === 'self' ? 0.02 : pol === 'buzz' ? (fan ? 0.006 : 0.0012) : 0.0005), 0, 1);
+        const fe = S.stages.flower || S.stages.veg;
+        const night = !G.room.on, hot = G.room.t > fe.temp[2] + 2, cold = night && G.room.t < fe.temp[0] - 4;
+        if (hot || cold) p.setFail++;
+        if (days >= S.photo.setDays) {
+          p.fruitSet = clamp(p.pollen, 0, 1) * clamp(1 - p.setFail / (S.photo.setDays * 24) * 1.6, 0, 1);
+          return go('fruit', `${S.name}: ${Math.round(p.fruitSet * 100)}% of flowers set fruit.${p.fruitSet < 0.5 ? (p.setFail > 24 ? ' Poor set: temperatures went outside what the flowers tolerate.' : ' Poor set: pollinate by hand.') : ''}`);
+        }
+      }
+      if (p.stage === 'fruit') p.ripe = clamp(days / S.photo.ripenDays, 0, 1.3);
+    }
+    if (S.lifecycle === 'leafy') {
+      if (p.stage === 'veg' && hours >= S.photo.boltAboveHours && age >= S.photo.boltAge && G.hour - p.train.lastPinch > 24 * 7) return go('flower', `${S.name} is bolting: flower spikes forming. Leaves will turn bitter; pinch the spikes off.`);
+    }
+    if (S.lifecycle === 'head') {
+      p.heatH = (p.heatH || 0) + (G.room.t > S.photo.boltTemp ? 1 : -0.3);
+      p.heatH = Math.max(0, p.heatH);
+      if (p.stage === 'veg' && (p.heatH > 72 || (hours >= S.photo.boltAboveHours && age > 30 && p.heatH > 24))) return go('bolt', `${S.name} has bolted: the head is stretching into a seed stalk. Harvest now; it only gets more bitter.`);
+    }
+  }
+
+  /* ---------- player actions ---------- */
+  function water(G, p, recipe, auto) {
+    const r = p.rz, M = { buffer: { soil: 0.7, coco: 0.25, hydro: 0.05 }[p.mk] }, f = recipe.mix || FORMULAS[recipe.formula] || FORMULAS.grow;
+    const ec = recipe.ec, ph = recipe.ph;
+    const c = { n: ec * f.n, p: ec * f.p, k: ec * f.k, ca: ec * f.ca };
+    if (recipe.fx) for (const k of recipe.fx) p.fx[k] = 96;
+    if (p.mk === 'hydro') {
+      if (recipe.change || r.water < 0.2) { for (const x in c) r[x] = c[x] * r.cap; r.water = r.cap; r.ph = ph; }
+      else { const add = r.cap - r.water; for (const x in c) r[x] += c[x] * add; r.ph = (r.ph * r.water + ph * add) / r.cap; r.water = r.cap; }
+    } else {
+      const V = r.cap * (recipe.flush ? 3 : 1.25) - (recipe.flush ? 0 : r.water * 0.5);
+      p.lastLitres = V;
+      const tot = r.water + V, keep = Math.min(1, r.cap / tot);
+      for (const x in c) r[x] = (r[x] + V * c[x]) * keep;
+      const phMix = (r.ph * r.water + ph * V) / tot;
+      r.ph = r.ph + (phMix - r.ph) * (1 - M.buffer);
+      r.water = r.cap;
+    }
+    if (!recipe.flush && !recipe.change) p.lastFeed = Object.assign({}, recipe, { flush: false, change: false });
+    if (recipe.cost && G) { const litres = p.mk === 'hydro' ? r.cap : (p.lastLitres || r.cap); const c = recipe.cost * litres; G.money -= c; G.nutSpend = (G.nutSpend || 0) + c; }
+    if (!auto) log(G, `${species(p.sp).name}: ${recipe.flush ? 'flushed with plain water' : p.mk === 'hydro' ? (recipe.change ? 'reservoir changed' : 'reservoir topped up') : ec > 0 ? 'fed' : 'watered'}${ec > 0 && !recipe.flush ? ` at EC ${ec.toFixed(1)}` : ''}, pH ${ph.toFixed(1)}.`);
+  }
+
+  const TRAIN = {
+    top:      { label: 'Top', desc: 'Cut the main tip above the 4th–5th node. Two main colas, shorter plant, 3 days of recovery.', ok: p => p.stage === 'veg' && p.nodes >= 5 && p.train.topped < 2 },
+    lst:      { label: 'Low-stress train', desc: 'Tie branches outward and down. Flatter canopy, more tops in the light.', ok: p => (p.stage === 'veg' || p.stage === 'stretch') && !p.train.lst && p.nodes >= 4 },
+    scrog:    { label: 'SCROG net', desc: 'Weave branches through a net for an even canopy. Needs the trellis net.', ok: (p, G) => cap(G).net && (p.stage === 'veg' || p.stage === 'stretch') && !p.train.scrog },
+    defoliate:{ label: 'Defoliate', desc: 'Strip big fan leaves that shade bud sites. Better airflow; one day of stress.', ok: (p, G) => p.leaf > 2 && G.hour - p.train.defolH > 24 * 10 },
+    fim:      { label: 'FIM', desc: '"F*** I missed": pinch about 80% of the newest tip. Often gives 3–4 new tops instead of 2, with less stress than topping.', ok: p => p.stage === 'veg' && p.nodes >= 4 && !p.train.fim },
+    mainline: { label: 'Mainline / manifold', desc: 'Top to the 3rd node, strip below, then top again symmetrically: 8 even colas from one hub. Needs a long veg and a week of recovery.', ok: p => p.stage === 'veg' && p.nodes >= 6 && !p.train.mainline && p.train.topped === 0 },
+    supercrop:{ label: 'Supercrop (bend)', desc: 'Pinch and bend tall stems 90° so the inner tissue gives. The knuckle heals thicker and the top drops back into the light. Needs plant ties.', ok: (p, G) => cap(G).ties && (p.stage === 'veg' || p.stage === 'stretch') && G.hour - (p.train.superH || -999) > 24 * 5 },
+    stake:    { label: 'Stake / yo-yo', desc: 'Support heavy colas or fruit so branches don\'t flop. Needs stakes or yo-yos.', ok: (p, G) => cap(G).stake && !p.train.staked },
+    lollipop: { label: 'Lollipop', desc: 'Remove weak lower growth that never gets light, so energy goes to the tops.', ok: p => (p.stage === 'veg' || p.stage === 'stretch' || (p.stage === 'flower' && p.stageH < 24 * 7)) && !p.train.lollipop && p.nodes >= 6 },
+    sucker:   { label: 'Prune suckers', desc: 'Remove side shoots from leaf axils. Keeps a tomato to 1–2 stems with bigger fruit. Repeat weekly.', ok: (p, G) => p.stage !== 'seedling' && G.hour - p.train.suckerH > 24 * 3 },
+    pollinate:{ label: 'Pollinate', desc: 'Shake trusses or buzz flowers to release pollen.', ok: p => p.stage === 'flower' },
+    pinch:    { label: 'Pinch top', desc: 'Pinch above a leaf pair. Doubles the tips and delays flowering.', ok: p => p.stage !== 'seedling' && p.nodes >= 6 },
+    deflower: { label: 'Remove flower spikes', desc: 'Pinch off flower spikes to push the plant back to leafy growth.', ok: p => p.stage === 'flower' },
+    runners:  { label: 'Cut runners', desc: 'Snip runners so the crown puts energy into fruit.', ok: (p, G) => p.ageH > 24 * 20 && G.hour - p.train.runnerH > 24 * 3 }
+  };
+
+  function train(G, p, act) {
+    const S = species(p.sp), t = p.train, T = TRAIN[act];
+    if (!T || !T.ok(p, G)) return;
+    const snip = cap(G).snips ? 0.75 : 1;
+    if (act === 'top') { t.topped++; p.colas *= 2; p.recoverH = Math.round((S.lifecycle === 'auto' ? 120 : 72) * snip); p.height *= 0.85; p.nodeProg -= 1; }
+    if (act === 'lst') { t.lst = true; p.height *= 0.8; }
+    if (act === 'scrog') { t.scrog = true; p.height *= 0.85; }
+    if (act === 'defoliate') { p.leaf *= 0.8; p.biomass -= p.leaf * 0.05; t.defolH = G.hour; p.recoverH = Math.max(p.recoverH, 24); }
+    if (act === 'fim') { t.fim = true; p.colas = Math.min(16, p.colas * 3); p.recoverH = Math.round(48 * snip); p.height *= 0.92; }
+    if (act === 'mainline') { t.mainline = true; t.topped = 3; p.colas = 8; p.recoverH = Math.round(168 * snip); p.height *= 0.6; p.leaf *= 0.75; p.biomass *= 0.85; }
+    if (act === 'supercrop') { t.supercrop = true; t.superH = G.hour; p.height *= 0.82; p.recoverH = Math.max(p.recoverH, Math.round(48 * snip)); p.health -= 2; }
+    if (act === 'stake') { t.staked = true; }
+    if (act === 'lollipop') { t.lollipop = true; p.biomass *= 0.95; p.leaf *= 0.92; p.recoverH = Math.max(p.recoverH, 24); }
+    if (act === 'sucker') { t.suckerH = G.hour; p.leaf *= 0.95; }
+    if (act === 'pollinate') p.pollen = clamp(p.pollen + 0.35, 0, 1);
+    if (act === 'pinch') { t.pinched++; t.lastPinch = G.hour; p.colas = Math.min(16, p.colas * 2); p.height *= 0.88; p.recoverH = 36; if (S.lifecycle === 'fruiting') p.nodeProg -= 1; }
+    if (act === 'deflower') { p.stage = 'veg'; p.stageH = 0; t.lastPinch = G.hour; p.leaf *= 0.95; }
+    if (act === 'runners') t.runnerH = G.hour;
+    log(G, `${S.name}: ${T.label.toLowerCase()}.`);
+  }
+
+  const PRUNE = ['None', 'Light', 'Moderate', 'Heavy'];
+  const PRUNE_DESC = ['No pruning: dense interior, lots of airy lower buds, highest mould risk.', 'Light: dead and yellow leaves only.', 'Moderate: clear the lower third and interior suckers. Better airflow, energy goes to the tops.', 'Heavy (schwazz-style): strip most fan leaves twice in flower. Lowest mould risk, but a stressed plant if overdone.'];
+  function setPrune(G, p, lvl) { p.prune = lvl; if (lvl === 3) { p.leaf *= 0.85; p.recoverH = Math.max(p.recoverH, 24); } log(G, `${species(p.sp).name}: pruning set to ${PRUNE[lvl].toLowerCase()}.`); }
+  function harvestInfo(G, p) {
+    const S = species(p.sp);
+    if (p.health <= 0) return { can: true, dead: true, grams: 0, label: 'Remove dead plant' };
+    if (S.yield.part === 'flower') {
+      if (p.stage !== 'flower') return { can: false, why: 'No buds yet.' };
+      const t = p.stageH / (S.photo.flowerDays * 24);
+      const cloudy = clamp((t - 0.55) / 0.45, 0, 1) * 0.9, amber = clamp((t - 0.88) / 0.45, 0, 0.7);
+      const clear = Math.max(0, 1 - cloudy - amber);
+      const ripeQ = t < 0.75 ? 0.55 : t < 0.95 ? 0.8 : t <= 1.15 ? 1 : t < 1.35 ? 0.85 : 0.65;
+      const hq = p.flowerHours ? p.flowerHealth / p.flowerHours / 100 : p.health / 100;
+      const q = clamp(ripeQ * (0.4 + 0.6 * hq) * (p.hermie ? 0.7 : 1) * (1 + Math.min(0.08, (p.uv || 0) / 24 / 20 * 0.08)), 0, 1);
+      const grams = p.yieldMass * (t > 1.35 ? 0.9 : 1);
+      if (p.prune == null) p.prune = 1;
+      return { can: t > 0.6, why: 'Too early: pistils still white, trichomes clear.', grams, q, trich: { clear, cloudy: Math.min(cloudy, 1 - amber), amber }, t, label: 'Harvest, dry and cure' };
+    }
+    if (S.yield.part === 'fruit') {
+      if (p.stage !== 'fruit') return { can: false, why: p.stage === 'flower' ? 'Flowers still setting fruit.' : 'No fruit yet.' };
+      const ripe = clamp(p.ripe, 0, 1);
+      const grams = p.yieldMass * S.yield.fresh * ripe * (1 - p.ber) * (p.ripe > 1.15 ? 0.85 : 1);
+      const q = clamp((p.flowerHours ? p.flowerHealth / p.flowerHours / 100 : 1) * (1 - p.ber), 0, 1);
+      return { can: ripe > 0.5, why: 'Fruit still green.', grams, q, ripe, label: 'Pick ripe fruit' };
+    }
+    if (S.yield.part === 'leaf') {
+      const take = p.leaf * 0.55;
+      const q = clamp((p.stage === 'flower' ? 0.6 : 1) * p.health / 100, 0, 1);
+      return { can: p.ageH / 24 >= S.photo.harvestFromDay && p.leaf > 1.5, why: `Let it establish (day ${S.photo.harvestFromDay}+).`, grams: take * S.yield.fresh, q, take, label: 'Harvest top growth' };
+    }
+    if (S.lifecycle === 'micro') {
+      const d = p.ageH / 24, hd = S.photo.harvestDay;
+      const q = clamp((d < hd - 2 ? 0.6 : d <= hd + 3 ? 1 : 1 - (d - hd - 3) * 0.08) * p.health / 100, 0.1, 1);
+      return { can: d >= hd - 3, why: `Cotyledons still opening (harvest around day ${hd}).`, grams: p.biomass * S.yield.fresh, q, label: 'Cut the tray' };
+    }
+    const target = S.photo.harvestMass, size = p.yieldMass / target;
+    if (S.photo.minDays && p.ageH / 24 < S.photo.minDays) return { can: false, why: `Roots need about ${S.photo.minDays} days to size up (day ${Math.floor(p.ageH / 24)} now).`, grams: p.yieldMass * S.yield.fresh };
+    const q = clamp((p.stage === 'bolt' ? 0.5 : 1) * (1 - p.tipburn * 0.7) * p.health / 100, 0, 1);
+    return { can: size > 0.4, why: 'Head still small.', grams: p.yieldMass * S.yield.fresh, q, size, label: 'Harvest head' };
+  }
+
+  function harvest(G, p) {
+    const S = species(p.sp), h = harvestInfo(G, p);
+    if (!h.can) return;
+    if (h.dead) { G.plants = G.plants.filter(x => x !== p); G.sel = null; return; }
+    const grade = h.q > 0.9 ? 'A+' : h.q > 0.8 ? 'A' : h.q > 0.65 ? 'B' : h.q > 0.45 ? 'C' : 'D';
+    const value = h.grams * S.yield.price * (0.4 + 0.9 * h.q);
+    const store = window.PROC && !(G.opt && G.opt.autosell);
+    if (store) PROC.addRaw(G, S, h.grams, h.q); else { G.money += value; G.earned += value; }
+    G.harvests.unshift({ h: G.hour, sp: S.name, id: S.id, cat: S.category, grams: h.grams, unit: S.yield.unit, grade, value, ph: p.ph && p.ph.drift !== 'none' ? p.ph.name : null });
+    if (window.PHENO && p.ph && p.ph.drift !== 'none') log(G, `Phenotype: ${p.ph.name}. ${PHENO.aromaText(p, S, G)}`);
+    if (window.PHENO && p.ph && p.ph.mut && p.ph.mut.length) log(G, `Mutation harvested: ${p.ph.mut.map(k => PHENO.mutOf(k).name).join(', ')}. A collector's curiosity.`, 'good');
+    log(G, `Harvested ${Math.round(h.grams)} ${S.yield.unit} of ${S.yield.label.toLowerCase()}, grade ${grade}. ${store ? `Moved to your store, worth about $${value.toFixed(0)} as it is. Sell it or process it in the Process room.` : `Sold for $${value.toFixed(0)}.`}`, 'good');
+    p.harvests++;
+    if (S.yield.part === 'leaf') { p.leaf -= h.take; p.biomass -= h.take; p.recoverH = 24; p.colas = Math.min(16, p.colas * 2); }
+    else if (S.yield.part === 'fruit' && p.health > 30 && p.harvests < (S.photo.harvests || 4)) { p.biomass -= p.yieldMass; p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'flower'; p.stageH = 0; p.pollen = 0; p.setFail = 0; }
+    else { G.plants = G.plants.filter(x => x !== p); G.sel = null; }
+    return { grams: h.grams, grade, value };
+  }
+
+  function step(G) {
+    const on = stepRoom(G);
+    for (const p of G.plants) { const c = cellOf(G, p.slot), lit = cellOn(G, p.slot); p.lit = lit; p.ppfd45 = lit ? cellPPFD45(G, c) : 0; stepPlant(G, p, lit, p.ppfd45); }
+    if (G.garden && window.GARDEN) GARDEN.step(G);
+    G.hour++;
+    if (window.PROC) PROC.tick(G);
+  }
+
+  /* ---------- diagnosis text for the plant panel ---------- */
+  function diagnose(G, p) {
+    const S = species(p.sp), env = stageEnv(p), out = [], s = p.stress, R = G.room, hrs = (cellOf(G, p.slot) || { hours: 0 }).hours;
+    const add = (lvl, title, body) => out.push({ lvl, title, body });
+    if (p.health <= 0) { add('bad', 'Dead', 'This plant is gone. Remove it to free the slot.'); return out; }
+    if (s.heat) add('bad', 'Heat stress', `Leaf surface is ${p.leafT.toFixed(1)} °C, above the ${env.temp[2]} °C limit. Leaves curl upward ("taco"). Raise the light, dim it, or vent harder.`);
+    if (s.cold) add('warn', 'Cold stress', `${R.t.toFixed(1)} °C is below ${env.temp[0]} °C. Growth stalls; purple stems. Add a heater or raise the night setpoint.`);
+    if (s.light) add('bad', p.dist < 8 ? 'Light touching canopy' : 'Light bleaching', `PPFD at the tops is ${Math.round(p.ppfd)}, above the ${env.ppfd[2]} this stage tolerates. Upper leaves bleach white. Raise the fixture or dim it.`);
+    if (s.drought) add('bad', 'Wilting', 'The medium is nearly dry. Water now.');
+    if (s.overwater) add('warn', 'Overwatered', 'The soil has stayed soggy for days, so roots are short of oxygen. Leaves droop and feel heavy. Let it dry to about 40% before watering again.');
+    if (s.hypoxia) add('bad', 'Roots suffocating', 'Deep water culture needs an air pump and stones. Buy one in the shop.');
+    if (s.rootrot) add('bad', 'Root rot (Pythium)', 'Warm reservoir water holds little oxygen. Roots are brown and slimy. Keep the room under 24 °C and run the air pump.');
+    if (s.salt) add('bad', 'Nutrient burn', `Root-zone EC is ${rzEC(p).toFixed(1)}, well above the ${env.ec[1]} target. Leaf tips burn brown and claw down. Flush with plain water, then feed lighter.`);
+    const names = { n: 'Nitrogen', p: 'Phosphorus', k: 'Potassium', ca: 'Calcium/magnesium' };
+    const symptom = { n: 'Lower leaves yellow from the bottom up.', p: 'Dark, dull leaves with purple petioles and slow flowering.', k: 'Leaf edges scorch brown and yellow.', ca: 'Rusty spots on new growth; weak stems.' };
+    for (const x of ['n', 'p', 'k', 'ca']) {
+      if (p.st[x] < 0.8) {
+        const lock = phAvail(p, x) < 0.8, [lo, hi] = S.ph[p.mk];
+        add(p.st[x] < 0.6 ? 'bad' : 'warn', `${names[x]} deficiency`, `${symptom[x]} ${lock ? `Root-zone pH ${p.rz.ph.toFixed(1)} is outside ${lo}–${hi} for ${p.mk}, so it's locked out: fix pH, don't add more food.` : `The root zone is running low. Feed at EC ${env.ec[0]}–${env.ec[1]}.`}`);
+      }
+    }
+    if (p.mold > 1.5) add('bad', 'Botrytis risk high', `RH ${Math.round(R.rh)}% with dense ${S.yield.part === 'flower' ? 'colas' : 'fruit'}. Bring RH under 55%, add a circulation fan, defoliate.`);
+    if (s.mildew) add('warn', 'Powdery mildew', 'White powder on leaves, from humid nights and still air. Lower night RH and move air.');
+    if (p.tipburn > 0.2) add('warn', 'Tipburn', 'Inner leaf edges browning: calcium can\'t reach fast-growing leaves. Add airflow and keep RH 50–70%.');
+    if (p.ber > 0.05) add('warn', 'Blossom-end rot', `${Math.round(p.ber * 100)}% of fruit has black, sunken ends. Keep moisture even and calcium up.`);
+    if (p.hermie) add('warn', 'Hermaphrodite', 'Stress made this plant grow male flowers. Expect some seeds and lower quality.');
+    if (G.outdoor && window.GARDEN) GARDEN.diag(G, p, add);
+    if (s.frost) add('bad', 'Frost damage', 'Ice crystals burst the leaf cells: blackened, limp leaves. Cover with frost cloth or bring it under cover.');
+    if (!G.outdoor && !cellOf(G, p.slot)) add('bad', 'No light over this pot', 'This site has no fixture, so the plant is in the dark. Hang a light from the Light tab.');
+    if (!G.outdoor && p.lit && p.ppfd < env.ppfd[0] && p.stage !== 'seedling') add('warn', 'Not enough light', `PPFD ${Math.round(p.ppfd)} is under the ${env.ppfd[0]} minimum. The plant stretches and stays thin. Lower the light or turn it up.`);
+    const vd = p.vpd < env.vpd[0] ? 'low' : p.vpd > env.vpd[1] ? 'high' : '';
+    if (vd && G.room.on) add('info', `VPD ${vd}`, `Leaf VPD is ${p.vpd.toFixed(2)} kPa; this stage likes ${env.vpd[0]}–${env.vpd[1]}. ${vd === 'low' ? 'Air is too wet for its temperature: transpiration slows.' : 'Air is too dry: stomata close to save water.'}`);
+    if (S.lifecycle === 'shortday' && p.stage === 'veg' && hrs <= S.photo.critical && p.stageH / 24 < S.photo.minVegDays) add('info', 'Too young to flower', 'Photoperiod plants need a juvenile phase before they respond to 12/12.');
+    if (S.lifecycle === 'auto' && hrs <= 13) add('info', 'Wasted light', 'Autoflowers do not need 12/12. Run 18/6 or 20/4 for bigger yields.');
+    if (S.lifecycle === 'fruiting' && p.stage === 'flower' && p.pollen < 0.5 && !(G.C && G.C.air)) add('info', 'Poor pollination', 'No airflow to move pollen. Pollinate by hand or buy a clip fan.');
+    if (S.id === 'tomato_cherry' && p.stage !== 'seedling' && G.hour - p.train.suckerH > 24 * 9) add('info', 'Suckers running wild', 'Side shoots are stealing energy. Prune suckers weekly.');
+    if (p.recoverH > 0) add('info', 'Recovering', `Healing from training: about ${Math.ceil(p.recoverH / 24)} day(s) of slower growth.`);
+    if (!out.length) add('good', 'Thriving', 'Everything is in range for this stage.');
+    return out;
+  }
+
+  window.SIM = { stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+})();

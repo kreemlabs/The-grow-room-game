@@ -1,0 +1,1787 @@
+/* Realistic plant renderer.
+ * Each plant is built as lit 3D geometry (three.js, bundled in js/vendor so it works offline)
+ * with painted leaf textures, soft shadows and filmic tone mapping, then rendered into the
+ * 2D scene's plant sprites. Also drives the full-screen Inspect view.
+ * Falls back to the flat canvas renderer when WebGL is unavailable. */
+(function () {
+  const T = window.THREE;
+  const OFF = { ok: false };
+  if (!T) { window.PLANT3D = OFF; return; }
+  let R;
+  try {
+    R = new T.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+  } catch (e) { window.PLANT3D = OFF; return; }
+  const setupRenderer = (r) => {
+    r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
+    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.setClearColor(0x000000, 0);
+  };
+  setupRenderer(R);
+
+  const TAU = Math.PI * 2;
+  const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const mix = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+  const shade = (c, k) => k > 0 ? mix(c, [255, 255, 255], k) : mix(c, [0, 0, 0], -k);
+  const css = (c, a) => a == null ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})` : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+  const col3 = (c) => new T.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255).convertSRGBToLinear();
+  const V = (x, y, z) => new T.Vector3(x, y, z);
+  const UP = V(0, 1, 0);
+
+  /* ---------- leaf outlines (leaf-local: base at 0, tip at -L, half-width Wd) ---------- */
+  const SHAPES = {
+    lance:   { a: 0.15, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 1.15), serr: 0.16, teeth: 24 },
+    oval:    { a: 0.34, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.8), serr: 0.07, teeth: 9, lobe: 0.08 },
+    ovate:   { a: 0.3,  prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.68)), 0.72), serr: 0, teeth: 0 },
+    trif:    { a: 0.4,  prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.58)), 0.6), serr: 0.09, teeth: 13 },
+    rosette: { a: 0.62, prof: t => Math.pow(Math.sin(Math.PI * 0.5 * Math.min(1, t * 1.25)), 0.75) * Math.pow(Math.max(0, 1 - Math.pow(t, 2.6)), 0.5), serr: 0.025, teeth: 11, wave: true },
+    linear:  { a: 0.07, prof: t => Math.min(1, t * 6) * Math.pow(Math.max(0, 1 - t * t), 0.6), serr: 0, teeth: 0 },
+    strap:   { a: 0.075, prof: t => Math.min(1, t * 9) * Math.pow(1 - Math.pow(t, 3), 0.7), serr: 0, teeth: 0 },
+    paddle:  { a: 0.26, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.9)), 0.35), serr: 0, teeth: 0 },
+    lobed:   { a: 0.55, lobed: true },
+    fern:    { a: 0.32, fern: true },
+    cotyl:   { a: 0.42, prof: t => Math.pow(Math.sin(Math.PI * t), 0.6), serr: 0, teeth: 0 },
+    sugar:   { a: 0.16, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 1.2), serr: 0.1, teeth: 10 },
+  };
+  function outline(g, k, L, Wd) {
+    const S = SHAPES[k];
+    g.beginPath();
+    if (S.lobed) {
+      const Rr = L * 0.5;
+      for (let i = 0; i <= 90; i++) {
+        const t = i / 90, a = -Math.PI * 0.97 + t * Math.PI * 1.94;
+        const fr = (t * 5 + 0.5) % 1, tri = 1 - 2 * Math.abs(fr - 0.5); // pointed lobe tips, rounded sinuses
+        const lobe = 0.66 + 0.34 * Math.pow(tri, 1.6) + 0.06 * (1 - Math.abs(t - 0.5) * 2);
+        const rr = Rr * lobe * (1 + 0.03 * (((t * 70) % 1) < 0.7 ? ((t * 70) % 1) / 0.7 : (1 - (t * 70) % 1) / 0.3));
+        g.lineTo(Math.sin(a) * rr * (Wd / Rr), -Rr - Math.cos(a) * rr * 0.98);
+      }
+      g.closePath(); return;
+    }
+    if (S.fern) { // a frond: rachis with many small pinnae, drawn as one silhouette
+      const n = 16;
+      g.moveTo(0, 0);
+      for (let i = 0; i < n; i++) {
+        const t = 0.06 + i / n * 0.9, y = -L * t, w = Wd * Math.sin(Math.PI * Math.min(1, t * 1.05)) * 1.0;
+        for (const sd of [-1, 1]) { g.moveTo(0, y); g.ellipse(sd * w * 0.5, y - L * 0.018, w * 0.52, L * 0.022, sd * -0.35, 0, TAU); }
+      }
+      g.moveTo(-L * 0.01, 0); g.lineTo(L * 0.01, 0); g.lineTo(L * 0.004, -L); g.lineTo(-L * 0.004, -L); g.closePath();
+      return;
+    }
+    const N = 90, pts = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      let w = S.prof(t);
+      if (S.teeth) {
+        const fr = (t * S.teeth) % 1;
+        w *= S.wave ? 1 + S.serr * Math.sin(t * S.teeth * TAU) : 1 + S.serr * (fr < 0.8 ? fr / 0.8 : (1 - fr) / 0.2) - S.serr * 0.5;
+      }
+      if (S.lobe) w *= 1 - S.lobe * Math.max(0, Math.sin(t * Math.PI * 3));
+      pts.push([Wd * Math.max(0, w), -L * t]);
+    }
+    g.moveTo(0, 0);
+    for (const [x, y] of pts) g.lineTo(-x, y);
+    for (let i = pts.length - 1; i >= 0; i--) g.lineTo(pts[i][0], pts[i][1]);
+    g.closePath();
+  }
+
+  /* ---------- painted leaf textures (albedo + bump), shared by every leaf of a kind/colour ---------- */
+  const texCache = new Map();
+  function leafTex(k, col, frac, sig, burn, gloss) {
+    const key = [HI ? 'H' : 'L', k, col.map(v => v | 0).join(','), frac.toFixed(2), sig, Math.round(burn * 8)].join('|');
+    let t = texCache.get(key);
+    if (t) { t.used = performance.now(); return t; }
+    const S = SHAPES[k], Hh = HI ? 1024 : 512, Ww = Math.max(48, Math.round(Hh * S.a * 2.25 / 8) * 8), sc = Hh / 512;
+    const cv = document.createElement('canvas'); cv.width = Ww; cv.height = Hh;
+    const bv = document.createElement('canvas'); bv.width = Ww; bv.height = Hh;
+    const g = cv.getContext('2d'), b = bv.getContext('2d');
+    const L = Hh - 8, Wd = S.a * L;
+    g.translate(Ww / 2, Hh - 4); b.translate(Ww / 2, Hh - 4);
+    b.fillStyle = '#000'; b.fillRect(-Ww, -Hh, Ww * 2, Hh * 2);
+    // albedo
+    outline(g, k, L, Wd);
+    const base = css(col);
+    g.fillStyle = base; g.fill();
+    g.save(); g.clip();
+    let gr = g.createLinearGradient(0, 0, 0, -L);
+    gr.addColorStop(0, css(shade(col, 0.12), 0.6)); gr.addColorStop(0.25, css(col, 0)); gr.addColorStop(0.85, css(shade(col, -0.12), 0.35)); gr.addColorStop(1, css(shade(col, -0.2), 0.5));
+    g.fillStyle = gr; g.fillRect(-Ww, -Hh, Ww * 2, Hh * 2);
+    gr = g.createLinearGradient(-Wd, 0, Wd, 0);
+    gr.addColorStop(0, css(shade(col, -0.18), 0.55)); gr.addColorStop(0.42, css(col, 0)); gr.addColorStop(0.5, css(shade(col, 0.1), 0.35)); gr.addColorStop(0.58, css(col, 0)); gr.addColorStop(1, css(shade(col, -0.18), 0.55));
+    g.fillStyle = gr; g.fillRect(-Ww, -Hh, Ww * 2, Hh * 2);
+    // cell mottling
+    for (let i = 0; i < 1400 * sc; i++) {
+      const x = (hash(i, 3) - 0.5) * Ww, y = -hash(i, 5) * Hh, r = (0.6 + hash(i, 7) * 2.2) * sc;
+      g.fillStyle = css(shade(col, (hash(i, 9) - 0.5) * 0.16), 0.18); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+    // veins: midrib, laterals, faint net
+    const vein = (ctx, c1, c2, w1, w2) => {
+      ctx.strokeStyle = c1; ctx.lineWidth = w1; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -L * 0.97); ctx.stroke();
+      if (S.fern || S.lobed) {
+        if (S.lobed) for (const a of [-1.25, -0.62, 0.62, 1.25]) { ctx.beginPath(); ctx.moveTo(0, -L * 0.05); ctx.quadraticCurveTo(Math.sin(a) * Wd * 0.4, -L * 0.3, Math.sin(a) * Wd * 0.95, -L * 0.5 - Math.cos(a) * L * 0.42); ctx.stroke(); }
+        return;
+      }
+      ctx.strokeStyle = c2; ctx.lineWidth = w2; ctx.beginPath();
+      const nv = k === 'rosette' ? 6 : k === 'ovate' || k === 'cotyl' ? 7 : Math.round(clamp(L / 34, 6, 16) * (k === 'lance' || k === 'sugar' ? 1.4 : 1));
+      for (let i = 1; i <= nv; i++) {
+        const t = i / (nv + 1), y0 = -L * t, ww = Wd * (S.prof ? S.prof(Math.min(1, t + 0.08)) : 1) * 0.94;
+        ctx.moveTo(0, y0); ctx.quadraticCurveTo(ww * 0.45, y0 - L * 0.02, ww, y0 - L * 0.1);
+        ctx.moveTo(0, y0); ctx.quadraticCurveTo(-ww * 0.45, y0 - L * 0.02, -ww, y0 - L * 0.1);
+      }
+      ctx.stroke();
+    };
+    g.filter = 'blur(' + (0.6 * sc).toFixed(1) + 'px)';
+    vein(g, css(shade(col, 0.26), 0.7), css(shade(col, 0.1), 0.22), Math.max(1.6, Wd * 0.045), Math.max(0.7, Wd * 0.014));
+    g.filter = 'none';
+    g.strokeStyle = css(shade(col, 0.12), 0.18); g.lineWidth = 0.8;
+    for (let i = 0; i < 70; i++) { const x = (hash(i, 21) - 0.5) * Wd * 1.6, y = -hash(i, 23) * L; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (hash(i, 25) - 0.5) * 16, y - 6 - hash(i, 27) * 10); g.stroke(); }
+    g.restore();
+    // symptoms painted by the flat renderer's own routine, so both views agree
+    outline(g, k, L, Wd);
+    if (window.RENDER && RENDER.leafPaint) RENDER.leafPaint(g, L, Wd, frac, 7 + Math.round(frac * 13), burn);
+    outline(g, k, L, Wd); g.strokeStyle = css(shade(col, -0.25), 0.35); g.lineWidth = 0.8 * sc; g.stroke();
+    // bump: leaf body raised, veins sunk
+    outline(b, k, L, Wd); b.fillStyle = '#9a9a9a'; b.fill();
+    b.save(); b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; vein(b, '#6a6a6a', '#888888', Math.max(2.4, Wd * 0.06), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore();
+    const map = new T.CanvasTexture(cv); map.encoding = T.sRGBEncoding; map.anisotropy = HI ? 8 : 4;
+    const bump = new T.CanvasTexture(bv);
+    const mat = new T.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: HI ? 0.35 : 0.55, alphaTest: 0.45, alphaToCoverage: true, side: T.DoubleSide, roughness: gloss ? 0.56 : 0.78, metalness: 0, vertexColors: true });
+    const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map, alphaTest: 0.45, side: T.DoubleSide });
+    t = { key, mat, depth, aspect: S.a * 2.25, used: performance.now() };
+    texCache.set(key, t);
+    if (texCache.size > 140) { // drop the least recently used
+      const old = [...texCache.values()].sort((x, y) => x.used - y.used).slice(0, 30);
+      for (const o of old) { o.mat.map.dispose(); o.mat.bumpMap.dispose(); o.mat.dispose(); o.depth.dispose(); texCache.delete(o.key); }
+    }
+    return t;
+  }
+
+  /* ---------- leaf geometry: folded along the midrib, arched along its length ---------- */
+  const geoCache = new Map();
+  let HI = false; // level of detail: Inspect builds high, tent sprites low
+  function leafGeo(aspect, fold, bend, ruffle) {
+    const key = [HI ? 'h' : 'l', aspect.toFixed(3), fold.toFixed(2), bend.toFixed(2), ruffle.toFixed(2)].join('|');
+    let g = geoCache.get(key); if (g) return g;
+    g = HI ? new T.PlaneGeometry(1, 1, ruffle > 0.5 ? 12 : 6, ruffle > 0.5 ? 24 : 16) : new T.PlaneGeometry(1, 1, ruffle > 0.5 ? 6 : 3, ruffle > 0.5 ? 10 : 6);
+    const P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i) * aspect, y = P.getY(i) + 0.5, ax = Math.abs(x) / Math.max(0.01, aspect / 2);
+      let z = Math.abs(x) * fold - bend * y * y + ruffle * Math.sin(y * 15 + x * 7) * ax * ax * 0.1 - ruffle * ax * ax * 0.03;
+      P.setXYZ(i, x, y * (1 - bend * 0.12), z);
+    }
+    g.computeVertexNormals();
+    geoCache.set(key, g); return g;
+  }
+
+  /* ---------- wind: plants sway gently; leaves flutter. One shared clock for every plant ---------- */
+  const WIND = { t: { value: 0 }, amp: { value: 1 } };
+  function windify(m, leafy) {
+    if (!m || m.userData.wind) return; m.userData.wind = 1;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uWT = WIND.t; sh.uniforms.uWA = WIND.amp;
+      sh.vertexShader = 'uniform float uWT;\nuniform float uWA;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          vec4 wo = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float ph = wo.x * 0.031 + wo.z * 0.027;
+          float h = max(transformed.y, 0.0);
+          float k = h * h * 0.00005 * uWA;
+          transformed.x += (sin(uWT * 1.1 + ph) + 0.35 * sin(uWT * 2.3 + ph * 1.7)) * k;
+          transformed.z += cos(uWT * 0.9 + ph * 1.3) * k * 0.6;
+          ${leafy ? 'float fl = sin(uWT * 3.7 + transformed.x * 0.35 + transformed.z * 0.31 + transformed.y * 0.2); float lk = min(h * 0.04, 1.0) * uWA; transformed.y += fl * 0.1 * lk; transformed.x += fl * 0.05 * lk;' : ''}
+        }`);
+    };
+    m.customProgramCacheKey = () => leafy ? 'windL' : 'windS';
+    m.needsUpdate = true;
+  }
+
+  /* ---------- batching: everything that shares a material merges into one mesh ---------- */
+  function Batches() { this.m = new Map(); }
+  Batches.prototype.add = function (key, mat, depth, geo, matrix, tint, info) {
+    let b = this.m.get(key); if (!b) { b = { mat, depth, items: [] }; this.m.set(key, b); }
+    b.items.push({ geo, m: matrix, tint: tint || [1, 1, 1], info });
+  };
+  function merge(items) {
+    let nv = 0, ni = 0;
+    for (const it of items) { nv += it.geo.attributes.position.count; ni += it.geo.index ? it.geo.index.count : it.geo.attributes.position.count; }
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3), I = new Uint32Array(ni);
+    const v = new T.Vector3(), nm = new T.Matrix3();
+    let vo = 0, io = 0;
+    for (const it of items) {
+      const g = it.geo, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+      nm.getNormalMatrix(it.m);
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(it.m); P[(vo + i) * 3] = v.x; P[(vo + i) * 3 + 1] = v.y; P[(vo + i) * 3 + 2] = v.z;
+        v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N[(vo + i) * 3] = v.x; N[(vo + i) * 3 + 1] = v.y; N[(vo + i) * 3 + 2] = v.z;
+        if (u) { U[(vo + i) * 2] = u.getX(i); U[(vo + i) * 2 + 1] = u.getY(i); }
+        C[(vo + i) * 3] = it.tint[0]; C[(vo + i) * 3 + 1] = it.tint[1]; C[(vo + i) * 3 + 2] = it.tint[2];
+      }
+      it.t0 = io / 3;
+      if (g.index) for (let k = 0; k < g.index.count; k++) I[io + k] = g.index.getX(k) + vo;
+      else for (let k = 0; k < p.count; k++) I[io + k] = vo + k;
+      io += g.index ? g.index.count : p.count; vo += p.count; it.t1 = io / 3;
+    }
+    const out = new T.BufferGeometry();
+    out.setAttribute('position', new T.BufferAttribute(P, 3)); out.setAttribute('normal', new T.BufferAttribute(N, 3));
+    out.setAttribute('uv', new T.BufferAttribute(U, 2)); out.setAttribute('color', new T.BufferAttribute(C, 3));
+    out.setIndex(new T.BufferAttribute(I, 1));
+    out.computeBoundingSphere(); out.computeBoundingBox();
+    return out;
+  }
+  Batches.prototype.dot = function (v, c) { (this.pts || (this.pts = [])).push(v.x, v.y, v.z); (this.pc || (this.pc = [])).push(c[0], c[1], c[2]); };
+  Batches.prototype.toGroup = function () {
+    const grp = new T.Group(); grp.userData.picks = [];
+    if (this.pts && this.pts.length) { // trichome frost as tiny glints
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.pts, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.pc, 3));
+      const pm = new T.Points(g, new T.PointsMaterial({ size: 0.11, vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.95, depthWrite: false }));
+      pm.userData.frost = true; grp.add(pm);
+    }
+    for (const [key, b] of this.m) {
+      if (!b.items.length) continue;
+      const geo = merge(b.items);
+      const mesh = new T.Mesh(geo, b.mat); mesh.castShadow = true; mesh.receiveShadow = true;
+      if (key !== 'post' && key !== 'root') windify(b.mat, !!b.depth);
+      if (b.depth) mesh.customDepthMaterial = b.depth;
+      mesh.userData.items = b.items.filter(it => it.info).map(it => ({ t0: it.t0, t1: it.t1, info: it.info }));
+      grp.add(mesh);
+    }
+    return grp;
+  };
+
+  // orient a unit leaf (Y along the blade, +Z = upper surface) at origin O pointing along d
+  const _x = new T.Vector3(), _y = new T.Vector3(), _z = new T.Vector3();
+  function basis(O, d, up, L, Wscale) {
+    _y.copy(d).normalize();
+    _z.copy(up).addScaledVector(_y, -up.dot(_y)); if (_z.lengthSq() < 1e-6) _z.set(0, 0, 1); _z.normalize();
+    _x.crossVectors(_y, _z).normalize();
+    const m = new T.Matrix4().makeBasis(_x.clone().multiplyScalar(L * (Wscale || 1)), _y.clone().multiplyScalar(L), _z.clone().multiplyScalar(L));
+    m.setPosition(O); return m;
+  }
+
+  /* ---------- stems: tapered tubes along a curve ---------- */
+  function tube(pts, r0, r1, sides) {
+    sides = sides || 7; if (HI) sides = Math.round(sides * 1.8);
+    const n = pts.length, P = [], N = [], U = [], I = [];
+    let prevN = null;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), tan = (i < n - 1 ? pts[i + 1].clone().sub(pts[i]) : pts[i].clone().sub(pts[i - 1])).normalize();
+      const ref = prevN || (Math.abs(tan.y) < 0.9 ? UP : V(1, 0, 0));
+      let nn = ref.clone().addScaledVector(tan, -ref.dot(tan));
+      if (nn.lengthSq() < 1e-8) nn = V(0, 0, 1);
+      nn.normalize(); prevN = nn;
+      const bn = new T.Vector3().crossVectors(tan, nn);
+      const r = lerp(r0, r1, Math.pow(t, 0.8));
+      for (let k = 0; k <= sides; k++) {
+        const a = k / sides * TAU, dir = nn.clone().multiplyScalar(Math.cos(a)).addScaledVector(bn, Math.sin(a));
+        const q = pts[i].clone().addScaledVector(dir, r);
+        P.push(q.x, q.y, q.z); N.push(dir.x, dir.y, dir.z); U.push(k / sides, t);
+      }
+    }
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) {
+      const a = i * (sides + 1) + k, b = a + sides + 1;
+      I.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    g.setIndex(I); return g;
+  }
+  const bez = (a, b, c, d) => new T.CubicBezierCurve3(a, b, c, d);
+  const ID = new T.Matrix4();
+
+  // stem bark/skin texture: fine vertical striations
+  let stemTexCache = null;
+  function stemTex() {
+    if (stemTexCache) return stemTexCache;
+    // six ridges and grooves running up the stem, with fine hairs
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const g = cv.getContext('2d');
+    const bv = document.createElement('canvas'); bv.width = 128; bv.height = 256; const b = bv.getContext('2d');
+    for (let x = 0; x < 128; x++) {
+      const ph = (x / 128) * 6 % 1, ridge = Math.pow(Math.sin(Math.PI * ph), 0.7);
+      const v = Math.round(206 + ridge * 40);
+      g.fillStyle = `rgb(${v},${v},${Math.round(v * 0.96)})`; g.fillRect(x, 0, 1, 256);
+      const bb = Math.round(110 + ridge * 90); b.fillStyle = `rgb(${bb},${bb},${bb})`; b.fillRect(x, 0, 1, 256);
+    }
+    for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(255,255,255,${0.12 + hash(i, 6) * 0.2})`; g.fillRect(hash(i, 5) * 128, hash(i, 7) * 256, 1, 2 + hash(i, 8) * 3); }
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(40,30,20,${0.05 + hash(i, 9) * 0.08})`; g.fillRect(hash(i, 10) * 128, hash(i, 11) * 256, 1 + hash(i, 12) * 2, 20 + hash(i, 13) * 60); }
+    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1, 3); t.encoding = T.sRGBEncoding;
+    const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(1, 3);
+    stemTexCache = { t, bt }; return stemTexCache;
+  }
+  const matCache = new Map();
+  function solid(key, make) { let m = matCache.get(key); if (!m) { m = make(); matCache.set(key, m); } return m; }
+
+  /* ---------- the plant ---------- */
+  const LEAF_KIND = { palmate: 'lance', pinnate: 'oval', ovate: 'ovate', trifoliate: 'trif', rosette: 'rosette', strap: 'strap', paddle: 'paddle', lobed: 'lobed', fern: 'fern', micro: 'cotyl' };
+  const LEAF_CM = { palmate: 15, pinnate: 17, rosette: 13, trifoliate: 10, lobed: 14, paddle: 18, strap: 14, cactus: 14, fern: 11 };
+
+  function fruitColor(F, rip) {
+    const un = F.unripe || [92, 150, 60], pale = mix(un, [168, 186, 92], 0.7), blush = mix(F.color, [240, 196, 104], 0.45);
+    return rip < 0.55 ? mix(un, pale, rip / 0.55) : rip < 0.8 ? mix(pale, blush, (rip - 0.55) / 0.25) : mix(blush, F.color, clamp((rip - 0.8) / 0.2, 0, 1));
+  }
+  // simple lathe profiles for fruit
+  const fruitGeoCache = new Map();
+  function fruitGeo(shape) {
+    let g = fruitGeoCache.get(shape); if (g) return g;
+    const pts = [], n = 18;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, a = t * Math.PI; let r = Math.sin(a), y = -Math.cos(a);
+      if (shape === 'long') { r = Math.sin(a) * (1 - t * 0.55) * 0.42; y = -Math.cos(a) * 1.3 + 0.2; }
+      else if (shape === 'cuke') { r = Math.pow(Math.sin(a), 0.35) * 0.3; y = -Math.cos(a) * 1.4; }
+      else if (shape === 'bean') { r = Math.pow(Math.sin(a), 0.3) * 0.12; y = -Math.cos(a) * 1.5; }
+      else if (shape === 'oval') { r = Math.sin(a) * 0.78; y = -Math.cos(a) * 1.05; }
+      else if (shape === 'berry') { r = Math.pow(Math.sin(a), 0.8) * (0.55 + 0.45 * t); y = -Math.cos(a) * 0.9; }
+      else if (shape === 'melon') { r = Math.sin(a) * 1.02; y = -Math.cos(a) * 0.95; }
+      else if (shape === 'banana') { r = Math.pow(Math.sin(a), 0.4) * 0.22; y = -Math.cos(a) * 1.5; }
+      else if (shape === 'round' || shape === 'cherry' || shape === 'berry_round' || shape === 'spikyball') { r = Math.sin(a) * (1 + 0.04 * Math.sin(a * 6)); y = -Math.cos(a) * 0.9; }
+      else if (shape === 'bell') { r = Math.pow(Math.sin(a), 0.45) * 0.85 * (1 - 0.15 * t); y = -Math.cos(a) * 0.95; }
+      else if (shape === 'lantern') { r = Math.pow(Math.sin(a), 0.7) * 0.75 * (1 - 0.3 * Math.pow(1 - t, 2)); y = -Math.cos(a) * 0.85; }
+      else if (shape === 'durian' || shape === 'pineapple' || shape === 'dragon') { r = Math.sin(a) * 0.8; y = -Math.cos(a) * (shape === 'pineapple' ? 1.25 : 1.05); }
+      else if (shape === 'fig') { r = Math.pow(Math.sin(a), 0.8) * (0.35 + 0.65 * (1 - t)) ; y = -Math.cos(a) * 0.95; }
+      else if (shape === 'cacao') { r = Math.sin(a) * 0.55; y = -Math.cos(a) * 1.2; }
+      else if (shape === 'capsule') { r = Math.pow(Math.sin(a), 0.7) * 0.8; y = -Math.cos(a) * 0.75; }
+      pts.push(new T.Vector2(Math.max(0.001, r), y));
+    }
+    g = new T.LatheGeometry(pts, 28);
+    // surface relief by shape: lobes, wrinkles, spikes, scales, ribs
+    const P = g.attributes.position, relief = {
+      bell: (a, t) => 1 + 0.1 * Math.cos(a * 4) * Math.sin(Math.PI * t),
+      lantern: (a, t) => 1 + 0.12 * Math.cos(a * 5) * Math.sin(Math.PI * t) + 0.03 * Math.sin(a * 17 + t * 20),
+      durian: (a, t) => 1 + 0.28 * Math.pow(Math.max(0, Math.cos(a * 10) * Math.cos(t * Math.PI * 9)), 6) * Math.sin(Math.PI * t),
+      pineapple: (a, t) => 1 + 0.06 * Math.pow(Math.abs(Math.cos(a * 7 + t * 14)), 3),
+      dragon: (a, t) => 1 + 0.16 * Math.pow(Math.max(0, Math.cos(a * 6 + t * 7)), 8) * Math.sin(Math.PI * t),
+      cacao: (a, t) => 1 + 0.08 * Math.cos(a * 10),
+      melon: (a, t) => 1 + 0.015 * Math.sin(a * 40) * Math.sin(t * 50),
+      cuke: (a, t) => 1 + 0.035 * Math.cos(a * 8 + t * 30) + 0.04 * Math.pow(Math.max(0, Math.sin(a * 5) * Math.sin(t * 40)), 6),
+    }[shape];
+    if (relief) {
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i), z = P.getZ(i), y = P.getY(i), a = Math.atan2(z, x), t = clamp((y + 1.5) / 3, 0, 1), k = relief(a, t);
+        P.setX(i, x * k); P.setZ(i, z * k);
+      }
+    }
+    g.computeVertexNormals(); fruitGeoCache.set(shape, g); return g;
+  }
+  const sphere = new T.SphereGeometry(1, 10, 8);
+  const mkBract = (n, sides) => { const pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new T.Vector2(Math.max(0.001, Math.sin(Math.PI * Math.pow(t, 0.7)) * (1 - t * 0.55)), t * 2 - 1)); } const g = new T.LatheGeometry(pts, sides); g.computeVertexNormals(); return g; };
+  const bractHi = mkBract(5, 6), bractLo = mkBract(3, 4);
+  const lowSphere = new T.SphereGeometry(1, 7, 5), hiSphere = new T.SphereGeometry(1, 16, 12);
+
+  function build(p, S, opt) {
+    opt = opt || {};
+    HI = !!opt.hi;
+    const sym = window.RENDER && RENDER.computeSym ? RENDER.computeSym(p, S) : {};
+    const R = (k, i) => hash(p.id * 97 + k, i);
+    const M = S.morph, dead = p.health <= 0;
+    const H = Math.max(1.2, p.height), nodes = Math.max(1, p.nodes);
+    const drought = p.stress.drought ? clamp(p.stress.drought, 0, 1) : 0;
+    const droop = clamp(drought * 0.9 + (sym.wilt || 0) * 0.9 + (p.stress.overwater || 0) * 1.2 + (sym.over || 0) * 0.5 + (p.health < 40 ? 0.4 : 0) - (sym.heat || 0) * 0.35, -0.4, 1.2);
+    const burn = clamp((p.stress.salt || 0) * 0.8 + (sym.salt || 0) * 0.75 + (sym.k || 0) * 0.25, 0, 1);
+    const heat = sym.heat || 0;
+    const sizeK = clamp(Math.pow(p.biomass, 0.18) / 2.6, 0.25, 1.15);
+    const leafSz = (LEAF_CM[M.leaf] || 9) * sizeK * (M.tree ? 0.8 : 1);
+    let stemCol = M.tree ? [112, 90, 66] : M.leaf === 'palmate' ? [118, 156, 74] : [104, 146, 70];
+    if (!M.tree) stemCol = mix(stemCol, [124, 56, 98], clamp((sym.p || 0) * 0.6 + (sym.cold || 0) * 0.5, 0, 0.7));
+    if (dead) stemCol = [112, 96, 66];
+    const gloss = M.leaf === 'ovate' || M.leaf === 'trifoliate';
+    const B = new Batches();
+    const kindOf = LEAF_KIND[M.leaf] || 'ovate';
+    // phenotype: each seed grows a little differently (leaf size and width, colour, posture, branch angle)
+    const ty = (S.traits && S.traits.type) || '';
+    const PH = {
+      leaf: 0.88 + R(201, 1) * 0.26,
+      wide: (/Indica/.test(ty) ? 1.18 : /Sativa/.test(ty) ? 0.78 : 1) * (0.9 + R(202, 1) * 0.2),
+      tint: [0.95 + R(203, 1) * 0.08, 0.96 + R(204, 1) * 0.08, 0.92 + R(205, 1) * 0.12],
+      perk: (R(206, 1) - 0.5) * 0.3, br: (R(207, 1) - 0.5) * 0.3, purple: M.leaf === 'palmate' && R(208, 1) < 0.3 ? 0.15 + R(209, 1) * 0.25 : 0,
+    };
+    const GP = p.ph; // phenotype rolled at planting (pheno.js)
+    if (GP) {
+      if (GP.leafW) PH.wide = (M.leaf === 'palmate' ? GP.leafW : 1) * (0.94 + R(202, 1) * 0.12);
+      if (GP.leafW && M.leaf !== 'palmate') PH.leaf *= Math.sqrt(GP.leafW);
+      if (GP.tint) PH.tint = GP.tint;
+      if (GP.colour) PH.purple = GP.colour === 'purple' ? 0.25 + R(209, 1) * 0.2 : 0;
+      if (GP.colour === 'lime') PH.tint = [1.04, 1.08, 0.86];
+      if (GP.lean === 's') PH.br += 0.12; if (GP.lean === 'i') PH.br -= 0.08;
+    }
+    const MU = new Set((GP && GP.mut) || []), young = p.stage === 'seedling' && p.stageH < 24 * 6; // mutations show once true leaves form
+    if (!young) { if (MU.has('giant')) { PH.leaf *= 1.3; PH.tint = [PH.tint[0] * 0.9, PH.tint[1] * 0.92, PH.tint[2] * 0.9]; } if (MU.has('webbed')) PH.wide *= 1.9; }
+    if (PH.purple && !M.tree) stemCol = mix(stemCol, [130, 60, 110], PH.purple);
+    const stemMat = solid('stem' + stemCol.map(v => v | 0).join(','), () => new T.MeshStandardMaterial({ color: col3(stemCol), map: stemTex().t, bumpMap: stemTex().bt, bumpScale: HI ? 0.6 : 1.2, roughness: 0.62, vertexColors: true }));
+    const tints = (k, i) => { const v = 0.93 + R(k, i) * 0.12; let t = [v * PH.tint[0], v * (0.98 + R(k + 1, i) * 0.04) * PH.tint[1], v * PH.tint[2]];
+      if (!young && MU.has('variegated') && R(k + 7, i) < 0.45) t = mix(t, [1.5, 1.45, 0.95], 0.35 + R(k + 8, i) * 0.4);
+      if (!young && MU.has('albino') && R(k + 9, (i / 9) | 0) < 0.18) t = [1.9, 1.85, 1.5];
+      return t; };
+
+    let colOver = null;
+    const leafMat = (k, frac, top) => {
+      const fb = Math.round(clamp(frac, 0, 1) * 4) / 4;
+      const c = colOver || (window.RENDER ? RENDER.leafColor(S, p, fb, top) : M.leafColor);
+      return leafTex(k, c, fb, Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join(''), burn * (top ? 0.6 : 1), gloss);
+    };
+    let leafN = 0;
+    // one blade
+    const blade = (k, O, d, up, L, frac, top, fold, bend, ruffle, info) => {
+      if (L < 0.25) return;
+      const vg = !young && ((MU.has('variegated') && R(67, leafN) < 0.42) || (MU.has('albino') && R(68, (leafN / 9) | 0) < 0.16)), prevC = colOver;
+      if (vg) { const base = window.RENDER ? RENDER.leafColor(S, p, Math.round(clamp(frac, 0, 1) * 4) / 4, top) : M.leafColor; colOver = mix(base, MU.has('variegated') ? [232, 226, 160] : [240, 240, 220], MU.has('variegated') ? 0.45 + R(69, leafN % 3) * 0.2 : 0.8).map(v => Math.round(v / 6) * 6); }
+      const t = leafMat(k, frac, top); colOver = prevC;
+      const hot = heat * clamp((frac - 0.55) * 3, 0, 1);
+      const fk = !young && MU.has('freak') && R(61, leafN) < 0.7, g = leafGeo(t.aspect * (fk ? 0.7 + R(62, leafN) * 0.8 : 1), clamp((fold || 0.22) + hot * 1.1 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0), -1.2, 1.6), clamp((bend || 0.2) + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + (fk ? 0.6 : 0));
+      const rxz = Math.hypot(O.x, O.z) + L * 0.5, ao = clamp(0.42 + 0.45 * rxz / Math.max(6, H * 0.4) + 0.3 * O.y / H, 0.42, 1.04);
+      const tn = tints(40, leafN++);
+      B.add(t.key, t.mat, t.depth, g, basis(O, d, up, L * PH.leaf, M.leaf === 'palmate' ? PH.wide : 1), [tn[0] * ao, tn[1] * ao, tn[2] * ao], info || { frac, kind: top ? 'top' : 'fan' });
+    };
+    const stemTube = (curve, r0, r1, segs, sides, tint) => B.add('stem', stemMat, null, tube(curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? 56 : 28))), r0, r1, sides), ID, tint || [1, 1, 1]);
+    const rotAround = (v, axis, a) => v.clone().applyAxisAngle(axis.clone().normalize(), a);
+
+    // compound / simple leaves at a point O heading d
+    const leafAt = (O, d, size, idx, frac, top) => {
+      d = d.clone().normalize();
+      const side = new T.Vector3().crossVectors(d, UP); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize();
+      const up = new T.Vector3().crossVectors(side, d).normalize(); // perpendicular to d, mostly upward
+      const info = { frac, kind: top ? 'top' : 'fan' };
+      if (M.leaf === 'palmate') {
+        let count = idx < 1 ? 1 : idx < 2 ? 3 : idx < 4 ? 5 : idx < 6 ? 7 : 9;
+        if (!young && MU.has('mono')) count = 1; else if (!young && MU.has('webbed')) count = Math.min(count, 3); else if (!young && MU.has('freak') && R(65, idx * 31 + leafN) < 0.5) count = Math.max(1, count + Math.round((R(66, leafN) - 0.5) * 4)) | 1;
+        const pet = size * 0.55, pd = rotAround(d, side, -0.12 - droop * 0.25);
+        const Q = O.clone().addScaledVector(pd, pet);
+        stemTube(bez(O, O.clone().addScaledVector(d, pet * 0.4), Q.clone().addScaledVector(pd, -pet * 0.3).addScaledVector(UP, pet * 0.05), Q), Math.max(0.06, size * 0.022), Math.max(0.04, size * 0.012), 5, 5);
+        const spread = count === 1 ? 0 : Math.min(2.7, 0.56 * (count - 1)) * (1 - heat * 0.4 * clamp((frac - 0.55) * 3, 0, 1));
+        for (let i = 0; i < count; i++) {
+          const off = count === 1 ? 0 : i / (count - 1) - 0.5;
+          const L = size * (1 - Math.abs(off) * 1.15) * (count === 1 ? 0.7 : 1);
+          let dir = rotAround(pd, up, off * spread);
+          dir = rotAround(dir, new T.Vector3().crossVectors(dir, up), -(0.12 + droop * 0.35 + Math.abs(off) * 0.25));
+          blade('lance', Q, dir, up, L, frac, top, 0.18, 0.28 + droop * 0.5 + Math.abs(off) * 0.15, 0, info);
+        }
+      } else if (M.leaf === 'pinnate') {
+        const end = O.clone().addScaledVector(d, size).addScaledVector(UP, -size * (0.15 + droop * 0.35));
+        const c = bez(O, O.clone().addScaledVector(d, size * 0.4).addScaledVector(UP, size * 0.15), end.clone().addScaledVector(d, -size * 0.25), end);
+        stemTube(c, Math.max(0.06, size * 0.02), Math.max(0.03, size * 0.01), 6, 5);
+        const pairs = 3;
+        for (let i = 0; i <= pairs; i++) {
+          const t = 0.32 + i / pairs * 0.66, P0 = c.getPoint(Math.min(1, t)), tan = c.getTangent(Math.min(1, t));
+          const L = size * (i === pairs ? 0.4 : 0.32 - i * 0.02);
+          if (i === pairs) { blade('oval', P0, tan, up, L, frac, top, 0.2, 0.25 + droop * 0.3, 0.3, info); continue; }
+          for (const sd of [-1, 1]) {
+            let dir = rotAround(tan, up, sd * 1.0); dir = rotAround(dir, new T.Vector3().crossVectors(dir, up), -0.2 - droop * 0.3);
+            blade('oval', P0, dir, up, L, frac, top, 0.2, 0.2 + droop * 0.3, 0.3, info);
+          }
+          // tiny interstitial leaflets
+          if (i < pairs) for (const sd of [-1, 1]) blade('oval', c.getPoint(t + 0.08), rotAround(tan, up, sd * 1.2), up, L * 0.35, frac, top, 0.1, 0.1, 0, info);
+        }
+      } else if (M.leaf === 'trifoliate') {
+        const top3 = O.clone().addScaledVector(d, size * 0.7).addScaledVector(UP, size * 0.6);
+        stemTube(bez(O, O.clone().addScaledVector(UP, size * 0.4), top3.clone().addScaledVector(d, -size * 0.2), top3), Math.max(0.06, size * 0.03), Math.max(0.04, size * 0.02), 6, 5);
+        for (const a of [-0.95, 0, 0.95]) {
+          let dir = rotAround(d, up, a); dir = rotAround(dir, new T.Vector3().crossVectors(dir, up), -0.25 - droop * 0.4);
+          blade('trif', top3, dir, up, size * (a === 0 ? 0.55 : 0.48), frac, top, 0.25, 0.15 + droop * 0.4, 0.2, info);
+        }
+      } else if (M.leaf === 'lobed') {
+        const Q = O.clone().addScaledVector(d, size * 0.5);
+        stemTube(bez(O, O.clone().addScaledVector(d, size * 0.2).addScaledVector(UP, size * 0.1), Q.clone().addScaledVector(d, -size * 0.1), Q), Math.max(0.06, size * 0.025), Math.max(0.04, size * 0.015), 5, 5);
+        blade('lobed', Q, rotAround(d, side, -0.2 - droop * 0.5), up, size * 1.1, frac, top, 0.15, 0.25 + droop * 0.4, 0.15, info);
+      } else {
+        const k = M.narrow ? 'linear' : M.leaf === 'ovate' ? 'ovate' : kindOf;
+        if (M.narrow) size *= 0.8;
+        const pet = size * 0.22, Q = O.clone().addScaledVector(d, pet);
+        stemTube(bez(O, O.clone().addScaledVector(d, pet * 0.5), Q, Q), Math.max(0.05, size * 0.02), Math.max(0.03, size * 0.015), 3, 5);
+        blade(k, Q, rotAround(d, side, -0.15 - droop * 0.5), up, size, frac, top, k === 'ovate' ? (/basil/.test(S.id) ? 0.32 : 0.3) : 0.2, 0.22 + droop * 0.5, S.id === 'basil_genovese' ? 0.3 : 0, info);
+      }
+    };
+
+    const tips = [];
+    const blooming = p.stage === 'flower' || p.stage === 'fruit' || p.stage === 'stretch' || p.stage === 'bolt';
+    const tFlower = S.yield.part === 'flower' && p.stage === 'flower' ? p.stageH / (S.photo.flowerDays * 24) : 0;
+
+    if (M.phyllo === 'tray') {
+      for (let i = 0; i < 150; i++) {
+        const x = (R(1, i) - 0.5) * 26, z = (R(2, i) - 0.5) * 11, h = Math.max(0.8, H) * (0.5 + R(3, i) * 0.35), lean = (R(4, i) - 0.5) * 2.5;
+        const top = V(x + lean, h, z + (R(5, i) - 0.5));
+        B.add('stem', solid('micro', () => new T.MeshStandardMaterial({ color: col3([206, 214, 168]), roughness: 0.6, vertexColors: true })), null, tube([V(x, 0, z), V(x + lean * 0.3, h * 0.5, z), top], 0.13, 0.1, 5), ID, [1, 1, 1]);
+        const cs = (1.2 + Math.min(1.2, p.biomass * 0.25)) * (S.id.includes('sunflower') || S.id.includes('pea') ? 1.5 : 1);
+        for (const sd of [-1, 1]) blade('cotyl', top, V(sd, 0.35, (R(6, i) - 0.5) * 0.6), UP, cs, 1, true, 0.25, 0.05, 0, { frac: 1, kind: 'top' });
+      }
+    } else if (M.leaf === 'cactus' && /dragon/.test(S.id)) {
+      // dragon fruit: three-winged, scalloped climbing stems tied to a post, arching over at the top
+      const mat = solid('dragonstem', () => new T.MeshStandardMaterial({ color: col3([104, 148, 90]), roughness: 0.55, vertexColors: true }));
+      const wood = solid('post', () => new T.MeshStandardMaterial({ color: col3([96, 74, 52]), roughness: 0.9, map: stemTex().t }));
+      const postH = Math.max(24, H * 0.95);
+      const pg = new T.CylinderGeometry(1.1, 1.3, postH + 4, 8); pg.translate(0, postH / 2 - 2, 0);
+      B.add('post', wood, null, pg, ID, [1, 1, 1]);
+      const r = clamp(2 + Math.pow(p.biomass, 0.3) * 0.4, 2.2, 3.6);
+      const winged = (curve, rad) => {
+        const len = curve.getLength(), segs = Math.round(clamp(len / 0.7, 8, 90)), A = 30;
+        const fr = curve.computeFrenetFrames(segs, false), pos = [], idx = [];
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs, P = curve.getPointAt(t), N = fr.normals[i], Bn = fr.binormals[i];
+          let tap = 1 - 0.2 * t; if (t > 0.94) tap *= Math.sqrt(Math.max(0.02, (1 - t) / 0.06));
+          if (t < 0.03) tap *= 0.75 + t * 8;
+          const scal = 0.8 + 0.2 * Math.abs(Math.sin(t * len / (rad * 1.7) * Math.PI));
+          for (let j = 0; j < A; j++) {
+            const a = j / A * TAU, w = Math.pow((1 + Math.cos(3 * a)) / 2, 3.2), rr = rad * tap * (0.3 + 0.7 * w * scal);
+            pos.push(P.x + (N.x * Math.cos(a) + Bn.x * Math.sin(a)) * rr, P.y + (N.y * Math.cos(a) + Bn.y * Math.sin(a)) * rr, P.z + (N.z * Math.cos(a) + Bn.z * Math.sin(a)) * rr);
+          }
+        }
+        for (let i = 0; i < segs; i++) for (let j = 0; j < A; j++) { const a0 = i * A + j, a1 = i * A + (j + 1) % A, b0 = a0 + A, b1 = a1 + A; idx.push(a0, b0, a1, a1, b0, b1); }
+        const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+        B.add('cactus', mat, null, g, ID, [0.95 + R(3, len | 0) * 0.1, 1, 1]);
+      };
+      const topY = Math.min(H * 0.9, postH);
+      const main = bez(V(2.4, 0, 0), V(2.6, topY * 0.35, 0.6), V(2.0, topY * 0.7, -0.4), V(2.2, topY, 0.3));
+      winged(main, r);
+      const arms = Math.round(clamp(H / 16, 1, 6));
+      for (let k = 0; k < arms; k++) {
+        const az = k / Math.max(1, arms) * TAU + R(5, k), o = V(Math.cos(az), 0, Math.sin(az)), L = clamp(H * 0.45, 8, 50) * (0.8 + R(6, k) * 0.4);
+        const S0 = main.getPoint(0.86 + k * 0.03), E = S0.clone().addScaledVector(o, L * 0.75).addScaledVector(UP, -L * 0.45);
+        E.y = Math.max(E.y, topY * 0.35);
+        const c = bez(S0, S0.clone().addScaledVector(UP, L * 0.35).addScaledVector(o, L * 0.15), E.clone().addScaledVector(UP, L * 0.55).addScaledVector(o, -L * 0.1), E);
+        winged(c, r * 0.85);
+        tips.push({ c: bez(S0, S0.clone().addScaledVector(UP, L * 0.35).addScaledVector(o, L * 0.15), S0.clone().addScaledVector(o, L * 0.4).addScaledVector(UP, L * 0.35), S0.clone().addScaledVector(o, L * 0.55).addScaledVector(UP, L * 0.2)), main: false, frac: 0.9 });
+      }
+      if (!arms) tips.push({ c: main, main: true, frac: 0 });
+    } else if (M.leaf === 'cactus') {
+      const segs = Math.max(1, Math.min(4, Math.round(H / 14)));
+      const mat = solid('cactus' + M.leafColor.join(), () => new T.MeshStandardMaterial({ color: col3(M.leafColor), roughness: 0.55, vertexColors: true }));
+      for (let k = 0; k < segs; k++) {
+        const ang = k === 0 ? 0 : (R(1, k) - 0.5) * 1.6, r = Math.max(1.2, H * 0.14) * (k ? 0.75 : 1), x0 = k ? (R(2, k) - 0.5) * r * 2 : 0;
+        const pts = []; for (let i = 0; i <= 10; i++) pts.push(new T.Vector2(r * Math.pow(Math.sin(Math.min(1, i / 10 + 0.05) * Math.PI * 0.5 + 0.0001), 0.3) * (1 - Math.pow(i / 10, 6) * 0.6), i / 10 * H * (k ? 0.55 : 1)));
+        const g = new T.LatheGeometry(pts, 24), P = g.attributes.position;
+        for (let i = 0; i < P.count; i++) { const a = Math.atan2(P.getZ(i), P.getX(i)), f = 1 + 0.09 * Math.cos(a * 9); P.setX(i, P.getX(i) * f); P.setZ(i, P.getZ(i) * f); }
+        g.computeVertexNormals();
+        const m = new T.Matrix4().makeRotationZ(ang); m.setPosition(x0, k ? H * 0.3 : 0, 0);
+        B.add('cactus', mat, null, g, m, [1, 1, 1]);
+      }
+    } else if (M.phyllo === 'rosette' && M.leaf === 'rosette') {
+      // lettuce-type head: broad soft leaves on a short core. Outer leaves lie open and curl back at the tip,
+      // inner leaves stand up, cup hard and fold over the heart.
+      const n = Math.min(34, 6 + nodes * 1.2), headR = Math.min(26, 4 + Math.pow(p.yieldMass, 0.45) * 4.6);
+      const bolt = p.stage === 'bolt';
+      if (bolt) stemTube(bez(V(0, 0, 0), V(0, H * 0.3, 0), V(0, H * 0.7, 0), V(0, H * 0.95, 0)), 0.9, 0.4, 10, 8);
+      for (let i = 0; i < n; i++) {
+        const frac = i / n, az = i * 2.39996 + R(3, i) * 0.3, el = lerp(0.1, 1.38, Math.pow(frac, 1.35)) - droop * 0.35;
+        const size = headR * (1.22 - frac * 0.55) * (0.88 + R(2, i) * 0.24);
+        const y = bolt ? H * frac * 0.85 : 0.4 + frac * headR * 0.1;
+        const ce = Math.cos(el), se = Math.sin(el);
+        const d = V(Math.cos(az) * ce, se, Math.sin(az) * ce);
+        const face = V(-Math.cos(az) * se, ce, -Math.sin(az) * se); // the leaf's upper surface faces the heart
+        const O = V(Math.cos(az) * 0.5 * (1 - frac), y, Math.sin(az) * 0.5 * (1 - frac));
+        const inner = clamp((frac - 0.45) / 0.55, 0, 1);
+        blade('rosette', O, d, face, size, frac, frac > 0.75, 0.3 + inner * 0.9, lerp(0.22, -0.55, inner) + droop * 0.5, 0.55 - inner * 0.3, { frac, kind: frac > 0.75 ? 'top' : 'fan' });
+      }
+    } else if (M.phyllo === 'rosette') {
+      if (M.leaf === 'trifoliate') {
+        const n = Math.min(18, 2 + nodes * 1.4);
+        for (let i = 0; i < n; i++) {
+          const frac = i / n, az = i * 2.39996, d = V(Math.cos(az), 0, Math.sin(az));
+          const sz = (8 + p.height * 0.5) * (0.7 + R(2, i) * 0.4) * sizeK;
+          leafAt(V(0, 1, 0), d, sz, 6, frac, true);
+          tips.push({ c: bez(V(0, 1, 0), V(0, 3, 0), V(d.x * sz * 0.6, sz * 0.5, d.z * sz * 0.6), V(d.x * sz, sz * 0.4, d.z * sz)), main: false, frac });
+        }
+      } else {
+        const n = Math.min(22, 3 + nodes * 1.3), paddle = M.leaf === 'paddle';
+        const palmTrunk = paddle || /papaya/.test(S.id), crownY = palmTrunk ? H * 0.55 : 0;
+        if (palmTrunk) stemTube(bez(V(0, 0, 0), V(0, crownY * 0.4, 0), V(0, crownY * 0.8, 0), V(0, crownY, 0)), Math.max(1.5, Math.pow(p.biomass, 0.33) * (paddle ? 0.8 : 0.45)), paddle ? 1.2 : 0.8, 10, 10);
+        for (let i = 0; i < n; i++) {
+          const frac = i / n, az = i * 2.39996;
+          const el = M.leaf === 'strap' ? lerp(0.5, 1.35, frac) : paddle ? lerp(0.2, 1.2, frac) : lerp(0.15, 1.0, frac);
+          const d = V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+          const sz = leafSz * (0.6 + Math.min(1, p.biomass / 20) * 0.6) * (0.75 + R(2, i) * 0.4) * (paddle ? 2.2 : 1.1);
+          const k = kindOf === 'cotyl' ? 'ovate' : kindOf;
+          if (M.leaf === 'ovate' || M.leaf === 'pinnate' || M.leaf === 'lobed') leafAt(V(0, crownY, 0), d, sz, 6, frac, frac > 0.7);
+          else blade(k, V(0, crownY, 0), d, UP, sz, frac, frac > 0.7, M.leaf === 'strap' ? 0.6 : 0.2, M.leaf === 'strap' ? 0.4 + droop * 0.4 : 0.35 + droop * 0.4, 0, { frac, kind: frac > 0.7 ? 'top' : 'fan' });
+        }
+        tips.push({ c: bez(V(0, crownY, 0), V(0, crownY + 2, 0), V(3, crownY + 4, 0), V(4, crownY + 6, 0)), main: true, frac: 0 });
+      }
+    } else {
+      buildStemmed();
+    }
+
+    function buildTree() {
+      // A young fruit tree: a woody trunk and leader, a few scaffold limbs at wide angles, side shoots off
+      // each limb, and the foliage packed along the outer two thirds of every shoot, densest at the tips.
+      const trunkR = Math.max(0.5, Math.pow(p.biomass, 0.33) * 0.3), clear = H * 0.3;
+      const wob = (k) => (R(70, k) - 0.5) * H * 0.04;
+      const trunk = bez(V(0, 0, 0), V(wob(1), clear * 0.6, wob(2)), V(wob(3), H * 0.6, wob(4)), V(wob(5) * 0.5, H * 0.9, wob(6) * 0.5));
+      stemTube(trunk, trunkR, trunkR * 0.16, 16, 12, [1, 0.93, 0.84]);
+      const flare = new T.Matrix4().makeScale(trunkR * 1.5, trunkR * 0.9, trunkR * 1.5); B.add('stem', stemMat, null, lowSphere, flare, [0.9, 0.85, 0.78]);
+      const nScaf = Math.round(clamp(3 + Math.pow(p.biomass, 0.25) * 0.6, 3, 6)), az0 = R(1, 1) * TAU;
+      const twigs = [];
+      for (let s = 0; s < nScaf; s++) {
+        const u = 0.34 + s / nScaf * 0.42 + (R(71, s) - 0.5) * 0.05, P = trunk.getPoint(u), fy = P.y / H;
+        const az = az0 + s * 2.39996, o = V(Math.cos(az), 0, Math.sin(az));
+        const L = H * (0.5 - fy * 0.3) * (0.85 + R(72, s) * 0.3) * (M.branchiness || 1);
+        const ang = 0.8 + R(73, s) * 0.25 - fy * 0.25 + droop * 0.15;
+        const E = P.clone().addScaledVector(o, Math.sin(ang) * L).addScaledVector(UP, Math.cos(ang) * L);
+        const c = bez(P, P.clone().addScaledVector(o, L * 0.3).addScaledVector(UP, L * 0.18), E.clone().addScaledVector(o, -L * 0.12).addScaledVector(UP, -L * 0.04), E);
+        const rS = trunkR * lerp(0.55, 0.32, fy);
+        stemTube(c, rS, Math.max(0.06, rS * 0.18), 10, 8);
+        twigs.push({ c, fy, j: s * 11 });
+        for (let k = 0; k < 3; k++) {
+          const t = 0.3 + k * 0.22, Q = c.getPoint(t), tan = c.getTangent(t), sd = k % 2 ? 1 : -1;
+          const d2 = rotAround(tan, UP, sd * (0.8 + R(74, s * 5 + k) * 0.4)).addScaledVector(UP, 0.35).normalize();
+          const L2 = L * 0.42 * (1 - t * 0.35);
+          const c2 = bez(Q, Q.clone().addScaledVector(d2, L2 * 0.35), Q.clone().addScaledVector(d2, L2 * 0.75).addScaledVector(UP, L2 * 0.12), Q.clone().addScaledVector(d2, L2).addScaledVector(UP, L2 * 0.22));
+          stemTube(c2, Math.max(0.06, rS * 0.42), 0.05, 6, 6);
+          twigs.push({ c: c2, fy: Q.y / H, j: s * 11 + k + 1 });
+        }
+      }
+      const lt = trunk.getPoint(0.62), lead = bez(lt, trunk.getPoint(0.74), trunk.getPoint(0.86), trunk.getPoint(1));
+      twigs.push({ c: lead, fy: 0.9, j: 99 });
+      for (const tw of twigs) {
+        const len = tw.c.getLength(), nL = Math.round(clamp(len / (leafSz * 0.32), 3, 16));
+        for (let q = 0; q < nL; q++) {
+          const t = 0.32 + 0.68 * q / nL, P = tw.c.getPoint(t), tan = tw.c.getTangent(t);
+          let out = new T.Vector3().crossVectors(tan, UP); if (out.lengthSq() < 1e-4) out.set(1, 0, 0); out.normalize();
+          out = rotAround(out, tan, q * 2.39996 + tw.j);
+          if (out.y < -0.5) out.y = -0.5;
+          const d = out.multiplyScalar(0.85).addScaledVector(tan, 0.45).addScaledVector(UP, 0.2).normalize();
+          leafAt(P, d, leafSz * (0.8 + R(75, tw.j * 31 + q) * 0.35) * (0.8 + t * 0.3), 6, P.y / H, P.y / H > 0.8);
+        }
+        const tip = tw.c.getPoint(1), tt = tw.c.getTangent(1);
+        for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + tw.j; leafAt(tip, tt.clone().multiplyScalar(0.8).add(V(Math.cos(a) * 0.6, 0.3, Math.sin(a) * 0.6)), leafSz * 0.55, 2, 1, true); }
+        tips.push({ c: tw.c, main: false, frac: tw.fy });
+      }
+      tips.push({ c: trunk, main: true, frac: 0, trunk: true });
+    }
+
+    function buildStemmed() {
+      if (M.tree) return buildTree();
+      // Real shoot architecture: the stem is a chain of nodes. Each node carries a leaf (or an opposite
+      // pair) and, in the leaf's axil, a side branch. Lower branches are longer (apical dominance), so an
+      // untrained plant grows into a Christmas tree; topping, LST, SCROG and mainlining reshape the mains.
+      const Tr = p.train, palm = M.leaf === 'palmate', opp = M.phyllo === 'opposite';
+      const lst = !!Tr.lst, scrog = !!Tr.scrog, m8 = !!Tr.mainline;
+      const pruneL = p.prune == null ? 1 : p.prune;
+      const G_hour = (window.GAME && GAME.get && GAME.get().hour) || p.ageH;
+      const defolRecent = G_hour - (Tr.defolH || -9999) < 24 * 14;
+      const bareBelow = Math.max(Tr.lollipop ? 0.38 : 0, m8 ? 0.2 : 0, pruneL === 2 ? 0.3 : pruneL === 3 ? 0.4 : 0);
+      let mains = 1;
+      if (m8) mains = 8;
+      else { mains = Math.pow(2, Math.min(3, Tr.topped || 0)); if (Tr.fim) mains = Math.min(8, mains * 3); if (!palm) mains = Math.max(mains, Math.min(8, Math.round(p.colas || 1))); }
+      if (scrog) mains = Math.min(12, Math.max(mains * 2, 6));
+      const width = H * (scrog ? 1.45 : lst ? 1.2 : m8 ? 0.95 : mains > 1 ? 0.62 : 0.45);
+      const single = mains === 1 && !lst;
+      const splitH = H * (scrog ? 0.1 : lst ? 0.13 : m8 ? 0.16 : mains > 1 ? 0.34 : 1);
+      const stemR = Math.max(0.14, Math.pow(p.biomass, 0.33) * 0.2);
+      const flop = p.flopped && !Tr.staked && p.stage === 'flower';
+      const flowering = p.stage === 'flower' || p.stage === 'fruit';
+      const brScale = (M.branchiness || 0.5) * (S.id === 'tomato_cherry' && Tr.suckerH > 0 && p.ageH - Tr.suckerH < 24 * 8 ? 0.2 : 1) * (M.tree ? 1.2 : 1);
+      const fanSkip = (k) => (defolRecent && R(31, k) < 0.4) || (pruneL === 3 && R(32, k) < 0.5) || (pruneL === 2 && R(33, k) < 0.2);
+      const knot = (P, r) => { const m = new T.Matrix4().makeScale(r * 1.07, r * 0.62, r * 1.07); m.setPosition(P); B.add('stem', stemMat, null, HI ? hiSphere : lowSphere, m, [0.97, 0.98, 0.95]); };
+
+      function axis(curve, n, r0, r1, sizeMul, isMain, depth, az0, cut) {
+        stemTube(curve, r0, r1, 12, isMain ? 10 : 7, depth === 0 && isMain && p.ageH > 24 * 40 ? [1.06, 0.95, 0.78] : [1, 1, 1]);
+        for (let i = 0; i < n; i++) {
+          const u = Math.min(0.97, Math.pow((i + 1) / (n + 0.7), isMain ? 0.9 : 1));
+          const P = curve.getPointAt(u), tan = curve.getTangentAt(u), fy = clamp(P.y / H, 0, 1), rHere = lerp(r0, r1, u);
+          if (isMain && fy < bareBelow) continue; // lollipopped / stripped: bare lower stems
+          if (isMain) knot(P, rHere);
+          const azs = opp ? [az0 + i * Math.PI / 2, az0 + i * Math.PI / 2 + Math.PI] : [az0 + i * 2.39996];
+          azs.forEach((az, k) => {
+            const id = depth * 997 + i * 7 + k + Math.round(az * 13);
+            const out = V(Math.cos(az), 0, Math.sin(az)); out.addScaledVector(tan, -out.dot(tan)).normalize();
+            // the leaf
+            const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
+            if (!dropped && !fanSkip(id)) {
+              const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25;
+              const d = out.clone().multiplyScalar(Math.cos(el)).addScaledVector(UP, Math.sin(el));
+              const age = 1 - u;
+              const sz = leafSz * sizeMul * (isMain ? 0.55 + 0.6 * Math.sin(Math.PI * clamp(0.2 + age * 0.8, 0, 1)) : 0.5 + age * 0.45) * (0.9 + R(11, id) * 0.2) * (flowering && fy > 0.75 ? 0.75 : 1);
+              const idx = isMain ? (depth === 0 ? i : i + 3) : i + 2; // leaflet count rises with node number
+              leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8);
+            }
+            // the side branch in the leaf's axil
+            if (isMain && depth < 2 && !m8 && !scrog && i < n - 1 && brScale > 0.05) {
+              const bl = H * 0.55 * brScale * Math.pow(1 - fy, 0.85) * clamp(fy * 5, 0.12, 1) * (depth ? 0.55 : 1) * (lst ? 1.1 : 1) * (pruneL === 0 ? 1.1 : 1);
+              if (bl > 1.5 && fy >= bareBelow) {
+                const o2 = V(Math.cos(az + 0.3), 0, Math.sin(az + 0.3));
+                const S0 = P.clone().addScaledVector(o2, rHere * 0.4).addScaledVector(UP, rHere * 0.8);
+                let E, c;
+                if (lst) { E = S0.clone().addScaledVector(o2, bl * 0.9); E.y = Math.max(S0.y + bl * 0.3, H * 0.78); c = bez(S0, S0.clone().addScaledVector(o2, bl * 0.65), E.clone().addScaledVector(UP, -bl * 0.45), E); }
+                else {
+                  const ang = 0.62 + R(8, id) * 0.22 + 0.15 * (1 - fy) + droop * 0.15; // angle from vertical
+                  E = S0.clone().addScaledVector(o2, Math.sin(ang) * bl).addScaledVector(UP, Math.cos(ang) * bl + bl * 0.15);
+                  c = bez(S0, S0.clone().addScaledVector(o2, bl * 0.42).addScaledVector(UP, bl * 0.08), E.clone().addScaledVector(o2, -bl * 0.08).addScaledVector(UP, -bl * 0.3), E);
+                }
+                const bn = Math.max(1, Math.round(bl / (5 * sizeK + 2.5)));
+                axis(c, bn, Math.max(0.07, rHere * 0.5), 0.05, 0.62, false, depth + 1, az + Math.PI / 2);
+                tips.push({ c, main: false, frac: fy });
+              }
+            }
+          });
+        }
+        // the growing tip: a tight crown of young leaves, or a healed cut where it was topped
+        const tip = curve.getPoint(1), tt = curve.getTangent(1);
+        if (cut) {
+          knot(tip, r1 * 1.25);
+          const stub = tip.clone().addScaledVector(tt, r1 * 1.6);
+          B.add('stem', stemMat, null, tube([tip, stub], r1 * 0.85, r1 * 0.7, 7), ID, [0.82, 0.72, 0.52]);
+          const cap = new T.Matrix4().makeScale(r1 * 0.72, r1 * 0.25, r1 * 0.72); cap.setPosition(stub); B.add('stem', stemMat, null, lowSphere, cap, [0.7, 0.58, 0.4]);
+          return;
+        }
+        const nt = opp ? 4 : 3;
+        for (let k = 0; k < nt; k++) {
+          const az = az0 + k * (TAU / nt) + R(13, depth * 31 + k) * 0.4, d = V(Math.cos(az) * 0.5, 0.86, Math.sin(az) * 0.5);
+          leafAt(tip.clone().addScaledVector(tt, -0.3), d, leafSz * sizeMul * (k < 2 ? 0.42 : 0.28), k < 2 ? 2 : 1, 1, true);
+        }
+      }
+
+      const trunkTop = single ? H : splitH;
+      const wob = (k) => (R(70, k) - 0.5) * H * 0.03;
+      const trunk = bez(V(0, 0, 0), V(wob(1), trunkTop * 0.33, wob(2)), V(wob(3), trunkTop * 0.66, wob(4)), V(flop ? H * 0.12 : 0, trunkTop * (flop ? 0.92 : 1), 0));
+      const az0 = R(1, 1) * TAU;
+      if (single) {
+        let tc = trunk;
+        if (Tr.supercrop) { const k0 = trunk.getPoint(0.62), kd = V(Math.cos(az0), 0, Math.sin(az0)), k1 = k0.clone().addScaledVector(kd, H * 0.14).add(V(0, H * 0.02, 0)); tc = new T.CatmullRomCurve3([trunk.getPoint(0), trunk.getPoint(0.35), k0, k1, k1.clone().add(V(0, H * 0.24, 0)).addScaledVector(kd, H * 0.03)]); knot(k0, stemR * 0.7); }
+        axis(tc, nodes, stemR, stemR * 0.2, 1, true, 0, az0); tips.push({ c: tc, main: true, frac: 0, trunk: true });
+      }
+      else {
+        axis(trunk, Math.max(1, Math.round(nodes * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true);
+        const sp = trunk.getPoint(1).addScaledVector(trunk.getTangent(1), -stemR * 0.6), mn = Math.max(2, Math.round(nodes * (1 - splitH / H) * 0.8));
+        knot(sp, stemR * 0.95);
+        // training layouts vary from plant to plant: a star, a flat fan along one line, or a spiral
+        const lay = Math.floor(R(220, 1) * 3);
+        for (let m = 0; m < mains; m++) {
+          let az = m / mains * TAU + R(7, m) * 0.4 + az0, rr = width * 0.5 * (0.75 + R(8, m) * 0.25);
+          if ((lst || scrog) && lay === 1) { az = az0 + (m % 2) * Math.PI + (R(7, m) - 0.5) * 0.7; rr = width * 0.5 * (0.35 + 0.65 * (Math.floor(m / 2) + 1) / Math.ceil(mains / 2)); }
+          if ((lst || scrog) && lay === 2) { az = az0 + m * 2.39996; rr = width * 0.5 * (0.4 + 0.6 * Math.sqrt((m + 1) / mains)); }
+          if (!lst && !scrog && !m8) az += PH.br;
+          const ty = H * (scrog || lst || m8 ? 0.95 + (R(17, m) - 0.5) * 0.06 : 0.92 + R(18, m) * 0.08);
+          const tip = V(Math.cos(az) * rr, ty, Math.sin(az) * rr), oo = V(Math.cos(az), 0, Math.sin(az));
+          const c = lst || scrog ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.9).add(V(0, 1.5, 0)), V(tip.x, sp.y + (ty - sp.y) * 0.2, tip.z), tip)
+            : m8 ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.7).add(V(0, 1, 0)), V(tip.x, sp.y + (ty - sp.y) * 0.3, tip.z), tip)
+              : bez(sp, sp.clone().addScaledVector(oo, rr * 0.35).add(V(0, (ty - sp.y) * 0.3, 0)), V(tip.x, ty - (ty - sp.y) * 0.45, tip.z), tip);
+          let cc = c;
+          if (Tr.supercrop && R(230, m) < 0.6) { // bent over at a knuckle, the top grows back up
+            const k0 = c.getPoint(0.55), kd = V(Math.cos(az), 0, Math.sin(az));
+            const k1 = k0.clone().addScaledVector(kd, H * 0.12).add(V(0, H * 0.02, 0));
+            cc = new T.CatmullRomCurve3([c.getPoint(0), c.getPoint(0.3), k0, k1, k1.clone().add(V(0, H * 0.18, 0)).addScaledVector(kd, H * 0.03)]);
+            knot(k0, stemR * 0.62);
+          }
+          axis(cc, mn, stemR * 0.6, stemR * 0.16, 0.92, true, 1, az + Math.PI / 2);
+          tips.push({ c: cc, main: true, frac: 0 });
+        }
+      }
+    }
+
+    /* ---------- flowers and fruit ---------- */
+    if (blooming && (M.flower === 'cola' || M.flower === 'cone')) {
+      // A cola is a spear of stacked calyx clusters ("nugs"). Each cluster is a knot of teardrop calyxes,
+      // each calyx sprouting a pair of pistil hairs, with frosty sugar leaves poking out between clusters.
+      const share = Math.max(0.1, p.yieldMass), rip = clamp(tFlower, 0, 1.3), hop = M.flower === 'cone';
+      const calyx = hop ? mix([150, 200, 110], [196, 190, 110], clamp(rip - 0.8, 0, 1)) : mix([132, 178, 78], [170, 168, 104], clamp(rip - 0.65, 0, 1));
+      const calMat = solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }));
+      const pist = mix([248, 244, 230], [206, 98, 36], clamp((rip - 0.45) * 1.7, 0, 1));
+      const pistMat = solid('pist' + pist.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(pist), roughness: 0.6, vertexColors: true }));
+      const leafBase = window.RENDER ? RENDER.leafColor(S, p, 1, true) : M.leafColor;
+      const sugarCol = mix(leafBase, [214, 226, 200], clamp(0.15 + rip * 0.5, 0, 0.6)); // trichomes frost the sugar leaves
+      const bract = HI ? bractHi : bractLo;
+      tips.forEach((tp, j) => {
+        const w = tp.main ? 1 : clamp(1 - tp.frac * 1.1, 0.25, 0.75);
+        const len = clamp(Math.pow(share / tips.length, 0.42) * 7.5 * w * (tp.main ? 1.5 : 1) * (p.stage === 'stretch' ? 0.4 : 1), 1.5, H * 0.45);
+        const wid = clamp(len * 0.5, 1.8, 11);
+        const tip = tp.c.getPoint(1), dir = tp.c.getTangent(1).lerp(UP, 0.7).normalize();
+        const base = tip.clone().addScaledVector(dir, -len * 0.8);
+        const side0 = new T.Vector3().crossVectors(dir, V(0, 0, 1)); if (side0.lengthSq() < 1e-4) side0.set(1, 0, 0); side0.normalize();
+        const core = basis(base.clone().addScaledVector(dir, len * 0.5), dir, side0, 1, 1); core.scale(V(wid * 0.16, len * 0.46, wid * 0.16));
+        B.add('calyx', calMat, null, sphere, core, [0.32, 0.38, 0.28]);
+        // calyxes cover the whole spear on a phyllotaxis spiral; low-frequency lumps make the "nugs"
+        const br = clamp(wid * 0.085, 0.24, 0.5);
+        const prof = t => Math.pow(Math.sin(Math.PI * (0.06 + t * 0.86)), 0.5) * (1 - t * 0.4);
+        const N = Math.round(clamp(2 * Math.PI * wid * 0.32 * len / (br * br * 2.6), 16, HI ? 900 : 260));
+        const ph = R(91, j) * TAU;
+        for (let b = 0; b < N; b++) {
+          const id = j * 7919 + b, t = (b + 0.5) / N, az = b * 2.39996 + ph;
+          const radial = side0.clone().applyAxisAngle(dir, az);
+          const lump = 0.72 + 0.38 * (0.5 + 0.5 * Math.sin(az * 3 + t * 19 + ph)) * (0.5 + 0.5 * Math.sin(az * 2 - t * 11 + j));
+          const rw = wid * 0.5 * prof(t) * lump;
+          const C = base.clone().addScaledVector(dir, t * len).addScaledVector(radial, rw * 0.82);
+          const bd = radial.clone().multiplyScalar(0.72).addScaledVector(dir, 0.7).add(V((R(85, id) - 0.5) * 0.4, (R(86, id) - 0.5) * 0.3, (R(87, id) - 0.5) * 0.4)).normalize();
+          const r = br * (0.75 + R(88, id) * 0.55) * (hop ? 1.4 : 1);
+          const m = basis(C, bd, radial, 1, 1);
+          m.scale(hop ? V(r * 1.1, r * 0.9, r * 0.35) : V(r * 0.7, r * 1.25, r * 0.7));
+          const v = (0.78 + R(89, id) * 0.34) * (GP && GP.colour === 'frosty' && rip > 0.5 ? 1.12 : 1), pur = Math.min(1, (sym.cold || 0) * 0.5 + (R(60, j) < 0.12 ? 0.25 : 0) + (GP && GP.colour === 'purple' ? clamp((rip - 0.5) * 2.2, 0, 1) * (0.7 + (sym.cold || 0) * 0.5) : 0));
+          B.add('calyx', calMat, null, hop ? lowSphere : bract, m, [v * (1 + pur * 0.1), v * (0.96 + R(92, id) * 0.08) * (1 - pur * 0.4), v * 0.94 * (1 + pur * 0.2)]);
+          if (!hop && R(93, id) < (HI ? 0.5 : 0.25)) { // pistil hairs, white then orange and curled in
+            const curl = clamp((rip - 0.4) * 1.5, 0, 1);
+            for (let h = 0; h < (HI ? 2 : 1); h++) {
+              const sd = new T.Vector3().crossVectors(bd, dir).normalize().multiplyScalar(h ? 0.3 : -0.3);
+              const a0 = C.clone().addScaledVector(bd, r * 1.1);
+              const L = (r * 1.5 + 0.3) * (1 - curl * 0.35);
+              const a1 = a0.clone().addScaledVector(bd, L * 0.55).addScaledVector(sd, L * 0.4).addScaledVector(dir, L * 0.2);
+              const a2 = a1.clone().addScaledVector(bd, L * 0.45 * (1 - curl)).addScaledVector(sd, L * 0.3).addScaledVector(dir, -L * curl * 0.5);
+              B.add('pist', pistMat, null, tube([a0, a1, a2], 0.03, 0.016, 3), ID, [1, 1, 1]);
+            }
+          }
+          if (rip > 0.15) for (let fq = 0; fq < Math.round((HI ? 2 : 1) + rip * (HI ? 4 : 1.5)); fq++) {
+            const fz = C.clone().addScaledVector(bd, r * (0.3 + R(94, id * 9 + fq) * 0.9)).add(V((R(54, id * 9 + fq) - 0.5) * r, (R(55, id * 9 + fq) - 0.5) * r, (R(56, id * 9 + fq) - 0.5) * r));
+            B.dot(fz, mix([1, 1, 1], [1, 0.72, 0.4], clamp((rip - 0.85) * 2, 0, 0.6) * R(59, id * 9 + fq)));
+          }
+          if (!hop && t < 0.93 && b % Math.max(6, Math.round(N / (HI ? 14 : 8))) === 3) { // sugar leaves poke out between calyxes
+            colOver = sugarCol;
+            blade('sugar', C.clone().addScaledVector(radial, -r), radial.clone().multiplyScalar(0.8).addScaledVector(dir, 0.6), dir, br * (4 + R(95, id) * 3), 1, true, 0.35, 0.35, 0, { frac: 1, kind: 'bud' });
+            colOver = null;
+          }
+        }
+      });
+    }
+    if (blooming && S.lifecycle === 'fruiting' && M.fruit) {
+      const F = GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit';
+      const unitG = clamp(0.35 * Math.pow(F.size, 2.3), 0.4, 2500);
+      const count = fruiting ? clamp(Math.round(p.yieldMass * S.yield.fresh / unitG), 1, F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
+      const hangs = !/daisy|spikelet|capsule/.test(F.shape);
+      const flowerCol = S.id.includes('tomato') ? [242, 212, 60] : S.family === 'Cucurbitaceae' ? [244, 196, 48] : S.id.includes('eggplant') ? [169, 139, 214] : [244, 242, 234];
+      const branches = tips.filter(t => !t.trunk), pool = branches.length ? branches : tips;
+      // fruiting sites: nodes along branches (or the stem on a single-stem plant)
+      const site = (i, minY) => {
+        const trunk = S.family === 'Cucurbitaceae' && tips.find(x => x.trunk);
+        const tp = trunk || pool[i % pool.length];
+        let t = trunk ? 0.3 + ((i * 0.618 + 0.2) % 1) * 0.55 : tp.trunk ? 0.4 + R(14, i) * 0.5 : 0.45 + R(14, i) * 0.5;
+        let P = tp.c.getPoint(t);
+        if (P.y < minY) { t = 0.95; P = tp.c.getPoint(t); } // hang high enough to clear the soil
+        const tan = tp.c.getTangent(t);
+        let out = V(P.x, 0, P.z); if (trunk || out.lengthSq() < 0.5) out = V(Math.cos(i * 2.4), 0, Math.sin(i * 2.4)); out.normalize();
+        return { P, tan, out, tp };
+      };
+      const truss = S.id.includes('tomato') && fruiting;
+      const perTruss = truss ? clamp(Math.round(4 + R(30, 1) * 3), 3, 8) : 1;
+      const fruitAt = (Ctop, i, size, rip) => {
+        let c = fruitColor(F, fruiting ? rip : 0.05);
+        if (MU.has('striped') && fruiting && rip > 0.6 && i % 2) c = mix(c, [250, 190, 50], 0.5);
+        const fas = MU.has('fasciated') && i < 2, twin = MU.has('conjoined') && i % 5 === 1;
+        const key = 'fruit' + c.map(v => (v / 8) | 0).join();
+        const fmat = solid(key, () => new T.MeshPhysicalMaterial({ color: col3(c), roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.2, vertexColors: true }));
+        const g = fruitGeo(F.shape); if (!g.boundingBox) g.computeBoundingBox();
+        const flip = /long|cuke|bean|banana|cacao/.test(F.shape); // narrow tip hangs down
+        const top = flip ? -g.boundingBox.min.y : g.boundingBox.max.y;
+        const m = new T.Matrix4().makeRotationFromEuler(new T.Euler((flip ? Math.PI : 0) + (R(20, i) - 0.5) * 0.35, R(21, i) * TAU, (R(22, i) - 0.5) * 0.35));
+        if (fas) { size *= 1.7; m.scale(V(size * 1.3, size * 0.78, size * 1.15)); } else m.scale(V(size, size, size)); m.setPosition(Ctop.clone().add(V(0, -top * size, 0)));
+        B.add(key, fmat, null, g, m, [1, 1, 1]);
+        if (twin) { const m2 = m.clone(); m2.setPosition(Ctop.clone().add(V(size * 0.62, -top * size * 1.05, size * 0.2))); B.add(key, fmat, null, g, m2, [0.95, 0.95, 0.95]); }
+        const C = Ctop.clone().add(V(0, -top * size * 0.5, 0));
+        if (F.shape === 'spikyball') for (let k = 0; k < 40; k++) { const a = R(25, k) * TAU, b = Math.acos(2 * R(26, k) - 1), n0 = V(Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)); const a0 = C.clone().addScaledVector(n0, size * 0.85); B.add(key, fmat, null, tube([a0, a0.clone().addScaledVector(n0, size * 0.3), a0.clone().addScaledVector(n0, size * 0.45).add(V(0, size * 0.12, 0))], size * 0.05, size * 0.01, 3), ID, [1, 1, 1]); }
+        const cm = solid('fcalyx', () => new T.MeshStandardMaterial({ color: col3([66, 108, 44]), roughness: 0.6, side: T.DoubleSide, vertexColors: true }));
+        for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + i; B.add('fcalyx', cm, null, leafGeo(0.35, 0.15, 0.35, 0), basis(Ctop.clone().add(V(0, -size * 0.08, 0)), V(Math.cos(a), -0.35, Math.sin(a)), UP, size * 0.45, 1), [1, 1, 1]); }
+      };
+      let made = 0;
+      for (let i = 0; made < count && pool.length && i < 60; i++) {
+        const rip = clamp(p.ripe * (0.75 + R(16, i) * 0.5), 0, 1.2);
+        if (F.shape === 'daisy' || F.shape === 'spikelet') {
+          const tp = pool[i % pool.length];
+          const top = tp.c.getPoint(1).add(V((R(15, i) - 0.5) * 3, 1.5 + R(19, i) * 2, (R(23, i) - 0.5) * 3));
+          B.add('stem', stemMat, null, tube([tp.c.getPoint(0.85), top.clone().add(V(0, -1, 0)), top], 0.12, 0.08, 4), ID, [1, 1, 1]);
+          const pc = (GP && GP.petal) || F.color || [240, 240, 236], open = fruiting ? clamp(0.4 + p.ripe * 0.6, 0, 1) : 0.3;
+          if (F.shape === 'daisy') {
+            const pm = solid('petal' + pc.join(), () => new T.MeshStandardMaterial({ color: col3(pc), roughness: 0.55, side: T.DoubleSide, vertexColors: true }));
+            const sz = (F.size || 2) * 0.5;
+            for (let k = 0; k < 16; k++) { const a = k / 16 * TAU + i; B.add('petal' + pc.join(), pm, null, leafGeo(0.28, 0.15, -0.1 + (1 - open) * 0.6, 0), basis(top, V(Math.cos(a), 0.15 + (1 - open) * 1.4, Math.sin(a)), UP, sz, 1), [1, 1, 1]); }
+            const cm = solid('dcenter', () => new T.MeshStandardMaterial({ color: col3([214, 160, 40]), roughness: 0.8, vertexColors: true }));
+            const m = new T.Matrix4().makeScale(sz * 0.35, sz * 0.22, sz * 0.35); m.setPosition(top); B.add('dcenter', cm, null, sphere, m, [1, 1, 1]);
+          } else {
+            const lm = solid('spk' + pc.join(), () => new T.MeshStandardMaterial({ color: col3(pc), roughness: 0.6, vertexColors: true }));
+            for (let k = 0; k < 14; k++) { const m = new T.Matrix4().makeScale(0.22, 0.3, 0.22); m.setPosition(top.x + Math.cos(k * 2.4) * 0.3, top.y + k * 0.42, top.z + Math.sin(k * 2.4) * 0.3); B.add('spk' + pc.join(), lm, null, lowSphere, m, [0.9 + R(24, k) * 0.2, 1, 1]); }
+          }
+          made++; continue;
+        }
+        let size = F.size * (fruiting ? 0.45 + Math.min(1, p.ripe) * 0.55 : 0.6) * 0.5;
+        if (F.shape === 'cuke') size *= 0.72; // the cuke mesh is 2.8 long: keep fruit at its real length
+        const longF = /long|cuke|bean|banana|cacao/.test(F.shape) ? 2.6 : 2;
+        const st = site(i, size * longF + 2);
+        if (hangs && st.P.y < size * longF + 2) size = Math.max(0.4, (st.P.y - 2) / longF);
+        if (!fruiting && hangs) { // open flowers nodding on short stalks
+          const fm = solid('flw' + flowerCol.join(), () => new T.MeshStandardMaterial({ color: col3(flowerCol), roughness: 0.5, side: T.DoubleSide, vertexColors: true }));
+          const O = st.P.clone().addScaledVector(st.out, 1.5).add(V(0, -0.8, 0));
+          B.add('stem', stemMat, null, tube([st.P, st.P.clone().addScaledVector(st.out, 1).add(V(0, 0.2, 0)), O], 0.06, 0.04, 3), ID, [1, 1, 1]);
+          for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + i, m = basis(O, V(Math.cos(a), -0.55, Math.sin(a)), UP, 1.0, 1); B.add('flw' + flowerCol.join(), fm, null, leafGeo(0.55, 0.1, -0.15, 0), m, [1, 1, 1]); }
+          made++; continue;
+        }
+        if (truss) { // a zig-zag truss arching out and down, fruit on short pedicels
+          const n = Math.min(perTruss, count - made), L = 2.5 + n * size * 1.1;
+          const A = st.P, Bp = A.clone().addScaledVector(st.out, L * 0.45).add(V(0, L * 0.12, 0)), Cp = A.clone().addScaledVector(st.out, L * 0.85).add(V(0, -L * 0.25, 0)), Dp = A.clone().addScaledVector(st.out, L).add(V(0, -L * 0.55, 0));
+          const tc = bez(A, Bp, Cp, Dp);
+          B.add('stem', stemMat, null, tube(tc.getPoints(10), 0.16, 0.08, 5), ID, [1, 1, 1]);
+          const sd = new T.Vector3().crossVectors(st.out, UP).normalize();
+          for (let k = 0; k < n; k++) {
+            const q = tc.getPoint(0.35 + 0.65 * (k / Math.max(1, n - 1))), off = sd.clone().multiplyScalar((k % 2 ? 1 : -1) * size * 0.9);
+            const ped = q.clone().add(off).add(V(0, -0.8, 0));
+            B.add('stem', stemMat, null, tube([q, q.clone().add(off.clone().multiplyScalar(0.6)), ped], 0.06, 0.05, 3), ID, [1, 1, 1]);
+            fruitAt(ped, made * 7 + k, size * (0.85 + R(27, made + k) * 0.3), clamp(rip + (n - k) * 0.06 - 0.15, 0, 1.2)); // the truss ripens from its base
+          }
+          made += n; continue;
+        }
+        if (hangs) {
+          const reach = S.family === 'Cucurbitaceae' ? 2.6 + size * 0.22 : 0.6 + size * 0.2;
+          const ped = st.P.clone().addScaledVector(st.out, reach).add(V(0, -1.2 - size * 0.15, 0));
+          B.add('stem', stemMat, null, tube([st.P, st.P.clone().addScaledVector(st.out, reach * 0.8).add(V(0, 0.4, 0)), ped], Math.max(0.1, size * 0.06), Math.max(0.08, size * 0.05), 4), ID, [1, 1, 1]);
+          fruitAt(ped, i, size, rip);
+        } else fruitAt(st.tp.c.getPoint(1).add(V(0, size * 1.6, 0)), i, size, rip);
+        made++;
+      }
+    }
+    if (blooming && M.flower === 'spike') {
+      const fm = solid('spike', () => new T.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.5, vertexColors: true }));
+      tips.forEach((tp, j) => { const tip = tp.c.getPoint(1); for (let k = 0; k < 10; k++) { const m = new T.Matrix4().makeScale(0.22, 0.16, 0.22); m.setPosition(tip.x + Math.cos(k * 2.4) * 0.45, tip.y + k * 0.6, tip.z + Math.sin(k * 2.4) * 0.45); B.add('spike', fm, null, sphere, m, [1, 1, 1]); } });
+    }
+    if (M.root && p.yieldMass > 0.3) {
+      const Rt = M.root, rr = clamp(Math.pow(p.yieldMass / S.photo.harvestMass, 0.5), 0.2, 1.4) * Rt.size * 0.5;
+      const rm = solid('root' + Rt.color.join(), () => new T.MeshStandardMaterial({ color: col3(Rt.color), roughness: 0.55, vertexColors: true }));
+      const m = new T.Matrix4().makeScale(rr, rr * (Rt.shape === 'bulb' ? 0.8 : 0.5), rr); m.setPosition(0, 0, 0);
+      B.add('root', rm, null, sphere, m, [1, 1, 1]);
+    }
+    if (p.train && p.train.staked && !M.tree) {
+      const bam = solid('bamboo', () => new T.MeshStandardMaterial({ color: col3([196, 172, 118]), roughness: 0.55 }));
+      const sh = Math.max(20, H * 0.95), sx = Math.max(1.6, H * 0.03);
+      const sg = new T.CylinderGeometry(0.45, 0.55, sh + 6, 10); sg.translate(sx, sh / 2 - 6, -sx * 0.4); B.add('post', bam, null, sg, ID, [1, 1, 1]);
+      const tie = solid('tie', () => new T.MeshStandardMaterial({ color: col3([60, 140, 70]), roughness: 0.6 }));
+      for (const f of [0.35, 0.6, 0.85]) { const tg = new T.TorusGeometry(sx * 0.7, 0.18, 6, 16); tg.rotateX(Math.PI / 2); tg.translate(sx * 0.45, sh * f, -sx * 0.2); B.add('post', tie, null, tg, ID, [1, 1, 1]); }
+    }
+    const grp = B.toGroup();
+    grp.userData.H = H;
+    return grp;
+  }
+
+  /* ---------- lighting rig ---------- */
+  function rig(scene) {
+    const hemi = new T.HemisphereLight(0xe4eeff, 0x1c1810, 0.55); scene.add(hemi);
+    const key = new T.DirectionalLight(0xfff3e2, 2.0); key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.04; key.shadow.radius = 4;
+    scene.add(key, key.target);
+    const rim = new T.DirectionalLight(0xd2e8ff, 0.9); scene.add(rim, rim.target);
+    const fill = new T.DirectionalLight(0xfff8f0, 0.22); scene.add(fill, fill.target);
+    return { hemi, key, rim, fill, aim(c, r) {
+      key.position.set(c.x + r * 0.35, c.y + r * 2.4, c.z + r * 1.0); key.target.position.copy(c);
+      const sc = key.shadow.camera; sc.left = -r * 1.4; sc.right = r * 1.4; sc.top = r * 1.4; sc.bottom = -r * 1.4; sc.near = 0.1; sc.far = r * 8; sc.updateProjectionMatrix();
+      rim.position.set(c.x - r * 1.2, c.y + r * 0.9, c.z - r * 1.6); rim.target.position.copy(c);
+      fill.position.set(c.x + r * 1.4, c.y + r * 0.2, c.z + r * 1.6); fill.target.position.copy(c);
+    } };
+  }
+  const scene = new T.Scene();
+  const lights = rig(scene);
+  const ocam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 6000);
+  const PITCH = 0.2;
+
+  function disposeGroup(grp) { grp.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
+
+  /* Render a plant into a canvas sized like the flat sprite. Base of the stem sits at (w/2, h - padB). */
+  const out2d = document.createElement('canvas');
+  function sprite(p, S, s, dpr, w, h, padB) {
+    const grp = build(p, S);
+    grp.traverse(o => { if (o.isPoints) { o.material.size = clamp(0.09 * s * dpr, 1, 3); o.material.sizeAttenuation = false; } });
+    scene.add(grp);
+    const bb = new T.Box3().setFromObject(grp), c = bb.getCenter(new T.Vector3()), r = Math.max(4, bb.getSize(new T.Vector3()).length() * 0.5);
+    lights.aim(c, r);
+    ocam.position.set(0, Math.sin(PITCH) * 2000, Math.cos(PITCH) * 2000); ocam.lookAt(0, 0, 0);
+    ocam.left = -w / 2 / s; ocam.right = w / 2 / s; ocam.bottom = -padB / s; ocam.top = (h - padB) / s; ocam.updateProjectionMatrix();
+    const W = Math.min(4096, Math.round(w * dpr)), Hh = Math.min(4096, Math.round(h * dpr));
+    R.setPixelRatio(1); R.setSize(W, Hh, false);
+    R.render(scene, ocam);
+    scene.remove(grp); disposeGroup(grp);
+    out2d.width = W; out2d.height = Hh;
+    out2d.getContext('2d').drawImage(R.domElement, 0, 0);
+    return out2d;
+  }
+
+  /* ---------- Inspect: full-screen, orbit, zoom, tap a leaf ---------- */
+  let IR = null, iscene, ilights, icam, igrp, ipot, state = null, raf = 0;
+  function feltTex() {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
+    const bv = document.createElement('canvas'); bv.width = 512; bv.height = 256; const b = bv.getContext('2d');
+    g.fillStyle = '#2b2c2d'; g.fillRect(0, 0, 512, 256); b.fillStyle = '#808080'; b.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 26000; i++) { // matted fibres
+      const x = hash(i, 1) * 512, y = hash(i, 2) * 256, a = hash(i, 3) * TAU, l = 2 + hash(i, 4) * 6, v = 28 + hash(i, 5) * 46;
+      g.strokeStyle = `rgba(${v},${v},${v + 2},0.55)`; g.lineWidth = 0.7; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+      const bb = 100 + hash(i, 6) * 80; b.strokeStyle = `rgba(${bb},${bb},${bb},0.5)`; b.lineWidth = 0.8; b.beginPath(); b.moveTo(x, y); b.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); b.stroke();
+    }
+    for (let k = 0; k < 9; k++) { // soft vertical creases
+      const x = hash(k, 7) * 512, w = 6 + hash(k, 8) * 14;
+      const gr = g.createLinearGradient(x - w, 0, x + w, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x - w, 0, w * 2, 256);
+      const br = b.createLinearGradient(x - w, 0, x + w, 0); br.addColorStop(0, 'rgba(128,128,128,0)'); br.addColorStop(0.5, 'rgba(40,40,40,0.6)'); br.addColorStop(1, 'rgba(128,128,128,0)');
+      b.fillStyle = br; b.fillRect(x - w, 0, w * 2, 256);
+    }
+    // stitched seam just under the rolled rim
+    g.strokeStyle = 'rgba(150,150,145,0.75)'; g.lineWidth = 1.6; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, 30); g.lineTo(512, 30); g.stroke(); g.setLineDash([]);
+    const t = new T.CanvasTexture(cv); t.wrapS = T.RepeatWrapping; t.repeat.set(3, 1); t.encoding = T.sRGBEncoding; t.anisotropy = 4;
+    const bt = new T.CanvasTexture(bv); bt.wrapS = T.RepeatWrapping; bt.repeat.set(3, 1);
+    return { t, bt };
+  }
+  let feltCache = null;
+  function potMesh(p, noFloor) {
+    const grp = new T.Group();
+    const potH = (window.SIM && SIM.potH ? SIM.potH(p) : 25), rad = Math.max(8, potH * 0.62);
+    const felt = feltCache || (feltCache = feltTex());
+    const fm = new T.MeshStandardMaterial({ map: felt.t, bumpMap: felt.bt, bumpScale: 2.5, roughness: 1, color: col3([200, 200, 200]) });
+    // fabric bag: soft belly, slight sag, a rolled lip folding over the top
+    const pts = [];
+    for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new T.Vector2(rad * (0.95 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.15)) - 0.02 * t), -potH + t * (potH - 1.6))); }
+    for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + i / 8 * Math.PI * 1.15; pts.push(new T.Vector2(rad * 0.97 + 0.8 + Math.cos(a) * 0.8, -0.8 + Math.sin(a) * 0.8)); }
+    pts.push(new T.Vector2(rad * 0.94, -2.8));
+    const lg = new T.LatheGeometry(pts, 64), P = lg.attributes.position;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), a = Math.atan2(z, x), y = P.getY(i), k = 1 + 0.018 * Math.sin(a * 7 + y * 0.3) + 0.012 * Math.sin(a * 13); P.setX(i, x * k); P.setZ(i, z * k); }
+    lg.computeVertexNormals();
+    const body = new T.Mesh(lg, fm); body.castShadow = body.receiveShadow = true; grp.add(body);
+    // webbing handles
+    const hm = new T.MeshStandardMaterial({ color: col3([34, 34, 36]), roughness: 0.9 });
+    for (const sd of [-1, 1]) {
+      const hc = new T.CatmullRomCurve3([V(sd * rad * 0.98, -3.2, -3.5), V(sd * (rad + 2.2), -1.4, -2.6), V(sd * (rad + 2.8), -0.6, 0), V(sd * (rad + 2.2), -1.4, 2.6), V(sd * rad * 0.98, -3.2, 3.5)]);
+      const hg = new T.TubeGeometry(hc, 24, 0.5, 6, false), hp = hg.attributes.position;
+      for (let i = 0; i < hp.count; i++) hp.setY(i, hp.getY(i)); // keep
+      const h = new T.Mesh(hg, hm); h.scale.set(1, 1, 1); h.castShadow = true; grp.add(h);
+    }
+    // living soil / coco: crumbly, damp, with perlite
+    const sc = document.createElement('canvas'); sc.width = sc.height = 512; const sg = sc.getContext('2d');
+    const wf = p.rz && p.rz.cap ? p.rz.water / p.rz.cap : 0.5;
+    const soil = p.mk === 'soil' ? mix([92, 70, 50], [42, 31, 23], wf) : p.mk === 'hydro' ? [150, 80, 52] : mix([118, 78, 50], [62, 38, 25], wf);
+    sg.fillStyle = css(soil); sg.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 14000; i++) { const r = 0.6 + hash(i, 8) * 2.6; sg.fillStyle = css(shade(soil, (hash(i, 5) - 0.55) * 0.6), 0.85); sg.beginPath(); sg.arc(hash(i, 6) * 512, hash(i, 7) * 512, r, 0, TAU); sg.fill(); }
+    if (p.mk === 'coco') for (let i = 0; i < 900; i++) { const x = hash(i, 20) * 512, y = hash(i, 21) * 512, a = hash(i, 22) * TAU, l = 4 + hash(i, 23) * 9; sg.strokeStyle = css(shade(soil, 0.15), 0.6); sg.lineWidth = 0.8; sg.beginPath(); sg.moveTo(x, y); sg.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); sg.stroke(); }
+    if (p.mk !== 'hydro') for (let i = 0; i < 160; i++) { const x = hash(i, 10) * 512, y = hash(i, 11) * 512, r = 1.6 + hash(i, 12) * 3; sg.fillStyle = 'rgba(238,236,228,0.95)'; sg.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, rr = r * (0.7 + hash(i * 6 + k, 13) * 0.5); sg.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } sg.fill(); sg.fillStyle = 'rgba(0,0,0,0.25)'; sg.beginPath(); sg.arc(x + r * 0.3, y + r * 0.4, r * 0.5, 0, TAU); sg.fill(); }
+    if (p.mk === 'hydro') for (let i = 0; i < 260; i++) { // expanded clay pebbles
+      const x = hash(i, 30) * 512, y = hash(i, 31) * 512, r = 9 + hash(i, 32) * 9, c = shade([150, 78, 48], (hash(i, 33) - 0.5) * 0.3);
+      const gr = sg.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r); gr.addColorStop(0, css(shade(c, 0.25))); gr.addColorStop(0.7, css(c)); gr.addColorStop(1, css(shade(c, -0.5)));
+      sg.fillStyle = gr; sg.beginPath(); sg.ellipse(x, y, r, r * (0.8 + hash(i, 34) * 0.2), hash(i, 35) * 3, 0, TAU); sg.fill();
+    }
+    const st = new T.CanvasTexture(sc); st.encoding = T.sRGBEncoding; st.anisotropy = 4;
+    const sgeo = new T.CircleGeometry(rad * 0.95, 64, 0, TAU), sp = sgeo.attributes.position;
+    for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i); sp.setZ(i, (hash(Math.round(x * 3) + 500, Math.round(y * 3) + 500) - 0.5) * 0.5 + 0.4 * Math.sin(x * 0.4) * Math.cos(y * 0.5)); }
+    sgeo.computeVertexNormals();
+    const soilM = new T.Mesh(sgeo, new T.MeshStandardMaterial({ map: st, roughness: 0.97, metalness: 0, color: col3([150, 150, 150]) }));
+    soilM.rotation.x = -Math.PI / 2; soilM.position.y = -2.2; soilM.receiveShadow = true; grp.add(soilM);
+    const floor = new T.Mesh(new T.CircleGeometry(260, 64), new T.MeshLambertMaterial({ color: col3([16, 17, 19]) }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -potH; floor.receiveShadow = true; if (!noFloor) grp.add(floor);
+    return grp;
+  }
+  function inspectOpen(host, p, S, onPick) {
+    if (!IR) {
+      try { IR = new T.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { return false; }
+      setupRenderer(IR); IR.setClearColor(0x0b0d0f, 1);
+      iscene = new T.Scene(); iscene.fog = new T.Fog(0x0b0d0f, 250, 700);
+      ilights = rig(iscene);
+      icam = new T.PerspectiveCamera(35, 1, 1, 3000);
+    }
+    host.appendChild(IR.domElement);
+    IR.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
+    state = { p, S, host, onPick, yaw: 0.5, pitch: 0.28, dist: 0, target: V(0, 0, 0), key: '', pointers: new Map(), moved: 0, ptsDist: 0, anim: null };
+    rebuildInspect(true);
+    bindInput(IR.domElement);
+    const loop = () => { raf = requestAnimationFrame(loop); if (!state) return; stepInspect(); };
+    cancelAnimationFrame(raf); loop();
+    return true;
+  }
+  function rebuildInspect(reset) {
+    const { p, S } = state;
+    if (igrp) { iscene.remove(igrp); disposeGroup(igrp); }
+    if (ipot) { iscene.remove(ipot); }
+    igrp = build(p, S, { hi: true }); iscene.add(igrp);
+    ipot = potMesh(p); iscene.add(ipot);
+    const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(10, bb.getSize(new T.Vector3()).length() * 0.5);
+    ilights.aim(c, r * 1.2);
+    if (reset) { state.target.copy(c); state.dist = r * 2.9; state.home = { t: c.clone(), d: r * 2.9 }; state.minD = 6; state.maxD = r * 6; }
+  }
+  function stepInspect() {
+    const s = state, el = IR.domElement, w = el.clientWidth || 300, h = el.clientHeight || 300;
+    if (el.width !== Math.round(w * Math.min(2, devicePixelRatio)) || el.height !== Math.round(h * Math.min(2, devicePixelRatio))) { IR.setPixelRatio(Math.min(2, devicePixelRatio)); IR.setSize(w, h, false); icam.aspect = w / h; icam.updateProjectionMatrix(); }
+    if (s.anim) { s.anim.k += 0.06; const k = Math.min(1, s.anim.k), e = 1 - Math.pow(1 - k, 3); s.target.lerpVectors(s.anim.t0, s.anim.t1, e); s.dist = lerp(s.anim.d0, s.anim.d1, e); if (s.anim.y1 != null) { s.yaw = lerp(s.anim.y0, s.anim.y1, e); s.pitch = lerp(s.anim.p0, s.anim.p1, e); } if (k >= 1) s.anim = null; }
+    s.pitch = clamp(s.pitch, -0.1, 1.35);
+    const cp = Math.cos(s.pitch);
+    icam.position.set(s.target.x + Math.sin(s.yaw) * cp * s.dist, s.target.y + Math.sin(s.pitch) * s.dist, s.target.z + Math.cos(s.yaw) * cp * s.dist);
+    icam.lookAt(s.target);
+    WIND.t.value = performance.now() / 1000; WIND.amp.value = 1;
+    IR.render(iscene, icam);
+  }
+  function flyTo(t1, d1) { state.anim = { k: 0, t0: state.target.clone(), t1, d0: state.dist, d1 }; }
+  function bindInput(el) {
+    if (el._bound) return; el._bound = true;
+    el.addEventListener('pointerdown', e => { if (!state) return; el.setPointerCapture(e.pointerId); state.pointers.set(e.pointerId, [e.clientX, e.clientY]); state.moved = 0; state.down = [e.clientX, e.clientY, performance.now()]; if (state.pointers.size === 2) { const [a, b] = [...state.pointers.values()]; state.ptsDist = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    el.addEventListener('pointermove', e => {
+      if (!state || !state.pointers.has(e.pointerId)) return;
+      const prev = state.pointers.get(e.pointerId), dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+      state.pointers.set(e.pointerId, [e.clientX, e.clientY]); state.moved += Math.abs(dx) + Math.abs(dy);
+      if (state.pointers.size === 1) { state.yaw -= dx * 0.008; state.pitch += dy * 0.006; state.anim = null; }
+      else if (state.pointers.size === 2) { const [a, b] = [...state.pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (state.ptsDist) state.dist = clamp(state.dist * state.ptsDist / d, state.minD, state.maxD); state.ptsDist = d; state.anim = null; }
+    });
+    const up = e => {
+      if (!state) return;
+      const was = state.pointers.size; state.pointers.delete(e.pointerId);
+      if (was === 1 && state.moved < 8 && state.down && performance.now() - state.down[2] < 400) pick(e);
+    };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', e => { if (!state) return; e.preventDefault(); state.dist = clamp(state.dist * Math.exp(e.deltaY * 0.0012), state.minD, state.maxD); state.anim = null; }, { passive: false });
+    el.addEventListener('dblclick', () => { if (state && state.home) flyTo(state.home.t.clone(), state.home.d); });
+  }
+  const ray = new T.Raycaster();
+  function pick(e) {
+    const el = IR.domElement, r = el.getBoundingClientRect();
+    ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, icam);
+    const hits = ray.intersectObjects(igrp.children, false);
+    for (const h of hits) {
+      // respect the alpha cut-out of leaf textures
+      const m = h.object.material;
+      if (m.map && h.uv && m.map.image) { const img = m.map.image, px = Math.floor(h.uv.x * img.width), py = Math.floor((1 - h.uv.y) * img.height); try { if (img.getContext('2d').getImageData(px, py, 1, 1).data[3] < 110) continue; } catch (err) { /* ignore */ } }
+      const it = (h.object.userData.items || []).find(q => h.faceIndex >= q.t0 && h.faceIndex < q.t1);
+      flyTo(h.point.clone(), Math.max(state.minD * 2, Math.min(state.dist, 28)));
+      if (state.onPick) state.onPick(it ? it.info : { kind: 'stem' }, h.point);
+      return;
+    }
+    if (state.onPick) state.onPick(null);
+  }
+  function inspectUpdate(p) { if (!state) return; state.p = p; rebuildInspect(false); }
+  function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
+  function inspectHome() { if (state && state.home) flyTo(state.home.t.clone(), state.home.d); }
+
+  // camera control for scripted views: dist is a fraction of the home distance, ty a fraction of plant height
+  function inspectView(yaw, pitch, dist, ty, animate) {
+    if (!state) return; const t1 = V(state.home.t.x, (igrp.userData.H || 30) * ty, state.home.t.z), d1 = state.home.d * dist;
+    if (!animate) { state.anim = null; state.yaw = yaw; state.pitch = pitch; state.dist = d1; state.target.copy(t1); return; }
+    state.anim = { k: 0, t0: state.target.clone(), t1, d0: state.dist, d1, y0: state.yaw, y1: yaw, p0: state.pitch, p1: pitch };
+  }
+
+  /* ---------- the grow room itself, in 3D ----------
+   * The whole tent (reflective walls, frame, LED fixtures with their own spotlights, fan, filter,
+   * ducting, gear, fabric pots and the plants) is a real lit scene. It renders only when something
+   * changes and is drawn into the 2D canvas, which keeps the HUD overlays working unchanged. */
+  let RR = null, rscene = null, rcam = null, rstat = null, rdyn = null, roomKeyS = '', roomKeyD = '', envRT = null;
+  const rplants = new Map(); let rLastBuild = 0, rCam = null, rNeed = true, rDims = '';
+  const rOut = document.createElement('canvas');
+  let mylarMat = null, frameMat = null, blackMat = null, alMat = null, darkMat = null, whiteMat = null;
+  function mylarTextures() {
+    const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d');
+    const bv = document.createElement('canvas'); bv.width = bv.height = N; const b = bv.getContext('2d');
+    g.fillStyle = '#c3c8cc'; g.fillRect(0, 0, N, N); b.fillStyle = '#808080'; b.fillRect(0, 0, N, N);
+    // diamond-embossed film
+    const dd = 16;
+    for (let y = 0; y < N; y += dd) for (let x = 0; x < N; x += dd) {
+      const ox = (y / dd) % 2 ? dd / 2 : 0, cx = x + ox, cy = y;
+      b.fillStyle = `rgb(${150 + hash(x, y) * 30 | 0},${150 + hash(x, y) * 30 | 0},${150 + hash(x, y) * 30 | 0})`;
+      b.beginPath(); b.moveTo(cx, cy - dd * 0.45); b.lineTo(cx + dd * 0.45, cy); b.lineTo(cx, cy + dd * 0.45); b.lineTo(cx - dd * 0.45, cy); b.closePath(); b.fill();
+    }
+    // big soft creases where the film hangs
+    for (let i = 0; i < 26; i++) {
+      const x = hash(i, 1) * N, w = 6 + hash(i, 2) * 30, a = 0;
+      for (const [ctx, c0, c1] of [[g, 'rgba(255,255,255,0.10)', 'rgba(0,0,0,0.12)'], [b, 'rgba(200,200,200,0.35)', 'rgba(40,40,40,0.35)']]) {
+        ctx.save(); ctx.translate(x, N / 2); ctx.rotate(a);
+        const gr = ctx.createLinearGradient(-w, 0, w, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.45, c0); gr.addColorStop(0.55, c1); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gr; ctx.fillRect(-w, -N, w * 2, N * 2); ctx.restore();
+      }
+    }
+    for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${hash(i, 9) > 0.5 ? '255,255,255' : '0,0,0'},0.05)`; g.fillRect(hash(i, 7) * N, hash(i, 8) * N, 2, 2); }
+    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+    const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.anisotropy = 8;
+    return { t, bt };
+  }
+  function makeEnv() {
+    // a soft studio-like environment so metal (mylar, aluminium) has something to reflect
+    const es = new T.Scene();
+    const room = new T.Mesh(new T.BoxGeometry(10, 6, 10), new T.MeshBasicMaterial({ color: 0x2a2d30, side: T.BackSide })); room.position.y = 2; es.add(room);
+    const panel = (w, h, x, y, z, rx, ry, c) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); es.add(m); };
+    panel(5, 3, 0, 4.9, 0, Math.PI / 2, 0, 0xfff4e6);
+    panel(2, 4, -4.9, 2, 0, 0, Math.PI / 2, 0x8a9096); panel(2, 4, 4.9, 2, 0, 0, -Math.PI / 2, 0x6b7176);
+    panel(10, 2, 0, 0.2, -4.9, 0, 0, 0x101214);
+    const pm = new T.PMREMGenerator(RR); envRT = pm.fromScene(es, 0.03); pm.dispose();
+    return envRT.texture;
+  }
+  function roomInit() {
+    RR = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    setupRenderer(RR); RR.setClearColor(0x050606, 1); RR.toneMappingExposure = 1.0; RR.shadowMap.autoUpdate = true;
+    rscene = new T.Scene(); rscene.environment = makeEnv();
+    rcam = new T.PerspectiveCamera(36, 1, 2, 4000);
+    const mt = mylarTextures();
+    mylarMat = new T.MeshStandardMaterial({ map: mt.t, bumpMap: mt.bt, bumpScale: 0.5, metalness: 0.6, roughness: 0.42, color: col3([222, 226, 230]), envMapIntensity: 0.8 });
+    frameMat = new T.MeshStandardMaterial({ color: col3([26, 27, 29]), metalness: 0.4, roughness: 0.55 });
+    blackMat = new T.MeshStandardMaterial({ color: col3([18, 19, 20]), metalness: 0.1, roughness: 0.85 });
+    alMat = new T.MeshStandardMaterial({ color: col3([150, 154, 158]), metalness: 0.85, roughness: 0.32 });
+    darkMat = new T.MeshStandardMaterial({ color: col3([34, 36, 38]), metalness: 0.5, roughness: 0.45 });
+    whiteMat = new T.MeshStandardMaterial({ color: col3([226, 228, 226]), metalness: 0.05, roughness: 0.55 });
+  }
+  const box = (w, h, d, mat, x, y, z, parent) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+  const cyl = (r0, r1, h, mat, x, y, z, parent, seg, rx, rz) => { const m = new T.Mesh(new T.CylinderGeometry(r0, r1, h, seg || 20), mat); m.position.set(x, y, z); if (rx) m.rotation.x = rx; if (rz) m.rotation.z = rz; m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+  const rod = (a, b, r, mat, parent) => { const d = b.clone().sub(a), L = d.length(), m = new T.Mesh(new T.CylinderGeometry(r, r, L, 8), mat); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); m.castShadow = true; parent.add(m); return m; };
+  function perfTex() {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const g = cv.getContext('2d');
+    g.fillStyle = '#1a1b1c'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#050505';
+    for (let y = 4; y < 256; y += 8) for (let x = (y / 8 % 2) * 4 + 4; x < 256; x += 8) { g.beginPath(); g.arc(x, y, 2.1, 0, TAU); g.fill(); }
+    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(4, 2); t.encoding = T.sRGBEncoding; return t;
+  }
+  let perfT = null;
+  function ductCurve(pts, r, parent) { // ribbed flexible aluminium duct
+    const c = new T.CatmullRomCurve3(pts), g = new T.TubeGeometry(c, 60, r, 16, false), P = g.attributes.position, n = g.attributes.normal;
+    const segs = 61, rings = 17;
+    for (let i = 0; i < P.count; i++) { const k = Math.floor(i / rings), f = 1 + 0.06 * Math.cos(k * 1.9); P.setXYZ(i, P.getX(i) + n.getX(i) * r * (f - 1), P.getY(i) + n.getY(i) * r * (f - 1), P.getZ(i) + n.getZ(i) * r * (f - 1)); }
+    g.computeVertexNormals();
+    const m = new T.Mesh(g, alMat); m.castShadow = true; parent.add(m); return m;
+  }
+  function fixtureMesh(c, on, cellW, parent, x, z, ceilY) {
+    const L = SIM.lightModel(c); if (!L) return null;
+    const y = Math.min(c.height, ceilY - 8), spec = L.spectrum, glow = on ? clamp(c.dim / 100, 0.05, 1) : 0;
+    const emi = new T.MeshStandardMaterial({ color: col3([238, 232, 222]), emissive: col3(mix(spec, [255, 255, 255], 0.45)), emissiveIntensity: on ? 0.6 + glow * 2.4 : 0, roughness: 0.4 });
+    const grp = new T.Group(); grp.position.set(x, y, z); parent.add(grp);
+    let fw = Math.min(cellW * 0.86, L.kind === 'bars' ? (L.watts > 400 ? 105 : 88) : L.kind === 'tubes' ? 95 : L.kind === 'board' ? 46 + L.watts * 0.12 : 60), fd = fw * (L.kind === 'tubes' ? 0.5 : L.kind === 'hood' ? 0.7 : 0.9);
+    if (L.kind === 'bars') {
+      const n = L.watts > 400 ? 8 : 6, bw = fw / n * 0.55;
+      box(fw, 2.2, 3, darkMat, 0, 3, -fd / 2 + 1.5, grp); box(fw, 2.2, 3, darkMat, 0, 3, fd / 2 - 1.5, grp);
+      for (let i = 0; i < n; i++) { const bx = -fw / 2 + (i + 0.5) * fw / n; box(bw, 2.4, fd, alMat, bx, 1.2, 0, grp); box(bw * 0.7, 0.4, fd * 0.96, emi, bx, -0.1, 0, grp); for (let k = 0; k < 6; k++) box(bw * 0.9, 0.5, 0.25, darkMat, bx, 2.6, -fd / 2 + (k + 0.5) * fd / 6, grp); }
+      box(22, 5, 12, blackMat, 0, 6.5, 0, grp);
+    } else if (L.kind === 'board') {
+      box(fw, 2, fd, alMat, 0, 1, 0, grp); box(fw * 0.96, 0.3, fd * 0.96, emi, 0, -0.05, 0, grp);
+      for (let k = 0; k < 9; k++) box(fw * 0.98, 1.4, 0.4, darkMat, 0, 2.6, -fd / 2 + (k + 0.5) * fd / 9, grp);
+      box(18, 5, 9, blackMat, 0, 5, 0, grp);
+    } else if (L.kind === 'hood') {
+      const h = new T.Mesh(new T.CylinderGeometry(fw * 0.22, fw * 0.5, 14, 4, 1, true), new T.MeshStandardMaterial({ color: col3([210, 214, 218]), metalness: 0.9, roughness: 0.25, side: T.DoubleSide })); h.rotation.y = Math.PI / 4; h.position.y = 4; h.scale.z = 0.75; h.castShadow = true; grp.add(h);
+      const bulb = cyl(2.2, 2.2, fw * 0.55, emi, 0, 2, 0, grp, 12, 0, Math.PI / 2); bulb.castShadow = false;
+      box(16, 7, 10, blackMat, 0, 14, 0, grp);
+    } else {
+      box(fw, 3, fd, whiteMat, 0, 2, 0, grp);
+      for (let k = 0; k < 4; k++) { const t = cyl(1.1, 1.1, fw * 0.94, emi, 0, -0.2, -fd / 2 + (k + 0.5) * fd / 4, grp, 10, 0, Math.PI / 2); t.castShadow = false; }
+    }
+    // ratchet hangers up to the crossbar
+    for (const sx of [-1, 1]) {
+      const a = V(x + sx * fw * 0.32, y + 7, z), b = V(x + sx * fw * 0.24, ceilY - 2, z);
+      rod(a, b, 0.18, blackMat, parent);
+      box(1.6, 4, 1.2, blackMat, b.x, b.y - (b.y - a.y) * 0.4, z, parent);
+    }
+    return { y, fw, fd, glow, spec };
+  }
+  function potFor(p) {
+    const potH = SIM.potH(p), g = potMesh(p, true); g.position.y = potH;
+    const rad = Math.max(8, potH * 0.62), want = 16 * Math.cbrt(SIM.potL(p) / 19) * (p.mk === 'hydro' ? 1 : 1);
+    const k = clamp(want / rad, 0.6, 1.6); g.scale.set(k, 1, k);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return g;
+  }
+  function buildStatic(G, view, Tn) {
+    if (rstat) { rscene.remove(rstat); rstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+    const grp = rstat = new T.Group(); rscene.add(grp);
+    const w = Tn.w * 100, d = Tn.d * 100, h = Tn.h;
+    const mt = mylarMat.map; mt.repeat.set(w / 60, h / 60); mylarMat.bumpMap.repeat.copy(mt.repeat);
+    const wall = (W, H, x, y, z, ry, rx) => { const m = new T.Mesh(new T.PlaneGeometry(W, H, 1, 1), mylarMat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); m.receiveShadow = true; grp.add(m); return m; };
+    wall(w, h, 0, h / 2, -d / 2, 0); wall(d, h, -w / 2, h / 2, 0, Math.PI / 2); wall(d, h, w / 2, h / 2, 0, -Math.PI / 2); wall(w, d, 0, h, 0, 0, Math.PI / 2);
+    // floor: black spill tray over mylar
+    const fl = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ color: col3([22, 23, 24]), roughness: 0.62, metalness: 0.2 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; grp.add(fl);
+    box(w, 3, 1.2, blackMat, 0, 1.5, d / 2 - 0.6, grp); box(1.2, 3, d, blackMat, -w / 2 + 0.6, 1.5, 0, grp); box(1.2, 3, d, blackMat, w / 2 - 0.6, 1.5, 0, grp);
+    // frame: corner poles, top rails, two crossbars for the lights
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(1.3, 1.3, h, frameMat, sx * (w / 2 + 3), h / 2, sz * (d / 2 + 3), grp, 10);
+    for (const sz of [-1, 1]) cyl(1.3, 1.3, w, frameMat, 0, h - 1.3, sz * (d / 2 - 1.3), grp, 10, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) cyl(1.3, 1.3, d, frameMat, sx * (w / 2 - 1.3), h - 1.3, 0, grp, 10, Math.PI / 2);
+    for (const zz of [-d * 0.18, d * 0.18]) cyl(1.2, 1.2, w, frameMat, 0, h - 4, zz, grp, 10, 0, Math.PI / 2);
+    // the outside of the tent: black canvas, standing in a dim room
+    const shellMat = new T.MeshStandardMaterial({ color: col3([24, 25, 27]), roughness: 0.88, metalness: 0.05 });
+    const sh = (W2, H2, x, y, z, ry, rx) => { const m = new T.Mesh(new T.PlaneGeometry(W2, H2), shellMat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); m.castShadow = true; m.receiveShadow = true; grp.add(m); };
+    sh(w + 3, h + 3, 0, h / 2, -d / 2 - 1.5, Math.PI); sh(d + 3, h + 3, -w / 2 - 1.5, h / 2, 0, -Math.PI / 2); sh(d + 3, h + 3, w / 2 + 1.5, h / 2, 0, Math.PI / 2); sh(w + 3, d + 3, 0, h + 1.5, 0, 0, -Math.PI / 2);
+    for (const sx of [-1, 1]) { const strip = box(1, h - 20, 0.6, new T.MeshStandardMaterial({ color: col3([60, 62, 64]), roughness: 0.6 }), sx * (w / 2 + 1.7), h / 2, d / 2 - 8, grp); strip.rotation.y = Math.PI / 2; }
+    const roomFloor = new T.Mesh(new T.PlaneGeometry(1600, 1600), new T.MeshStandardMaterial({ color: col3([46, 44, 42]), roughness: 0.78, metalness: 0.0 })); roomFloor.rotation.x = -Math.PI / 2; roomFloor.position.y = -0.3; roomFloor.receiveShadow = true; grp.add(roomFloor);
+    const roomWall = new T.Mesh(new T.PlaneGeometry(1600, 600), new T.MeshStandardMaterial({ color: col3([40, 42, 45]), roughness: 0.92 })); roomWall.position.set(0, 300, -d / 2 - 70); roomWall.receiveShadow = true; grp.add(roomWall);
+    const sideWall = new T.Mesh(new T.PlaneGeometry(1600, 600), new T.MeshStandardMaterial({ color: col3([34, 36, 39]), roughness: 0.92 })); sideWall.position.set(-w / 2 - 90, 300, 0); sideWall.rotation.y = Math.PI / 2; sideWall.receiveShadow = true; grp.add(sideWall);
+    const skirt = box(1600, 10, 1.5, new T.MeshStandardMaterial({ color: col3([70, 72, 74]), roughness: 0.6 }), 0, 5, -d / 2 - 69, grp); skirt.castShadow = false;
+    // open front: black canvas edges and the rolled-up door
+    const canvasMat = new T.MeshStandardMaterial({ color: col3([20, 21, 22]), roughness: 0.92 });
+    box(6, h, 2, canvasMat, -w / 2 - 2, h / 2, d / 2 + 1, grp); box(6, h, 2, canvasMat, w / 2 + 2, h / 2, d / 2 + 1, grp);
+    cyl(5, 5, w * 0.92, canvasMat, 0, h - 5, d / 2 + 4, grp, 16, 0, Math.PI / 2);
+    // inline fan + carbon filter hanging at the back, ducted out through the top
+    const C = G.C || SIM.cap(G), F = SIM.byId(EQUIPMENT.fans, (G.fan || {}).id) || { cfm: 205 }, fr = F.cfm > 600 ? 13 : F.cfm > 300 ? 10.5 : 8;
+    perfT = perfT || perfTex();
+    const filtMat = new T.MeshStandardMaterial({ map: perfT, metalness: 0.6, roughness: 0.5, color: col3([150, 150, 150]) });
+    const fz = -d / 2 + fr * 1.6, fy = h - fr * 2.2;
+    const flen = Math.min(w * 0.4, 52 + fr * 1.5), fx0 = -w / 2 + 6 + flen / 2;
+    cyl(fr * 1.25, fr * 1.25, flen, filtMat, fx0, fy, fz, grp, 28, 0, Math.PI / 2);
+    for (const e of [-1, 1]) cyl(fr * 1.3, fr * 1.3, 1.6, blackMat, fx0 + e * flen / 2, fy, fz, grp, 28, 0, Math.PI / 2);
+    const fanX = fx0 + flen / 2 + 14;
+    cyl(fr * 0.65, fr * 0.65, 6, alMat, fx0 + flen / 2 + 4, fy, fz, grp, 20, 0, Math.PI / 2);
+    cyl(fr * 1.1, fr * 1.1, 22, blackMat, fanX + 4, fy, fz, grp, 28, 0, Math.PI / 2);
+    for (const e of [-1, 1]) cyl(fr * 1.15, fr * 1.15, 2, darkMat, fanX + 4 + e * 10, fy, fz, grp, 28, 0, Math.PI / 2);
+    for (const sx of [fx0 - flen * 0.3, fx0 + flen * 0.3, fanX + 4]) rod(V(sx, fy + fr * 1.2, fz), V(sx, h - 2, fz), 0.18, blackMat, grp);
+    ductCurve([V(fanX + 15, fy, fz), V(fanX + 34, fy, fz), V(fanX + 46, fy + fr * 0.8, fz), V(fanX + 50, h + 2, fz)], fr * 0.62, grp);
+    // circulation fan clipped to the front-right pole
+    if (C.air) {
+      const cf = new T.Group(); cf.position.set(w / 2 - 12, h * 0.62, d / 2 - 12); cf.rotation.y = -Math.PI * 0.78; cf.rotation.x = 0.25; grp.add(cf);
+      const r = 11;
+      const grill = new T.Mesh(new T.TorusGeometry(r, 0.5, 6, 32), whiteMat); cf.add(grill);
+      for (let i = 1; i < 5; i++) { const ring = new T.Mesh(new T.TorusGeometry(r * i / 5, 0.25, 4, 28), whiteMat); ring.position.z = 2; cf.add(ring); }
+      for (let i = 0; i < 3; i++) { const bl = new T.Mesh(new T.CircleGeometry(r * 0.48, 12, 0, 1.2), new T.MeshStandardMaterial({ color: col3([200, 202, 204]), side: T.DoubleSide, roughness: 0.4 })); bl.rotation.z = i * TAU / 3; cf.add(bl); }
+      cyl(3, 3, 6, whiteMat, 0, 0, -3, cf, 16, Math.PI / 2);
+      box(4, 6, 4, blackMat, 0, -r - 2, -3, cf);
+    }
+    // floor gear along the back wall
+    let gx = -w / 2 + 16;
+    const floorGear = (wd, ht, dp, mat, extra) => { const m = box(wd, ht, dp, mat, gx + wd / 2, ht / 2, -d / 2 + dp / 2 + 3, grp); if (extra) extra(gx + wd / 2, ht, -d / 2 + dp / 2 + 3); gx += wd + 6; return m; };
+    if (C.dehum) floorGear(26, 42, 22, whiteMat, (x, ht, z) => box(18, 10, 0.5, darkMat, x, ht - 9, z + 11.2, grp));
+    if (C.hum) floorGear(16, 22, 16, whiteMat, (x, ht, z) => cyl(3, 3, 6, col3 && whiteMat, x, ht + 3, z, grp, 12));
+    if (C.heat) floorGear(28, 24, 10, whiteMat, (x, ht, z) => { for (let k = 0; k < 7; k++) box(2.4, ht - 4, 1, darkMat, x - 12 + k * 4, ht / 2, z + 5.3, grp); });
+    if (C.co2) cyl(7, 7, 60, new T.MeshStandardMaterial({ color: col3([60, 64, 68]), metalness: 0.7, roughness: 0.35 }), gx + 8, 30, -d / 2 + 10, grp, 20), gx += 22;
+    if (C.ac) floorGear(26, 60, 26, whiteMat, (x, ht, z) => box(18, 14, 0.5, darkMat, x, ht - 12, z + 13.2, grp));
+    return grp;
+  }
+  function roomPlantsKey(G, keys) { return G.plants.map(p => p.id + ':' + p.slot + ':' + (keys.get(p.id) || '')).join(','); }
+  /* opts: { G0, focus, keys: Map(id->look key), slotX3(i) } */
+  function room(G, opts, W, H, dpr, tnow) {
+    if (!RR) roomInit();
+    if (opts.G0 && opts.G0.outdoor && window.GARDEN) return garden(opts.G0, opts, W, H, dpr, tnow);
+    const Tn = SIM.tent(G), w = Tn.w * 100, d = Tn.d * 100, h = Tn.h, ns = SIM.slots(G), G0 = opts.G0;
+    // sites sit on a grid like a real tent (2 x 2 in a 4 x 4), site 1 at the front left
+    const cols = ns <= 3 ? ns : Math.ceil(Math.sqrt(ns)), rows = Math.ceil(ns / cols);
+    const cwid = w * 0.94 / cols, cdep = d * 0.92 / rows;
+    const slotPos = i => { const c = i % cols, r = Math.floor(i / cols); return [-w * 0.47 + cwid * (c + 0.5), d * 0.46 - cdep * (r + 0.5)]; };
+    const slotX3 = i => slotPos(i)[0], slotZ3 = i => slotPos(i)[1];
+    // static shell: tent, frame, fan, filter, gear
+    const C = G0.C || SIM.cap(G0);
+    const sKey = [w, d, h, ns, (G0.fan || {}).id, C.air, C.dehum, C.hum, C.heat, C.co2, C.ac].join('|');
+    if (sKey !== roomKeyS) { roomKeyS = sKey; buildStatic(G0, null, Tn); rNeed = true; }
+    // lights and pots
+    const view = opts.view;
+    const dKey = view.map(([v, r]) => { const c = SIM.cellOf(G0, r); return c ? [v, c.id, Math.round(c.height), c.dim, SIM.cellOn(G0, r) ? 1 : 0].join(':') : v + ':-'; }).join(',') + '|' + G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.rz.water / p.rz.cap * 4)).join(',');
+    if (dKey !== roomKeyD) {
+      roomKeyD = dKey; rNeed = true;
+      if (rdyn) { rscene.remove(rdyn); rdyn.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
+      rdyn = new T.Group(); rscene.add(rdyn);
+      const cellW = Math.min(cwid, cdep);
+      let anyOn = false, nShadow = 0, spec0 = [255, 255, 255], dimSum = 0;
+      for (const [v, r] of view) {
+        const c = SIM.cellOf(G0, r); if (!c) continue;
+        const on = SIM.cellOn(G0, r), fx = fixtureMesh(c, on, cellW, rdyn, slotX3(v), slotZ3(v), h - 4);
+        if (!fx || !on) continue;
+        anyOn = true; spec0 = fx.spec; dimSum += fx.glow;
+        const sp = new T.SpotLight(col3(mix(fx.spec, [255, 255, 255], 0.55)), 2.2 + fx.glow * 3.2, 0, clamp(Math.atan((cellW * 0.9) / Math.max(30, fx.y)), 0.55, 1.15), 0.85, 0);
+        sp.position.set(slotX3(v), fx.y - 1, slotZ3(v)); sp.target.position.set(slotX3(v), 0, slotZ3(v));
+        if (nShadow < 4) { sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.6; sp.shadow.radius = 5; sp.shadow.camera.near = 5; sp.shadow.camera.far = fx.y + 10; nShadow++; }
+        rdyn.add(sp, sp.target);
+        // a faint beam of light in the air under the lamp
+        const bh = fx.y - 2, br = Math.min(cellW * 0.55, Math.tan(sp.angle) * bh * 0.8);
+        const beamG = new T.CylinderGeometry(fx.fw * 0.45, br, bh, 32, 1, true); beamG.translate(0, -bh / 2, 0);
+        const bc = beamG.attributes.position, colA = [];
+        for (let i = 0; i < bc.count; i++) { const t = (bc.getY(i) + bh) / bh; colA.push(t, t, t); }
+        beamG.setAttribute('color', new T.Float32BufferAttribute(colA, 3));
+        const beam = new T.Mesh(beamG, new T.MeshBasicMaterial({ color: col3(mix(fx.spec, [255, 255, 255], 0.5)), transparent: true, opacity: 0.05 + fx.glow * 0.06, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, vertexColors: true }));
+        beam.position.set(slotX3(v), fx.y - 1, slotZ3(v)); rdyn.add(beam);
+        const glowL = new T.PointLight(col3(fx.spec), 0.25 + fx.glow * 0.35, w * 1.2, 1.5); glowL.position.set(slotX3(v), fx.y - 12, slotZ3(v) + 10); rdyn.add(glowL);
+      }
+      const hemi = new T.HemisphereLight(anyOn ? col3(mix(spec0, [255, 255, 255], 0.6)) : col3([60, 80, 110]), col3([12, 12, 14]), anyOn ? 0.18 + dimSum / Math.max(1, view.length) * 0.22 : 0.07);
+      rdyn.add(hemi);
+      const roomL = new T.SpotLight(col3([255, 226, 190]), anyOn ? 0.35 : 0.5, 0, 0.9, 1, 0); roomL.position.set(w * 0.9, h * 2.2, d * 2.2); roomL.target.position.set(0, h * 0.3, 0);
+      roomL.castShadow = true; roomL.shadow.mapSize.set(1024, 1024); roomL.shadow.bias = -0.0005; roomL.shadow.radius = 6; rdyn.add(roomL, roomL.target);
+      if (window.ROOMDBG) { hemi.intensity = 1.2; }
+      if (!anyOn) { const moon = new T.PointLight(col3([90, 140, 255]), 0.25, 0, 0); moon.position.set(0, h * 0.8, d * 1.5); rdyn.add(moon); } // a dim room-light leak through the door
+      mylarMat.envMapIntensity = anyOn ? 0.9 : 0.15;
+      for (const p of G.plants) { const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); rdyn.add(pot); }
+    }
+    // plants: rebuilt one at a time, at most ~3 per second
+    const now = performance.now();
+    for (const [id, o] of rplants) if (!G.plants.some(p => p.id === id)) { rscene.remove(o.grp); disposeGroup(o.grp); rplants.delete(id); rNeed = true; }
+    let built = false;
+    for (const p of G.plants) {
+      const k = opts.keys.get(p.id) || '', o = rplants.get(p.id);
+      const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5);
+      if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.y !== y || o.grp.position.z !== z) { o.grp.position.set(x, y, z); rNeed = true; } continue; }
+      if (o && (built || now - rLastBuild < 300 || now - o.t < 1200)) continue;
+      const grp = build(p, SIM.species(p.sp), { hi: false });
+      grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4; m.material.sizeAttenuation = false; } });
+      grp.position.set(x, y, z);
+      if (o) { rscene.remove(o.grp); disposeGroup(o.grp); }
+      rscene.add(grp); rplants.set(p.id, { key: k, grp, t: now }); rLastBuild = now; built = true; rNeed = true;
+    }
+    // wind: gentle sway, stronger with a circulation fan; re-render about 15 times a second
+    if (opts.anim && G.plants.length) { const tA = performance.now(); if (tA - (room.lastAnim || 0) > (room.animEvery || 66)) { room.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = (G0.C && G0.C.air ? 1.3 : 0.5) * (opts.focus != null ? 0.8 : 1); rNeed = true; } }
+    // camera: whole tent, or framed on one pot
+    const aspect = W / H, vf = 36 * Math.PI / 180, hf = Math.atan(Math.tan(vf / 2) * aspect) * 2;
+    let target, pos;
+    if (opts.focus != null) {
+      // fly in close to one site inside the same tent
+      const p = G.plants.find(q => q.slot === opts.focus), top = p ? SIM.potH(p) + p.height : 40;
+      const fh = clamp(Math.max(top + 30, 95), 0, h), fwid = Math.max(cwid * 1.5, fh * 0.75);
+      const dist = Math.max((fh * 0.55) / Math.tan(vf / 2), (fwid / 2) / Math.tan(hf / 2));
+      const fx = slotX3(opts.focus), fz = slotZ3(opts.focus), yaw = 0.12;
+      target = V(fx, fh * 0.45, fz); pos = V(fx + Math.sin(yaw) * dist, fh * 0.45 + dist * 0.16, fz + Math.cos(yaw) * dist);
+    } else {
+      // frame from the floor to just above the highest lamp (or the tallest plant), not the empty roof
+      let topY = 90; for (const [, r] of view) { const c = SIM.cellOf(G0, r); if (c) topY = Math.max(topY, Math.min(h, c.height + 22)); }
+      for (const p of G.plants) topY = Math.max(topY, Math.min(h, SIM.potH(p) + p.height + 30));
+      const vis = Math.min(h, topY);
+      // three-quarter view from the front right: you see into the open door and along the tent's side
+      const yaw = aspect > 1.1 ? 0.42 : 0.22, r = 0.5 * Math.hypot(w * 1.1, vis * 1.05) + d * 0.12;
+      const dist = r / Math.sin(Math.min(vf, hf) / 2) * (aspect > 1.1 ? 0.76 : 0.9);
+      target = V(w * 0.06, vis * 0.47, d * 0.05); pos = V(target.x + Math.sin(yaw) * dist, vis * 0.47 + dist * 0.17, target.z + Math.cos(yaw) * dist);
+    }
+    if (!rCam || opts.snap) rCam = { t: target.clone(), p: pos.clone() };
+    const dt = rCam.t.distanceTo(target) + rCam.p.distanceTo(pos);
+    if (dt > 0.05) { rCam.t.lerp(target, 0.16); rCam.p.lerp(pos, 0.16); rNeed = true; }
+    const dims = [W, H, dpr].join('x');
+    if (dims !== rDims) { rDims = dims; rNeed = true; }
+    if (rNeed) {
+      rNeed = false;
+      const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr);
+      const t0r = performance.now();
+      RR.setPixelRatio(1); RR.setSize(Wp, Hp, false);
+      rcam.aspect = aspect; rcam.fov = 36; rcam.updateProjectionMatrix();
+      rcam.position.copy(rCam.p); rcam.lookAt(rCam.t); rcam.updateMatrixWorld();
+      RR.render(rscene, rcam);
+      if (rOut.width !== Wp || rOut.height !== Hp) { rOut.width = Wp; rOut.height = Hp; }
+      rOut.getContext('2d').drawImage(RR.domElement, 0, 0);
+      const dr = performance.now() - t0r; room.animEvery = clamp(dr * 6, 66, 1500); // slow devices sway less often
+    }
+    const proj = (x, y, z) => { const v = V(x, y, z).project(rcam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
+    const a = proj(-w / 2, 0, 0), b = proj(w / 2, 0, 0), top = proj(0, h, 0);
+    const s = (b[0] - a[0]) / w;
+    const slotXY = i => { const j = opts.focus != null ? opts.focus : i; return proj(slotX3(j), 0, slotZ3(j) + 17); };
+    return { canvas: rOut, slotXY, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns, th: h, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
+  }
+
+
+  /* ---------- the outdoor garden: patio pots under the real sun ---------- */
+  const GR = (k, i) => hash(k * 131 + 7, i);
+  let gscene = null, gstat = null, gdyn = null, gKeyS = '', gKeyD = '', gCam = null, gNeed = true, gDims = '', gRain = null, gSky = '';
+  const gplants = new Map(); let gLastBuild = 0, gExp = 1;
+  const gOut = document.createElement('canvas');
+  function gardenInit() {
+    gscene = new T.Scene(); gscene.environment = rscene.environment;
+  }
+  function grassTex() {
+    return canvasTex(512, (g, N) => {
+      g.fillStyle = '#4d7a33'; g.fillRect(0, 0, N, N);
+      for (let i = 0; i < 26000; i++) { const x = Math.random() * N, y = Math.random() * N, l = 30 + Math.random() * 40, h = 80 + Math.random() * 35; g.strokeStyle = `hsla(${h},${40 + Math.random() * 25}%,${l}%,.55)`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 3 - Math.random() * 6); g.stroke(); }
+      for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,240,120' : '250,250,250'},.7)`; g.beginPath(); g.arc(Math.random() * N, Math.random() * N, 1.4, 0, 7); g.fill(); }
+    }, [14, 14]);
+  }
+  function paverTex() {
+    return canvasTex(512, (g, N) => {
+      g.fillStyle = '#6f6a62'; g.fillRect(0, 0, N, N);
+      const s = N / 4;
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { const v = 150 + Math.random() * 40 | 0, w = (Math.random() - 0.5) * 14; g.fillStyle = `rgb(${v + 8 + w},${v + w},${v - 10 + w})`; g.fillRect(c * s + 3, r * s + 3, s - 6, s - 6); for (let k = 0; k < 300; k++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},.06)`; g.fillRect(c * s + 3 + Math.random() * (s - 6), r * s + 3 + Math.random() * (s - 6), 2, 2); } }
+    }, [2, 2]);
+  }
+  function plankTex() {
+    return canvasTex(512, (g, N) => {
+      const n = 8, w = N / n;
+      for (let i = 0; i < n; i++) { const v = 120 + Math.random() * 30 | 0; g.fillStyle = `rgb(${v + 20},${v - 8},${v - 40})`; g.fillRect(i * w, 0, w - 3, N); for (let k = 0; k < 40; k++) { g.strokeStyle = `rgba(60,35,15,${0.08 + Math.random() * 0.1})`; g.beginPath(); const x = i * w + Math.random() * w; g.moveTo(x, 0); g.bezierCurveTo(x + 4, N * 0.3, x - 4, N * 0.6, x + 2, N); g.stroke(); } g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(i * w + w - 3, 0, 3, N); }
+    }, [3, 1]);
+  }
+  function skyTex(el, cloud, raining) {
+    const day = clamp(Math.sin(el) * 3, 0, 1), dusk = clamp(1 - Math.abs(el) * 6, 0, 1) * (el > -0.15 ? 1 : 0), grey = clamp(cloud * 0.8 + (raining ? 0.3 : 0), 0, 1);
+    const top = mix(mix([10, 14, 30], [70, 130, 210], day), [120, 128, 138], grey * day), hor = mix(mix(mix([20, 26, 44], [175, 210, 238], day), [255, 170, 110], dusk * 0.8), [170, 175, 180], grey * day);
+    return canvasTex(256, (g, N) => { const gr = g.createLinearGradient(0, 0, 0, N); gr.addColorStop(0, `rgb(${top.map(v => v | 0)})`); gr.addColorStop(0.75, `rgb(${hor.map(v => v | 0)})`); gr.addColorStop(1, `rgb(${hor.map(v => v | 0)})`); g.fillStyle = gr; g.fillRect(0, 0, N, N);
+      if (cloud > 0.2 && el > -0.1) for (let i = 0; i < 60 * cloud; i++) { const x = Math.random() * N, y = Math.random() * N * 0.6, r = 10 + Math.random() * 30; const cg = g.createRadialGradient(x, y, 0, x, y, r); const cv = raining ? 150 : 245 * (0.4 + day * 0.6); cg.addColorStop(0, `rgba(${cv},${cv},${cv + 5},${0.25 * cloud})`); cg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cg; g.fillRect(x - r, y - r, r * 2, r * 2); } });
+  }
+  function bush(parent, x, z, r, col) {
+    const m = new T.MeshStandardMaterial({ color: col3(col), roughness: 0.9 });
+    for (let i = 0; i < 6; i++) { const s = new T.Mesh(new T.IcosahedronGeometry(r * (0.55 + GR(400 + i, x | 0) * 0.4), 1), m); s.position.set(x + (GR(410 + i, z | 0) - 0.5) * r * 1.2, r * (0.5 + GR(420 + i, x | 0) * 0.6), z + (GR(430 + i, x | 0) - 0.5) * r); s.castShadow = s.receiveShadow = true; parent.add(s); }
+  }
+  function gardenStatic(G, w, d) {
+    if (gstat) { gscene.remove(gstat); gstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+    const grp = gstat = new T.Group(); gscene.add(grp);
+    const grass = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.MeshStandardMaterial({ map: grassTex(), roughness: 0.95 })); grass.rotation.x = -Math.PI / 2; grass.position.y = -1; grass.receiveShadow = true; grp.add(grass);
+    const pav = new T.Mesh(new T.BoxGeometry(w + 60, 4, d + 60), new T.MeshStandardMaterial({ map: paverTex(), roughness: 0.85 })); pav.position.y = -2; pav.receiveShadow = true; grp.add(pav);
+    // timber fence along the back and one side, with posts
+    const fm = new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.8 }), fh = 180;
+    const fence = (len, x, z, ry) => { const f = new T.Mesh(new T.BoxGeometry(len, fh, 3), fm); f.position.set(x, fh / 2, z); f.rotation.y = ry; f.castShadow = f.receiveShadow = true; grp.add(f); };
+    fence(900, 0, -d / 2 - 160, 0); fence(700, -w / 2 - 260, 50, Math.PI / 2);
+    const postM = new T.MeshStandardMaterial({ color: col3([92, 66, 44]), roughness: 0.8 });
+    for (let x = -450; x <= 450; x += 150) box(9, fh + 10, 9, postM, x, (fh + 10) / 2, -d / 2 - 156, grp);
+    // planting border, shrubs and a tree behind the fence
+    for (let i = 0; i < 9; i++) bush(grp, -400 + i * 100 + GR(440, i) * 30, -d / 2 - 120, 26 + GR(441, i) * 18, mix([46, 92, 40], [80, 120, 50], GR(442, i)));
+    for (let i = 0; i < 5; i++) bush(grp, -w / 2 - 220, -200 + i * 110, 30 + GR(443, i) * 16, mix([40, 84, 36], [70, 112, 46], GR(444, i)));
+    const trunk = cyl(9, 14, 300, new T.MeshStandardMaterial({ color: col3([88, 70, 52]), roughness: 0.9 }), 330, 150, -d / 2 - 260, grp, 10);
+    for (let i = 0; i < 9; i++) { const s = new T.Mesh(new T.IcosahedronGeometry(70 + GR(450, i) * 40, 1), new T.MeshStandardMaterial({ color: col3(mix([44, 90, 38], [70, 120, 50], GR(451, i))), roughness: 0.9 })); s.position.set(330 + (GR(452, i) - 0.5) * 160, 330 + GR(453, i) * 90, -d / 2 - 260 + (GR(454, i) - 0.5) * 120); s.castShadow = true; grp.add(s); }
+    // a garden tap and coiled hose by the fence
+    cyl(2, 2, 60, new T.MeshStandardMaterial({ color: col3([150, 150, 150]), metalness: 0.8, roughness: 0.3 }), -w / 2 - 20, 30, -d / 2 - 150, grp, 8);
+    const hose = new T.Mesh(new T.TorusGeometry(18, 2.2, 8, 32), new T.MeshStandardMaterial({ color: col3([40, 120, 60]), roughness: 0.5 })); hose.rotation.x = Math.PI / 2; hose.position.set(-w / 2 - 20, 3, -d / 2 - 120); hose.castShadow = true; grp.add(hose);
+    return grp;
+  }
+  function structMesh(W, w, d, parent) {
+    const st = GARDEN.structOf(W); if (!st) return;
+    const glass = new T.MeshStandardMaterial({ color: col3([220, 235, 240]), transparent: true, opacity: 0.12, roughness: 0.1, metalness: 0, depthWrite: false, side: T.DoubleSide });
+    const al = new T.MeshStandardMaterial({ color: col3([200, 204, 208]), metalness: 0.7, roughness: 0.35 });
+    const id = st.id, W2 = w + 50, D2 = d + 50;
+    if (/polytunnel|hoophouse/.test(id)) {
+      const r = W2 / 2, tun = new T.Mesh(new T.CylinderGeometry(r, r, D2, 40, 1, true, -Math.PI / 2, Math.PI), glass); tun.rotation.z = Math.PI / 2; tun.rotation.y = Math.PI / 2; tun.position.y = 0; parent.add(tun);
+      for (let k = -2; k <= 2; k++) { const hoop = new T.Mesh(new T.TorusGeometry(r, 1.2, 6, 40, Math.PI), al); hoop.position.z = k * D2 / 4; parent.add(hoop); }
+    } else if (/rain_shelter|umbrella|hail/.test(id)) {
+      const h = 230, roof = new T.Mesh(new T.BoxGeometry(W2, 1.5, D2), glass); roof.position.y = h; roof.rotation.z = 0.06; parent.add(roof);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(2.5, 2.5, h, al, sx * W2 / 2, h / 2, sz * D2 / 2, parent, 8);
+    } else {
+      const h = /coldframe|cloche/.test(id) ? 70 : /minigh/.test(id) ? 170 : 230;
+      const bx = new T.Mesh(new T.BoxGeometry(W2, h, D2), glass); bx.position.y = h / 2; parent.add(bx);
+      const ridge = new T.Mesh(new T.CylinderGeometry(0.1, W2 / 2 * 1.15, 50, 4, 1, true), glass); ridge.rotation.y = Math.PI / 4; ridge.scale.set(1, 1, D2 / W2); ridge.position.y = h + 25; if (h > 100) parent.add(ridge);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(1.5, 1.5, h, al, sx * W2 / 2, h / 2, sz * D2 / 2, parent, 6);
+      for (const sz of [-1, 1]) cyl(1.2, 1.2, W2, al, 0, h, sz * D2 / 2, parent, 6, 0, Math.PI / 2);
+    }
+  }
+  function garden(G, opts, W, H, dpr, tnow) {
+    if (!gscene) gardenInit();
+    const Tn = SIM.tent(G), w = Tn.w * 100, d = Tn.d * 100, ns = 4, wx = G.wx || GARDEN.wxHour(G, G.hour);
+    const cwid = w * 0.94 / 2, cdep = d * 0.92 / 2;
+    const slotPos = i => { const c = i % 2, r = Math.floor(i / 2); return [-w * 0.47 + cwid * (c + 0.5), d * 0.46 - cdep * (r + 0.5)]; };
+    const slotX3 = i => slotPos(i)[0], slotZ3 = i => slotPos(i)[1];
+    if (gKeyS !== 'g' + w) { gKeyS = 'g' + w; gardenStatic(G, w, d); gNeed = true; }
+    // sky follows the sun every in-game hour
+    const skyKey = [Math.round(wx.el * 20), Math.round(wx.cloud * 5), wx.raining ? 1 : 0].join(':');
+    if (skyKey !== gSky) { gSky = skyKey; if (gscene.background && gscene.background.dispose) gscene.background.dispose(); gscene.background = skyTex(wx.el, wx.cloud, wx.raining); const fc = mix([20, 26, 44], [175, 205, 230], clamp(Math.sin(wx.el) * 3, 0, 1)); gscene.fog = new T.Fog(col3(fc), 900, 3200); gNeed = true; }
+    const E = GARDEN.effects(G);
+    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(',')].join('|');
+    if (dKey !== gKeyD) {
+      gKeyD = dKey; gNeed = true;
+      if (gdyn) { gscene.remove(gdyn); gdyn.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
+      gdyn = new T.Group(); gscene.add(gdyn);
+      const el = wx.el, up = el > 0, sunK = up ? clamp(Math.sin(el) * 1.6, 0.15, 1) * (1 - 0.6 * wx.cloud) : 0;
+      const warm = mix([255, 170, 110], [255, 246, 232], clamp(Math.sin(el) * 2.5, 0, 1));
+      if (up) {
+        const sun = new T.DirectionalLight(col3(warm), 0.5 + sunK * 2.6);
+        const dist = 1200; sun.position.set(-Math.sin(wx.az) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(wx.az) * Math.cos(el) * dist);
+        sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -320; sc.right = 320; sc.top = 320; sc.bottom = -320; sc.near = 100; sc.far = 2600; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.8; sun.shadow.radius = 3 + wx.cloud * 8;
+        gdyn.add(sun, sun.target);
+      }
+      const hemi = new T.HemisphereLight(col3(up ? mix([150, 190, 235], [190, 195, 200], wx.cloud) : [40, 60, 110]), col3(up ? [70, 90, 50] : [10, 12, 16]), up ? 0.55 + sunK * 0.35 : 0.12);
+      gdyn.add(hemi);
+      if (!up) { const moon = new T.DirectionalLight(col3([140, 170, 255]), 0.18); moon.position.set(300, 700, 400); gdyn.add(moon); const porch = new T.PointLight(col3([255, 200, 140]), 0.6, 700, 1.6); porch.position.set(-w / 2 - 60, 200, -d / 2 - 120); gdyn.add(porch); }
+      gscene.environment = up ? rscene.environment : null; gExp = up ? 0.95 : 0.55;
+      for (const p of G.plants) { const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); gdyn.add(pot); }
+      // mulch disc on top of each mulched pot
+      G.cells.forEach((c, i) => { if (!c.mulch) return; const p = G.plants.find(q => q.slot === i); if (!p) return; const col = /black|silver|red|bio/.test(c.mulch) ? (/silver/.test(c.mulch) ? [200, 205, 210] : /red/.test(c.mulch) ? [150, 30, 30] : [25, 25, 25]) : /straw|rice/.test(c.mulch) ? [200, 170, 100] : /bark|wood|cocoa|coir/.test(c.mulch) ? [110, 70, 45] : /pine/.test(c.mulch) ? [150, 95, 50] : /gravel/.test(c.mulch) ? [160, 155, 145] : /clover/.test(c.mulch) ? [70, 130, 50] : [70, 55, 40]; const r = 16 * Math.cbrt(SIM.potL(p) / 19); const m = new T.Mesh(new T.CylinderGeometry(r * 0.95, r * 0.95, 1.2, 28), new T.MeshStandardMaterial({ color: col3(col), roughness: /silver/.test(c.mulch) ? 0.3 : 0.95, metalness: /silver/.test(c.mulch) ? 0.6 : 0 })); m.position.set(slotX3(i), SIM.potH(p) - 0.6, slotZ3(i)); m.receiveShadow = true; gdyn.add(m); });
+      // shade cloth on a frame of four posts over each shaded pot
+      G.cells.forEach((c, i) => {
+        if (!c.shade) return; const x = GARDEN.ITEM(c.shade); if (!x) return;
+        const p = G.plants.find(q => q.slot === i), top = Math.max(110, (p ? SIM.potH(p) + p.height : 60) + 35), hw = cwid * 0.46, hd = cdep * 0.46;
+        const colr = /black/.test(x.id) ? [20, 20, 20] : /green/.test(x.id) ? [30, 80, 40] : /white/.test(x.id) ? [235, 235, 230] : /alu/.test(x.id) ? [200, 205, 210] : /red/.test(x.id) ? [170, 40, 40] : [230, 228, 220];
+        const cloth = new T.Mesh(new T.PlaneGeometry(hw * 2.1, hd * 2.1, 6, 6), new T.MeshStandardMaterial({ color: col3(colr), transparent: true, opacity: 0.55 + x.eff.shade * 0.45, side: T.DoubleSide, roughness: 0.8, metalness: /alu/.test(x.id) ? 0.6 : 0, depthWrite: false }));
+        const pos = cloth.geometry.attributes.position; for (let k = 0; k < pos.count; k++) pos.setZ(k, -Math.pow(1 - Math.abs(pos.getX(k)) / hw, 1) * Math.pow(1 - Math.abs(pos.getY(k)) / hd, 1) * 4); cloth.geometry.computeVertexNormals();
+        cloth.rotation.x = -Math.PI / 2; cloth.position.set(slotX3(i), top, slotZ3(i)); cloth.castShadow = true; gdyn.add(cloth);
+        const pm = new T.MeshStandardMaterial({ color: col3([60, 62, 64]), metalness: 0.5, roughness: 0.5 });
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(1, 1, top, pm, slotX3(i) + sx * hw, top / 2, slotZ3(i) + sz * hd, gdyn, 6);
+      });
+      structMesh(G, w, d, gdyn);
+      // rain: streaks that fall a little further each frame
+      gRain = null;
+      if (wx.raining) { const n = Math.min(2600, 600 + wx.mm * 120), pos = new Float32Array(n * 6); for (let k = 0; k < n; k++) { const x = (Math.random() - 0.5) * 900, y = Math.random() * 600, z = (Math.random() - 0.5) * 700 + 100; pos.set([x, y, z, x + 2, y - 14, z], k * 6); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); gRain = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.35 })); gdyn.add(gRain); }
+    }
+    // plants: rebuilt one at a time, like the tent
+    const now = performance.now();
+    for (const [id, o] of gplants) if (!G.plants.some(p => p.id === id)) { gscene.remove(o.grp); disposeGroup(o.grp); gplants.delete(id); gNeed = true; }
+    let built = false;
+    for (const p of G.plants) {
+      const k = opts.keys.get(p.id) || '', o = gplants.get(p.id);
+      const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5);
+      if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.z !== z) { o.grp.position.set(x, y, z); gNeed = true; } continue; }
+      if (o && (built || now - gLastBuild < 300 || now - o.t < 1200)) continue;
+      const grp = build(p, SIM.species(p.sp), { hi: false });
+      grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4; m.material.sizeAttenuation = false; } });
+      grp.position.set(x, y, z);
+      if (o) { gscene.remove(o.grp); disposeGroup(o.grp); }
+      gscene.add(grp); gplants.set(p.id, { key: k, grp, t: now }); gLastBuild = now; built = true; gNeed = true;
+    }
+    // wind sways plants with the real breeze; rain keeps falling
+    if (opts.anim) { const tA = performance.now(); if (tA - (garden.lastAnim || 0) > (room.animEvery || 66)) { garden.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = 0.6 + clamp(((G.room && G.room.wind) || 1) / 3, 0, 2.2) * (opts.focus != null ? 0.8 : 1); if (gRain) gRain.position.y = -((tA / 4) % 600) + 300; if (G.plants.length || gRain) gNeed = true; } }
+    // camera
+    const aspect = W / H, vf = 36 * Math.PI / 180, hf = Math.atan(Math.tan(vf / 2) * aspect) * 2;
+    let target, pos;
+    if (opts.focus != null) {
+      const p = G.plants.find(q => q.slot === opts.focus), top = p ? SIM.potH(p) + p.height : 40;
+      const fh = Math.max(top + 30, 95), fwid = Math.max(cwid * 1.5, fh * 0.75);
+      const dist = Math.max((fh * 0.55) / Math.tan(vf / 2), (fwid / 2) / Math.tan(hf / 2));
+      const fx = slotX3(opts.focus), fz = slotZ3(opts.focus), yaw = 0.18;
+      target = V(fx, fh * 0.45, fz); pos = V(fx + Math.sin(yaw) * dist, fh * 0.45 + dist * 0.2, fz + Math.cos(yaw) * dist);
+    } else {
+      let vis = 120; for (const p of G.plants) vis = Math.max(vis, SIM.potH(p) + p.height + 40);
+      const yaw = aspect > 1.1 ? 0.5 : 0.25, r = 0.5 * Math.hypot(w * 1.2, vis * 1.1) + d * 0.15;
+      const dist = r / Math.sin(Math.min(vf, hf) / 2) * (aspect > 1.1 ? 0.8 : 0.95);
+      target = V(0, vis * 0.42, 0); pos = V(Math.sin(yaw) * dist, vis * 0.42 + dist * 0.28, Math.cos(yaw) * dist);
+    }
+    if (!gCam || opts.snap) gCam = { t: target.clone(), p: pos.clone() };
+    const dt = gCam.t.distanceTo(target) + gCam.p.distanceTo(pos);
+    if (dt > 0.3) { gCam.t.lerp(target, 0.16); gCam.p.lerp(pos, 0.16); gNeed = true; } else if (dt > 0) { gCam.t.copy(target); gCam.p.copy(pos); }
+    const dims = [W, H, dpr].join('x');
+    if (dims !== gDims) { gDims = dims; gNeed = true; }
+    if (gNeed) {
+      gNeed = false;
+      const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr), t0r = performance.now();
+      RR.setPixelRatio(1); RR.setSize(Wp, Hp, false);
+      rcam.aspect = aspect; rcam.fov = 36; rcam.near = 2; rcam.far = 5000; rcam.updateProjectionMatrix();
+      rcam.position.copy(gCam.p); rcam.lookAt(gCam.t); rcam.updateMatrixWorld();
+      RR.toneMappingExposure = gExp; RR.render(gscene, rcam);
+      RR.toneMappingExposure = 1.0;
+      if (gOut.width !== Wp || gOut.height !== Hp) { gOut.width = Wp; gOut.height = Hp; }
+      gOut.getContext('2d').drawImage(RR.domElement, 0, 0);
+      room.animEvery = clamp((performance.now() - t0r) * 6, 66, 1500);
+      rDims = ''; rNeed = true; // the tent must redraw next time it is shown
+    }
+    const proj = (x, y, z) => { const v = V(x, y, z).project(rcam.position.distanceTo(gCam.p) < 1 ? rcam : rcam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
+    const a = proj(-w / 2, 0, 0), b = proj(w / 2, 0, 0), top = proj(0, 200, 0);
+    const s = Math.abs(b[0] - a[0]) / w;
+    const slotXY = i => { const j = opts.focus != null ? opts.focus : i; return proj(slotX3(j), 0, slotZ3(j) + 17); };
+    return { canvas: gOut, slotXY, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns, th: 200, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
+  }
+
+  /* ---------- processing room: tiled kitchen-lab with stainless benches and the machines you own ---------- */
+  let lscene = null, lstat = null, lKey = '', lCam = null, lNeed = true, lDims = '', lAnch = {};
+  const lOut = document.createElement('canvas');
+  const LM = {};
+  function canvasTex(N, draw, rep) { const cv = document.createElement('canvas'); cv.width = cv.height = N; draw(cv.getContext('2d'), N); const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 8; if (rep) t.repeat.set(rep[0], rep[1]); return t; }
+  function labInit() {
+    if (!RR) roomInit();
+    lscene = new T.Scene(); lscene.environment = envRT.texture; lscene.background = col3([18, 19, 20]);
+    const tiles = canvasTex(512, (g, N) => {
+      g.fillStyle = '#9a9c98'; g.fillRect(0, 0, N, N);
+      const tw = N / 4, th = N / 8;
+      for (let r = 0; r < 8; r++) for (let c = -1; c < 5; c++) {
+        const x = c * tw + (r % 2 ? tw / 2 : 0), y = r * th, k = hash(c + 9, r + 3);
+        const gr = g.createLinearGradient(x, y, x, y + th); const b = 236 + k * 10 | 0;
+        gr.addColorStop(0, `rgb(${b},${b},${b - 4})`); gr.addColorStop(1, `rgb(${b - 14},${b - 14},${b - 17})`);
+        g.fillStyle = gr; g.fillRect(x + 2, y + 2, tw - 4, th - 4);
+      }
+    }, [1, 1]);
+    LM.tile = new T.MeshStandardMaterial({ map: tiles, roughness: 0.18, metalness: 0.0, envMapIntensity: 0.6 });
+    LM.paint = new T.MeshStandardMaterial({ color: col3([206, 208, 204]), roughness: 0.92 });
+    const brushed = canvasTex(256, (g, N) => { g.fillStyle = '#bfc3c6'; g.fillRect(0, 0, N, N); for (let i = 0; i < 900; i++) { const y = hash(i, 4) * N; g.fillStyle = `rgba(${hash(i, 5) > 0.5 ? '255,255,255' : '40,40,40'},${0.04 + hash(i, 6) * 0.06})`; g.fillRect(0, y, N, 1); } }, [3, 1]);
+    LM.steel = new T.MeshStandardMaterial({ map: brushed, color: col3([214, 218, 222]), metalness: 0.9, roughness: 0.3, envMapIntensity: 1.1 });
+    LM.steelD = new T.MeshStandardMaterial({ color: col3([150, 154, 158]), metalness: 0.85, roughness: 0.38 });
+    LM.chrome = new T.MeshStandardMaterial({ color: col3([230, 232, 235]), metalness: 1, roughness: 0.12 });
+    LM.copper = new T.MeshStandardMaterial({ color: col3([196, 118, 66]), metalness: 1, roughness: 0.28, envMapIntensity: 1.2 });
+    LM.glass = new T.MeshStandardMaterial({ color: col3([220, 235, 235]), metalness: 0, roughness: 0.04, transparent: true, opacity: 0.28, envMapIntensity: 1.4, depthWrite: false });
+    LM.amber = new T.MeshStandardMaterial({ color: col3([120, 58, 14]), metalness: 0, roughness: 0.08, transparent: true, opacity: 0.86, envMapIntensity: 1.2 });
+    LM.white = new T.MeshStandardMaterial({ color: col3([238, 238, 234]), roughness: 0.42 });
+    LM.black = new T.MeshStandardMaterial({ color: col3([22, 23, 25]), roughness: 0.5, metalness: 0.2 });
+    LM.blackGl = new T.MeshStandardMaterial({ color: col3([8, 8, 10]), roughness: 0.08, metalness: 0.2, envMapIntensity: 1.2 });
+    LM.enamel = new T.MeshStandardMaterial({ color: col3([30, 44, 80]), roughness: 0.22, metalness: 0.1 });
+    LM.stone = new T.MeshStandardMaterial({ color: col3([196, 168, 124]), roughness: 0.35 });
+    LM.stoneTop = new T.MeshStandardMaterial({ color: col3([112, 70, 40]), roughness: 0.25 });
+    LM.wood = new T.MeshStandardMaterial({ color: col3([150, 108, 68]), roughness: 0.7 });
+    LM.granite = new T.MeshStandardMaterial({ color: col3([120, 120, 124]), roughness: 0.6 });
+    LM.led = new T.MeshBasicMaterial({ color: col3([120, 255, 140]) });
+    LM.ledOff = new T.MeshBasicMaterial({ color: col3([60, 70, 64]) });
+    const conc = canvasTex(512, (g, N) => { g.fillStyle = '#5d6062'; g.fillRect(0, 0, N, N); for (let i = 0; i < 9000; i++) { const v = 70 + hash(i, 11) * 40 | 0; g.fillStyle = `rgba(${v},${v},${v + 2},0.25)`; g.fillRect(hash(i, 12) * N, hash(i, 13) * N, 2 + hash(i, 14) * 3, 2); } }, [4, 4]);
+    LM.floor = new T.MeshStandardMaterial({ map: conc, roughness: 0.34, metalness: 0.12, envMapIntensity: 0.7 });
+  }
+  const lbox = (w, h, d, m, x, y, z, p) => box(w, h, d, m, x, y, z, p);
+  const lathe = (pts, m, p, x, y, z, seg) => { const g = new T.LatheGeometry(pts.map(([r, h]) => new T.Vector2(r, h)), seg || 32); const o = new T.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+  // each builder adds the machine at the origin of its group, front facing +z; returns [width, height]
+  const EQB = {
+    dehydrator: g => { lbox(46, 34, 40, LM.white, 0, 17, 0, g); const door = lbox(40, 26, 0.8, new T.MeshStandardMaterial({ color: col3([30, 32, 34]), roughness: 0.1, transparent: true, opacity: 0.75 }), 0, 15, 20.2, g); door.castShadow = false; for (let i = 0; i < 5; i++) lbox(38, 0.6, 30, LM.steelD, 0, 5 + i * 5, 2, g); lbox(46, 4, 2, LM.black, 0, 31, 20.6, g); return [46, 34]; },
+    dehydrator_pro: g => { lbox(62, 110, 58, LM.steel, 0, 55, 0, g); lbox(56, 92, 1, LM.steelD, 0, 52, 29.3, g); rod(V(24, 30, 31), V(24, 80, 31), 0.8, LM.chrome, g); for (let i = 0; i < 6; i++) lbox(40, 1, 1, LM.black, 0, 104 - i * 1.6, 29.6, g); return [62, 110]; },
+    freezedryer: g => { lbox(52, 76, 60, LM.steelD, 0, 38, 0, g); lbox(42, 46, 1, LM.steel, 0, 42, 30.4, g); const w = new T.Mesh(new T.CircleGeometry(12, 32), new T.MeshStandardMaterial({ color: col3([20, 26, 30]), roughness: 0.05, metalness: 0.3 })); w.position.set(0, 44, 31.2); g.add(w); const ring = new T.Mesh(new T.TorusGeometry(12.5, 1.2, 10, 40), LM.steelD); ring.position.set(0, 44, 31.2); g.add(ring); lbox(8, 4, 1, LM.blackGl, 0, 70, 30.6, g); lbox(28, 22, 18, LM.black, 42, 11, 0, g); return [80, 76]; },
+    stove: g => { lbox(60, 1.6, 50, LM.blackGl, 0, 0.8, 0, g); for (const [x, z, r] of [[-15, 8, 11], [15, -8, 9]]) { const t = new T.Mesh(new T.TorusGeometry(r, 0.25, 4, 40), new T.MeshBasicMaterial({ color: col3([70, 70, 74]) })); t.rotation.x = -Math.PI / 2; t.position.set(x, 1.7, z); g.add(t); } lathe([[0, 0], [15, 0], [15.5, 1], [15.5, 26], [16.2, 26.5]], LM.steel, g, -15, 1.6, 8); cyl(16.5, 16.5, 1.2, LM.steel, -15, 28.6, 8, g, 32); cyl(2, 2, 2.5, LM.black, -15, 30.5, 8, g, 12); return [60, 31]; },
+    canner: g => { lathe([[0, 0], [19, 0], [20, 2], [20, 28], [20.8, 28.6]], LM.enamel, g); lathe([[20.8, 0], [18, 3], [10, 6], [2, 7], [0, 7]], LM.enamel, g, 0, 28.6, 0); cyl(1.6, 1.6, 2.5, LM.black, 0, 36.5, 0, g, 12); for (let i = 0; i < 3; i++) { cyl(4, 4, 10, LM.glass, 26 + (i % 2) * 9, 5, -6 + i * 7, g, 20); cyl(4.2, 4.2, 1.2, new T.MeshStandardMaterial({ color: col3([200, 160, 60]), metalness: 0.9, roughness: 0.3 }), 26 + (i % 2) * 9, 10.6, -6 + i * 7, g, 20); } return [62, 37]; },
+    crock: g => { for (const x of [-17, 17]) { lathe([[0, 0], [13, 0], [15, 6], [15.5, 26], [13.5, 32], [12, 33]], LM.stone, g, x, 0, 0); lathe([[12.5, 0], [14.5, 1], [14.5, 3], [11, 3.4]], LM.stoneTop, g, x, 31, 0); lathe([[0, 3], [10, 3], [11, 5], [6, 8], [0, 8.5]], LM.stoneTop, g, x, 31, 0); } return [66, 40]; },
+    blender: g => { lbox(18, 14, 18, LM.black, 0, 7, 0, g); lathe([[6.5, 0], [8.5, 26], [9, 26]], LM.glass, g, 0, 14, 0); cyl(9.4, 9.4, 2, LM.black, 0, 41, 0, g, 24); lbox(4, 3, 1, LM.chrome, 0, 7, 9.2, g); return [22, 42]; },
+    sealer: g => { lbox(40, 8, 16, LM.black, 0, 4, 0, g); lbox(36, 1, 4, LM.steelD, 0, 8.4, 3, g); return [40, 9]; },
+    teakit: g => { lbox(22, 3, 22, LM.steel, -10, 1.5, 0, g); cyl(9, 9, 0.8, LM.chrome, -10, 3.6, 0, g, 32); [[180, 60, 50], [60, 110, 70], [200, 170, 80]].forEach((c, i) => { const m = new T.MeshStandardMaterial({ color: col3(c), metalness: 0.5, roughness: 0.35 }); cyl(5, 5, 12, m, 8 + i * 8, 6, -4 + (i % 2) * 6, g, 24); cyl(5.2, 5.2, 1, LM.chrome, 8 + i * 8, 12.4, -4 + (i % 2) * 6, g, 24); }); return [44, 13]; },
+    distiller: g => {
+      cyl(13, 15, 6, LM.black, -16, 3, 0, g, 24);
+      lathe([[0, 0], [14, 0], [19, 8], [19, 16], [14, 26], [7, 30], [7, 32]], LM.copper, g, -16, 6, 0);
+      lathe([[7.5, 0], [11, 4], [11.5, 9], [8, 16], [3, 22], [1.5, 26], [0, 27]], LM.copper, g, -16, 38, 0);
+      const neck = new T.CatmullRomCurve3([V(-16, 62, 0), V(-6, 66, 0), V(10, 58, 0), V(22, 46, 0)]);
+      const nk = new T.Mesh(new T.TubeGeometry(neck, 40, 1.6, 12, false), LM.copper); nk.castShadow = true; g.add(nk);
+      cyl(13, 13, 34, LM.copper, 26, 17, 0, g, 28); cyl(13.6, 13.6, 1.6, LM.copper, 26, 34, 0, g, 28);
+      const coil = []; for (let i = 0; i <= 80; i++) { const a = i / 80 * TAU * 4; coil.push(V(26 + Math.cos(a) * 9, 34 - i / 80 * 26, Math.sin(a) * 9)); }
+      const cl = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(coil), 200, 0.7, 8, false), LM.copper); g.add(cl);
+      lathe([[0, 0], [6, 0.5], [7, 5], [5, 10], [2, 12], [2, 17], [2.4, 17]], LM.glass, g, 44, 0, 8);
+      lathe([[0, 0], [5.6, 0.6], [6.4, 4], [0, 4]], new T.MeshStandardMaterial({ color: col3([230, 200, 120]), transparent: true, opacity: 0.8, roughness: 0.1 }), g, 44, 0.4, 8);
+      return [76, 66];
+    },
+    distiller_pro: g => { for (const [x, z] of [[-18, -18], [18, -18], [-18, 18], [18, 18]]) rod(V(x, 0, z), V(x * 0.8, 30, z * 0.8), 1.2, LM.steelD, g); lathe([[0, 0], [24, 2], [26, 10], [26, 70], [20, 82], [7, 86]], LM.steel, g, 0, 28, 0); cyl(6, 6, 50, LM.steel, 0, 138, 0, g, 20); const tb = new T.CatmullRomCurve3([V(0, 162, 0), V(10, 168, 0), V(30, 150, 0), V(34, 120, 0)]); g.add(new T.Mesh(new T.TubeGeometry(tb, 30, 2, 12, false), LM.steel)); cyl(7, 7, 50, LM.steel, 36, 95, 0, g, 20); lbox(14, 10, 1, LM.blackGl, 0, 70, 26.5, g); return [80, 170]; },
+    tincture: g => { [[ -14, 0, [90, 120, 60]], [-1, -4, [110, 90, 50]], [12, 1, [140, 110, 40]]].forEach(([x, z, c]) => { cyl(7, 7, 20, LM.glass, x, 10, z, g, 24); cyl(6.2, 6.2, 15, new T.MeshStandardMaterial({ color: col3(c), roughness: 0.6, transparent: true, opacity: 0.85 }), x, 7.8, z, g, 24); cyl(7.3, 7.3, 2, LM.chrome, x, 21, z, g, 24); }); for (let i = 0; i < 4; i++) { lathe([[0, 0], [2.6, 0], [2.6, 7], [1, 8.4], [1, 10]], LM.amber, g, 24 + (i % 2) * 6, 0, -4 + Math.floor(i / 2) * 7); cyl(1.2, 1.2, 1.6, LM.black, 24 + (i % 2) * 6, 10.8, -4 + Math.floor(i / 2) * 7, g, 10); } return [62, 23]; },
+    roaster: g => { lbox(40, 22, 34, LM.black, 0, 11, 0, g); cyl(11, 11, 30, LM.steelD, 0, 32, 0, g, 28, 0, Math.PI / 2); cyl(11.5, 11.5, 1.5, LM.black, 15.5, 32, 0, g, 28, 0, Math.PI / 2); cyl(10, 3, 12, LM.steel, -4, 49, 0, g, 24); cyl(14, 14, 3, LM.steel, 6, 1.5, 24, g, 32); return [44, 55]; },
+    melanger: g => { lbox(30, 10, 30, LM.black, 0, 5, 0, g); lathe([[0, 0], [13, 0], [14, 1], [14, 18], [14.6, 18.4]], LM.steel, g, 0, 10, 0); for (const x of [-5, 5]) cyl(5.5, 5.5, 6, LM.granite, x, 15, 0, g, 24, 0, Math.PI / 2); cyl(13, 13, 2, new T.MeshStandardMaterial({ color: col3([66, 38, 24]), roughness: 0.25 }), 0, 12, 0, g, 32); return [32, 29]; },
+    garlicpot: g => { lathe([[0, 0], [13, 0], [14, 3], [14, 18], [12, 21]], LM.white, g); lathe([[12.2, 0], [10, 3], [5, 5], [0, 5.5]], LM.white, g, 0, 21, 0); lbox(6, 3, 1, LM.blackGl, 0, 12, 14, g); return [30, 27]; },
+    curejars: g => { for (let i = 0; i < 5; i++) { const x = -16 + i * 8; lathe([[0, 0], [3.4, 0], [3.4, 14], [2.8, 15.2], [2.8, 16.6]], LM.glass, g, x, 0, 0, 20); cyl(3, 3, 9, new T.MeshStandardMaterial({ color: col3([108, 120, 60]), roughness: 0.8 }), x, 4.6, 0, g, 16); cyl(2.9, 2.9, 1.4, LM.chrome, x, 17.4, 0, g, 16); } return [44, 19]; },
+    siftscreens: g => { for (let i = 0; i < 3; i++) { const y = 2 + i * 4.2; lbox(30, 4, 30, LM.wood, 0, y, 0, g).scale.set(1, 1, 1); const mesh = new T.Mesh(new T.PlaneGeometry(27, 27), new T.MeshStandardMaterial({ color: col3([60, 62, 60]), metalness: 0.6, roughness: 0.4, transparent: true, opacity: 0.6 })); mesh.rotation.x = -Math.PI / 2; mesh.position.set(0, y + 2.05, 0); g.add(mesh); } return [32, 14]; },
+    rosinpress: g => { lbox(30, 4, 24, LM.black, 0, 2, 0, g); for (const x of [-11, 11]) rod(V(x, 4, 0), V(x, 44, 0), 1.6, LM.chrome, g); lbox(30, 5, 24, LM.black, 0, 46, 0, g); lbox(16, 3, 13, LM.steelD, 0, 30, 0, g); lbox(16, 3, 13, LM.steelD, 0, 22, 0, g); lbox(10, 12, 10, LM.black, 0, 10, 0, g); rod(V(12, 10, 6), V(30, 26, 14), 0.8, LM.chrome, g); return [36, 49]; },
+    infuser: g => { cyl(10, 10.5, 20, LM.white, 0, 10, 0, g, 32); const d = new T.Mesh(new T.SphereGeometry(9.4, 28, 14, 0, TAU, 0, Math.PI / 2), LM.glass); d.position.y = 20; g.add(d); cyl(10.6, 10.6, 1.5, LM.steelD, 0, 0.75, 0, g, 32); lbox(5, 2, 1, LM.blackGl, 0, 12, 10.2, g); return [24, 30]; },
+    preroll: g => { lbox(32, 12, 24, LM.black, 0, 6, 0, g); for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const c = cyl(0.9, 0.3, 8, LM.white, -10 + i * 4, 16, -6 + j * 4, g, 8); c.castShadow = false; } return [32, 20]; },
+  };
+  const FLOOR_EQ = { dehydrator_pro: 1, freezedryer: 1, crock: 1, distiller_pro: 1 };
+  function produceColor(it) {
+    const S = SIM.species(it.sp), f = S.morph && S.morph.fruit;
+    if (it.prod) { const m = { pickle: [150, 160, 70], ferment: [180, 170, 110], kimchi: [190, 70, 40], hotsauce: [190, 40, 20], fruithot: [230, 120, 30], jam: [150, 30, 50], passata: [180, 40, 30], pesto: [70, 120, 40], herboil: [200, 170, 60], eo: [220, 190, 120], hydrosol: [220, 230, 230], tincture: [110, 70, 30], tea: [130, 140, 80], chocolate: [70, 40, 25], nibs: [90, 55, 35], roastcoffee: [60, 38, 25], greencoffee: [150, 160, 110], blackgarlic: [30, 25, 20], cured: [100, 120, 60], rosin: [220, 170, 60], kief: [180, 170, 120], cannoil: [190, 160, 60], gummies: [220, 80, 90] }; return m[it.prod] || (f && f.color) || [140, 130, 90]; }
+    return (f && f.color) || (S.morph && S.morph.leafColor) || [90, 130, 60];
+  }
+  function buildLab(G, W, D, Hh) {
+    if (lstat) { lscene.remove(lstat); lstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+    const grp = lstat = new T.Group(); lscene.add(grp); lAnch = {};
+    const fl = new T.Mesh(new T.PlaneGeometry(1400, 1400), LM.floor); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; grp.add(fl);
+    const tileH = 150;
+    const wall = (w, h, mat, x, y, z, ry, rep) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), mat.clone()); if (rep && m.material.map) { m.material.map = m.material.map.clone(); m.material.map.needsUpdate = true; m.material.map.repeat.set(rep[0], rep[1]); } m.position.set(x, y, z); m.rotation.y = ry || 0; m.receiveShadow = true; grp.add(m); return m; };
+    wall(W, tileH, LM.tile, 0, tileH / 2, -D / 2, 0, [W / 60, tileH / 60]); wall(W, Hh - tileH, LM.paint, 0, tileH + (Hh - tileH) / 2, -D / 2);
+    wall(D, tileH, LM.tile, -W / 2, tileH / 2, 0, Math.PI / 2, [D / 60, tileH / 60]); wall(D, Hh - tileH, LM.paint, -W / 2, tileH + (Hh - tileH) / 2, 0, Math.PI / 2);
+    const ceil = new T.Mesh(new T.PlaneGeometry(W, D), LM.paint); ceil.rotation.x = Math.PI / 2; ceil.position.y = Hh; grp.add(ceil);
+    // window on the left wall
+    const win = new T.Mesh(new T.PlaneGeometry(110, 80), new T.MeshBasicMaterial({ color: col3([196, 214, 232]) })); win.rotation.y = Math.PI / 2; win.position.set(-W / 2 + 0.6, 190, D * 0.1); grp.add(win);
+    for (const [w, h, y, z] of [[4, 88, 190, D * 0.1 - 57], [4, 88, 190, D * 0.1 + 57], [4, 4, 148, D * 0.1], [4, 4, 232, D * 0.1]]) lbox(5, h === 4 ? 4 : h, h === 4 ? 118 : 4, LM.white, -W / 2 + 2.5, y, z, grp);
+    // stainless bench along the back wall
+    const bx0 = -W / 2 + 6, bx1 = W / 2 - 104, bl = bx1 - bx0, bcx = (bx0 + bx1) / 2, bz = -D / 2 + 33, top = 90;
+    lbox(bl, 4, 66, LM.steel, bcx, top - 2, bz, grp); lbox(bl, 12, 1.5, LM.steel, bcx, top + 6, -D / 2 + 0.8, grp);
+    lbox(bl, 1.5, 60, LM.steelD, bcx, 18, bz, grp);
+    for (const x of [bx0 + 4, bcx, bx1 - 4]) for (const z of [bz - 28, bz + 28]) cyl(2, 2, top - 4, LM.steelD, x, (top - 4) / 2, z, grp, 12);
+    // wall shelf with product jars
+    lbox(bl * 0.9, 2.5, 26, LM.steel, bcx, 176, -D / 2 + 13, grp);
+    // wire rack with produce crates at the back right
+    const rx = W / 2 - 52;
+    for (const x of [rx - 44, rx + 44]) for (const z of [-D / 2 + 2, -D / 2 + 46]) cyl(1.2, 1.2, 185, LM.chrome, x, 92.5, z, grp, 10);
+    const shelfY = [16, 66, 116, 166];
+    for (const y of shelfY) lbox(90, 1.4, 46, LM.steelD, rx, y, -D / 2 + 24, grp);
+    const st = (G.stock || []).filter(i => i.g > 0);
+    st.filter(i => !i.prod).slice(0, 8).forEach((it, k) => {
+      const y = shelfY[Math.floor(k / 2)] + 0.7, x = rx - 21 + (k % 2) * 42, z = -D / 2 + 24;
+      const cr = new T.Group(); cr.position.set(x, y, z); grp.add(cr);
+      for (const [w, h, d, xx, zz] of [[38, 14, 1.4, 0, 15], [38, 14, 1.4, 0, -15], [1.4, 14, 30, 18.3, 0], [1.4, 14, 30, -18.3, 0], [38, 1.4, 30, 0, 0]]) lbox(w, h, d, LM.wood, xx, w === 38 && d === 30 ? 0.7 : 7, zz, cr);
+      const c = produceColor(it); for (let i = 0; i < 14; i++) { const b = new T.Mesh(new T.SphereGeometry(3.2 + hash(i, k) * 1.4, 10, 8), new T.MeshStandardMaterial({ color: col3(mix(c, [0, 0, 0], hash(i, k + 5) * 0.25)), roughness: 0.45 })); b.position.set(-14 + (i % 5) * 7, 11 + hash(i, 2) * 2, -9 + Math.floor(i / 5) * 8); b.castShadow = true; cr.add(b); }
+    });
+    st.filter(i => i.prod).slice(0, 14).forEach((it, k) => {
+      const x = bx0 + 18 + k * Math.min(22, (bl * 0.85) / 14), z = -D / 2 + 13, y = 177.3, c = produceColor(it), tall = it.unit === 'mL';
+      if (tall) { lathe([[0, 0], [3, 0], [3, 9], [1.2, 11], [1.2, 13]], LM.amber, grp, x, y, z); cyl(1.4, 1.4, 2, LM.black, x, y + 14, z, grp, 10); }
+      else { lathe([[0, 0], [5, 0], [5, 12], [4.4, 13]], LM.glass, grp, x, y, z, 20); cyl(4.6, 4.6, 10, new T.MeshStandardMaterial({ color: col3(c), roughness: 0.5 }), x, y + 5.4, z, grp, 18); cyl(4.6, 4.6, 1.6, new T.MeshStandardMaterial({ color: col3([200, 160, 60]), metalness: 0.9, roughness: 0.3 }), x, y + 13.6, z, grp, 18); }
+    });
+    // machines: small ones on the bench left to right, big ones on the floor along the left wall
+    const run = new Set((G.batches || []).flatMap(b => b.eq));
+    let x = bx0 + 6, xu = bx0 + 6, fz = -D / 2 + 110;
+    const own = PROC.EQ.filter(e => PROC.owned(G, e.id) && EQB[e.id]);
+    own.sort((a, b) => (run.has(b.id) ? 1 : 0) - (run.has(a.id) ? 1 : 0));
+    for (const e of own) {
+      const m = new T.Group(); const [w, h] = EQB[e.id](m); grp.add(m);
+      m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      let ax, ay, az;
+      if (FLOOR_EQ[e.id]) { m.position.set(-W / 2 + 46, 0, fz); m.rotation.y = Math.PI / 2; ax = -W / 2 + 46; ay = h + 6; az = fz; fz += w + 18; }
+      else if (x + w <= bx1 - 4 || h > 62) { m.position.set(x + w / 2, top, bz + 2); ax = x + w / 2; ay = top + h + 6; az = bz + 2; x += w + 7; }
+      else { m.position.set(xu + w / 2, 18.8, bz + 4); ax = xu + w / 2; ay = 18.8 + h + 6; az = bz + 4; xu += w + 6; }
+      const led = new T.Mesh(new T.SphereGeometry(1.3, 12, 8), run.has(e.id) ? LM.led : LM.ledOff); led.position.set(0, h * 0.75, 0); m.add(led);
+      if (FLOOR_EQ[e.id]) led.position.set(0, h * 0.8, w * 0.32); else led.position.set(w * 0.35, Math.max(4, h * 0.3), 22);
+      if (run.has(e.id)) { const pl = new T.PointLight(col3([120, 255, 140]), 0.3, 60, 2); pl.position.copy(led.position); m.add(pl); }
+      lAnch[e.id] = [ax, ay, az];
+    }
+    // lights: daylight through the window, warm pendants over the bench, soft fill
+    const sun = new T.DirectionalLight(col3([220, 232, 255]), 0.9); sun.position.set(-W * 1.6, 300, D * 0.3); sun.target.position.set(0, 60, -D * 0.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -W; sc.right = W; sc.top = 300; sc.bottom = -100; sc.near = 10; sc.far = 1200; sun.shadow.bias = -0.0005; sun.shadow.radius = 4; grp.add(sun, sun.target);
+    const pend = [bx0 + bl * 0.2, bcx, bx0 + bl * 0.8];
+    pend.forEach((px, i) => {
+      rod(V(px, Hh, bz + 6), V(px, 212, bz + 6), 0.25, LM.black, grp);
+      lathe([[2, 0], [14, -12], [15, -13]], LM.black, grp, px, 212, bz + 6, 28);
+      const bulb = new T.Mesh(new T.CircleGeometry(12, 28), new T.MeshBasicMaterial({ color: col3([255, 236, 200]) })); bulb.rotation.x = Math.PI / 2; bulb.position.set(px, 199.5, bz + 6); grp.add(bulb);
+      const sp = new T.SpotLight(col3([255, 226, 186]), 1.3, 0, 0.95, 0.6, 1.2); sp.position.set(px, 198, bz + 6); sp.target.position.set(px, top, bz + 10);
+      if (i !== 1) { sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -0.0006; sp.shadow.radius = 4; sp.shadow.camera.near = 20; sp.shadow.camera.far = 260; }
+      grp.add(sp, sp.target);
+    });
+    grp.add(new T.HemisphereLight(col3([210, 220, 235]), col3([60, 58, 54]), 0.45));
+    const fill = new T.PointLight(col3([255, 240, 220]), 0.35, 0, 0); fill.position.set(W * 0.4, 220, D * 0.9); grp.add(fill);
+  }
+  function lab(G, W, H, dpr) {
+    if (!lscene) labInit();
+    const RW = 540, RD = 330, RH = 270;
+    const key = [Object.keys(G.procEq || {}).sort().join(','), (G.batches || []).map(b => b.eq.join('+')).join(','), (G.stock || []).filter(i => i.g > 0).map(i => i.u).join(',')].join('|');
+    if (key !== lKey) { lKey = key; buildLab(G, RW, RD, RH); lNeed = true; }
+    const aspect = W / H, wide = aspect > 1.1, vf = wide ? 38 : 50, vfr = vf * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vfr / 2) * aspect);
+    const fitW = wide ? 500 : 290, dist = Math.min(900, Math.max((fitW / 2) / Math.tan(hf / 2), 120 / Math.tan(vfr / 2)));
+    const yaw = wide ? 0.3 : 0.16, target = V(wide ? -20 : -50, wide ? 98 : 112, -RD / 2 + 80);
+    const pos = V(target.x + Math.sin(yaw) * dist, 98 + dist * (wide ? 0.2 : 0.07), target.z + Math.cos(yaw) * dist);
+    if (!lCam) lCam = { t: target.clone(), p: pos.clone() };
+    if (lCam.t.distanceTo(target) + lCam.p.distanceTo(pos) > 0.3) { lCam.t.lerp(target, 0.2); lCam.p.lerp(pos, 0.2); lNeed = true; }
+    const dims = [W, H, dpr].join('x'); if (dims !== lDims) { lDims = dims; lNeed = true; lCam = { t: target.clone(), p: pos.clone() }; }
+    if (lNeed) {
+      lNeed = false;
+      const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr);
+      RR.setPixelRatio(1); RR.setSize(Wp, Hp, false);
+      rcam.aspect = aspect; rcam.fov = vf; rcam.near = 5; rcam.far = 4000; rcam.updateProjectionMatrix();
+      rcam.position.copy(lCam.p); rcam.lookAt(lCam.t); rcam.updateMatrixWorld();
+      RR.render(lscene, rcam);
+      if (lOut.width !== Wp || lOut.height !== Hp) { lOut.width = Wp; lOut.height = Hp; }
+      lOut.getContext('2d').drawImage(RR.domElement, 0, 0);
+      const anchors = {}; for (const id in lAnch) { const [x, y, z] = lAnch[id], v = V(x, y, z).project(rcam); anchors[id] = [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; }
+      lab.anchors = anchors;
+      rNeed = true; rDims = ''; // the tent must redraw when we go back
+    }
+    return { canvas: lOut, anchors: lab.anchors || {} };
+  }
+
+  window.PLANT3D = { ok: true, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView };
+})();
