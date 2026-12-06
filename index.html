@@ -1298,6 +1298,43 @@ body:has(#cine .cshow:not([hidden])) #visit .vtag{opacity:0}
 .mw{position:relative;flex:0 0 8px;height:34px;background:rgba(63,243,255,.1);border:1px solid rgba(63,243,255,.25)}.mw i{position:absolute;left:0;right:0;bottom:0;background:#3ff3ff}.mw i.low{background:#ffc23d}
 .mlog{margin:10px 0 0;font-size:13px}.mlog p{margin:4px 0;padding-left:10px;border-left:2px solid #3ff3ff}.mlog p.warn{border-color:#ffc23d}.mlog p.bad{border-color:#ff3d5e}.mlog p.good{border-color:#38ffb0}
 .mact{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}.mact .btn{flex:1 1 auto}
+body.title-on .bar,body.title-on #slots,body.title-on .slotbtn,body.title-on .labtags,body.title-on .hud,body.title-on .dock,body.title-on .tabs,body.title-on .panel,body.title-on .strip,body.title-on .camnav,body.title-on .reticle,body.title-on .obj,body.title-on .coach,body.title-on #qbar,body.title-on .toast{opacity:0!important;pointer-events:none!important}
+/* title menu */
+#title{position:fixed;inset:0;z-index:190;display:flex;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom));background:radial-gradient(90% 70% at 30% 40%,rgba(0,40,52,.55),rgba(0,4,8,.92) 70%),linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,.75));opacity:0;transition:opacity .6s;overflow-y:auto}
+#title[hidden]{display:none}#title.on{opacity:1}#title.out{opacity:0;transition:opacity .25s}
+#title .tgrid{position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(63,243,255,.05) 0 1px,transparent 1px 4px);mask:linear-gradient(180deg,transparent,#000 30%,#000 70%,transparent)}
+#title .tin{position:relative;width:min(980px,100%);display:grid;grid-template-columns:1.1fr 1fr;gap:48px;align-items:center}
+#title .tlogo small{display:block;font:11px 'Share Tech Mono',monospace;letter-spacing:.35em;color:#3ff3ff;margin-bottom:14px}
+#title .tlogo h1{margin:0;font:700 clamp(54px,11vw,118px)/.88 'Chakra Petch',sans-serif;letter-spacing:.06em;color:#eaffff;text-shadow:0 0 40px rgba(63,243,255,.35)}
+#title .tlogo h1 span{display:block;color:transparent;-webkit-text-stroke:1.5px #3ff3ff}
+#title .tlogo p{margin:18px 0 0;font:500 17px/1.4 'Chakra Petch',sans-serif;color:#9fc4d0;max-width:30ch}
+#title .tmenu{display:flex;flex-direction:column;gap:10px}
+#title h3{margin:0 0 4px;font:700 20px 'Chakra Petch',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#eaffff}
+#title h4{margin:8px 0 0;font:11px 'Share Tech Mono',monospace;letter-spacing:.25em;text-transform:uppercase;color:#7fa3b3}
+#title button{font-family:inherit;cursor:pointer;color:#eaffff}
+#title .tb{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;min-height:58px;padding:12px 18px;border:1px solid rgba(63,243,255,.35);background:rgba(0,16,22,.72);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);text-align:left;transition:background .2s,border-color .2s}
+#title .tb:hover{background:rgba(63,243,255,.12);border-color:#3ff3ff}
+#title .tb b{font:700 17px 'Chakra Petch',sans-serif;letter-spacing:.14em;text-transform:uppercase}#title .tb small{font:12px 'Share Tech Mono',monospace;color:#7fa3b3;letter-spacing:.04em}
+#title .tb.pri{background:linear-gradient(135deg,rgba(63,243,255,.95),rgba(56,255,176,.9));border-color:transparent}#title .tb.pri b{color:#001218}#title .tb.pri small{color:#0b3a40}
+#title .tb.ghost{min-height:44px;background:transparent;border-color:rgba(63,243,255,.18)}#title .tb.ghost,#title .tb.sm{align-items:center;justify-content:center;font:600 13px 'Chakra Petch',sans-serif;letter-spacing:.12em;text-transform:uppercase}
+#title .trow{display:flex;gap:10px}#title .tb.sm{min-height:44px}
+#title .tpick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#title .tk{position:relative;display:flex;flex-direction:column;gap:6px;text-align:left;padding:14px;border:1px solid rgba(63,243,255,.25);background:rgba(0,16,22,.7);min-height:120px}
+#title .tk b{font:700 16px 'Chakra Petch',sans-serif;letter-spacing:.1em;text-transform:uppercase}#title .tk small{font-size:13px;line-height:1.35;color:#9fc4d0}
+#title .tk em{position:absolute;top:10px;right:10px;font:9.5px 'Share Tech Mono',monospace;font-style:normal;letter-spacing:.12em;color:#38ffb0;text-transform:uppercase}
+#title .tk.on{border-color:#3ff3ff;background:rgba(63,243,255,.12);box-shadow:inset 0 0 0 1px #3ff3ff}
+#title .tseg{display:grid;grid-template-columns:1fr 1fr;border:1px solid rgba(63,243,255,.25)}
+#title .tseg button{display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:transparent;border:0;text-align:left;min-height:52px}
+#title .tseg button b{font:700 14px 'Chakra Petch',sans-serif;letter-spacing:.1em;text-transform:uppercase}#title .tseg button small{font-size:12px;color:#7fa3b3}
+#title .tseg button.on{background:rgba(63,243,255,.16);box-shadow:inset 0 -2px 0 #3ff3ff}
+#title .tslot{display:flex;align-items:stretch;border:1px solid rgba(63,243,255,.2);background:rgba(0,16,22,.6)}
+#title .tslot.pick{border-color:#3ff3ff;background:rgba(63,243,255,.1)}
+#title .tsl{flex:1;display:flex;flex-direction:column;gap:2px;padding:10px 14px;background:transparent;border:0;text-align:left;min-height:52px}
+#title .tsl b{font:700 13px 'Chakra Petch',sans-serif;letter-spacing:.12em;text-transform:uppercase}#title .tsl small{font:12px 'Share Tech Mono',monospace;color:#9fc4d0}
+#title .tdel{flex:0 0 52px;border:0;border-left:1px solid rgba(63,243,255,.2);background:transparent;color:#7fa3b3!important;font-size:15px}
+#title .tdel.sure{flex-basis:92px;background:rgba(255,61,94,.18);color:#ff8aa0!important;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+#title .twarn{margin:0;font-size:13px;color:#ffc23d}
+@media(max-width:760px){#title{align-items:flex-start}#title .tin{grid-template-columns:1fr;gap:26px;padding-top:4vh}#title .tlogo p{font-size:15px}}
 /* holo call */
 #hcall{position:fixed;z-index:120;left:14px;top:calc(max(10px,env(safe-area-inset-top,0px)) + 112px);width:min(380px,calc(100vw - 28px));display:flex;gap:10px;padding:10px;background:linear-gradient(135deg,rgba(0,16,22,.94),rgba(0,8,12,.9));border:1px solid var(--ck);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);box-shadow:inset 0 0 30px color-mix(in srgb,var(--ck) 14%,transparent);cursor:pointer;opacity:0;transform:translateX(-24px);transition:opacity .3s,transform .3s}
 #hcall.on{opacity:1;transform:none}#hcall[hidden]{display:none}
