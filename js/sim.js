@@ -629,6 +629,7 @@
     if (G.garden && window.GARDEN) GARDEN.refresh(G);
     if (window.PROC) PROC.tick(G);
     if (window.ORDERS && !G.outdoor && !G.nurs && !(G.story && G.story.ch === 'lab')) ORDERS.tick(G);
+    if (window.STREET) STREET.tick(G);
   }
 
   /* ---------- diagnosis text for the plant panel ---------- */

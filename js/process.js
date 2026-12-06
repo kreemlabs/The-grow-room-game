@@ -287,6 +287,7 @@
   function value(G, it, amt) { return unitValue(G, it) * (amt == null ? it.g : amt); }
   function sell(G, u, amt) {
     const it = (G.stock || []).find(x => x.u === u); if (!it) return 0;
+    if (it.street || it.pre) return 0; // back-room goods only move through contacts
     amt = amt == null ? it.g : Math.min(it.g, amt);
     const v = value(G, it, amt);
     { const k = marketKey(it), d = G.hour / H; G.press = G.press || {}; G.press[k] = [press(G, k, d) + v / 900, d]; } // selling a lot at once pushes the price down for a while
@@ -366,7 +367,8 @@
     it.g -= P.g1; if (it2) it2.g -= P.g2;
     if (r.keep) it.g += P.g1 * r.keep; // sifted flower goes back
     G.stock = G.stock.filter(x => x.g > 0.01);
-    const outs = [{ sp: S.id, src: S.name, prod: r.id, name: r.name + ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : ''), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [r.id], game: r.game || 0 }];
+    const pid = r.as || r.id, pname = r.as ? recipe(r.as).name : r.name;
+    const outs = [{ sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
     if (P.hydro) outs.push({ sp: S.id, src: S.name, prod: 'hydrosol', name: 'Hydrosol · ' + shortSp(S), unit: 'mL', g: P.hydro, q: P.q, shelf: 365, price: 0.012, tags: ['hydrosol'] });
     G.batches = G.batches || [];
     G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name, score: score == null ? null : Math.round(score * 100) });
