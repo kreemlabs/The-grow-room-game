@@ -983,6 +983,26 @@ html body .repbar i{background:linear-gradient(90deg,var(--amber),var(--rose))!i
 html body .clock{font-size:15px!important;letter-spacing:-.02em!important;white-space:nowrap}
 html body h4.lh,html body .thead{letter-spacing:.08em!important;font-weight:700;color:var(--hue)}
 @media (max-width:600px){html body .dock button,html body .tabs button{font-size:9.5px;letter-spacing:0!important}html body #ptitle{font-size:22px}}
+
+
+.scrim{display:none}
+/* v0.28 phone and tablet: the menu panel slides in from the right at full height (no bottom drawer) */
+@media(max-width:860px){
+ html body .panel{top:calc(max(8px,env(safe-area-inset-top,0px)) + 46px);bottom:calc(var(--dockH) + env(safe-area-inset-bottom,0px));left:auto;right:0;width:min(calc(100% - 34px),480px);height:auto;border-radius:22px 0 0 22px;border:1px solid rgba(255,255,255,.08)!important;border-right:0!important;box-shadow:-24px 0 60px -20px rgba(0,0,0,.9);transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+ html body .dr-open .panel{transform:none}
+ html body .dr-open .stage{--cb:calc(var(--dockH) + env(safe-area-inset-bottom,0px) + 104px)}
+ html body .app.in-lab.dr-open .stage{--cb:calc(var(--dockH) + env(safe-area-inset-bottom,0px))}
+ html body .phd{cursor:default;touch-action:pan-y;padding:14px 12px 6px 16px}
+ html body .phd .grab{display:none}
+ html body .dr-open .hud{opacity:0;pointer-events:none}
+ html body .dr-open ~ .coach,html body .dr-open .coach{top:auto!important;bottom:calc(var(--dockH) + env(safe-area-inset-bottom,0px) + 10px)!important}
+ html body .coach.coach-top{top:calc(max(8px,env(safe-area-inset-top,0px)) + 50px)!important;bottom:auto!important}
+ html body .scrim{display:block;position:absolute;left:0;top:0;bottom:0;width:34px;z-index:8;pointer-events:none}
+ html body .dr-open .scrim{pointer-events:auto}
+ html body .panel .view{padding:2px 12px 22px}
+ html body .subtabs{top:0}
+}
+@media(max-width:400px){html body .clock,html body .clockc .clock{font-size:12.5px!important}html body .bar .money,html body #money,html body .chip.money{font-size:13.5px!important}html body .bar .chip{padding:0 7px!important}html body .speed button{width:25px!important}html body .chips{gap:4px}}
 </style>
 </head>
 <body>
@@ -1013,6 +1033,7 @@ html body h4.lh,html body .thead{letter-spacing:.08em!important;font-weight:700;
     <div class="strip" id="strip"></div>
     <div class="toast" id="toast" hidden></div>
   </section>
+  <div class="scrim" id="scrim" aria-hidden="true"></div>
   <aside class="panel" id="panel" aria-label="Menu">
     <div class="phd" id="phd"><i class="grab"></i><b id="ptitle">Grow</b><button class="pclose" data-act="drawerclose" aria-label="Close menu">×</button></div>
     <div class="view" id="view"></div>

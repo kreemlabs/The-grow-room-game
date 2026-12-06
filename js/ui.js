@@ -1445,6 +1445,11 @@
     if (force || html !== coachHtml) { coachHtml = html; el.innerHTML = html; }
     el.hidden = false;
     if (st.hl) document.querySelectorAll(st.hl).forEach(e => e.classList.add('coach-hl'));
+    // phone: the coach sits at the bottom, but moves to the top when it would cover the thing it points at
+    let top = false;
+    if (innerWidth <= 860 && drawer && st.hl) { const h = [...document.querySelectorAll(st.hl)].map(e => e.getBoundingClientRect()).find(r => r.width && r.height);
+      if (h) { const dock = $('#tabs').getBoundingClientRect().top, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
+    el.classList.toggle('coach-top', top);
   }
   function storyTick() {
     const st = storyStep(); if (!st) { if (!$('#coach').hidden) renderCoach(); return; }
@@ -1467,7 +1472,7 @@
   { const SN = [34, 56, 88]; let d = null; const ph = $('#phd'), root = document.documentElement;
     const setH = v => { root.style.setProperty('--drawerH', v + 'dvh'); };
     try { const v = +localStorage.getItem('growroom.drawerH'); if (SN.includes(v)) setH(v); } catch (e) { }
-    ph.addEventListener('pointerdown', e => { if (e.target.closest('button') || innerWidth > 860) return; d = { y: e.clientY, h: $('#panel') ? $('#panel').getBoundingClientRect().height : innerHeight * 0.56, moved: false }; ph.setPointerCapture(e.pointerId); root.classList.add('dragging'); });
+    ph.addEventListener('pointerdown', e => { if (true) return; d = { y: e.clientY, h: $('#panel') ? $('#panel').getBoundingClientRect().height : innerHeight * 0.56, moved: false }; ph.setPointerCapture(e.pointerId); root.classList.add('dragging'); });
     ph.addEventListener('pointermove', e => { if (!d) return; const dy = e.clientY - d.y; if (Math.abs(dy) > 4) d.moved = true; setH(Math.max(18, Math.min(92, (d.h - dy) / innerHeight * 100))); });
     const end = e => { if (!d) return; root.classList.remove('dragging'); const dy = e.clientY - d.y, vh = (d.h - dy) / innerHeight * 100;
       if (!d.moved) { const cur = SN.find(x => Math.abs(x - d.h / innerHeight * 100) < 6) || 56, nx = SN[(SN.indexOf(cur) + 1) % SN.length]; setH(nx); try { localStorage.setItem('growroom.drawerH', nx); } catch (er) { } }
@@ -1475,6 +1480,15 @@
       else { const sn = SN.reduce((a, b) => Math.abs(b - vh) < Math.abs(a - vh) ? b : a); setH(sn); buzz(10); try { localStorage.setItem('growroom.drawerH', sn); } catch (er) { } }
       d = null; };
     ph.addEventListener('pointerup', end); ph.addEventListener('pointercancel', e => { if (d) { root.classList.remove('dragging'); d = null; } }); }
+  // phone: tap the scene edge to close; swipe the panel sideways: right closes (or goes back a sub-tab), left goes to the next sub-tab
+  $('#scrim').addEventListener('click', () => setDrawer(false));
+  { let sw = null; const pn = $('#panel');
+    pn.addEventListener('touchstart', e => { if (innerWidth > 860 || e.touches.length > 1 || e.target.closest('input,select,textarea,.trow,.strip,.ticker,.gfc,.chipbar,.seg,.qbar,svg')) { sw = null; return; } const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, t: Date.now() }; }, { passive: true });
+    pn.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, fromHead = sw.y < pn.getBoundingClientRect().top + 60; sw = null;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+      const subs = [...pn.querySelectorAll('.subtabs button')], on = subs.findIndex(b => b.classList.contains('on'));
+      if (dx > 0 && (fromHead || on <= 0)) { setDrawer(false); buzz(8); return; }
+      if (on < 0) return; const nx = subs[on + (dx < 0 ? 1 : -1)]; if (nx) { nx.click(); buzz(6); } }, { passive: true }); }
   $('#strip').addEventListener('pointerdown', () => { sheetHold = true; });
   $('#speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; speed = +b.dataset.s; markSpeed(); });
   function markSpeed() { document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', +b.dataset.s === speed)); if (G) hud(); }
