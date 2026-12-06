@@ -317,6 +317,7 @@
     pots: { id: 'pots', name: 'Patio pots', short: 'Pots', slots: 4, cols: 2, w: 2.4, d: 2.4, cost: 0, lvl: 1, bedH: 0, desc: 'Four pots on the patio. Easy to move, quick to dry out, roots limited by the pot.' },
     bed: { id: 'bed', name: 'Raised bed 3 × 1.6 m', short: 'Raised bed', slots: 6, cols: 3, w: 3.0, d: 1.6, cost: 120, lvl: 2, bedH: 30, L: 160, desc: 'A cedar box filled with rich mix: six spots in two rows, warm soil, good drainage, and roots that can spread.' },
     plot: { id: 'plot', name: 'In-ground plot 4 × 2 m', short: 'Plot', slots: 8, cols: 4, w: 4.0, d: 2.0, cost: 250, lvl: 4, bedH: 6, L: 320, native: true, desc: 'Dig two long rows into your own ground: eight spots, the deepest roots and the most water, on whatever soil your climate gives you. Build it up with compost.' },
+    estate: { id: 'estate', name: 'Deep garden with back beds 5 × 4.5 m', short: 'Deep garden', slots: 12, cols: 4, rows: 3, w: 5.0, d: 4.5, cost: 650, lvl: 6, bedH: 30, L: 200, desc: 'Your garden opened up to the back: a front raised bed plus two long flower beds behind it around a stone water feature. Twelve spots in three rows, with the back rows a little shadier.' },
   };
   // native soil in each climate, for in-ground plots
   const SOILS = {

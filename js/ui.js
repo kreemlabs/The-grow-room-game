@@ -1474,6 +1474,7 @@
       <div class="ssec"><h4>From your store</h4></div>${ins.length ? `<div class="chipbar wrap">${ins.map(i => chip(i, 'rsel', i.u === recSel.u)).join('')}</div>` : `<p class="sub">Nothing in your store fits. Grow and harvest something suitable.</p>`}
       ${r.in2 ? `<div class="ssec"><h4>Plus ${esc(r.in2.label)}</h4></div>${ins2.length ? `<div class="chipbar wrap">${ins2.map(i => chip(i, 'rsel2', i.u === recSel.u2)).join('')}</div>` : `<p class="sub">You need some ${esc(r.in2.label)} in store as well.</p>`}` : ''}
       ${it ? `${range('recg', 'Amount to use', 0, Math.ceil(maxG), Math.max(1, Math.round(maxG / 100)), Math.round(recSel.g), ' g')}<div id="recprev">${recPreview()}</div>` : ''}
+      ${(m => m ? `<div class="step info"><b>Mini-game: ${esc(m.t)}</b><p>${esc(m.goal)} Your score sets the quality (up to +12%, or down to −12%). Skip it for a plain run.</p></div>` : '')(window.MINI && MINI.forEq(PROC.eqFor(G, r)))}
       <div class="sbuy"><button class="btn pri wide" data-pstart="1" ${ready ? '' : 'disabled'}>Start batch</button></div>`;
   }
   function recPreview() {
@@ -2312,7 +2313,16 @@
     if (d.ntp) { const N = NW(), q = N.plants.find(x => x.id === N.sel); if (!q) return; const toW = d.ntp === 'garden' ? GW() : MAIN; const r = NURSERY.transplant(MAIN, q, toW, nMed(), pickPot); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Transplanted into ${toW.outdoor ? 'the garden' : 'the tent'}.`, 'good'); snd('water'); } view(); return; }
     if (d.gbuy) { const W = GW(), x = GARDEN.ITEM(d.gbuy); if (!G.opt.sandbox && (x.tier || 1) > level()) { toast(`Unlocks at grower level ${x.tier}.`, 'bad'); return; } const err = GARDEN.buy(W, d.gbuy); if (err) toast(err, 'bad'); else { toast(`Bought ${x.name}.${x.slot ? ' Use it from the Garden panel.' : ''}`, 'good'); if (window.SFX) SFX.play('buy'); } renderSheet(true); view(); return; }
     if (d.gcat) { gCat = d.gcat; view(); return; }
-    if (d.pstart) { const err = PROC.start(G, recSel.rid, recSel.u, recSel.g, PROC.recipe(recSel.rid).in2 ? recSel.u2 : null); if (err) { toast(err, 'bad'); return; } toast(`${PROC.recipe(recSel.rid).name} started.`, 'good'); closeSheet(); tab = 'proc'; procTab = 'store'; place = 'lab'; drawer = true; view(); return; }
+    if (d.pstart) {
+      const r = PROC.recipe(recSel.rid), ids = PROC.eqFor(G, r), u2 = r.in2 ? recSel.u2 : null, sel0 = Object.assign({}, recSel);
+      if (ids.some(x => !x)) { toast('You need the equipment first.', 'bad'); return; }
+      const b0 = ids.find(id => PROC.busy(G, id)); if (b0) { toast(`The ${PROC.eq(b0).name.toLowerCase()} is busy with another batch.`, 'bad'); return; }
+      const go = score => { const err = PROC.start(G, sel0.rid, sel0.u, sel0.g, u2, score); if (err) { toast(err, 'bad'); return; } toast(`${r.name} started${score != null && score !== 0.5 ? ` · run ${Math.round(score * 100)}%` : ''}.`, 'good'); tab = 'proc'; procTab = 'store'; place = 'lab'; drawer = true; save(); view(); };
+      const cfg = window.MINI && MINI.forEq(ids);
+      closeSheet();
+      if (cfg) { const sp0 = speed; speed = 0; markSpeed(); MINI.play(cfg, r.name, sc => { speed = sp0; markSpeed(); go(sc); }); } else go(null);
+      return;
+    }
     if (d.inspect) { const q = G.plants.find(x => x.id === +d.inspect); if (q) { snd('open'); openInspect(q); } return; }
     if (d.act === 'inspclose') { closeInspect(); return; }
     if (d.iview) { const v = IVIEWS[d.iview]; if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .ichip').forEach(c => c.classList.toggle('on', c === b)); $('#inspect .icard').hidden = true; return; }
