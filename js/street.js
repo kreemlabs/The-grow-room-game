@@ -28,20 +28,48 @@
     { id: 'nightsyrup', name: 'Nightbloom syrup', grp: 'Back room', eq: [['backbench']], in: it => isRaw(it, 'flowerherb') || isProd(it, 'tea', 'sleeptea'), in2: { fit: it => isProd(it, 'fruitwine', 'jam', 'citruswine'), r: 0.5, label: 'fruit wine or jam' }, y: 0.5, unit: 'mL', hrs: 12, shelf: 180, pf: () => 1.2, pre: 1,
       how: 'Game mechanic: night-scented flowers steeped into wine or jam until it turns violet.', fx: 'A precursor. Sweet, sticky, faintly glowing.', hint: 'Flowers you would brew at night, and something sweet from fruit.' },
     // products
-    { id: 'velvet', name: 'Velvet', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'greyresin'), in2: { fit: it => isProd(it, 'nightsyrup'), r: 0.6, label: 'Nightbloom syrup' }, y: 0.9, hrs: 6, shelf: 240, pf: () => 14, st: 1,
+    { id: 'velvet', cat: 'Downer', tier: 1, heatK: 0.8, hintS: 'Soft and grey, smells like a cold forest.', name: 'Velvet', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'greyresin'), in2: { fit: it => isProd(it, 'nightsyrup'), r: 0.6, label: 'Nightbloom syrup' }, y: 0.9, hrs: 6, shelf: 240, pf: () => 14, st: 1,
       how: 'Game mechanic: Greywater resin rolled through Nightbloom syrup into soft grey pellets.', fx: 'Fictional lounge product. Rico\'s crowd loves it.' },
     { id: 'velvet_cut', as: 'velvet', name: 'Velvet (shortcut)', grp: 'Back room', eq: [['backbench']], in: isFlower, in2: { fit: it => isProd(it, 'nightsyrup'), r: 0.8, label: 'Nightbloom syrup' }, y: 0.5, hrs: 4, shelf: 120, pf: () => 14, q: 0.62, st: 1, skip: 1,
       how: 'Game mechanic: skip the resin step and roll flower straight through the syrup. Faster, rougher.', fx: 'Same product, lower grade. Buyers can tell.' },
-    { id: 'static', name: 'Static', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'ember'), in2: { fit: it => isProd(it, 'caffeine'), r: 0.3, label: 'caffeine crystals' }, y: 0.8, hrs: 8, shelf: 365, pf: () => 22, st: 1,
+    { id: 'static', cat: 'Stimulant', tier: 2, heatK: 1.1, hintS: 'Crackles on the tongue. Keeps the clubs loud.', name: 'Static', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'ember'), in2: { fit: it => isProd(it, 'caffeine'), r: 0.3, label: 'caffeine crystals' }, y: 0.8, hrs: 8, shelf: 365, pf: () => 22, st: 1,
       how: 'Game mechanic: Ember base charged with caffeine crystals until it crackles.', fx: 'Fictional party product. Keeps Kos\'s clubs loud.' },
     { id: 'static_raw', as: 'static', name: 'Static (shortcut)', grp: 'Back room', eq: [['backbench']], in: it => isRaw(it, 'chili') || isProd(it, 'drychili'), in2: { fit: it => isProd(it, 'caffeine'), r: 0.15, label: 'caffeine crystals' }, y: 0.12, hrs: 6, shelf: 180, pf: () => 22, q: 0.6, st: 1, skip: 1,
       how: 'Game mechanic: skip the Ember step and charge raw chilli straight away. Messy, weak.', fx: 'Same product, lower grade.' },
-    { id: 'drift', name: 'Drift', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'mothsalt'), in2: { fit: it => isProd(it, 'menthol'), r: 0.25, label: 'menthol crystals' }, y: 0.9, hrs: 8, shelf: 365, pf: () => 26, st: 1,
+    { id: 'drift', cat: 'Downer', tier: 2, heatK: 1, hintS: 'Blue flakes, cold and slow.', name: 'Drift', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'mothsalt'), in2: { fit: it => isProd(it, 'menthol'), r: 0.25, label: 'menthol crystals' }, y: 0.9, hrs: 8, shelf: 365, pf: () => 26, st: 1,
       how: 'Game mechanic: Moth salt frosted with menthol crystals into blue flakes.', fx: 'Fictional product. Cold, slow, popular at the docks.' },
-    { id: 'halo', name: 'Halo tabs', grp: 'Back room', unit: 'pcs', eq: [['tabpress']], in: it => isProd(it, 'static'), in2: { fit: it => isProd(it, 'mothsalt'), r: 0.5, label: 'Moth salt' }, y: 4, hrs: 4, shelf: 540, pf: () => 9, st: 1,
+    { id: 'halo', cat: 'Stimulant', tier: 4, heatK: 1.2, hintS: 'Stamped with a ring. Sold by the hundred.', name: 'Halo tabs', grp: 'Back room', unit: 'pcs', eq: [['tabpress']], in: it => isProd(it, 'static'), in2: { fit: it => isProd(it, 'mothsalt'), r: 0.5, label: 'Moth salt' }, y: 4, hrs: 4, shelf: 540, pf: () => 9, st: 1,
       how: 'Game mechanic: Static and Moth salt pressed into tablets stamped with a ring.', fx: 'Fictional product. Mother Vee wants these by the hundred.' },
-    { id: 'saint', name: 'Glass Saint', grp: 'Back room', unit: 'pcs', eq: [['tabpress'], ['backbench']], in: it => isProd(it, 'halo'), in2: { fit: it => isProd(it, 'velvet'), r: 0.5, label: 'Velvet' }, y: 0.9, hrs: 10, shelf: 720, pf: () => 32, st: 1,
+    { id: 'saint', cat: 'Premium', tier: 5, heatK: 1.4, hintS: 'Looks like stained glass. The rarest thing on the east side.', name: 'Glass Saint', grp: 'Back room', unit: 'pcs', eq: [['tabpress'], ['backbench']], in: it => isProd(it, 'halo'), in2: { fit: it => isProd(it, 'velvet'), r: 0.5, label: 'Velvet' }, y: 0.9, hrs: 10, shelf: 720, pf: () => 32, st: 1,
       how: 'Game mechanic: Halo tabs glazed in melted Velvet until they look like stained glass.', fx: 'Fictional top-shelf product. The rarest thing on the east side.' },
+    // more precursors
+    { id: 'frostbase', name: 'Frost base', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'menthol'), in2: { fit: it => isRaw(it, 'citrus'), r: 2, label: 'citrus fruit' }, y: 1.2, hrs: 6, shelf: 240, pf: () => 6, pre: 1,
+      how: 'Game mechanic: menthol crystals worked into citrus until it frosts over white.', fx: 'A precursor. Cold enough to fog the window.', hint: 'Something that cools, something sour.' },
+    { id: 'sporedust', name: 'Spore dust', grp: 'Back room', eq: [['backbench']], in: it => isRaw(it, 'micro', 'greens'), in2: { fit: it => isProd(it, 'blackgarlic'), r: 0.3, label: 'black garlic' }, y: 0.2, hrs: 12, shelf: 180, pf: () => 5, pre: 1,
+      how: 'Game mechanic: young greens buried in black garlic until a fine grey dust blooms.', fx: 'A precursor. Glows faintly under the UV bar.', hint: 'Tiny young leaves, and something black and sweet from the fermenter.' },
+    { id: 'violetoil', name: 'Violet oil', grp: 'Back room', unit: 'mL', eq: [['backbench']], in: it => isProd(it, 'eo'), in2: { fit: it => isProd(it, 'kombucha'), r: 2, label: 'kombucha' }, y: 2, hrs: 8, shelf: 240, pf: () => 1.5, pre: 1,
+      how: 'Game mechanic: an essential oil shaken into live kombucha until it turns violet.', fx: 'A precursor. Smells like a thunderstorm.', hint: 'A distilled oil, and something alive and fizzy.' },
+    // more products: invented names that hint at a type
+    { id: 'bluglass', cat: 'Stimulant', tier: 3, heatK: 1.6, hintS: 'Crystal blue, sharp as a razor. The night shift swears by it.', name: 'Blue Glass', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'static'), in2: { fit: it => isProd(it, 'frostbase'), r: 0.5, label: 'Frost base' }, y: 0.7, hrs: 12, shelf: 540, pf: () => 40, st: 1,
+      how: 'Game mechanic: Static cooled over Frost base until it sets into blue shards.', fx: 'Fictional stimulant crystal. Highest heat on the street.' },
+    { id: 'snowline', cat: 'Stimulant', tier: 2, heatK: 1.4, hintS: 'White as fresh snow. Bankers and DJs both ask for it.', name: 'Snowline', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'frostbase'), in2: { fit: it => isProd(it, 'caffeine'), r: 0.3, label: 'caffeine crystals' }, y: 0.6, hrs: 8, shelf: 365, pf: () => 32, st: 1,
+      how: 'Game mechanic: Frost base and caffeine milled into a fine white powder.', fx: 'Fictional stimulant powder. Pricey, popular uptown.' },
+    { id: 'rosie', cat: 'Empathogen', tier: 3, heatK: 1.1, hintS: 'Pink pills with a heart stamp. Everyone loves everyone.', name: 'Rosie', grp: 'Back room', unit: 'pcs', eq: [['tabpress']], in: it => isProd(it, 'nightsyrup'), in2: { fit: it => isProd(it, 'ember'), r: 0.4, label: 'Ember base' }, y: 3, hrs: 5, shelf: 540, pf: () => 12, st: 1,
+      how: 'Game mechanic: Nightbloom syrup and Ember base pressed into pink heart tablets.', fx: 'Fictional party pill. Festival season doubles demand.' },
+    { id: 'prism', cat: 'Psychedelic', tier: 3, heatK: 0.8, hintS: 'Little squares of paper with rainbow prints. Colours get loud.', name: 'Prism paper', grp: 'Back room', unit: 'pcs', eq: [['backbench']], in: it => isProd(it, 'sporedust'), in2: { fit: it => isProd(it, 'violetoil'), r: 2, label: 'Violet oil' }, y: 20, hrs: 10, shelf: 720, pf: () => 6, st: 1,
+      how: 'Game mechanic: Spore dust suspended in Violet oil and dripped onto printed paper.', fx: 'Fictional psychedelic tabs. Light, cheap to move, low heat.' },
+    { id: 'gnome', cat: 'Psychedelic', tier: 2, heatK: 0.6, hintS: 'Dried little caps that look like a fairy tale. Forest walks get strange.', name: 'Gnome caps', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'sporedust'), in2: { fit: it => isProd(it, 'greyresin'), r: 0.5, label: 'Greywater resin' }, y: 0.8, hrs: 14, shelf: 365, pf: () => 10, st: 1,
+      how: 'Game mechanic: Spore dust grown through Greywater resin into tiny caps.', fx: 'Fictional psychedelic. Students and artists buy it.' },
+    { id: 'kitty', cat: 'Dissociative', tier: 3, heatK: 1.2, hintS: 'A horse-tranquilliser joke on the label. Rooms feel very far away.', name: 'Kitty dust', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'mothsalt'), in2: { fit: it => isProd(it, 'frostbase'), r: 0.4, label: 'Frost base' }, y: 0.7, hrs: 8, shelf: 540, pf: () => 30, st: 1,
+      how: 'Game mechanic: Moth salt frozen with Frost base and crushed.', fx: 'Fictional dissociative powder. Late-night club crowd.' },
+    { id: 'quiet', cat: 'Downer', tier: 3, heatK: 1, hintS: 'Long white bars, scored in four. Everything goes quiet.', name: 'Quiet bars', grp: 'Back room', unit: 'pcs', eq: [['tabpress']], in: it => isProd(it, 'mothsalt'), in2: { fit: it => isProd(it, 'nightsyrup'), r: 0.4, label: 'Nightbloom syrup' }, y: 3, hrs: 5, shelf: 720, pf: () => 7, st: 1,
+      how: 'Game mechanic: Moth salt and Nightbloom syrup pressed into scored bars.', fx: 'Fictional downer bars. Office workers and night owls.' },
+    { id: 'lean', cat: 'Downer', tier: 2, heatK: 0.9, hintS: 'Purple, sweet, sipped slowly from a foam cup.', name: 'Violet lean', grp: 'Back room', unit: 'mL', eq: [['backbench']], in: it => isProd(it, 'nightsyrup'), in2: { fit: it => isProd(it, 'violetoil'), r: 0.2, label: 'Violet oil' }, y: 1.4, hrs: 6, shelf: 240, pf: () => 0.9, st: 1,
+      how: 'Game mechanic: Nightbloom syrup cut with Violet oil into a purple sipping syrup.', fx: 'Fictional syrup. Rappers and their friends.' },
+    { id: 'spice', cat: 'Synthetic', tier: 2, heatK: 1.3, hintS: 'Herbs sprayed with something. People stare at walls.', name: 'Zombie spice', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'dryherb'), in2: { fit: it => isProd(it, 'static'), r: 0.1, label: 'Static' }, y: 1, hrs: 4, shelf: 365, pf: () => 12, st: 1,
+      how: 'Game mechanic: dried herbs misted with dissolved Static.', fx: 'Fictional synthetic herb blend. Cheap and nasty: buyers complain.' },
+    { id: 'breakthrough', cat: 'Psychedelic', tier: 4, heatK: 1, hintS: 'One deep breath and you meet the machine elves.', name: 'Breakthrough smoke', grp: 'Back room', eq: [['backbench']], in: it => isProd(it, 'sporedust'), in2: { fit: it => isProd(it, 'mothsalt'), r: 0.6, label: 'Moth salt' }, y: 0.3, hrs: 16, shelf: 540, pf: () => 45, st: 1,
+      how: 'Game mechanic: Spore dust and Moth salt fused into amber crystals.', fx: 'Fictional psychedelic. Rare, prized by collectors.' },
   ].map(o => Object.assign({ unit: 'g', extra: 0.01, mult: 1, floor: 0, game: 1, street: 1, hid: 1 }, o));
 
   const GAMES = {
@@ -71,6 +99,14 @@
     { who: 'vee', prod: 'saint', name: 'Glass Saint', amt: 60, unit: 'pcs', pay: 12000, days: 30, grade: 'A', heat: 20, reveal: ['saint'] },
   ];
   const GRADEQ = { C: 0.45, B: 0.65, A: 0.8 };
+  // what each contact likes to buy on the side
+  const TASTE = { sam: ['velvet', 'gnome', 'lean'], rico: ['velvet', 'rosie', 'prism', 'gnome', 'lean', 'kitty'], kos: ['static', 'snowline', 'bluglass', 'kitty', 'spice', 'drift', 'quiet'], vee: ['halo', 'saint', 'breakthrough', 'snowline', 'bluglass', 'quiet', 'rosie'] };
+  const prodR = id => RX.find(r => r.id === id);
+  function pickAsk(G) {
+    const s = S(G), met = ['sam', 'rico', 'kos', 'vee'].filter((w, i) => LADDER.findIndex(l => l.who === w) < Math.max(1, s.stage)), top = Math.max(1, s.stage);
+    const opts = met.flatMap(w => TASTE[w].filter(id => prodR(id).tier <= top).map(id => [w, id]));
+    return opts.length ? opts[Math.floor(Math.random() * opts.length)] : null;
+  }
   const CH = [['Do it', 'yes'], ['Just this once', 'once'], ['No. I\'m out', 'no']];
 
   function S(G) { return G.street || (G.street = { stage: 0, heat: 0, known: {}, deals: [], nextH: null, pending: null, stop: false, done: 0, rep: {}, log: [] }); }
@@ -106,7 +142,8 @@
       5: [{ scene: sc('den', 'vee', 'smile'), who: 'vee', line: 'One more. The one nobody can make. Glass Saint.' },
           { who: 'vee', line: 'Halo tabs glazed in Velvet. Sixty of them, grade A. Then we talk about forever.', choice: CH }],
     }[s.stage];
-    if (key === 'vee') return [{ scene: sc('den', 'vee'), who: 'vee', line: 'Another order for you. Same rules.', choice: [['Take it', 'yes'], ['Lie low this time', 'skip']] }];
+    if (key === 'ask') { const a = s.ask || (s.ask = pickAsk(G)); if (!a) return null; const r = prodR(a[1]), bg = { sam: 'room', rico: 'cafe', kos: 'city', vee: 'den' }[a[0]];
+      return [{ scene: sc(bg, a[0]), who: a[0], line: `${r.hintS}` }, { who: a[0], line: `I want ${r.name}. ${r.cat}, grade ${r.tier >= 4 ? 'A' : r.tier >= 3 ? 'B' : 'C'}. ${s.known[r.id] ? 'You know how.' : 'I\'ll tell you what goes in it.'}`, choice: [['Take it', 'yes'], ['Lie low this time', 'skip']] }]; }
     return L || null;
   }
 
@@ -120,7 +157,10 @@
     const s = S(G); s.pending = null;
     if (key === 'raid') return raid(G, ch || 'bluff');
     if (key === 'back') { if (ch === 'no') { s.nextH = G.hour + 30 * H; return 'out'; } s.stop = false; s.nextH = G.hour + 2 * H; s.pendKey = null; return 'back'; }
-    if (key === 'vee') { if (ch === 'skip') { s.heat = Math.max(0, s.heat - 8); s.nextH = G.hour + 6 * H; return 'skip'; } const pool = LADDER.slice(1), st = pool[Math.floor(Math.random() * pool.length)]; makeDeal(G, Object.assign({}, st, { who: 'vee' }), 1 + Math.random() * 1.5); return 'deal'; }
+    if (key === 'ask') { const a = s.ask; s.ask = null; if (!a || ch === 'skip') { s.heat = Math.max(0, s.heat - 8); s.nextH = G.hour + 5 * H; return 'skip'; }
+      const r = prodR(a[1]); s.known[r.id] = 1; const k = 0.7 + Math.random() * 0.8, base = r.unit === 'pcs' ? 40 + r.tier * 30 : r.unit === 'mL' ? 250 + r.tier * 120 : 10 + r.tier * 8, amt = Math.round(base * k / 5) * 5 || 5;
+      const d = { id: ++s.done + 9000, who: a[0], prod: r.id, name: r.name, amt, unit: r.unit, pay: Math.round(amt * r.pf() * (0.8 + Math.random() * 0.3)), grade: r.tier >= 4 ? 'A' : r.tier >= 3 ? 'B' : 'C', heat: Math.round((3 + r.tier * 3) * (r.heatK || 1)), due: G.hour + (18 + r.tier * 3) * H, stage: -1 };
+      s.deals.push(d); return 'deal'; }
     const st = LADDER[s.stage]; if (!st) return null;
     if (ch === 'no') { s.stop = true; s.nextH = G.hour + 25 * H; s.pendKey = 'back'; return 'no'; }
     for (const r of st.reveal) s.known[r] = 1;
@@ -194,7 +234,7 @@
     return { ok: false, msg: fail + (half ? ' One of those felt right, though.' : '') };
   }
   // hint list: what you know and the clues you have heard
-  function clues(G) { const s = S(G); return RX.filter(r => r.pre && !s.known[r.id] && LADDER.slice(0, s.stage + 1).some(st => st.reveal.some(id => { const R2 = RX.find(x => x.id === id); return R2 && (R2.in({ prod: r.id, tags: [] }) || R2.in2 && R2.in2.fit({ prod: r.id, tags: [] })); }))).map(r => [r.name, r.hint]); }
+  function clues(G) { const s = S(G), f = id => ({ prod: id, tags: [] }); return RX.filter(r => r.pre && !s.known[r.id] && RX.some(P => P.st && s.known[P.id] && (P.in(f(r.id)) || P.in2 && P.in2.fit(f(r.id))))).map(r => [r.name, r.hint]); }
 
   /* ---------- hourly tick ---------- */
   function tick(G) {
@@ -211,7 +251,7 @@
     }
     if (G.hour < s.nextH || G.hour % H !== 19) return;
     if (s.stop) { if (s.pendKey === 'back') s.pending = 'back'; return; }
-    s.pending = s.stage < LADDER.length ? 'stage' : 'vee';
+    s.pending = s.stage < LADDER.length && !(s.stage >= 2 && Math.random() < 0.4) ? 'stage' : 'ask';
   }
 
   // a dim back-room lounge for the east-side bosses: velvet booths, a neon sign, smoke
@@ -235,5 +275,5 @@
     if (window.COMIC) { for (const k in CAST) COMIC.LOOK[k] = CAST[k].l; if (COMIC.BG && !COMIC.BG.den) COMIC.BG.den = den; }
   }
   install();
-  window.STREET = { LADDER, RX, CAST, S, on, visible, known, hidden, talk, answer, deliver, decline, have, lacers, lace, cut, experiment, clues, tick, install, isPre, GRADEQ };
+  window.STREET = { TASTE, pickAsk, LADDER, RX, CAST, S, on, visible, known, hidden, talk, answer, deliver, decline, have, lacers, lace, cut, experiment, clues, tick, install, isPre, GRADEQ };
 })();
