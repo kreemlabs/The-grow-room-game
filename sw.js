@@ -1,5 +1,5 @@
 /* Offline cache: serves the app shell when there is no network. Bump VERSION on each release. */
-const VERSION = 'growroom-v31';
+const VERSION = 'growroom-v32';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './js/plants.js', './js/catalog.js', './js/library.js', './js/pheno.js', './js/guide.js', './js/sim.js', './js/process.js', './js/orders.js', './js/garden.js', './js/nursery.js', './js/sfx.js', './js/render.js', './js/vendor/three.min.js', './js/plant3d.js', './js/cine.js', './js/ui.js', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -16,3 +16,9 @@ self.addEventListener('fetch', e => {
   }
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(put).catch(() => caches.match('./index.html'))));
 });
+// care reminders: the game saves its next reminder here; on phones that allow periodic background sync, show it when due
+self.addEventListener('periodicsync', e => { if (e.tag !== 'care') return; e.waitUntil(caches.open('growroom-remind').then(c => c.match('remind.json').then(r => r && r.json()).then(rem => {
+  if (!rem || rem.shown || Date.now() < rem.at) return; rem.shown = true;
+  return c.put('remind.json', new Response(JSON.stringify(rem))).then(() => self.registration.showNotification(rem.title, { body: rem.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'care' }));
+}))); });
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { const c = cs.find(x => 'focus' in x); return c ? c.focus() : self.clients.openWindow('./'); })); });

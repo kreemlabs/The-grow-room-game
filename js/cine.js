@@ -54,7 +54,7 @@
     el.querySelector('.csub').classList.toggle('nar', !b.who);
     el.querySelector('.cwho').innerHTML = b.who ? `${esc(c.name)}<small>${esc(c.role)}</small>` : '';
     const sh = el.querySelector('.cshow');
-    if (b.show) { sh.hidden = false; sh.style.setProperty('--sk', (CAST[b.show.who] || c).col); sh.innerHTML = `<div class="shimg">${b.show.img ? `<img src="${b.show.img}" alt="">` : ''}<i class="shscan"></i></div><div class="shtx"><small>${esc(b.show.kicker || '')}</small><b>${esc(b.show.title || '')}</b>${(b.show.rows || []).map(([k, v, t]) => `<span class="${t || ''}"><em>${esc(k)}</em>${esc(v)}</span>`).join('')}</div>`; }
+    if (b.show) { sh.hidden = false; sh.style.setProperty('--sk', (CAST[b.show.who] || c).col); sh.classList.toggle('noimg', !b.show.img); sh.innerHTML = `${b.show.img ? `<div class="shimg"><img src="${b.show.img}" alt=""><i class="shscan"></i></div>` : ''}<div class="shtx"><small>${esc(b.show.kicker || '')}</small><b>${esc(b.show.title || '')}</b>${(b.show.rows || []).map(([k, v, t]) => `<span class="${t || ''}"><em>${esc(k)}</em>${esc(v)}</span>`).join('')}</div>`; }
     else if (!b.keepShow) { sh.hidden = true; sh.innerHTML = ''; }
     const fx = el.querySelector('.cfx'); fx.className = 'cfx ' + (b.fx || st.opts.fx || '');
     el.querySelector('.cch').innerHTML = b.choice ? b.choice.map(([l, v]) => `<button data-cc="${esc(v)}">${esc(l)}</button>`).join('') : '';
