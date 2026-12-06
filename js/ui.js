@@ -198,12 +198,14 @@
     g.log = [{ h: g.hour, text: 'Day 1. An empty 4 × 4 ft tent split into 4 light-sealed sites, each with its own 100 W quantum board, plus a 4" exhaust fan, a clip fan and a loupe. Tap + to plant.', level: 'info' }];
     return g;
   }
+  const SLOTS = 3, slotKey = i => i === 1 ? SAVE_KEY : SAVE_KEY + '.s' + i;
+  let curSlot = (() => { try { return Math.min(SLOTS, Math.max(1, +localStorage.getItem('growroom.slot') || 1)); } catch (e) { return 1; } })();
   function load() {
-    try { const raw = localStorage.getItem(SAVE_KEY); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) return g; } } catch (e) { }
+    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) return g; } } catch (e) { }
     return null;
   }
   let holdSave = false;
-  function save() { if (holdSave) return; try { MAIN.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(MAIN)); } catch (e) { } }
+  function save() { if (holdSave) return; try { MAIN.savedAt = Date.now(); localStorage.setItem(slotKey(curSlot), JSON.stringify(MAIN)); } catch (e) { } }
 
   /* ---------- helpers ---------- */
   const sel = () => G.plants.find(p => p.id === G.sel);
@@ -1062,7 +1064,7 @@
       <div class="ssec"><h4>Help</h4></div>
       <div class="list">${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
       <div class="ssec"><h4>Your game</h4></div>
-      <div class="list">${row({ icon: 'box', title: 'Back up my game', sub: 'Download a save file you can keep or move to another phone or computer', data: { act: 'exportsave' } })}
+      <div class="list">${row({ icon: 'star', title: 'Main menu', sub: 'Continue, new game, or switch save slot', data: { act: 'mainmenu' } })}${row({ icon: 'box', title: 'Back up my game', sub: 'Download a save file you can keep or move to another phone or computer', data: { act: 'exportsave' } })}
       ${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces the current game with a backup', data: { act: 'importsave' } })}
       ${row({ icon: 'leaf', title: 'Copy save as text', sub: 'For pasting into a message or note', data: { act: 'copysave' } })}
       <div class="lrow col"><span class="ltx"><b>Paste a save</b><small>Paste the text from "Copy save as text" and tap Load</small></span><div class="pastebox"><input id="savepaste" placeholder="Paste save text here" autocomplete="off"><button class="btn sm" data-act="pastesave">Load</button></div></div>
@@ -1080,7 +1082,7 @@
   function saveText() { save(); return 'GROWROOM1:' + btoa(unescape(encodeURIComponent(JSON.stringify(MAIN)))); }
   function loadSaveObj(g) {
     if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a Grow Room save.', 'bad'); return false; }
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(g)); } catch (e) { toast('Could not store the save on this device.', 'bad'); return false; }
+    try { localStorage.setItem(slotKey(curSlot), JSON.stringify(g)); sessionStorage.setItem('growroom.enter', '1'); } catch (e) { toast('Could not store the save on this device.', 'bad'); return false; }
     holdSave = true; toast(`Loading day ${day(g.hour)}…`, 'good'); setTimeout(() => location.reload(), 300); return true;
   }
   function parseSave(txt) {
@@ -1494,12 +1496,21 @@
 
   /* ---------- campaign: acts with cut scenes, objectives and a finale (after the tutorial) ---------- */
   const hvs = () => MAIN.harvests || [];
+  function startStory() {
+    closeSheet(); const m = G.opt.mode || 'guided'; setMain(tutorialRoom()); G.story.mode = m;
+    speed = 0; markSpeed(); knownAlerts = new Set(); tab = 'plant'; drawer = false; plantingSlot = null; cam = 'pot'; focus = 0; view(); save();
+    const go = () => cut(PROLOGUE, () => renderCoach(true));
+    if (window.CINE && !window.__noCel) CINE.card('PROLOGUE', 'Night shift', 'Halcyon Grow Lab · Kuala Lumpur', go); else { renderCoach(true); go(); }
+  }
   const PROLOGUE = [
     { line: 'Kuala Lumpur. 02:40. Rain for the ninth night running.', fx: 'rain', cam: { tent: true, zoom: 1.18, x: -3, y: 2 } },
     { who: 'sys', line: 'Halcyon Grow Lab. Night shift. New apprentice badge accepted.', fx: 'rain glitch' },
+    { who: 'sys', line: 'NOTICE: Verdant Corp acquisition talks, day 41.', fx: 'glitch' },
     { who: 'mara', line: 'You must be the new one. I\'m Mara. I run the rooms here.', cam: { focus: 0, zoom: 1.1, x: 2, y: 0 } },
     { who: 'mara', line: 'Every plant in this building is measured, logged and fed by the hour.', cam: { focus: 0, zoom: 1.2, x: -2, y: -3 } },
+    { who: 'mara', line: 'Ignore the suits upstairs. In here, only the plants matter.' },
     { who: 'mara', line: 'Grow one basil plant with me. Get it right and I\'ll vouch for you.' },
+    { who: 'mara', line: 'I\'ll be right here. Follow my notes at the bottom of the screen.' },
   ];
   const ACTS = [
     { kick: 'ACT II', title: 'Going solo', sub: 'One tent. $500. No safety net.',
@@ -2309,7 +2320,8 @@
       snd(k === 'l' ? 'light' : 'buy'); toast(msg + '.', 'good'); renderSheet(true); view(); return;
     }
     switch (d.act) {
-      case 'startstory': { closeSheet(); const m = G.opt.mode || 'guided'; setMain(tutorialRoom()); G.story.mode = m; } speed = 0; markSpeed(); knownAlerts = new Set(); tab = 'plant'; drawer = false; plantingSlot = null; cam = 'pot'; focus = 0; view(); renderCoach(true); save(); cut(PROLOGUE, () => renderCoach(true)); break;
+      case 'startstory': startStory(); break;
+      case 'mainmenu': save(); showTitle('game'); break;
       case 'meetup': closeSheet(); meetup(true); break;
       case 'campsheet': campSheet(); break;
       case 'consult': closeSheet(); consult(true); break;
@@ -2429,7 +2441,7 @@
   }
   let liveBusy = false;
   function catchUp() {
-    if (!MAIN || liveBusy) return;
+    if (!MAIN || liveBusy || titleOn) return;
     const now = Date.now();
     if (!liveOn() || !MAIN.liveAt) { MAIN.liveAt = now; return; }
     const gap = (now - MAIN.liveAt) / 3.6e6, hrs = Math.min(LIVE_CAP_H, Math.floor(gap));
@@ -2442,7 +2454,7 @@
     if (hrs >= 3 && !(window.CINE && CINE.busy())) morningReport(s0, null, hrs);
   }
   // keep the clock in step with real time while the app is open (speed buttons still run it faster)
-  function liveTick(dt) { if (!liveOn() || liveBusy) return; if (Date.now() - (MAIN.liveAt || 0) > 120000) { catchUp(); return; } if (speed === 0) acc += dt / 3600; MAIN.liveAt = Date.now(); }
+  function liveTick(dt) { if (!liveOn() || liveBusy || titleOn) return; if (Date.now() - (MAIN.liveAt || 0) > 120000) { catchUp(); return; } if (speed === 0) acc += dt / 3600; MAIN.liveAt = Date.now(); }
 
   /* ---------- care reminders: look ahead in a copy of the game and remind before trouble ---------- */
   function forecastCare() {
@@ -2481,6 +2493,79 @@
     if (p !== 'granted') { toast('Notifications are blocked. Allow them for this site in your browser settings.', 'bad'); return false; }
     try { const reg = await navigator.serviceWorker.ready; if (reg.periodicSync) { const st = await navigator.permissions.query({ name: 'periodic-background-sync' }); if (st.state === 'granted') await reg.periodicSync.register('care', { minInterval: 3 * 3.6e6 }); } } catch (e) { }
     toast('Care reminders on.', 'good'); return true;
+  }
+
+  /* ---------- title menu: continue, new game, three save slots ---------- */
+  function slotInfo(i) {
+    try { const raw = localStorage.getItem(slotKey(i)); if (!raw) return null; const g = JSON.parse(raw); if (!g || g.v !== 3) return null;
+      const st = g.story && g.story.ch === 'lab' ? 'Prologue · Halcyon lab' : g.camp ? (g.camp.done ? 'Story complete' : ['Act II · Going solo', 'Act III · Reputation', 'Act IV · Expansion', 'Finale'][g.camp.act] || 'Story') : g.story ? 'Story' : 'Free play';
+      const live = (g.plants || []).filter(p => p.health > 0).length + ((g.garden && g.garden.plants) || []).filter(p => p.health > 0).length;
+      const ago = g.savedAt ? Math.max(0, Date.now() - g.savedAt) : 0, agoT = !g.savedAt ? '' : ago < 3.6e6 ? 'just now' : ago < 864e5 ? Math.round(ago / 3.6e6) + ' h ago' : Math.round(ago / 864e5) + ' d ago';
+      return { day: day(g.hour), st, live, money: g.money, agoT };
+    } catch (e) { return null; }
+  }
+  let titleOn = false, titleFrom = 'boot', tPane = 'main', tNew = { kind: 'story', mode: 'guided', slot: 1 }, tDel = 0;
+  function showTitle(from) {
+    titleFrom = from || 'boot'; titleOn = true; tPane = 'main'; tDel = 0; speed = 0; markSpeed(); closeSheet(); setDrawer(false);
+    let el = $('#title'); if (!el) { el = document.createElement('div'); el.id = 'title'; document.body.appendChild(el); el.addEventListener('click', onTitle); }
+    drawTitle(); el.hidden = false; document.body.classList.add('title-on'); requestAnimationFrame(() => el.classList.add('on'));
+  }
+  function hideTitle() { const el = $('#title'); titleOn = false; document.body.classList.remove('title-on'); if (!el) return; el.classList.remove('on'); setTimeout(() => { if (!titleOn) el.hidden = true; }, 500); }
+  function drawTitle() {
+    const el = $('#title'); if (!el) return; const cur = slotInfo(curSlot), any = [1, 2, 3].some(i => slotInfo(i));
+    const slotRow = (i, act) => { const s = slotInfo(i); return `<div class="tslot ${i === curSlot ? 'cur' : ''} ${act === 'new' && tNew.slot === i ? 'pick' : ''}"><button class="tsl" data-t="${act === 'new' ? 'nslot' : 'load'}" data-i="${i}"><b>Slot ${i}${i === curSlot ? ' · current' : ''}</b><small>${s ? `Day ${s.day} · ${esc(s.st)} · ${s.live} plant${s.live === 1 ? '' : 's'} · ${money(s.money)}${s.agoT ? ' · ' + s.agoT : ''}` : 'Empty'}</small></button>${act === 'load' && s ? (tDel === i ? `<button class="tdel sure" data-t="del" data-i="${i}">Delete?</button>` : `<button class="tdel" data-t="askdel" data-i="${i}" aria-label="Delete slot ${i}">✕</button>`) : ''}</div>`; };
+    const panes = {
+      main: `${cur ? `<button class="tb pri" data-t="cont"><b>Continue</b><small>Day ${cur.day} · ${esc(cur.st)}</small></button>` : ''}
+        <button class="tb ${cur ? '' : 'pri'}" data-t="new"><b>New game</b><small>Story campaign or free play</small></button>
+        ${any ? `<button class="tb" data-t="loadp"><b>Load game</b><small>Three save slots</small></button>` : ''}
+        <div class="trow"><button class="tb sm" data-t="import">Import save file</button><button class="tb sm" data-t="set">Settings</button></div>`,
+      new: `<h3>New game</h3><div class="tpick">${[['story', 'Story', 'Start as an apprentice at Halcyon Lab. Mara teaches you step by step, then you go solo.'], ['free', 'Free play', 'Your own tent and $1,500. No story, no deadlines.']].map(([k, t, d]) => `<button class="tk ${tNew.kind === k ? 'on' : ''}" data-t="kind" data-k="${k}"><b>${t}</b><small>${d}</small>${k === 'story' ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>
+        <h4>Help</h4><div class="tseg">${[['guided', 'Guided', 'Ideal ranges shown'], ['grower', 'Grower', 'Learn by trial and error']].map(([k, t, d]) => `<button class="${tNew.mode === k ? 'on' : ''}" data-t="mode" data-k="${k}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>
+        <h4>Save slot</h4>${[1, 2, 3].map(i => slotRow(i, 'new')).join('')}
+        ${slotInfo(tNew.slot) ? `<p class="twarn">Slot ${tNew.slot} will be replaced.</p>` : ''}
+        <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
+      load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
+    };
+    el.innerHTML = `<div class="tgrid"></div><div class="tin"><div class="tlogo"><small>HALCYON OS · GROW ROOM</small><h1>GROW<span>ROOM</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div></div>`;
+  }
+  function onTitle(e) {
+    const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');
+    if (t === 'cont') { hideTitle(); if (titleFrom === 'boot') enterGame(); return; }
+    if (t === 'new') { const empty = [1, 2, 3].find(k => !slotInfo(k)); tNew.slot = empty || curSlot; tPane = 'new'; }
+    else if (t === 'loadp') { tPane = 'load'; tDel = 0; }
+    else if (t === 'back') tPane = 'main';
+    else if (t === 'kind') tNew.kind = b.dataset.k;
+    else if (t === 'mode') tNew.mode = b.dataset.k;
+    else if (t === 'nslot') tNew.slot = i;
+    else if (t === 'askdel') tDel = i;
+    else if (t === 'del') { try { localStorage.removeItem(slotKey(i)); } catch (er) { } tDel = 0; if (i === curSlot) { holdSave = true; try { sessionStorage.setItem('growroom.title', '1'); } catch (er) { } location.reload(); return; } }
+    else if (t === 'load') { if (!slotInfo(i)) { tNew.slot = i; tPane = 'new'; } else if (i === curSlot && titleFrom === 'game') { hideTitle(); return; } else { save(); switchSlot(i, null); return; } }
+    else if (t === 'go') { save(); try { localStorage.removeItem(slotKey(tNew.slot)); } catch (er) { } switchSlot(tNew.slot, { kind: tNew.kind, mode: tNew.mode }); return; }
+    else if (t === 'import') { hideTitle(); importSave(); return; }
+    else if (t === 'set') { hideTitle(); openSettings(); return; }
+    drawTitle();
+  }
+  function switchSlot(i, fresh) {
+    holdSave = true;
+    try { localStorage.setItem('growroom.slot', String(i)); sessionStorage.setItem('growroom.enter', fresh ? JSON.stringify(fresh) : '1'); } catch (e) { }
+    const el = $('#title'); if (el) el.classList.add('out');
+    setTimeout(() => location.reload(), 250);
+  }
+  // after the title (or straight after a slot switch): rewards, catch-up, and the opening of a new game
+  function enterGame(fresh) {
+    if (fresh && fresh.kind) {
+      G.opt.mode = fresh.mode || 'guided';
+      if (fresh.kind === 'story') { startStory(); return; }
+      G.opt.welcomed = true; G.opt.live = true; MAIN.liveAt = Date.now(); save();
+      plantingSlot = focus; tab = 'plant'; drawer = true; view();
+      hcall('mara', ['Mara here. Free play: no story, no deadlines.', 'Pick a plant for site 1. Tap the sun icon to skip to the next morning.']);
+      return;
+    }
+    if (G.opt.welcomed && window.ORDERS && !story()) { const d = ORDERS.daily(MAIN); if (d) { queueFx(() => celebrate({ kind: 'daily', title: `Day ${d.streak} streak`, sub: `+${money(d.cash)} · +${d.xp} XP. Come back tomorrow for more${d.day7 === 7 ? '' : `; day 7 pays ${money(500)}`}.`, extra: `<div class="dtrack">${[50, 75, 100, 150, 200, 250, 500].map((c, k) => `<span class="${k < d.day7 ? 'on' : ''}"><b>${k + 1}</b><small>$${c}</small></span>`).join('')}</div>`, btn: 'Collect' })); gainXP(d.xp); } }
+    if (!G.opt.welcomed && !G.plants.length) { showTitle('boot'); tNew.slot = curSlot; tPane = 'new'; drawTitle(); return; }
+    if (MAIN.opt.live === undefined) { MAIN.opt.live = true; MAIN.liveAt = Date.now(); } // real-time clock is on by default from v0.32
+    if (!liveOn()) toast(`Welcome back. Day ${day(G.hour)}. Press play or the sun icon to continue.`);
+    catchUp();
   }
 
   /* ---------- loop ---------- */
@@ -2536,11 +2621,8 @@
     knownAlerts = new Set(alertsNow().map(a => a[0]));
     speed = 0; markSpeed(); view(); requestAnimationFrame(frame);
     { const sp = document.getElementById('splash'); if (sp) { setTimeout(() => sp.classList.add('off'), 350); setTimeout(() => sp.remove(), 900); } }
-    if (loaded && G.opt.welcomed && window.ORDERS && !story()) { const d = ORDERS.daily(MAIN); if (d) { queueFx(() => celebrate({ kind: 'daily', title: `Day ${d.streak} streak`, sub: `+${money(d.cash)} · +${d.xp} XP. Come back tomorrow for more${d.day7 === 7 ? '' : `; day 7 pays ${money(500)}`}.`, extra: `<div class="dtrack">${[50, 75, 100, 150, 200, 250, 500].map((c, i) => `<span class="${i < d.day7 ? 'on' : ''}"><b>${i + 1}</b><small>$${c}</small></span>`).join('')}</div>`, btn: 'Collect' })); gainXP(d.xp); } }
-    if (!loaded || !G.opt.welcomed) info('welcome');
-    else if (!liveOn()) toast(`Welcome back. Your room was paused at day ${day(G.hour)} while you were away. Press play to continue.`);
-    if (MAIN.opt.live === undefined) { MAIN.opt.live = true; MAIN.liveAt = Date.now(); } // real-time clock is on by default from v0.32
-    catchUp();
+    let ent = null; try { ent = sessionStorage.getItem('growroom.enter'); sessionStorage.removeItem('growroom.enter'); } catch (e) { }
+    if (ent) { let f = null; try { f = ent === '1' ? null : JSON.parse(ent); } catch (e) { } enterGame(f); } else showTitle('boot');
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); scheduleCare(); } else { clearTimeout(remindT); catchUp(); } });
   window.addEventListener('pagehide', save);
@@ -2555,5 +2637,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, visit: friendVisit, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare };
+  window.GAME = { get: () => MAIN, info, visit: friendVisit, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }
