@@ -31,9 +31,9 @@
   function cap(G) {
     if (G.outdoor && window.GARDEN) return GARDEN.cap(G);
     const C = { air: 0, hum: 0, dehum: 0, dehumW: 0, heat: 0, ac: 0, acEff: 2.8, co2: 0, co2heat: 0, ctrl: 0, ph: 0, ec: 0, par: 0, leaf: 0, loupe: 0, scope: 0, air_rz: 0, chill: 0, drip: 0, soilsafe: 0, net: 0, ties: 0, stake: 0, snips: 0, uc: 0, uv: 0, uvb: 0, fr: 0 };
-    for (const id in G.gear) { if (!G.gear[id]) continue; const g = byId(EQUIPMENT.gear, id); if (!g) continue; for (const k in g.eff) C[k] = k === 'acEff' ? Math.max(C[k], g.eff[k]) : k === 'hum' || k === 'dehum' || k === 'heat' || k === 'ac' || k === 'air' || k === 'dehumW' || k === 'co2heat' ? C[k] + g.eff[k] : Math.max(C[k], g.eff[k]); }
+    for (const id in G.gear) { if (!G.gear[id]) continue; const g = byId(EQUIPMENT.gear, id); if (!g) continue; const nG = (G.gearN && G.gearN[id]) || 1; for (const k in g.eff) C[k] = k === 'acEff' ? Math.max(C[k], g.eff[k]) : k === 'hum' || k === 'dehum' || k === 'heat' || k === 'ac' || k === 'air' || k === 'dehumW' || k === 'co2heat' ? C[k] + g.eff[k] * nG : Math.max(C[k], g.eff[k]); }
     { const hv = tent(G).hv; if (hv) for (const k in hv) { if (k === 'cfm') continue; C[k] = k === 'acEff' ? Math.max(C[k], hv[k]) : k === 'ctrl' ? Math.max(C[k], hv[k]) : C[k] + hv[k]; } }
-    for (const id in (G.supp || {})) { if (!G.supp[id]) continue; const x = byId(EQUIPMENT.supp, id); if (!x) continue; if (x.kind === 'under') C.uc += x.watts * x.eff; if (x.kind === 'uv') { C.uv += x.watts; if (id === 'uvb') C.uvb = 1; } if (x.kind === 'fr') C.fr += x.watts; }
+    for (const id in (G.supp || {})) { if (!G.supp[id]) continue; const x = byId(EQUIPMENT.supp, id); if (!x) continue; if (x.kind === 'under') C.uc += x.watts * x.eff * ((G.suppN && G.suppN[id]) || 1); if (x.kind === 'uv') { C.uv += x.watts; if (id === 'uvb') C.uvb = 1; } if (x.kind === 'fr') C.fr += x.watts; }
     return C;
   }
   const byId = (list, id) => list.find(x => x.id === id);
@@ -99,7 +99,7 @@
     return p;
   }
 
-  function suppW(G) { let w = 0; for (const id in (G.supp || {})) if (G.supp[id]) { const x = byId(EQUIPMENT.supp, id); if (x) w += x.watts; } return w; }
+  function suppW(G) { let w = 0; for (const id in (G.supp || {})) if (G.supp[id]) { const x = byId(EQUIPMENT.supp, id); if (x) w += x.watts * (x.kind === 'under' ? (G.suppN && G.suppN[id]) || 1 : 1); } return w; }
   // Pro VPD controller retargets RH to hold the selected plant's ideal VPD
   function rhTarget(G) {
     if (!G.C || G.C.ctrl < 2) return G.set.rh;
@@ -264,7 +264,9 @@
 
     const foot = Math.min(S.footprint * (p.tray ? 0.5 : 1), A);
     const rootCap = (p.mk === "hydro" ? 110 : 60) * potL(p);
-    const fRoot = 1 / (1 + Math.pow(p.biomass / rootCap, 2.5));
+    // a tiny root ball in a big, wet pot: roots sit in soggy mix and the start is slow. Small pots dry back faster.
+    const rbr = p.biomass / rootCap, overPot = p.mk !== 'hydro' && !p.tray && !p.ground && rbr < 0.012 && p.rz.water / p.rz.cap > 0.55 ? 0.9 + 0.1 * rbr / 0.012 : 1;
+    const fRoot = overPot / (1 + Math.pow(rbr, 2.5));
     const la = p.leaf * gr.sla * (1 + (out ? 0.6 : 0.12) * Math.exp(-p.biomass / 4)); // young leaves are thin: seedlings spread more leaf per gram
     const absA = foot * (1 - Math.exp(-0.85 * la / foot));
     // field canopies share sunlight through several leaf layers (plus diffuse skylight), so they saturate far later than a single leaf
@@ -272,7 +274,7 @@
     const eff = ppfd > 1 ? gr.lue * (isat / ppfd) * (1 - Math.exp(-ppfd / isat)) : 0;
     const gross = ppfd * 0.0036 * absA * eff * fT * fV * fC * fW * fN * fH * (p.fS || 1) * recov * trainMul * fRoot * (C.fr && on ? 1.04 : 1);
     const resp = 0.0003 * (p.leaf + 0.25 * (p.biomass - p.leaf)) * Math.pow(2, (R.t - 20) / 10);
-    const net = gross - resp;
+    let net = gross - resp;
 
     // allocation
     const fr = { leaf: 0.55, yield: 0 };
@@ -285,6 +287,7 @@
     if (p.stage === 'fruit') { fr.leaf = 0.32; fr.yield = S.yield.hi * clamp(p.fruitSet, 0, 1); } // vines and bushes keep growing leaves while they crop
     if (p.stage === 'bolt') fr.leaf = 0.2;
     if (p.hermie) fr.yield *= 0.8;
+    if (net > 0 && window.PHENO && (p.stage === 'seedling' || p.stage === 'veg')) net *= PHENO.hidden(p, S).vig;
     p.biomass = Math.max(0.02, p.biomass + net);
     if (net > 0) { p.leaf += net * fr.leaf; p.yieldMass += net * fr.yield * (p.ph && p.ph.yieldMul || 1) * (p.ph && p.ph.mut && p.ph.mut.length && window.PHENO ? PHENO.mulOf(p, 'yieldMul') : 1); }
     else p.leaf = Math.max(0.01, p.leaf + net * 0.5);
@@ -374,7 +377,7 @@
     const defol = G.hour - p.train.defolH < 24 * 14 ? 0.7 : 1;
     if ((p.stage === 'flower' || p.stage === 'fruit') && S.risks.botrytis) {
       const dense = clamp(p.yieldMass / 40, 0.2, 1.5);
-      p.mold += R.rh > 60 ? (R.rh - 60) / 100 * S.risks.botrytis * dense * air * defol * pruneMold * 0.6 : -0.02;
+      p.mold += R.rh > 60 ? (R.rh - 60) / 100 * S.risks.botrytis * dense * air * defol * pruneMold * 0.6 * (window.PHENO ? PHENO.hidden(p, S).mould : 1) : -0.02;
       p.mold = Math.max(0, p.mold);
       if (p.mold > 3) { p.yieldMass *= 0.82; p.mold = 0.2; log(G, `${S.name}: grey mould (Botrytis) in the ${S.yield.part === 'flower' ? 'colas' : 'fruit'}. Lost about 18% of the crop. Drop RH below 55% and add airflow.`, 'bad'); }
     }
@@ -565,7 +568,7 @@
       const clear = Math.max(0, 1 - cloudy - amber);
       const ripeQ = t < 0.75 ? 0.55 : t < 0.95 ? 0.8 : t <= 1.15 ? 1 : t < 1.35 ? 0.85 : 0.65;
       const hq = p.flowerHours ? p.flowerHealth / p.flowerHours / 100 : p.health / 100;
-      const q = clamp(ripeQ * (0.4 + 0.6 * hq) * (p.hermie ? 0.7 : 1) * (1 + Math.min(0.08, (p.uv || 0) / 24 / 20 * 0.08)), 0, 1);
+      const q = clamp((window.PHENO ? PHENO.hidden(p, S).qMul : 1) * ripeQ * (0.4 + 0.6 * hq) * (p.hermie ? 0.7 : 1) * (1 + Math.min(0.08, (p.uv || 0) / 24 / 20 * 0.08)), 0, 1);
       const grams = p.yieldMass * (t > 1.35 ? 0.9 : 1);
       if (p.prune == null) p.prune = 1;
       return { can: t > 0.6, why: 'Too early: pistils still white, trichomes clear.', grams, q, trich: { clear, cloudy: Math.min(cloudy, 1 - amber), amber }, t, label: 'Harvest, dry and cure' };
@@ -671,5 +674,28 @@
     return out;
   }
 
-  window.SIM = { DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  /* pot up into a bigger container: more room for roots, at the cost of some transplant shock */
+  // 1 = roots fill the pot and growth starts to slow, or the plant drinks the whole pot dry in about a day
+  const rootFill = p => Math.max(p.biomass / ((p.mk === 'hydro' ? 110 : 60) * potL(p) * 0.45), p.mk === 'hydro' ? 0 : (p.transp || 0) * 0.016 / Math.max(0.05, p.rz.cap * 0.9));
+  function potUp(G, p, potId) {
+    const P = byId(EQUIPMENT.pots, potId), M = byId(EQUIPMENT.media, p.medium) || EQUIPMENT.media[0], S = species(p.sp);
+    if (!P || p.mk === 'hydro' || p.ground || p.tray || P.tray) return 'This plant cannot be potted up.';
+    if (P.L <= potL(p)) return 'Pick a bigger pot than the one it is in.';
+    const cost = P.cost + Math.round(M.cost * clamp(P.L / 19, 0.3, 3));
+    if (G.money < cost) return 'Not enough money';
+    G.money -= cost; G.spent += cost;
+    const fill = rootFill(p), oldCap = p.rz.cap, newCap = P.L * M.whc, add = newCap - oldCap, w = add * 0.6, fr = FORMULAS.grow;
+    p.rz.cap = newCap; p.rz.water += w; p.rz.n += M.charge * w * fr.n; p.rz.p += M.charge * w * fr.p; p.rz.k += M.charge * w * fr.k; p.rz.ca += M.charge * w * fr.ca;
+    p.potL = P.L; p.pot = P.id; p.potUps = (p.potUps || 0) + 1;
+    const root = window.PHENO ? PHENO.hidden(p, S).root : 1, flowering = p.stage === 'flower' || p.stage === 'fruit';
+    let shock = 30 / root * (fill > 0.8 ? 1.6 : fill < 0.15 ? 1.3 : 1) * (flowering ? 2.5 : 1);
+    const bad = hash01(p.id * 7 + p.potUps, G.hour) < 0.12 / root * (p.health < 70 ? 1.8 : 1) * (flowering ? 2 : 1);
+    if (bad) { shock += 36; p.health = Math.max(5, p.health - 6); }
+    p.recoverH = Math.max(p.recoverH || 0, Math.round(shock));
+    tlEv(G, p, `Potted up to ${P.name}`, 'move');
+    log(G, `${S.name}: potted up into a ${P.name}${bad ? '. Some roots tore and it is drooping: give it a few days of gentle light' : fill > 0.8 ? '. It was root-bound, so expect a slow few days' : fill < 0.15 ? '. A small root ball in a big pot of wet mix: water lightly until roots spread' : '. Roots will fill the new space within days'}.`, bad ? 'warn' : 'good');
+    return p;
+  }
+  const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  window.SIM = { potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
