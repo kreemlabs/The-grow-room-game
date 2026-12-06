@@ -1263,9 +1263,27 @@
     return ['good', `Ready · ${ins.length} input${ins.length > 1 ? 's' : ''} in store`, ''];
   }
   let procOnlyReady = false;
+  /* ---------- trading-screen pieces: sparklines, ticker, price charts ---------- */
+  function spark(v, w, h, opts) {
+    opts = opts || {}; const lo = Math.min(...v), hi = Math.max(...v), r = Math.max(1e-6, hi - lo), up = v[v.length - 1] >= v[0];
+    const pts = v.map((y, i) => [(i / (v.length - 1) * (w - 2) + 1).toFixed(1), (h - 2 - (y - lo) / r * (h - 4)).toFixed(1)]);
+    const d = 'M' + pts.map(p => p.join(' ')).join('L'), col = up ? 'var(--up)' : 'var(--dn)';
+    return `<svg class="spk" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none">${opts.area ? `<path d="${d}L${w - 1} ${h}L1 ${h}Z" fill="${col}" opacity=".12"/>` : ''}<path d="${d}" fill="none" stroke="${col}" stroke-width="${opts.sw || 1.5}" stroke-linejoin="round"/></svg>`;
+  }
+  const chg = (a, b) => (b / a - 1) * 100;
+  const chgTxt = c => `<span class="dl ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(1)}%</span>`;
+  function ticker() {
+    return `<div class="ticker">${PROC.keysInPlay(G).map(k => { const [, sym] = PROC.keyInfo(k), h = PROC.hist(G, k, 8), c = chg(h[h.length - 2], h[h.length - 1]); return `<span class="tk"><b>${sym}</b><i class="num">${(h[h.length - 1] * 100).toFixed(1)}</i>${chgTxt(c)}</span>`; }).join('')}</div>`;
+  }
+  function priceChart(k, days) {
+    const v = PROC.hist(G, k, days * 2, 0.5), W = 320, H = 120, lo = Math.min(...v), hi = Math.max(...v), r = Math.max(1e-6, hi - lo), avg = v.reduce((a, b) => a + b, 0) / v.length;
+    const y = q => (H - 14 - (q - lo) / r * (H - 26)).toFixed(1), up = v[v.length - 1] >= v[0], col = up ? 'var(--up)' : 'var(--dn)';
+    const d = 'M' + v.map((q, i) => (i / (v.length - 1) * (W - 40)).toFixed(1) + ' ' + y(q)).join('L');
+    return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W - 40}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><path d="${d}L${W - 40} ${H}L0 ${H}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/><text x="${W - 36}" y="${y(hi) }" class="ax">${(hi * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(lo)}" class="ax">${(lo * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(avg)}" class="ax">avg</text></svg><div class="pcx"><span>${days} d ago</span><span>today</span></div></div>`;
+  }
   function procView() {
-    const tabs = [['orders', 'Orders'], ['store', 'Store'], ['make', 'Make'], ['gear', 'Equipment']];
-    return `<div class="subtabs">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
+    const tabs = [['orders', 'Orders'], ['store', 'Trade'], ['make', 'Make'], ['gear', 'Equipment']];
+    return `${ticker()}<div class="subtabs">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
   }
   function batchCards() {
     return (G.batches || []).map(b => { const f = Math.min(1, (G.hour - b.start) / Math.max(1, b.done - b.start)), left = b.done - G.hour; return `<div class="batch"><div class="bhd"><b>${esc(b.name)}</b><small>${left > 48 ? fmt(left / 24, 1) + ' days' : left + ' h'} left</small></div><div class="bbar"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small class="sub">${amt(b.g1, 'g')} of ${esc(b.from.split(' · ')[0].toLowerCase())} · ${esc(b.eq.map(id => PROC.eq(id).name).join(' + '))}</small></div>`; }).join('');
@@ -1276,7 +1294,8 @@
     const card = `<div class="repcard"><div><small>Reputation</small><b>${tier}</b><span class="repbar"><i style="width:${Math.min(100, (rep - prevAt) / Math.max(1, nextAt - prevAt) * 100).toFixed(0)}%"></i></span><small>${rep} / ${nextAt}${rep < 100 ? ' to the next tier: bigger buyers, better pay' : ''}</small></div><div class="repst"><b>${M.ordStreak || 0}</b><small>on-time streak${M.ordStreak > 1 ? ` · +${Math.min(25, (M.ordStreak - 1) * 5)}% pay` : ''}</small></div></div>`;
     const auto = MAIN.opt.autosell ? `<div class="step warn"><b>Harvests are being sold straight away</b><p>Orders are filled from your store. Turn off instant selling to keep crops for buyers.</p><button class="btn sm" data-opt="autosell">Keep harvests in the store</button></div>` : '';
     const oc = o => { const have = ORDERS.have(M, o), ok = have >= o.grams - 0.01, left = (o.due - M.hour) / 24, f = Math.min(1, have / o.grams);
-      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''}"><div class="ohd"><span><small>${esc(o.buyer)}</small><b>${o.grams} ${esc(o.unit)} ${esc(shortName(SIM.species(o.sp)))}</b></span><em>${money(o.pay)}</em></div>
+      const S = SIM.species(o.sp), mk = PROC.keyOfSp(S), spot = o.grams * S.yield.price * (0.4 + 0.9 * ORDERS.gradeQ(o.grade)) * PROC.marketAt(M, mk, M.hour / 24), prem = chg(Math.max(1, spot), o.pay);
+      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''}"><div class="ohd"><span><small>${esc(o.buyer)}</small><b>${o.grams} ${esc(o.unit)} ${esc(shortName(SIM.species(o.sp)))}</b></span><em class="num">${money(o.pay)}<small>${prem >= 0 ? '+' : ''}${prem.toFixed(0)}% vs spot</small></em></div>
         <div class="otags"><span class="grade g${o.grade.replace('+', 'p')}">${o.grade}</span><span>or better</span><span>${ic('clock')} ${left < 1 ? Math.max(0, Math.round(left * 24)) + ' h left' : Math.round(left) + ' days left'}</span><span>+${o.xp} XP · +${o.rep} rep</span></div>
         <div class="obar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to deliver from your store.' : `In store: ${fmt(have)} of ${o.grams} ${esc(o.unit)} at grade ${o.grade} or better.`}</small>
         <div class="oact">${ok ? `<button class="btn pri" data-odeliver="${o.id}">Deliver · ${money(o.pay)}</button>` : `<button class="btn" data-oplant="${o.sp}">Grow it</button>`}<button class="btn ghost sm" data-odecline="${o.id}">Decline</button></div></div>`; };
@@ -1287,12 +1306,13 @@
     if (procTab === 'store') {
       const st = (G.stock || []).slice().sort((a, b) => (a.prod ? 1 : 0) - (b.prod ? 1 : 0) || PROC.value(G, b) - PROC.value(G, a));
       const raw = st.filter(i => !i.prod), prod = st.filter(i => i.prod);
-      const rowOf = it => row({ title: esc(it.name), sub: `${amt(it.g, it.unit)} · grade ${gradeOf(it.q)} · ${freshTxt(it)} · market ${pct(PROC.market(G, it))}`, right: money(PROC.value(G, it)), rtone: 'price', tone: PROC.fresh(G, it) < 1 ? 'warn' : '', data: { info: 'stk:' + it.u } });
+      const rowOf = it => { const k = PROC.marketKey(it), h = PROC.hist(G, k, 14), c = chg(h[h.length - 2], h[h.length - 1]), uv = PROC.unitValue(G, it), [, sym] = PROC.keyInfo(k);
+        return `<div class="trow ${PROC.fresh(G, it) < 1 ? 'aging' : ''}"><button class="tmain" data-info="stk:${it.u}"><b>${esc(it.name)}</b><small><em class="sym">${sym}</em> ${amt(it.g, it.unit)} · <span class="grade g${gradeOf(it.q).replace('+', 'p')}">${gradeOf(it.q)}</span> · ${freshTxt(it)}</small></button>${spark(h, 64, 26)}<span class="tpx"><b class="num">${uv < 0.1 ? '$' + uv.toFixed(3) : uv < 100 ? '$' + uv.toFixed(2) : money(uv)}<small>/${esc(it.unit.split(' ')[0])}</small></b>${chgTxt(c)}</span><button class="btn sm tsell" data-psell="${it.u}:1"><span class="num">${money(PROC.value(G, it))}</span><small>Sell</small></button></div>`; };
       return `<div class="mixsum"><div class="mstat"><b>${money(stockVal())}</b><span>store value today</span></div><div class="mstat"><b>${money(G.sold || 0)}</b><span>sold so far</span></div><div class="mstat"><b>${(G.batches || []).length}</b><span>batches running</span></div></div>
         ${(G.batches || []).length ? `<h3>In progress</h3>${batchCards()}` : ''}
         ${st.length ? `<div class="row" style="justify-content:space-between;align-items:center;margin:12px 0 4px"><h3 style="margin:0">In store</h3><button class="btn sm" data-psellall="1">Sell everything · ${money(stockVal())}</button></div>` : ''}
-        ${raw.length ? `<h4 class="lh">Produce</h4><div class="list">${raw.map(rowOf).join('')}</div>` : ''}
-        ${prod.length ? `<h4 class="lh">Products</h4><div class="list">${prod.map(rowOf).join('')}</div>` : ''}
+        ${raw.length ? `<div class="thead"><span>Produce</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${raw.map(rowOf).join('')}</div>` : ''}
+        ${prod.length ? `<div class="thead"><span>Products</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${prod.map(rowOf).join('')}</div>` : ''}
         ${!st.length ? `<div class="empty">${ic('box', 'huge')}<h2>Your store is empty</h2><p class="sub">Harvests land here. Sell them as they are, or turn them into products in Make to earn more.</p></div>` : ''}
         <div class="list" style="margin-top:14px"><div class="lrow sw"><span class="ltx"><b>Sell harvests straight away</b><small>Skip the store and sell every harvest at today's price</small></span><button class="tog ${G.opt.autosell ? 'on' : ''}" data-opt="autosell" aria-label="Toggle"></button></div></div>`;
     }
@@ -1321,9 +1341,13 @@
     const it = (G.stock || []).find(x => x.u === +u); if (!it) return `${sheetHead('box', 'Sold')}<p class="sub">This item is no longer in your store.</p>`;
     const S = SIM.species(it.sp), r = it.prod ? PROC.recipe(it.prod) : null, uv = PROC.unitValue(G, it);
     const uses = PROC.R.filter(x => x.in(it));
+    const k = PROC.marketKey(it), h30 = PROC.hist(G, k, 30), now = h30[29], avg = h30.reduce((a, b) => a + b, 0) / 30, [kn, sym] = PROC.keyInfo(k), vs = chg(avg, now);
+    const tip = vs > 6 ? `Price is ${vs.toFixed(0)}% above its 30-day average: a good day to sell.` : vs < -6 ? `Price is ${(-vs).toFixed(0)}% below its 30-day average. If it keeps, waiting may pay${daysLeft(it) < 5 ? ', but it spoils soon' : ''}.` : 'Price is close to its 30-day average.';
     return `${sheetHead(it.prod ? 'star' : 'sprout', esc(it.name), esc(S.name))}
+      <div class="mkhead"><span class="sym">${sym}</span><b>${esc(kn)}</b><span class="num big">${(now * 100).toFixed(1)}</span>${chgTxt(chg(h30[28], now))}<small>index · 100 = normal price</small></div>${priceChart(k, 30)}
+      <div class="mkstats"><span><small>30 d high</small><b class="num">${(Math.max(...h30) * 100).toFixed(1)}</b></span><span><small>30 d low</small><b class="num">${(Math.min(...h30) * 100).toFixed(1)}</b></span><span><small>vs avg</small>${chgTxt(vs)}</span></div><p class="sub">${tip} Selling a lot at once pushes the price down for a few days.</p>
       <div class="specs"><div><span>Amount</span><b>${amt(it.g, it.unit)}</b></div><div><span>Grade</span><b>${gradeOf(it.q)} · ${fmt(it.q * 100)}%</b></div><div><span>Freshness</span><b>${fmt(PROC.fresh(G, it) * 100)}% · ${fmt(daysLeft(it))} d left</b></div><div><span>Market today</span><b>${pct(PROC.market(G, it))}</b></div><div><span>Price</span><b>$${uv < 1 ? fmt(uv * (it.unit === 'g' ? 1000 : 1), it.unit === 'g' ? 1 : 2) + (it.unit === 'g' ? '/kg' : '/' + it.unit) : fmt(uv, 2) + '/' + it.unit}</b></div><div><span>Worth</span><b>${money(PROC.value(G, it))}</b></div></div>
-      ${r ? sec('How it was made', esc(PROC.txt(r.how, S))) + sec('What it does', esc(PROC.txt(r.fx, S))) : sec('Keeping', `Fresh produce keeps its full price for half of its ${it.shelf}-day shelf life, then loses value until it spoils. Market prices move a little every day.`)}
+      ${r ? sec('How it was made', esc(PROC.txt(r.how, S))) + sec('What it does', esc(PROC.txt(r.fx, S))) : sec('Keeping', `Fresh produce keeps its full price for half of its ${it.shelf}-day shelf life, then loses value until it spoils.`)}
       ${uses.length ? `<div class="ssec"><h4>Turn it into</h4></div><div class="list tight">${uses.map(x => { const s = recState(x); return row({ title: esc(x.name), sub: esc(s[1]), tone: s[0], data: { info: `rec:${x.id}:${it.u}` } }); }).join('')}</div>` : ''}
       <div class="sbuy row"><button class="btn" data-psell="${it.u}:0.5">Sell half · ${money(PROC.value(G, it) / 2)}</button><button class="btn pri" data-psell="${it.u}:1">Sell all · ${money(PROC.value(G, it))}</button></div>`;
   }

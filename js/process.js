@@ -254,9 +254,26 @@
   // daily market swings, different for each kind of product
   function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; }
   function marketKey(it) { return it.prod || (it.tags.find(t => t !== 'dry' && t !== 'aromatic') || 'produce'); }
-  function market(G, it) {
-    const k = marketKey(it), d = G.hour / H, a = hash(k) * 6.28, b = hash(k + 'b') * 6.28;
-    return 1 + 0.12 * Math.sin(d * 6.283 / 23 + a) + 0.06 * Math.sin(d * 6.283 / 7 + b);
+  // a living market: each product has its own slow trend, weekly swing and noise, plus a dip when you flood it.
+  // Values are deterministic per day, so history can be drawn for any past day without storing it.
+  function noise(k, d) { const i = Math.floor(d), f = d - i, a = hash(k + 'n' + i) - 0.5, b = hash(k + 'n' + (i + 1)) - 0.5, t = f * f * (3 - 2 * f); return a + (b - a) * t; }
+  function press(G, k, d) { const p = (G.press || {})[k]; if (!p) return 0; return d < p[1] ? 0 : p[0] * Math.pow(0.88, d - p[1]); }
+  function marketAt(G, k, d) {
+    const a = hash(k) * 6.28, b = hash(k + 'b') * 6.28, c = hash(k + 'c') * 6.28;
+    const base = 1 + 0.12 * Math.sin(d * 6.283 / 23 + a) + 0.06 * Math.sin(d * 6.283 / 7 + b) + 0.08 * Math.sin(d * 6.283 / 61 + c) + 0.05 * noise(k, d);
+    return Math.max(0.45, base / (1 + 0.35 * press(G, k, d)));
+  }
+  function market(G, it) { return marketAt(G, marketKey(it), G.hour / H); }
+  function hist(G, k, n, step) { const d1 = G.hour / H; step = step || 1; return Array.from({ length: n }, (_, i) => marketAt(G, k, d1 - (n - 1 - i) * step)); }
+  const KEY_NAME = { cannabis: ['Cannabis flower', 'CNB'], hemp: ['Hemp flower', 'HMP'], hops: ['Hops', 'HOP'], tobacco: ['Tobacco leaf', 'TBC'], pepper: ['Peppers', 'PEP'], chili: ['Chillies', 'CHL'], sweetpep: ['Sweet peppers', 'SWP'], tomato: ['Tomatoes', 'TOM'], cuke: ['Cucumbers', 'CUK'], veg: ['Vegetables', 'VEG'], greens: ['Salad greens', 'GRN'], micro: ['Microgreens', 'MCR'], herb: ['Fresh herbs', 'HRB'], mint: ['Mint', 'MNT'], flowerherb: ['Herbal flowers', 'FLH'], root: ['Root veg', 'ROT'], allium: ['Onions & garlic', 'ALM'], garlic: ['Garlic', 'GRL'], spiceroot: ['Ginger & turmeric', 'SPR'], medroot: ['Medicinal roots', 'MDR'], fruit: ['Fruit', 'FRT'], citrus: ['Citrus', 'CIT'], durian: ['Durian', 'DUR'], coffee: ['Coffee', 'COF'], cacao: ['Cacao', 'CAC'], vanilla: ['Vanilla', 'VAN'], tea: ['Tea', 'TEA'], tealeaf: ['Herbal tea leaf', 'HTL'], produce: ['Produce', 'PRD'] };
+  function keyInfo(k) { const r = R.find(x => x.id === k); if (r) { const w = r.name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean); return [r.name, (w.length > 1 ? w.slice(0, 3).map(x => x[0]).join('') : w[0].slice(0, 3)).toUpperCase()]; } return KEY_NAME[k] || [k, k.slice(0, 3).toUpperCase()]; }
+  function keyOfSp(S) { return [...tagsOf(S)].find(x => x !== 'dry' && x !== 'aromatic' && x !== 'nopro') || 'produce'; }
+  function keysInPlay(G) {
+    const ks = new Set((G.stock || []).map(marketKey));
+    for (const o of G.orders || []) { const S = window.SIM && SIM.species(o.sp); if (S) ks.add(keyOfSp(S)); }
+    for (const w of [G].concat(G.garden ? [G.garden] : [])) for (const p of w.plants || []) ks.add(keyOfSp(SIM.species(p.sp)));
+    for (const k of ['tomato', 'chili', 'herb', 'greens', 'fruit', 'cannabis']) if (ks.size < 8) ks.add(k);
+    ks.delete('nopro'); return [...ks];
   }
   function unitValue(G, it) {
     const seal = it.dry && G.procEq && G.procEq.sealer && it.prod ? 1.1 : 1;
@@ -267,6 +284,7 @@
     const it = (G.stock || []).find(x => x.u === u); if (!it) return 0;
     amt = amt == null ? it.g : Math.min(it.g, amt);
     const v = value(G, it, amt);
+    { const k = marketKey(it), d = G.hour / H; G.press = G.press || {}; G.press[k] = [press(G, k, d) + v / 900, d]; } // selling a lot at once pushes the price down for a while
     G.money += v; G.earned = (G.earned || 0) + v; G.sold = (G.sold || 0) + v;
     it.g -= amt; if (it.g <= 0.01) G.stock = G.stock.filter(x => x !== it);
     return v;
@@ -341,5 +359,5 @@
     G.money -= e.cost; G.spent = (G.spent || 0) + e.cost; (G.procEq = G.procEq || {})[id] = true; return true;
   }
 
-  window.PROC = { EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, tick, buyEq, owned, txt, yieldOf, rawShelf };
+  window.PROC = { keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, tick, buyEq, owned, txt, yieldOf, rawShelf };
 })();

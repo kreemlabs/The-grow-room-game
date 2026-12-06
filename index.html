@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-title" content="Grow Room">
 <meta name="description" content="A realistic grow-room and garden simulator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion: a game, but styled like pro grow hardware
    IDEA the room behaves like a real tent read through a climate controller and a grower's notebook
@@ -660,6 +660,28 @@ h4.lh .kbadge{width:22px;height:22px;flex-basis:22px;border-radius:6px;display:i
 .toast.hasundo{display:flex;align-items:center;gap:12px}.tundo{flex:0 0 auto;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#ffd27a;font:700 13px/1 var(--ui);padding:7px 12px;border-radius:9px;cursor:pointer}
 .updbar{position:fixed;left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top,0px));z-index:93;display:flex;align-items:center;gap:12px;padding:9px 10px 9px 14px;border-radius:14px;background:rgba(18,30,22,.96);border:1px solid rgba(127,208,138,.5);box-shadow:0 10px 30px rgba(0,0,0,.45);font-size:13px;max-width:calc(100% - 24px)}.updbar span{display:flex;align-items:center;gap:6px}.updbar svg{width:16px;height:16px;stroke:#7fd08a;fill:none;stroke-width:1.8}
 #splash{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#16201b,#0b0d0e 70%);transition:opacity .45s}#splash.off{opacity:0;pointer-events:none}.spl{display:flex;flex-direction:column;align-items:center;gap:8px;color:#e8e2d0}.spl svg{width:64px;height:64px;fill:none;stroke:#7fd08a;stroke-width:1.5;stroke-linecap:round;animation:splb 1.6s ease-in-out infinite}.spl b{font:700 24px/1 Barlow,sans-serif;letter-spacing:.02em}.spl small{opacity:.6;font-size:13px}.spl i{display:block;width:120px;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,#7fd08a,transparent);background-size:200% 100%;animation:spll 1.2s linear infinite;margin-top:8px}@keyframes splb{50%{transform:translateY(-4px) scale(1.04)}}@keyframes spll{from{background-position:200% 0}to{background-position:-200% 0}}
+
+:root{--up:#3ddc84;--dn:#ff5c5c;--mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ticker{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 10px;padding:7px 16px;border-top:1px solid rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.25);white-space:nowrap;mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent)}.ticker::-webkit-scrollbar{display:none}
+.tk,.tk *{position:static!important;transform:none!important}.tk{flex:0 0 auto;display:inline-flex;align-items:baseline;gap:6px;font:500 12px/1 var(--mono)}.tk b{color:#cfd6d3;font-weight:700}.tk i{font-style:normal;color:#e8e2d0}
+.dl{font:600 11px/1 var(--mono);white-space:nowrap}.dl.up{color:var(--up)}.dl.dn{color:var(--dn)}
+.thead{display:grid;grid-template-columns:1fr 64px 78px 86px;gap:8px;padding:10px 10px 4px;font:600 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#7f8a86}.thead span:nth-child(n+3){text-align:right}
+.tlist{border:1px solid rgba(255,255,255,.07);border-radius:12px;overflow:hidden;background:rgba(0,0,0,.18)}
+.trow{display:grid;grid-template-columns:1fr 64px 78px 86px;gap:8px;align-items:center;padding:9px 10px;border-top:1px solid rgba(255,255,255,.05)}.trow:first-child{border-top:0}.trow.aging{background:rgba(240,180,76,.05)}
+.tmain{all:unset;cursor:pointer;min-width:0}.tmain b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tmain small{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:11px;opacity:.7;margin-top:3px}.tmain small svg{width:11px;height:11px}
+.sym{font:700 10px/1 var(--mono);padding:2px 4px;border-radius:4px;background:rgba(255,255,255,.08);color:#cfd6d3;font-style:normal}
+.trow .grade{height:16px;min-width:20px;font-size:10px;border-radius:4px;padding:0 4px}
+.tpx{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px}.tpx b{font-size:13px}.tpx b small{font-size:10px;opacity:.55;font-family:var(--ui)}
+.tsell{display:flex;flex-direction:column;align-items:flex-end;gap:2px;padding:6px 9px!important;min-width:0}.tsell .num{font-size:12.5px;color:var(--up)}.tsell small{font-size:10px;opacity:.6;text-transform:uppercase;letter-spacing:.06em}
+.spk{display:block}
+.mkhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:2px 0 6px}.mkhead b{font-size:14px}.mkhead .big{font-size:24px;font-weight:600;margin-left:auto}.mkhead small{width:100%;font-size:11px;opacity:.55;text-align:right}
+.pchart{border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(0,0,0,.25);padding:8px 8px 4px}.pchart svg{width:100%;height:120px;display:block}.pchart .ax{font:500 9px var(--mono);fill:#7f8a86}.pcx{display:flex;justify-content:space-between;font:500 10px var(--mono);color:#7f8a86;padding:2px 2px 0}
+.mkstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.mkstats>span{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}.mkstats small{display:block;font-size:10px;opacity:.6;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}.mkstats b{font-size:14px}
+.ohd em small{display:block;font:500 10px/1.2 var(--mono);color:var(--up);text-align:right;opacity:.85}
+.ocard .ohd em{font-family:var(--mono)}
+@media (max-width:420px){.thead,.trow{grid-template-columns:1fr 52px 70px 76px;gap:6px}.trow .spk{width:52px}}
+.mstat b{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 </style>
 </head>
 <body>
