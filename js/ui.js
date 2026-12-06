@@ -428,6 +428,7 @@
     const list = filterPlants(pickCat, pickQ);
     return `<div class="vhead"><h2>What to grow in site ${plantingSlot + 1}?</h2>${G.plants.length ? '<button class="btn ghost sm" data-act="cancelplant">Cancel</button>' : ''}</div>
       <input id="pickq" class="search" type="search" placeholder="Search ${PLANTS.length} plants: habanero, durian, CBD, basil…" value="${esc(pickQ)}" autocomplete="off">
+      ${!G.outdoor && !pickQ && MAIN.nursery && MAIN.nursery.plants.some(q => q.health > 0 && !q.cut) ? `<h4 class="lh">From your nursery</h4><div class="list tight">${MAIN.nursery.plants.filter(q => q.health > 0 && !q.cut).map(q => row({ icon: 'tray', title: esc(shortName(SIM.species(q.sp))), sub: `${fmt(q.height, 1)} cm · ${q.nodes} node${q.nodes > 1 ? 's' : ''} · ${esc(NURSERY.status(NW(), q).txt)}`, right: pill('Move here', 'good'), data: { ntpslot: q.id } })).join('')}</div>` : ''}
       ${pickQ ? '' : catBar(pickCat, 'pcat')}
       <div class="list plist">${list.map(s => { const [dl, dt] = G.outdoor ? (sz => [sz.tag, sz.lvl])(GARDEN.season(G, s)) : difficulty(s); return `<button class="lrow ${pickSp === s.id ? 'on' : ''}" data-pick="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin)} · ${esc(timeToHarvest(s))}</small></span><span class="lrt">${pill(dl, dt)}<em>$${s.seedCost}</em></span></button>`; }).join('') || '<p class="sub">No match.</p>'}</div>
       ${S ? `<div class="pickbar">
@@ -2093,7 +2094,9 @@
   function nursView() { return `<div class="vhead"><h2>Nursery</h2><button class="sub linky" data-nsheet="sow">Sow seeds ›</button></div><div id="nursbody">${nursBody()}</div>`; }
   function nursLive() { const el = $('#nursbody'); if (!el || sheetHold) return; const h = nursBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
   function nursBody() {
-    const N = NW(), e = NURSERY.env(N, MAIN.hour), capN = NURSERY.cap(N), sel = N.plants.find(q => q.id === N.sel);
+    const N = NW(), e = NURSERY.env(N, MAIN.hour), capN = NURSERY.cap(N);
+    if (!N.plants.some(q => q.id === N.sel) && N.plants.length) N.sel = (N.plants.find(q => q.health > 0) || N.plants[0]).id;
+    const sel = N.plants.find(q => q.id === N.sel);
     const L = N.light && NURSERY.GI(N.light), D = N.dome && NURSERY.GI(N.dome);
     const head = `<div class="gwx"><div class="gwxl">${ic('tray', 'huge')}<div><b>${fmt(e.t, 1)}°</b><small>${N.tent ? 'Seedling tent' : 'Windowsill shelf'} · ${esc((NURSERY.GI(N.tray) || {}).name || '')}</small></div></div><div class="gwxs"><span>${ic('drop')} ${fmt(e.rh)}% RH${e.dome !== 'off' ? ` · dome ${e.dome === 'vent' ? 'vented' : 'sealed'}` : ''}</span><span>${ic('sun')} ${fmt(e.ppfd)} PPFD${L ? ` · ${N.hours} h light` : ' · daylight'}</span><span>${ic('thermo')} roots ${fmt(e.t + (N.mat ? 1.5 : 0), 1)} °C${N.mat ? ' (heat mat)' : ''}</span><span>${ic('box')} ${N.plants.length} of ${capN} cells used</span></div></div>`;
     const tips = NURSERY.advice(N).map(([l, t, b]) => `<div class="step ${l}"><b>${esc(t)}</b><p>${esc(b)}</p></div>`).join('');
@@ -2349,6 +2352,7 @@
     if (d.nrm) { const N = NW(), q = N.plants.find(x => x.id === +d.nrm); if (q) NURSERY.remove(MAIN, q); view(); return; }
     if (d.ninsp) { const q = NW().plants.find(x => x.id === +d.ninsp); if (q) openInspect(q, NW()); return; }
     if (d.ncut) { const [w, id] = d.ncut.split(':'), W = w === 'g' ? GW() : MAIN, q = W.plants.find(x => x.id === +id); const r = q ? NURSERY.cut(MAIN, W, q) : 'Plant not found'; if (typeof r === 'string') toast(r, 'bad'); else { toast('Cutting taken and set in the tray.', 'good'); snd('snip'); } view(); return; }
+    if (d.ntpslot) { const N = NW(), q = N.plants.find(x => x.id === +d.ntpslot); if (!q) return; const r = NURSERY.transplant(MAIN, q, MAIN, nMed(), pickPot, plantingSlot); if (typeof r === 'string') { toast(r, 'bad'); return; } toast(`Moved into site ${r.slot + 1}.`, 'good'); snd('water'); plantingSlot = null; pickSp = null; focus = r.slot; view(); return; }
     if (d.ntp) { const N = NW(), q = N.plants.find(x => x.id === N.sel); if (!q) return; const toW = d.ntp === 'garden' ? GW() : MAIN; const r = NURSERY.transplant(MAIN, q, toW, nMed(), pickPot); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Transplanted into ${toW.outdoor ? 'the garden' : 'the tent'}.`, 'good'); snd('water'); } view(); return; }
     if (d.gbuy) { const W = GW(), x = GARDEN.ITEM(d.gbuy); if (!G.opt.sandbox && (x.tier || 1) > level()) { toast(`Unlocks at grower level ${x.tier}.`, 'bad'); return; } const err = GARDEN.buy(W, d.gbuy); if (err) toast(err, 'bad'); else { toast(`Bought ${x.name}.${x.slot ? ' Use it from the Garden panel.' : ''}`, 'good'); if (window.SFX) SFX.play('buy'); } renderSheet(true); view(); return; }
     if (d.gcat) { gCat = d.gcat; view(); return; }
