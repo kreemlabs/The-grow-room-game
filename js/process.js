@@ -29,6 +29,11 @@
     ['rosinpress', 'Rosin press', 650, 'Mid-range', 'Heat-and-pressure press for solventless rosin.', 500],
     ['infuser', 'Herbal infusion machine', 220, 'Mid-range', 'Countertop machine that infuses herbs into oil or butter.', 1000],
     ['preroll', 'Pre-roll cone filler', 130, 'Mid-range', 'Fills and packs pre-roll cones.', 1000],
+    ['winekit', 'Wine carboys and airlocks', 75, 'Budget', 'Glass carboys with airlocks, a hydrometer and a siphon. Fruit becomes wine in about a month.', 6000],
+    ['brewkit', 'Homebrew kettle and fermenter', 260, 'Mid-range', 'A 30 L kettle, a wort chiller and a fermenter. Turns your hops into ale.', 400],
+    ['kombuchakit', 'Kombucha jars and culture', 40, 'Budget', 'Wide glass jars with a living culture (SCOBY). Sweet tea becomes tangy kombucha.', 1000],
+    ['spiritstill', 'Copper pot still', 950, 'Mid-range', 'A copper pot still for fruit brandy and botanical spirits (licensed distillery in the game). Your skill at making the cuts sets the quality.', 20000],
+    ['extractor', 'Botanical extraction rig', 3200, 'Pro', 'A sealed lab rig that pulls single compounds out of plants: caffeine, capsaicin, menthol. Game mechanic only.', 2000],
   ].map(([id, name, cost, tier, desc, cap]) => ({ id, name, cost, tier, desc, cap }));
   const eq = id => EQ.find(e => e.id === id);
   const lvlFor = e => e.tier === 'Pro' ? 5 : e.tier === 'Mid-range' ? 3 : 1;
@@ -297,6 +302,34 @@
     return r.eq.map(grp => grp.find(id => owned(G, id)) || null);
   }
   const busy = (G, id) => (G.batches || []).some(b => b.eq.includes(id));
+  /* ---------- wine, beer, spirits, kombucha, sauces, plant extracts ---------- */
+  rec({ id: 'fruitwine', name: 'Fruit wine', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['winekit']], in: it => isRaw(it, 'fruit') && !it.tags.includes('citrus'), y: 0.65, extra: 0.0015, hrs: 30 * H, shelf: 1095, mult: 1.8, floor: 0.012,
+    how: 'Crushed fruit, sugar and wine yeast ferment under an airlock for 2–3 weeks, then the wine is racked off the sediment and aged.', fx: 'About 11–13% alcohol. Strawberry, mango and passion fruit make the most aromatic wines.' });
+  rec({ id: 'citruswine', name: 'Citrus liqueur', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['tincture']], in: it => isRaw(it, 'citrus'), y: 2.2, extra: 0.02, hrs: 21 * H, shelf: 1825, mult: 1.6, floor: 0.03,
+    how: 'Zest steeped in neutral spirit for a few weeks, then sweetened with syrup (limoncello-style).', fx: 'Bright, sweet and strong. Yuzu and calamansi make prized versions.' });
+  rec({ id: 'ale', name: 'Hoppy pale ale', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['brewkit']], in: it => isRaw(it, 'hops') || isProd(it, 'cured') && /hop/i.test(it.src || ''), y: 220, extra: 0.22, hrs: 18 * H, shelf: 180, mult: 1.3, floor: 0.007,
+    how: 'Malt is mashed and boiled; your hops go in for bitterness and again at the end for aroma. The wort is chilled, fermented for two weeks and bottle-conditioned.', fx: 'About 5% alcohol. Fresh homegrown hops give a juicier aroma than old pellets.' });
+  rec({ id: 'kombucha', name: 'Kombucha', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['kombuchakit']], in: it => isRaw(it, 'tea', 'tealeaf') || isProd(it, 'tea'), y: 45, extra: 0.03, hrs: 10 * H, shelf: 60, mult: 1.4, floor: 0.006,
+    how: 'Sweet tea is fermented by a culture of yeast and bacteria for 7–12 days, then bottled.', fx: 'Tangy and lightly fizzy, with a trace of alcohol (under 0.5%).' });
+  rec({ id: 'brandy', name: 'Fruit brandy', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['spiritstill']], in: it => isProd(it, 'fruitwine'), y: 0.16, hrs: 8, shelf: 3650, mult: 2.4, floor: 0.06, q: 1.02,
+    how: 'Game mechanic: wine is run through the pot still and the cuts decide what makes it into the bottle.', fx: 'A clear, fragrant spirit that carries the fruit. Ages well.' });
+  rec({ id: 'botanical', name: 'Botanical spirit (gin-style)', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['spiritstill']], in: it => isRaw(it, 'aromatic', 'citrus', 'spiceroot') || isProd(it, 'dryherb'), y: 6, extra: 0.04, hrs: 6, shelf: 3650, mult: 1.8, floor: 0.05,
+    how: 'Game mechanic: your herbs flavour a neutral spirit in the still. Your cuts set how clean it tastes.', fx: 'Juniper is traditional, but basil, lemongrass, yuzu and rosemary make signature gins.' });
+  rec({ id: 'chilivodka', name: 'Chili-infused vodka', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['tincture']], in: it => isRaw(it, 'chili') || isProd(it, 'drychili'), y: 8, extra: 0.03, hrs: 4 * H, shelf: 1825, mult: 1.4, floor: 0.03,
+    how: 'Chilies steep in vodka for a few days and are strained out once the heat is right.', fx: 'Hotter chilies need hours, not days. Great in a Bloody Mary.' });
+  rec({ id: 'herbliqueur', name: 'Herbal liqueur', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['tincture']], in: it => isRaw(it, 'herb', 'mint', 'flowerherb'), y: 3, extra: 0.035, hrs: 21 * H, shelf: 1825, mult: 1.6, floor: 0.035,
+    how: 'Herbs macerate in spirit, then the liquid is sweetened and rested.', fx: 'Mint, lemon balm and chamomile liqueurs are classic digestifs.' });
+  rec({ id: 'caffeine', name: 'Caffeine crystals', grp: 'Plant extracts', eq: [['extractor']], in: it => isRaw(it, 'coffee', 'tea') || isProd(it, 'greencoffee', 'roastcoffee'), y: 0.015, extra: 0.02, hrs: 6, shelf: 1825, mult: 2.5, floor: 0.6, game: 1,
+    how: 'Game mechanic: the extraction rig separates caffeine from the beans or leaves as fine white crystals.', fx: 'Sold to drinks makers. Coffee is about 1–2% caffeine, tea leaf 2–4%.' });
+  rec({ id: 'capsaicin', name: 'Capsaicin extract', grp: 'Plant extracts', eq: [['extractor']], in: it => isRaw(it, 'chili') || isProd(it, 'drychili'), y: 0.03, extra: 0.02, hrs: 6, shelf: 1825, mult: 2.5, floor: 0.5, game: 1,
+    how: 'Game mechanic: the rig pulls the heat compounds out of the pods as a dark red oleoresin.', fx: 'Used in hot sauces and pain-relief creams. Hotter peppers yield far more.' });
+  rec({ id: 'menthol', name: 'Menthol crystals', grp: 'Plant extracts', eq: [['extractor']], in: it => isRaw(it, 'mint') || isProd(it, 'dryherb') && /mint/i.test(it.src || ''), y: 0.008, extra: 0.02, hrs: 6, shelf: 1825, mult: 3, floor: 0.4, game: 1,
+    how: 'Game mechanic: the rig draws menthol from the mint and it crystallises as it cools.', fx: 'Peppermint is richest in menthol. Used in balms, sweets and cosmetics.' });
+  rec({ id: 'vanillaext', name: 'Vanilla extract', grp: 'Plant extracts', unit: 'mL', eq: [['tincture']], in: it => isProd(it, 'vanilla'), y: 8, extra: 0.03, hrs: 60 * H, shelf: 1825, mult: 1.5, floor: 0.06,
+    how: 'Split cured pods steep in spirit for a couple of months.', fx: 'Pure extract sells for many times the price of imitation vanilla.' });
+  rec({ id: 'hash', name: 'Pressed hash', grp: 'Flower products', eq: [['rosinpress']], in: it => isProd(it, 'kief'), y: 0.95, hrs: 1, shelf: 730, mult: 1.25, game: 1,
+    how: 'Game mechanic: kief is pressed into dense blocks.', fx: 'Keeps longer than loose kief and sells a little higher.' });
+
   function capFor(G, r) { const ids = eqFor(G, r).filter(Boolean); return ids.length ? Math.min(...ids.map(id => eq(id).cap || 99999)) : 0; }
   function yieldOf(r, S) { return typeof r.y === 'function' ? r.y(S) : r.y; }
   function priceOf(r, S, srcPrice) {
@@ -318,7 +351,7 @@
     const out = g1 * y, price = priceOf(r, S, srcPrice), cost = g1 * r.extra;
     return { g1, g2, out, price, q, cost, hours: r.hrs, valueOut: price * (0.4 + 0.9 * q) * out, valueIn: value(G, it, g1) + (it2 ? value(G, it2, g2) : 0), hydro: r.hydrosol ? g1 * 1 : 0 };
   }
-  function start(G, rid, u, grams, u2) {
+  function start(G, rid, u, grams, u2, score) {
     const r = recipe(rid), it = (G.stock || []).find(x => x.u === u), it2 = u2 != null ? (G.stock || []).find(x => x.u === u2) : null;
     if (!r || !it) return 'Nothing to process.';
     const ids = eqFor(G, r);
@@ -326,6 +359,7 @@
     const b0 = ids.find(id => busy(G, id)); if (b0) return `The ${eq(b0).name.toLowerCase()} is busy with another batch.`;
     const cap = capFor(G, r); grams = Math.min(grams, cap || grams);
     const P = plan(G, r, it, grams, it2); if (!P || P.g1 <= 0) return 'Not enough to make a batch.';
+    if (score != null && window.MINI) { P.q = clamp(P.q * MINI.qualMul(score), 0, 1); P.out *= 0.97 + 0.06 * score; }
     if (G.money < P.cost) return `You need $${Math.ceil(P.cost)} for ingredients.`;
     const S = SIM.species(it.sp);
     G.money -= P.cost; G.spent = (G.spent || 0) + P.cost;
@@ -335,7 +369,7 @@
     const outs = [{ sp: S.id, src: S.name, prod: r.id, name: r.name + ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : ''), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [r.id], game: r.game || 0 }];
     if (P.hydro) outs.push({ sp: S.id, src: S.name, prod: 'hydrosol', name: 'Hydrosol · ' + shortSp(S), unit: 'mL', g: P.hydro, q: P.q, shelf: 365, price: 0.012, tags: ['hydrosol'] });
     G.batches = G.batches || [];
-    G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name });
+    G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name, score: score == null ? null : Math.round(score * 100) });
     return null;
   }
   function tick(G) {
