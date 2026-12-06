@@ -344,7 +344,7 @@
   /* ---------- views ---------- */
   function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && b.dataset.t === tab)); }
   function view() {
-    setDrawer(drawer);
+    setDrawer(drawer); document.body.dataset.tab = tab;
     $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? shortName(SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Room', shop: 'Shop', notes: 'Notebook', proc: 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
     if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
@@ -470,20 +470,22 @@
     const steps = nextSteps(p);
     const st = (key, icon, title, val, sub, t) => row({ icon, title, sub, right: val, rtone: t, tone: t, data: { info: 'stat:' + key } });
     const ppTxt = c.par ? fmt(p.ppfd) : '≈' + fmt(Math.round(p.ppfd / 25) * 25);
+    const band = (v, lo, hi) => Math.max(0, Math.min(1, 0.2 + (v - lo) / Math.max(1e-6, hi - lo) * 0.6));
+    const gz = (key, icon, label, val, unit, t, f) => `<button class="gz ${t || ''}" data-info="stat:${key}"><span class="gzh">${ic(icon)}<i>${label}</i></span><b>${val}<small>${unit}</small></b>${f >= 0 ? `<span class="gzb"><em style="left:${(f * 100).toFixed(0)}%"></em></span>` : '<span class="gzb none"></span>'}</button>`;
     const stepH = ([l, t, b]) => { const f = fixFor(t); return `<${f ? `button class="step ${l} fix" data-fix="${f}"` : `div class="step ${l}"`}><b>${esc(t)}${f ? `<span class="fixgo">${f.startsWith('ctl') ? 'Adjust' : 'Open'} ›</span>` : ''}</b>${b ? `<p>${esc(b)}</p>` : ''}</${f ? 'button' : 'div'}>`; };
     el.innerHTML = `<div class="steps">${steps.slice(0, 2).map(stepH).join('')}${steps.length > 2 ? (moreSteps ? steps.slice(2).map(stepH).join('') + `<button class="linky sub" data-act="moresteps">Show less</button>` : `<button class="linky sub" data-act="moresteps">${steps.length - 2} more tip${steps.length > 3 ? 's' : ''} ›</button>`) : ''}</div>
-      <h3>Readings <small>tap any for an explanation</small></h3>
-      <div class="list">
-        ${st('health', 'heart', 'Health', fmt(p.health) + '%', p.recoverH > 0 ? `recovering from training, ${p.recoverH} h left` : 'overall stress level', p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad')}
-        ${st('temp', 'thermo', 'Temperature', fmt(R.t, 1) + ' °C', idealTxt(p, 'temp', `ideal ${env.temp[0]}–${env.temp[2]} °C, best ${env.temp[1]}`), gTone(tone(R.t, env.temp[0], env.temp[2], 2)))}
-        ${st('rh', 'drop', 'Humidity', fmt(R.rh) + '%', idealTxt(p, 'rh', `ideal ${env.rh[0]}–${env.rh[1]}%`), gTone(tone(R.rh, env.rh[0], env.rh[1], 6)))}
-        ${st('vpd', 'wind', c.leaf ? 'Leaf VPD' : 'VPD', fmt(p.vpd, 2) + ' kPa', idealTxt(p, 'vpd', `ideal ${env.vpd[0]}–${env.vpd[1]} kPa`) + (c.leaf ? ` · leaf ${fmt(p.leafT, 1)} °C` : ''), p.lit ? gTone(tone(p.vpd, env.vpd[0], env.vpd[1], 0.3)) : '')}
-        ${st('ppfd', 'sun', 'Light at the tops', ppTxt + ' PPFD', p.lit ? idealTxt(p, 'ppfd', `ideal ${env.ppfd[0]}–${env.ppfd[1]}, burns above ${env.ppfd[2]}`) + (c.par ? '' : ' · estimate') : 'light off · tune it in the Light tab', p.lit ? gTone(tone(p.ppfd, env.ppfd[0], env.ppfd[1], 80)) : '')}
-        ${st('dist', 'ruler', 'Distance to light', fmt(p.dist || 0) + ' cm', `${fmt(p.height)} cm tall · ${p.nodes} nodes`, (p.dist || 0) < 15 ? 'bad' : (p.dist || 0) < 25 ? 'warn' : '')}
-        ${st('dli', 'clock', 'Daily light (DLI)', fmt(p.dli, 1), 'mol/m²/day yesterday', '')}
-        ${st('moisture', 'drop', p.mk === 'hydro' ? 'Reservoir' : 'Root-zone moisture', fmt(wf * 100) + '%', `${fmt(r.water, 1)} of ${fmt(r.cap, 1)} L`, wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'good')}
-        ${st('ec', 'flask', 'Root EC', c.ec ? fmt(ec, 2) : '—', c.ec ? idealTxt(p, 'ec', `ideal ${env.ec[0]}–${env.ec[1]}`) : 'buy an EC meter to read it', c.ec ? gTone(tone(ec, env.ec[0], env.ec[1], 0.4)) : '')}
-        ${st('ph', 'flask', 'Root pH', c.ph ? fmt(r.ph, 1) : '≈' + fmt(Math.round(r.ph * 2) / 2, 1), idealTxt(p, 'ph', `ideal ${plo}–${phi} in ${p.mk === 'soil' ? 'soil' : p.mk === 'coco' ? 'coco' : 'hydro'}`) + (c.ph ? '' : ' · test drops'), gTone(tone(r.ph, plo, phi, 0.3)))}
+      <h3>Readings</h3>
+      <div class="gauges">
+        ${gz('health', 'heart', 'Health', fmt(p.health), '%', p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad', p.health / 100)}
+        ${gz('temp', 'thermo', 'Air', fmt(R.t, 1), '°C', gTone(tone(R.t, env.temp[0], env.temp[2], 2)), band(R.t, env.temp[0], env.temp[2]))}
+        ${gz('rh', 'drop', 'Humidity', fmt(R.rh), '%', gTone(tone(R.rh, env.rh[0], env.rh[1], 6)), band(R.rh, env.rh[0], env.rh[1]))}
+        ${gz('vpd', 'wind', c.leaf ? 'Leaf VPD' : 'VPD', fmt(p.vpd, 2), 'kPa', p.lit ? gTone(tone(p.vpd, env.vpd[0], env.vpd[1], 0.3)) : '', band(p.vpd, env.vpd[0], env.vpd[1]))}
+        ${gz('ppfd', 'sun', 'Light', p.lit ? ppTxt : 'off', p.lit ? 'PPFD' : '', p.lit ? gTone(tone(p.ppfd, env.ppfd[0], env.ppfd[1], 80)) : '', p.lit ? band(p.ppfd, env.ppfd[0], env.ppfd[1]) : -1)}
+        ${gz('dist', 'ruler', 'To light', fmt(p.dist || 0), 'cm', (p.dist || 0) < 15 ? 'bad' : (p.dist || 0) < 25 ? 'warn' : '', -1)}
+        ${gz('moisture', 'drop', p.mk === 'hydro' ? 'Reservoir' : 'Moisture', fmt(wf * 100), '%', wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'good', wf)}
+        ${gz('dli', 'clock', 'DLI', fmt(p.dli, 1), 'mol', '', -1)}
+        ${gz('ec', 'flask', 'EC', c.ec ? fmt(ec, 2) : '—', '', c.ec ? gTone(tone(ec, env.ec[0], env.ec[1], 0.4)) : '', c.ec ? band(ec, env.ec[0], env.ec[1]) : -1)}
+        ${gz('ph', 'flask', 'pH', c.ph ? fmt(r.ph, 1) : '≈' + fmt(Math.round(r.ph * 2) / 2, 1), '', gTone(tone(r.ph, plo, phi, 0.3)), band(r.ph, plo, phi))}
       </div>
       <h3>Nutrient status <small>in the leaves</small></h3>
       <div class="list">${['n', 'p', 'k', 'ca'].map(x => { const v = Math.min(1.2, p.st[x]); const t = v < 0.6 ? 'bad' : v < 0.8 ? 'warn' : 'good'; return `<button class="lrow nrow" data-info="stat:${x}"><span class="ltx"><b>${GD.stats[x].title}</b></span><span class="meter"><i style="width:${v / 1.2 * 100}%" class="${t}"></i></span><span class="lrt ${t}">${fmt(v * 100)}%</span><span class="chev">›</span></button>`; }).join('')}</div>
@@ -870,7 +872,7 @@
     if (shopCat === 'fans') return EQUIPMENT.fans.filter(tierOk).map(f => it('f', f, `${f.cfm} CFM · ${fmt(f.cfm * 1.699 / (SIM.area(G) * SIM.tent(G).h / 100))} air changes/hour${f.ec ? ' · quiet EC' : ''}`, f.cost, G.ownedFans.includes(f.id))).join('');
     if (GEAR_CATS.some(x => x[0] === shopCat)) return EQUIPMENT.gear.filter(g => gearCat(g) === shopCat).map(g => it('g', g, esc(g.desc.split('.')[0]), g.cost, g.id in G.gear)).join('');
     if (shopCat === 'pots') return `<p class="sub">Containers and media are paid for when you plant.</p>` + EQUIPMENT.pots.map(p => row({ title: esc(p.name), sub: `${p.L} L${p.fabric ? ' · breathable fabric' : p.tray ? ' · shallow tray' : ''}`, right: '$' + p.cost, data: { info: 'pot:' + p.id } })).join('') + EQUIPMENT.media.map(m => row({ title: esc(m.name), sub: m.kind === 'hydro' ? `${m.res} L reservoir` : `holds ${fmt(m.whc * 100)}% water`, right: '$' + m.cost, data: { info: 'med:' + m.id } })).join('');
-    if (shopCat === 'process') return `<p class="sub">Equipment for your processing room. Tap anything for what it makes.</p>` + PROC.EQ.filter(e => shopTier === 'All' || e.tier === shopTier).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name) + (e.tier !== 'Budget' ? ' ' + pill(e.tier, e.tier === 'Pro' ? 'pro' : 'mid') : ''), sub: esc(e.desc.split('. ')[0]), right: own ? pill('Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('');
+    if (shopCat === 'process') return `` + PROC.EQ.filter(e => shopTier === 'All' || e.tier === shopTier).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name) + (e.tier !== 'Budget' ? ' ' + pill(e.tier, e.tier === 'Pro' ? 'pro' : 'mid') : ''), sub: esc(e.desc.split('. ')[0]), right: own ? pill('Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('');
     if (shopCat === 'garden') return gardenShop();
     if (shopCat === 'nutrients') {
       const brands = [...new Set(NUTS().map(n => n.brand))];
@@ -884,7 +886,6 @@
     return `<div class="vhead"><h2>Shop</h2><span class="sub">${money(G.money)}</span></div>
       <div class="chipbar">${SHOP_CATS.map(([k, n]) => `<button data-scat="${k}" class="${shopCat === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       ${tiers ? `<div class="seg" id="tiers">${['All', 'Budget', 'Mid-range', 'Pro'].map(t => `<button data-tier="${t}" class="${shopTier === t ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
-      <p class="sub">Tap anything for what it does, how it compares, and whether it suits your room.</p>
       <div class="list">${shopList()}</div>`;
   }
 
@@ -1291,7 +1292,7 @@
   function ordersBody() {
     const M = ORDERS.state(MAIN), os = M.orders.slice().sort((a, b) => (ORDERS.canDeliver(M, b) - ORDERS.canDeliver(M, a)) || a.due - b.due);
     const rep = M.rep, tier = ORDERS.repTier(rep), nextAt = [10, 30, 55, 80, 100].find(x => x > rep) || 100, prevAt = [0, 10, 30, 55, 80].filter(x => x <= rep).pop();
-    const card = `<div class="repcard"><div><small>Reputation</small><b>${tier}</b><span class="repbar"><i style="width:${Math.min(100, (rep - prevAt) / Math.max(1, nextAt - prevAt) * 100).toFixed(0)}%"></i></span><small>${rep} / ${nextAt}${rep < 100 ? ' to the next tier: bigger buyers, better pay' : ''}</small></div><div class="repst"><b>${M.ordStreak || 0}</b><small>on-time streak${M.ordStreak > 1 ? ` · +${Math.min(25, (M.ordStreak - 1) * 5)}% pay` : ''}</small></div></div>`;
+    const card = `<div class="repcard"><div><small>Reputation</small><b>${tier}</b><span class="repbar"><i style="width:${Math.min(100, (rep - prevAt) / Math.max(1, nextAt - prevAt) * 100).toFixed(0)}%"></i></span><small>${rep} / ${nextAt}${rep < 100 ? ' to next tier' : ''}</small></div><div class="repst"><b>${M.ordStreak || 0}</b><small>on-time streak${M.ordStreak > 1 ? ` · +${Math.min(25, (M.ordStreak - 1) * 5)}% pay` : ''}</small></div></div>`;
     const auto = MAIN.opt.autosell ? `<div class="step warn"><b>Harvests are being sold straight away</b><p>Orders are filled from your store. Turn off instant selling to keep crops for buyers.</p><button class="btn sm" data-opt="autosell">Keep harvests in the store</button></div>` : '';
     const oc = o => { const have = ORDERS.have(M, o), ok = have >= o.grams - 0.01, left = (o.due - M.hour) / 24, f = Math.min(1, have / o.grams);
       const S = SIM.species(o.sp), mk = PROC.keyOfSp(S), spot = o.grams * S.yield.price * (0.4 + 0.9 * ORDERS.gradeQ(o.grade)) * PROC.marketAt(M, mk, M.hour / 24), prem = chg(Math.max(1, spot), o.pay);
