@@ -30,6 +30,17 @@
       push(q, 'health', p.health); push(q, 'vpd', p.vpd); push(q, 'ppfd', p.lit ? p.ppfd : 0); push(q, 'moist', r.cap ? r.water / r.cap * 100 : 0); push(q, 'ec', SIM.rzEC(p)); push(q, 'ph', r.ph); push(q, 'dist', p.dist || 0); }
   }
   function trendOf(W, p) { const o = TRD.get(W); if (!o) return {}; return p ? (o.p[p.id] || {}) : o.room; }
+  // 270-degree arc dial: tick ring, shaded ideal arc, live needle
+  function dial(v, lo, hi, pct) {
+    const R = 40, cx = 50, cy = 50, A0 = 135, SW = 270, P = (deg, r) => { const a = deg * Math.PI / 180; return [(cx + r * Math.cos(a)).toFixed(2), (cy + r * Math.sin(a)).toFixed(2)]; };
+    const arc = (f0, f1, r) => { const [x0, y0] = P(A0 + SW * f0, r), [x1, y1] = P(A0 + SW * f1, r); return `M${x0} ${y0}A${r} ${r} 0 ${SW * (f1 - f0) > 180 ? 1 : 0} 1 ${x1} ${y1}`; };
+    let mn, mx; if (pct || lo == null) { mn = 0; mx = pct ? 100 : Math.max(1, (v || 1) * 2); } else { const sp = Math.max(1e-6, hi - lo); mn = lo - sp * 0.8; mx = hi + sp * 0.8; }
+    const f = v == null ? 0 : Math.max(0, Math.min(1, (v - mn) / (mx - mn)));
+    let ticks = ''; for (let i = 0; i <= 30; i++) { const [x0, y0] = P(A0 + SW * i / 30, 47), [x1, y1] = P(A0 + SW * i / 30, i % 5 ? 44.5 : 42.5); ticks += `M${x0} ${y0}L${x1} ${y1}`; }
+    const band = pct ? arc(0.7, 1, R) : lo != null ? arc((lo - mn) / (mx - mn), (hi - mn) / (mx - mn), R) : '';
+    const [nx, ny] = P(A0 + SW * f, 47), [nx2, ny2] = P(A0 + SW * f, 33);
+    return `<svg class="dial" viewBox="0 0 100 100"><path class="dt" d="${ticks}"/><path class="dbg" d="${arc(0, 1, R)}"/>${band ? `<path class="dbd" d="${band}"/>` : ''}${v != null ? `<path class="dv" d="${arc(0, Math.max(0.002, f), R)}"/><path class="dn" d="M${nx} ${ny}L${nx2} ${ny2}"/>` : ''}</svg>`;
+  }
   function tline(v, lo, hi) {
     const w = 120, h = 26; if (!v || v.length < 2) return `<svg class="tln" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><line x1="0" y1="${h - 1}" x2="${w}" y2="${h - 1}"/></svg>`;
     let a = Math.min(...v), b = Math.max(...v); if (lo != null) { a = Math.min(a, lo); b = Math.max(b, hi); } const pad = (b - a) * 0.12 || 1; a -= pad; b += pad;
@@ -493,7 +504,7 @@
     const st = (key, icon, title, val, sub, t) => row({ icon, title, sub, right: val, rtone: t, tone: t, data: { info: 'stat:' + key } });
     const ppTxt = c.par ? fmt(p.ppfd) : '≈' + fmt(Math.round(p.ppfd / 25) * 25);
     const T = trendOf(G, p), TR = trendOf(G);
-    const gz = (key, code, label, val, unit, t, ser, lo, hi, ideal) => `<button class="gz ${t || ''}" data-info="stat:${key}"><span class="gzh"><i>${label}</i><code>${code}</code></span><b>${val}<small>${unit}</small></b>${tline(ser || [], lo, hi)}<span class="gzf">${ideal || '&nbsp;'}</span></button>`;
+    const gz = (key, code, label, val, unit, t, ser, lo, hi, ideal) => `<button class="gz ${t || ''}" data-info="stat:${key}"><span class="gzh"><code>${code}</code></span>${dial(ser && ser.length ? ser[ser.length - 1] : null, lo, hi, key === 'health')}<b>${val}<small>${unit}</small></b><span class="gzl">${label}</span>${tline(ser || [], lo, hi)}<span class="gzf">${ideal || '&nbsp;'}</span></button>`;
     const stepH = ([l, t, b]) => { const f = fixFor(t); return `<${f ? `button class="step ${l} fix" data-fix="${f}"` : `div class="step ${l}"`}><b>${esc(t)}${f ? `<span class="fixgo">${f.startsWith('ctl') ? 'Adjust' : 'Open'} ›</span>` : ''}</b>${b ? `<p>${esc(b)}</p>` : ''}</${f ? 'button' : 'div'}>`; };
     el.innerHTML = `<div class="steps">${steps.slice(0, 2).map(stepH).join('')}${steps.length > 2 ? (moreSteps ? steps.slice(2).map(stepH).join('') + `<button class="linky sub" data-act="moresteps">Show less</button>` : `<button class="linky sub" data-act="moresteps">${steps.length - 2} more tip${steps.length > 3 ? 's' : ''} ›</button>`) : ''}</div>
       <h3>Readings</h3>
@@ -1405,6 +1416,27 @@
     return `<div class="specs"><div><span>Uses</span><b>${amt(P.g1, 'g')}${P.g2 ? ' + ' + amt(P.g2, 'g') : ''}</b></div><div><span>Makes</span><b>${amt(P.out, r.unit)}${P.hydro ? ` + ${amt(P.hydro, 'mL')} hydrosol` : ''}</b></div><div><span>Grade</span><b>${gradeOf(P.q)}</b></div><div><span>Takes</span><b>${hrs}</b></div><div><span>Ingredients</span><b>${money(P.cost)}</b></div><div><span>Worth</span><b>${money(P.valueOut)} <small>vs ${money(P.valueIn)} as is</small></b></div></div>`;
   }
   function placeSync() { const a = document.getElementById('app'); a.classList.toggle('in-lab', place === 'lab'); a.classList.toggle('in-garden', place === 'garden'); }
+  // targeting reticle on the plant in focus, with live callouts (HUD)
+  let retH = '';
+  function reticle() {
+    const el = $('#reticle'); if (!el) return;
+    const p = cam === 'pot' && place !== 'lab' && !insp ? G.plants.find(q => q.slot === focus) : null;
+    if (!p || !window.RENDER || !RENDER.geom || !RENDER.geom()) { if (!el.hidden) el.hidden = true; return; }
+    const gm = RENDER.geom(), tentPx = Math.max(80, gm.floorY - gm.ceilY), x = RENDER.slotX(focus), y = RENDER.slotY(focus) - tentPx * 0.17;
+    const h = Math.max(120, Math.min(tentPx * 0.8, p.height / (gm.th || 200) * tentPx * 1.1 + 50)), w = Math.max(130, Math.min(h * 0.85, 280));
+    if (!isFinite(x) || !isFinite(y)) { el.hidden = true; return; }
+    el.hidden = false; el.style.transform = `translate(${(x - w / 2).toFixed(0)}px,${(y - h).toFixed(0)}px)`; el.style.width = w.toFixed(0) + 'px'; el.style.height = h.toFixed(0) + 'px';
+    const S = SIM.species(p.sp), env = SIM.stageEnv(p), r = p.rz || {}, wf = r.cap ? r.water / r.cap : 0;
+    const tn = (v, a, b, m) => v < a - m || v > b + m ? 'bad' : v < a || v > b ? 'warn' : 'ok';
+    const H = `<i class="rc tl"></i><i class="rc tr"></i><i class="rc bl"></i><i class="rc br"></i><i class="rsweep"></i>
+      <span class="rtag">${esc(shortName(S)).toUpperCase()}<em>SITE ${focus + 1} · ${esc(stName(p)).toUpperCase()} · D${Math.floor(p.ageH / 24)}</em></span>
+      <span class="rco l1 ${p.health > 70 ? 'ok' : p.health > 40 ? 'warn' : 'bad'}"><em>HLTH</em>${fmt(p.health)}<small>%</small></span>
+      <span class="rco l2 ${p.lit ? tn(p.vpd, env.vpd[0], env.vpd[1], 0.3) : ''}"><em>VPD</em>${fmt(p.vpd, 2)}<small>kPa</small></span>
+      <span class="rco r1 ${p.lit ? tn(p.ppfd, env.ppfd[0], env.ppfd[1], 80) : ''}"><em>PPFD</em>${p.lit ? fmt(p.ppfd) : 'OFF'}</span>
+      <span class="rco r2 ${wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'ok'}"><em>H₂O</em>${fmt(wf * 100)}<small>%</small></span>
+      <span class="rht">${fmt(p.height)}<small>cm</small></span>`;
+    if (H !== retH) { retH = H; el.innerHTML = H; }
+  }
   function labTags() {
     const el = $('#labtags'); if (!el) return;
     if (place !== 'lab') { if (el.dataset.h) { el.dataset.h = ''; el.innerHTML = ''; } return; }
@@ -2098,6 +2130,7 @@
       if (n) checkAlerts();
     }
     { const g0 = G; G = SW(); try { RENDER.render($('#scene'), G, now, { animate: true, focus: cam === 'pot' ? focus : null, place: place === 'garden' ? 'grow' : place }); } finally { G = g0; } }
+    { const g0 = G; G = SW(); try { reticle(); } catch (e) { } finally { G = g0; } }
     if (now - lastUi > 300) { lastUi = now; if (window.SFX) { const w = SW(), wx = w.wx || {}; SFX.update({ place: place === 'lab' ? 'lab' : 'grow', outdoor: !!w.outdoor, fan: (MAIN.room && MAIN.room.fan) || 0.4, air: (MAIN.C && MAIN.C.air) ? 1 : 0, wind: wx.wind || 0, rain: wx.mm || 0, storm: !!wx.storm, day: w.outdoor ? (wx.el || 0) > 0 : true, batches: (MAIN.batches || []).length }); } live(); if (!(G._gc = (G._gc || 0) + 1) || G._gc % 3 === 0) checkGoals(); }
     if (now - lastSave > 5000) { lastSave = now; save(); }
     if (toastT && now > toastT) { $('#toast').hidden = true; toastT = 0; }
