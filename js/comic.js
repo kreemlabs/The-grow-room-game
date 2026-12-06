@@ -1,0 +1,202 @@
+/* Illustrated comic pages for the story: hand-built SVG scenes and characters, panels that land one beat at a time,
+   speech balloons and caption boxes. CINE.play() switches to comic mode when a beat carries `panel`.
+   A beat: { panel: { bg, chars: [[who, x, expr, opts]], wide, fx, prop }, who, line, choice }  or  { same: true, who, line } to add a balloon to the last panel. */
+(function () {
+  const INK = '#05070a';
+  let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const srand = s => { seed = s; };
+  const R = (a, b) => a + rnd() * (b - a);
+  let uid = 0;
+
+  /* ---------- shared defs ---------- */
+  const defs = P => `<defs>
+    <pattern id="${P}ht" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="2.5" cy="2.5" r="1.05" fill="#000" opacity=".55"/></pattern>
+    <pattern id="${P}htl" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="2" cy="2" r=".7" fill="#fff" opacity=".35"/></pattern>
+    <pattern id="${P}rain" width="40" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(12)"><path d="M5 0v14M22 18v18M34 40v14M14 44v10" stroke="#9fd8ff" stroke-width=".8" opacity=".45"/></pattern>
+    <filter id="${P}glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="${P}blur"><feGaussianBlur stdDeviation="6"/></filter>
+    <linearGradient id="${P}vig" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".3" stop-color="#000" stop-opacity="0"/><stop offset=".75" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
+  </defs>`;
+  const windows = (x, y, w, h, lit, cols) => { let s = ''; const cw = 7, ch = 9; for (let yy = y + 6; yy < y + h - 6; yy += ch) for (let xx = x + 4; xx < x + w - 6; xx += cw) { if (rnd() > lit) continue; const c = cols[Math.floor(rnd() * cols.length)]; s += `<rect x="${xx.toFixed(1)}" y="${yy.toFixed(1)}" width="3.6" height="5" fill="${c}" opacity="${R(.55, 1).toFixed(2)}"/>`; } return s; };
+  const plant = (x, y, s, col, col2) => { let p = `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0v-26" stroke="#2c4a22" stroke-width="2"/>`; for (let i = 0; i < 9; i++) { const a = -150 + i * 15 + R(-6, 6), l = R(14, 24), yy = -6 - i * 2.4; p += `<path d="M0 ${yy} q${(Math.cos(a * Math.PI / 180) * l * .5).toFixed(1)} ${(Math.sin(a * Math.PI / 180) * l * .5 - 4).toFixed(1)} ${(Math.cos(a * Math.PI / 180) * l).toFixed(1)} ${(Math.sin(a * Math.PI / 180) * l).toFixed(1)} q${(-Math.cos(a * Math.PI / 180) * l * .4).toFixed(1)} 6 ${(-Math.cos(a * Math.PI / 180) * l).toFixed(1)} ${(-Math.sin(a * Math.PI / 180) * l).toFixed(1)}z" fill="${i % 2 ? col : col2}" stroke="${INK}" stroke-width=".8"/>`; } return p + '</g>'; };
+
+  /* ---------- backgrounds (400 x 240) ---------- */
+  const BG = {
+    city(P, o) { srand(o.seed || 11);
+      let s = `<rect width="400" height="240" fill="url(#${P}sky)"/><defs><linearGradient id="${P}sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050a18"/><stop offset=".55" stop-color="#14254a"/><stop offset=".85" stop-color="#5a2a62"/><stop offset="1" stop-color="#ff5c8a"/></linearGradient></defs>`;
+      s += `<ellipse cx="300" cy="210" rx="220" ry="60" fill="#ff3d8a" opacity=".25" filter="url(#${P}blur)"/>`;
+      for (let i = 0; i < 26; i++) { const w = R(16, 34), h = R(40, 120), x = i * 16 - 10 + R(-4, 4); s += `<rect x="${x.toFixed(1)}" y="${(240 - h - 30).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#1c2a4c" opacity=".8"/>`; }
+      // a needle tower on the skyline
+      s += `<g fill="#0e1830" stroke="${INK}" stroke-width="1"><path d="M318 238V96h6v142z"/><path d="M321 40v58"/><ellipse cx="321" cy="96" rx="12" ry="6"/><path d="M309 96q12 14 24 0" /></g><circle cx="321" cy="40" r="1.6" fill="#ff3d5e" filter="url(#${P}glow)"/>`;
+      for (let i = 0; i < 14; i++) { const w = R(30, 60), h = R(90, 190), x = i * 31 - 20 + R(-6, 6), y = 240 - h; s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#0a1226" stroke="${INK}" stroke-width="1.2"/>${windows(x, y, w, h, .32, ['#ffd27a', '#ffe6a8', '#7fe8ff'])}`; }
+      s += `<g filter="url(#${P}glow)"><rect x="40" y="128" width="46" height="13" fill="none" stroke="#ff3d8a" stroke-width="2"/><text x="63" y="138" font-family="Chakra Petch,sans-serif" font-weight="700" font-size="9" fill="#ff8ab4" text-anchor="middle">NOODLE 24</text><rect x="236" y="150" width="10" height="44" fill="none" stroke="#3ff3ff" stroke-width="1.6"/></g>`;
+      s += `<rect width="400" height="240" fill="url(#${P}rain)"/>`;
+      return s;
+    },
+    tower(P, o) { srand(o.seed || 23);
+      let s = `<rect width="400" height="240" fill="#071022"/><defs><linearGradient id="${P}gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0d2a40"/><stop offset=".5" stop-color="#1b4d6a"/><stop offset="1" stop-color="#0a1c2e"/></linearGradient></defs>`;
+      s += `<path d="M120 240L160 0h90l40 240z" fill="url(#${P}gl)" stroke="${INK}" stroke-width="2"/>`;
+      for (let i = 1; i < 9; i++) { const t = i / 9; s += `<path d="M${120 + t * 170 - (t - .5) * 10} 240L${160 + t * 90} 0" stroke="#3ff3ff" stroke-width=".5" opacity=".35"/>`; }
+      for (let j = 0; j < 22; j++) { const y = 240 - j * 11.5, k = j / 22, x0 = 120 + 40 * (1 - y / 240), x1 = 290 - 40 * (1 - y / 240); s += `<path d="M${x0.toFixed(1)} ${y}H${x1.toFixed(1)}" stroke="#7fe8ff" stroke-width=".4" opacity=".3"/>`; for (let q = 0; q < 6; q++) if (rnd() < .3) { const xx = x0 + (x1 - x0) * rnd(); s += `<rect x="${xx.toFixed(1)}" y="${y - 9}" width="${(R(6, 14)).toFixed(1)}" height="8" fill="#a6f6ff" opacity="${R(.3, .8).toFixed(2)}"/>`; } }
+      s += `<g filter="url(#${P}glow)"><text x="205" y="44" font-family="Chakra Petch,sans-serif" font-weight="700" font-size="17" letter-spacing="4" fill="#bffcff" text-anchor="middle">HALCYON</text><path d="M205 14c-7 3-10 9-8 16 7-1 10-7 8-16zM205 14c7 3 10 9 8 16-7-1-10-7-8-16z" fill="#3ff3ff"/></g>`;
+      s += `<path d="M0 200h400v40H0z" fill="#03070e"/><path d="M0 200h400" stroke="#3ff3ff" stroke-width=".8" opacity=".4"/>`;
+      s += `<rect x="150" y="204" width="110" height="36" fill="#3ff3ff" opacity=".12" filter="url(#${P}blur)"/>`; // reflection
+      s += `<rect width="400" height="240" fill="url(#${P}rain)"/>`;
+      return s;
+    },
+    lab(P, o) { srand(o.seed || 31);
+      let s = `<rect width="400" height="240" fill="#0b0716"/><path d="M0 150L400 150 400 240 0 240z" fill="#120d22"/>`;
+      for (let i = -8; i <= 8; i++) s += `<path d="M200 150L${200 + i * 60} 240" stroke="#3ff3ff" stroke-width=".4" opacity=".25"/>`;
+      s += `<path d="M0 30h400" stroke="#2a2340" stroke-width="10"/><path d="M0 44h400" stroke="#1d1830" stroke-width="5"/>`;
+      // rows of benches receding, each under a pink-white light bar
+      for (let r = 0; r < 4; r++) { const k = 1 - r * .2, y = 150 - r * 14, h = 26 * k, x0 = 200 - 190 * k, x1 = 200 + 190 * k;
+        s += `<rect x="${x0}" y="${y - 52 * k}" width="${x1 - x0}" height="${3 * k}" fill="#ffd6f0" filter="url(#${P}glow)"/><path d="M${x0} ${y - 50 * k}L${x0 - 20 * k} ${y}H${x1 + 20 * k}L${x1} ${y - 50 * k}z" fill="#ff7ad9" opacity="${.08 * k}"/>`;
+        let pl = ''; for (let x = x0 + 12 * k; x < x1; x += 22 * k) pl += plant(x, y - 2, .55 * k, '#3f8f3a', '#5fb84a');
+        s += pl + `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${h * .35}" fill="#2a2a38" stroke="${INK}" stroke-width="1"/>`; }
+      s += `<rect x="0" y="0" width="34" height="240" fill="#0a1a26" opacity=".7"/><rect x="366" y="0" width="34" height="240" fill="#0a1a26" opacity=".7"/>`;
+      return s;
+    },
+    screen(P, o) { // close-up of a lab terminal
+      let s = `<rect width="400" height="240" fill="#020608"/><rect x="40" y="26" width="320" height="180" rx="6" fill="#031418" stroke="#3ff3ff" stroke-width="2" filter="url(#${P}glow)"/>`;
+      for (let y = 34; y < 200; y += 4) s += `<path d="M44 ${y}h312" stroke="#3ff3ff" stroke-width=".4" opacity=".12"/>`;
+      s += `<text x="60" y="64" font-family="Share Tech Mono,monospace" font-size="12" fill="#7fe8ff">HALCYON OS // ${o.head || 'NOTICE'}</text>`;
+      (o.lines || []).forEach((l, i) => { s += `<text x="60" y="${96 + i * 22}" font-family="Share Tech Mono,monospace" font-size="${i ? 12 : 15}" fill="${i ? '#bffcff' : o.col || '#ff3d5e'}">${l}</text>`; });
+      return s;
+    },
+    office(P, o) { srand(o.seed || 41);
+      let s = `<rect width="400" height="240" fill="#0d0a18"/><rect x="20" y="20" width="360" height="150" fill="#16133a"/>`;
+      for (let i = 0; i < 18; i++) { const w = R(16, 30), h = R(40, 120), x = 20 + i * 20; s += `<rect x="${x}" y="${170 - h}" width="${w}" height="${h}" fill="#0b0a24"/>${windows(x, 170 - h, w, h, .3, ['#c9a8ff', '#ffe6a8'])}`; }
+      for (const x of [20, 110, 200, 290, 380]) s += `<path d="M${x} 20v150" stroke="#2a2550" stroke-width="5"/>`;
+      s += `<rect x="20" y="20" width="360" height="150" fill="#b78bff" opacity=".06"/>`;
+      s += `<path d="M0 170h400v70H0z" fill="#120e22"/><path d="M60 186h280l20 54H40z" fill="#1d1830" stroke="${INK}" stroke-width="1.5"/>`;
+      s += `<g filter="url(#${P}glow)"><path d="M190 52l10 22 10-22" fill="none" stroke="#b78bff" stroke-width="3"/><text x="200" y="92" font-family="Chakra Petch,sans-serif" font-size="8" letter-spacing="3" fill="#d9c4ff" text-anchor="middle">VERDANT</text></g>`;
+      return s;
+    },
+    room(P, o) { srand(o.seed || 51); // your flat: a grow tent glowing in the corner, rain on the window
+      let s = `<rect width="400" height="240" fill="#0c0f16"/><rect x="0" y="180" width="400" height="60" fill="#14161c"/>`;
+      s += `<rect x="236" y="34" width="110" height="88" fill="#0e1a30" stroke="${INK}" stroke-width="3"/><rect x="236" y="34" width="110" height="88" fill="url(#${P}rain)"/>${windows(240, 70, 100, 50, .25, ['#ffd27a'])}<path d="M291 34v88M236 78h110" stroke="${INK}" stroke-width="3"/>`;
+      s += `<rect x="40" y="40" width="120" height="160" fill="#15171c" stroke="${INK}" stroke-width="2.5"/><rect x="52" y="52" width="96" height="140" fill="#e8f0f0"/><rect x="52" y="52" width="96" height="140" fill="#fffbe6" opacity=".5" filter="url(#${P}glow)"/>`;
+      s += `<rect x="62" y="58" width="76" height="5" fill="#fff" filter="url(#${P}glow)"/>` + plant(80, 186, 1, '#3f8f3a', '#5fb84a') + plant(118, 186, .9, '#3a8a40', '#68c050');
+      s += `<rect x="58" y="176" width="30" height="16" fill="#222" stroke="${INK}"/><rect x="104" y="176" width="28" height="16" fill="#222" stroke="${INK}"/>`;
+      s += `<path d="M150 200L400 240H120z" fill="#fffbe6" opacity=".06"/>`;
+      return s;
+    },
+    cafe(P, o) { srand(o.seed || 61);
+      let s = `<rect width="400" height="240" fill="#1a0f0a"/><rect x="0" y="150" width="400" height="90" fill="#24150c"/>`;
+      for (let i = 0; i < 6; i++) { const x = 30 + i * 66; s += `<path d="M${x} 0v40" stroke="#333" /><circle cx="${x}" cy="46" r="7" fill="#ffcf7a" filter="url(#${P}glow)"/><path d="M${x - 40} 150L${x} 46L${x + 40} 150z" fill="#ffcf7a" opacity=".05"/>`; }
+      s += `<rect x="0" y="120" width="400" height="34" fill="#3a2414" stroke="${INK}" stroke-width="2"/><rect x="0" y="116" width="400" height="6" fill="#5a3820"/>`;
+      for (let i = 0; i < 9; i++) s += `<rect x="${20 + i * 44}" y="70" width="26" height="36" fill="#2a1a10" stroke="${INK}"/>`;
+      return s;
+    },
+    lobby(P, o) {
+      let s = `<rect width="400" height="240" fill="#140f0a"/><path d="M0 160h400v80H0z" fill="#e7dccb"/><path d="M0 160h400v80H0z" fill="url(#${P}htl)" opacity=".4"/>`;
+      for (let i = 0; i < 5; i++) s += `<rect x="${30 + i * 85}" y="20" width="22" height="140" fill="#3a2a18" stroke="${INK}" stroke-width="1.5"/><rect x="${30 + i * 85}" y="20" width="6" height="140" fill="#ffd27a" opacity=".3"/>`;
+      s += `<g filter="url(#${P}glow)"><path d="M170 0v20M230 0v20" stroke="#ffd27a"/><ellipse cx="200" cy="34" rx="44" ry="10" fill="#ffe6a8"/><ellipse cx="200" cy="34" rx="70" ry="18" fill="#ffd27a" opacity=".3"/></g>`;
+      return s;
+    },
+    boardroom(P, o) {
+      let s = BG.office(P, o) + `<path d="M40 200h320l30 40H10z" fill="#0a0814" stroke="#b78bff" stroke-width="1" opacity=".9"/>`;
+      return s;
+    },
+    tent(P, o) { // inside your tent, close: plants under the board
+      let s = `<rect width="400" height="240" fill="#d9e2e4"/><rect width="400" height="240" fill="url(#${P}htl)" opacity=".5"/>`;
+      for (let x = 0; x < 400; x += 26) s += `<path d="M${x} 0v240" stroke="#fff" stroke-width="5" opacity=".35"/>`;
+      s += `<rect x="90" y="8" width="220" height="10" fill="#fff" filter="url(#${P}glow)"/><path d="M90 18L40 240H360L310 18z" fill="#fffbe6" opacity=".35"/>`;
+      srand(o.seed || 71); s += plant(140, 230, 2.4, '#3f8f3a', '#5fb84a') + plant(270, 232, 2.1, '#3a8a40', '#6ac454');
+      return s;
+    },
+    rain(P) { return `<rect width="400" height="240" fill="#060a14"/><rect width="400" height="240" fill="url(#${P}rain)"/>`; },
+  };
+
+  /* ---------- people ---------- */
+  const LOOK = {
+    mara: { skin: '#7a4c33', hair: '#141010', style: 'bun', top: 'coat', c1: '#e9eef0', c2: '#1e2a30', acc: '#38ffb0', fem: 1 },
+    dex: { skin: '#c9946e', hair: '#22150e', style: 'undercut', top: 'jacket', c1: '#7a1424', c2: '#16181c', acc: '#ff3d5e', stubble: 1 },
+    ines: { skin: '#e8b896', hair: '#6a3a1e', style: 'long', top: 'blazer', c1: '#c79a2e', c2: '#f4efe6', acc: '#ffc23d', fem: 1 },
+    verdant: { skin: '#e3bfa2', hair: '#bdb6a8', style: 'slick', top: 'suit', c1: '#1a1826', c2: '#efeef4', acc: '#b78bff', tie: '#6a4ab0' },
+    you: { skin: '#b07a55', hair: '#121212', style: 'messy', top: 'hoodie', c1: '#1c2630', c2: '#0e1418', acc: '#3ff3ff' },
+    jun: { skin: '#e0b48a', hair: '#0d0d0d', style: 'bangs', top: 'tee', c1: '#3c7a3a', c2: '#2a2a2a', acc: '#7dff6a', phones: 1 },
+    priya: { skin: '#9a6440', hair: '#120c0a', style: 'braid', top: 'tee', c1: '#e06a2a', c2: '#2a1a14', acc: '#ff8a3d', fem: 1 },
+    sam: { skin: '#d7a77f', hair: '#3a2414', style: 'curly', top: 'flannel', c1: '#2f5f9a', c2: '#1a2a40', acc: '#5cc6ff' },
+  };
+  const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, f = v => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k))); return '#' + [f(r), f(g), f(b)].map(v => v.toString(16).padStart(2, '0')).join(''); };
+  function hairBack(L) {
+    const h = L.hair, k = shade(h, -.3);
+    return { bun: `<circle cx="100" cy="40" r="17" fill="${h}" stroke="${INK}" stroke-width="2.2"/>`, long: `<path d="M60 86c-6 50-2 92 8 112h64c10-20 14-62 8-112z" fill="${k}" stroke="${INK}" stroke-width="2.2"/>`, braid: `<path d="M128 100c14 30 10 70 4 100" stroke="${h}" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M128 100c14 30 10 70 4 100" stroke="${INK}" stroke-width="1.4" fill="none" stroke-dasharray="6 5"/>`, curly: `<g fill="${h}" stroke="${INK}" stroke-width="2">${[[70, 70], [84, 56], [100, 52], [116, 56], [130, 70], [136, 88], [64, 88]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="14"/>`).join('')}</g>` }[L.style] || '';
+  }
+  function hairFront(L) {
+    const h = L.hair, hl = shade(h, .25);
+    const f = {
+      bun: `<path d="M66 92c-2-32 16-44 34-44s36 12 34 44c-6-14-18-22-34-22s-28 8-34 22z" fill="${h}" stroke="${INK}" stroke-width="2.2"/><path d="M80 58c10-6 26-6 36 0" stroke="${hl}" stroke-width="2" fill="none"/>`,
+      undercut: `<path d="M66 84c0-30 16-40 36-40 18 0 34 10 32 34-10-10-22-14-36-12-12 2-22 8-32 18z" fill="${h}" stroke="${INK}" stroke-width="2.2"/><path d="M66 88c0 6 1 10 2 14M134 86c0 6-1 10-2 14" stroke="${shade(h, .1)}" stroke-width="5" opacity=".6"/>`,
+      long: `<path d="M64 98c-4-36 14-52 36-52s40 16 36 52c-4-18-12-30-22-34-8 10-26 16-38 16-6 4-10 10-12 18z" fill="${h}" stroke="${INK}" stroke-width="2.2"/><path d="M84 56c8-4 22-4 30 2" stroke="${hl}" stroke-width="2" fill="none"/>`,
+      slick: `<path d="M66 86c0-28 16-40 36-40 20 0 34 12 32 36-8-12-24-18-40-16-12 2-22 8-28 20z" fill="${h}" stroke="${INK}" stroke-width="2.2"/><path d="M78 60c14-8 34-8 48 4M80 68c14-6 30-6 42 2" stroke="${hl}" stroke-width="1.4" fill="none"/>`,
+      messy: `<path d="M64 90c-4-30 14-46 38-44 22 2 36 18 32 44l-6-12-6 8-6-12-8 8-6-12-8 10-6-10-8 10-6-8z" fill="${h}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+      bangs: `<path d="M64 96c-4-34 14-50 36-50s40 16 36 50c-2-8-4-14-8-18l-6 10-4-12-8 10-4-12-8 12-4-12-8 10-4-10c-6 6-8 14-8 22z" fill="${h}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+      braid: `<path d="M66 94c-2-32 16-46 34-46s36 14 34 46c-6-16-18-26-34-26s-28 10-34 26z" fill="${h}" stroke="${INK}" stroke-width="2.2"/><path d="M100 50c-4 8-4 14-2 20" stroke="${hl}" stroke-width="1.6" fill="none"/>`,
+      curly: `<g fill="${h}" stroke="${INK}" stroke-width="2">${[[76, 66], [92, 60], [108, 60], [124, 66], [70, 80], [130, 80]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="11"/>`).join('')}</g>`,
+    }[L.style] || '';
+    return f;
+  }
+  function torso(L) {
+    const c1 = L.c1, c2 = L.c2, d = shade(c1, -.35), s = `stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"`;
+    const base = `<path d="M8 240c6-46 34-66 92-68 58 2 86 22 92 68z" fill="${c1}" ${s}/>`;
+    const t = {
+      coat: base + `<path d="M74 176l26 64 26-64c-8-3-17-4-26-4s-18 1-26 4z" fill="${c2}" ${s}/><path d="M74 176l18 26-10 8 18 30M126 176l-18 26 10 8-18 30" fill="none" ${s}/><rect x="132" y="206" width="22" height="8" rx="2" fill="${L.acc}" stroke="${INK}" stroke-width="1.2"/>`,
+      jacket: base + `<path d="M80 174l20 30 20-30" fill="${c2}" ${s}/><path d="M80 174l-6 66M120 174l6 66" stroke="${d}" stroke-width="3"/><path d="M58 186l22-12 8 24zM142 186l-22-12-8 24z" fill="${shade(c1, -.15)}" ${s}/>`,
+      blazer: base + `<path d="M78 176l22 40 22-40c-7-3-14-4-22-4s-15 1-22 4z" fill="${c2}" ${s}/><path d="M78 176l14 30-8 6 16 28M122 176l-14 30 8 6-16 28" fill="none" ${s}/>`,
+      suit: base + `<path d="M80 176l20 64 20-64c-6-3-13-4-20-4s-14 1-20 4z" fill="${c2}" ${s}/><path d="M96 180l4 8 4-8-4 50-4-50z" fill="${L.tie}" stroke="${INK}" stroke-width="1.4"/><path d="M80 176l12 26-8 6 16 32M120 176l-12 26 8 6-16 32" fill="none" ${s}/>`,
+      hoodie: base + `<path d="M62 182c8-14 22-20 38-20s30 6 38 20c-10 10-24 14-38 14s-28-4-38-14z" fill="${shade(c1, .08)}" ${s}/><path d="M92 196l-4 30M108 196l4 30" stroke="${L.acc}" stroke-width="2"/>`,
+      tee: base + `<path d="M80 174c6 8 12 10 20 10s14-2 20-10" fill="none" ${s}/>`,
+      flannel: base + `<path d="M8 240c6-46 34-66 92-68 58 2 86 22 92 68z" fill="url(#plaid)" opacity=".0"/><path d="M40 200h120M30 222h140M70 178v62M130 178v62" stroke="${shade(c1, -.4)}" stroke-width="5" opacity=".7"/><path d="M84 174l16 22 16-22" fill="${c2}" ${s}/>`,
+    }[L.top] || base;
+    return t + `<path d="M8 240c6-46 34-66 92-68 58 2 86 22 92 68z" fill="url(#__HT__)" opacity=".5"/>`;
+  }
+  function face(L, expr) {
+    const sk = L.skin, sd = shade(sk, -.28), s = `stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"`;
+    const brow = { neutral: ['M78 80q8-4 16 0', 'M106 80q8-4 16 0'], smile: ['M78 79q8-5 16-1', 'M106 78q8-4 16 1'], serious: ['M78 78q8 2 16 4', 'M106 82q8-2 16-4'], angry: ['M78 76l16 7', 'M106 83l16-7'], smirk: ['M78 80q8-4 16 0', 'M106 76q8-4 16 2'], surprised: ['M78 74q8-6 16-2', 'M106 72q8-4 16 2'], sad: ['M78 82q8-6 16-8', 'M106 74q8 2 16 8'] }[expr] || ['M78 80q8-4 16 0', 'M106 80q8-4 16 0'];
+    const mouth = { neutral: '<path d="M92 124q8 2 16 0" fill="none" stroke="' + INK + '" stroke-width="2"/>', smile: '<path d="M88 121q12 10 24 0" fill="#5a1a1a" stroke="' + INK + '" stroke-width="2"/><path d="M90 122q10 4 20 0" fill="#fff"/>', serious: '<path d="M91 125h18" stroke="' + INK + '" stroke-width="2.2"/>', angry: '<path d="M90 127q10-6 20 0" fill="none" stroke="' + INK + '" stroke-width="2.4"/>', smirk: '<path d="M91 125q10 0 18-6" fill="none" stroke="' + INK + '" stroke-width="2.2"/>', surprised: '<ellipse cx="100" cy="125" rx="5" ry="6" fill="#3a0e0e" stroke="' + INK + '" stroke-width="2"/>', sad: '<path d="M91 127q9-5 18 0" fill="none" stroke="' + INK + '" stroke-width="2"/>' }[expr] || '';
+    const eye = x => `<path d="M${x - 9} 95q9-8 18 0q-9 6-18 0z" fill="#f4f1ea" stroke="${INK}" stroke-width="1.6"/><circle cx="${x + (expr === 'smirk' ? 2 : 0)}" cy="94.5" r="4" fill="#2a1a10"/><circle cx="${x + 1.2}" cy="93.2" r="1.3" fill="#fff"/>${L.fem ? `<path d="M${x - 10} 94q10-10 20-1" fill="none" stroke="${INK}" stroke-width="2.6"/>` : `<path d="M${x - 9} 95q9-8 18 0" fill="none" stroke="${INK}" stroke-width="2"/>`}`;
+    return `<path d="M82 136l-4 40h44l-4-40z" fill="${sd}" ${s}/>
+      <ellipse cx="66" cy="98" rx="6" ry="10" fill="${sk}" ${s}/><ellipse cx="134" cy="98" rx="6" ry="10" fill="${sk}" ${s}/>
+      <path id="__FACE__" d="M66 90c0-34 68-34 68 0 0 28-14 50-34 54-20-4-34-26-34-54z" fill="${sk}" ${s}/>
+      <path d="M118 66c14 14 18 40 6 62-6 10-14 15-24 16 14-10 20-32 18-78z" fill="${sd}" opacity=".55"/>
+      <path d="M68 92c0-22 10-34 22-38" fill="none" stroke="__ACC__" stroke-width="1.6" opacity=".9"/>
+      ${L.stubble ? `<path d="M74 116c6 16 16 24 26 26 10-2 20-10 26-26-6 8-16 12-26 12s-20-4-26-12z" fill="${INK}" opacity=".18"/>` : ''}
+      <path d="${brow[0]}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path d="${brow[1]}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
+      ${eye(86)}${eye(114)}
+      <path d="M101 98l-4 14 6 2" fill="none" stroke="${shade(sk, -.45)}" stroke-width="1.8" stroke-linecap="round"/>
+      ${mouth}${L.fem ? `<ellipse cx="80" cy="114" rx="6" ry="3" fill="#ff7a7a" opacity=".18"/><ellipse cx="120" cy="114" rx="6" ry="3" fill="#ff7a7a" opacity=".18"/>` : ''}`;
+  }
+  // a head-and-shoulders figure, 200 x 240 units, bottom centre at its anchor
+  function bust(who, expr, P) {
+    const L = LOOK[who] || LOOK.you, id = P + 'b' + (uid++);
+    let s = hairBack(L) + torso(L) + face(L, expr || 'neutral') + hairFront(L);
+    if (L.phones) s += `<path d="M62 92c0-44 76-44 76 0" fill="none" stroke="#222" stroke-width="6"/><rect x="56" y="88" width="12" height="20" rx="4" fill="#333" stroke="${INK}" stroke-width="1.6"/><rect x="132" y="88" width="12" height="20" rx="4" fill="#333" stroke="${INK}" stroke-width="1.6"/>`;
+    return s.replace(/__HT__/g, P + 'ht').replace(/__ACC__/g, L.acc).replace('id="__FACE__"', `id="${id}"`);
+  }
+  // small full-length figure for wide shots: dark silhouette with a rim of colour
+  function figure(who, x, y, h, P, umbrella) {
+    const L = LOOK[who] || LOOK.you, k = h / 100;
+    return `<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="0" cy="0" rx="16" ry="3" fill="#000" opacity=".5"/><path d="M-9 0l2-40h14l2 40h-6l-3-30-3 30z" fill="#0a0d12"/><path d="M-12-38c0-14 4-22 12-22s12 8 12 22l-2 4h-20z" fill="${shade(L.c1, -.5)}" stroke="${L.acc}" stroke-width="1.2"/><circle cx="0" cy="-70" r="9" fill="${shade(L.skin, -.5)}" stroke="${L.acc}" stroke-width="1"/>${umbrella ? `<path d="M-28-84q28-24 56 0z" fill="#0c1018" stroke="${L.acc}" stroke-width="1.4"/><path d="M0-84v26" stroke="#888" stroke-width="1.2"/>` : ''}</g>`;
+  }
+
+  /* ---------- a panel ---------- */
+  function panelSVG(pan) {
+    const P = 'p' + (uid++) + '_', bg = BG[pan.bg] || BG.rain;
+    let s = `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${defs(P)}<g>${bg(P, pan)}</g>`;
+    (pan.figs || []).forEach(([who, x, y, h, um]) => { s += figure(who, x, y, h, P, um); });
+    (pan.chars || []).forEach(([who, x, expr, o]) => { o = o || {}; const sc = o.s || 0.86, y = 240 - 240 * sc + (o.dy || 0); s += `<g transform="translate(${x - 100 * sc * (o.flip ? -1 : 1)} ${y}) scale(${sc * (o.flip ? -1 : 1)} ${sc})">${bust(who, expr, P)}</g>`; });
+    s += `<rect width="400" height="240" fill="url(#${P}vig)"/>`;
+    if (pan.fx === 'rain') s += `<rect width="400" height="240" fill="url(#${P}rain)" opacity=".7"/>`;
+    if (pan.fx === 'glitch') s += `<g opacity=".5"><rect y="60" width="400" height="5" fill="#3ff3ff"/><rect y="150" width="400" height="3" fill="#ff3d5e"/></g>`;
+    return s + '</svg>';
+  }
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // speech balloon placed near the speaker's head inside the panel (positions in %)
+  function balloon(pan, who, line, CAST) {
+    const ch = (pan.chars || []).find(c => c[0] === who), x = ch ? ch[1] / 4 : 50, left = x > 55;
+    const c = (CAST[who] || {}).col || '#3ff3ff';
+    return `<div class="kb ${left ? 'l' : 'r'}" style="--kx:${x}%;--kc:${c}"><b>${esc((CAST[who] || {}).name || '')}</b>${esc(line)}</div>`;
+  }
+  window.COMIC = { panelSVG, balloon, LOOK, BG };
+})();
