@@ -15,7 +15,10 @@
     { id: 't120', name: '120 × 120 × 200 cm tent (4 × 4 ft)', w: 1.2, d: 1.2, h: 200, slots: 4, cost: 160 },
     { id: 't150', name: '150 × 150 × 200 cm tent (5 × 5 ft)', w: 1.5, d: 1.5, h: 200, slots: 5, cost: 230 },
     { id: 't240', name: '120 × 240 × 200 cm tent (4 × 8 ft)', w: 2.4, d: 1.2, h: 200, slots: 6, cost: 320 },
-    { id: 'r300', name: 'Grow room 3 × 3 m, insulated', w: 3.0, d: 3.0, h: 240, slots: 6, cost: 1900, pro: true }
+    { id: 'r2x4', name: 'Spare room with two 4 × 4 tents', w: 3.0, d: 2.0, h: 240, slots: 8, cost: 950, style: 'multi', desc: 'Two 120 × 120 tents side by side in a spare room. A second extraction fan is included.', hv: { cfm: 400 } },
+    { id: 'r300', name: 'Grow room 3 × 3 m, insulated', w: 3.0, d: 3.0, h: 240, slots: 6, cost: 1900, pro: true, style: 'room', desc: 'White insulated panel room, epoxy floor, a rolling bench for six pots.' },
+    { id: 'r460', name: 'Commercial flower room 6 × 4 m', w: 6.0, d: 4.0, h: 300, slots: 12, cost: 6800, pro: true, style: 'bench', desc: 'Two rolling benches, 12 sites, ceiling HVAC, dehumidifiers and a control wall included.', hv: { ac: 9000, acEff: 4, dehum: 2200, dehumW: 700, heat: 3000, cfm: 1400, air: 4, co2: 1, ctrl: 1 } },
+    { id: 'wh24', name: 'Warehouse bay 9 × 6 m', w: 9.0, d: 6.0, h: 450, slots: 24, cost: 19500, pro: true, style: 'warehouse', desc: 'Four bench rows, 24 sites, industrial HVAC with ducting, CO2 and a control station included.', hv: { ac: 24000, acEff: 4.5, dehum: 5500, dehumW: 1700, heat: 7000, cfm: 3600, air: 8, co2: 2, ctrl: 1 } }
   ];
 
   /* ---------- lights ---------- */

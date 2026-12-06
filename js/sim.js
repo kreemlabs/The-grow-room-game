@@ -32,6 +32,7 @@
     if (G.outdoor && window.GARDEN) return GARDEN.cap(G);
     const C = { air: 0, hum: 0, dehum: 0, dehumW: 0, heat: 0, ac: 0, acEff: 2.8, co2: 0, co2heat: 0, ctrl: 0, ph: 0, ec: 0, par: 0, leaf: 0, loupe: 0, scope: 0, air_rz: 0, chill: 0, drip: 0, soilsafe: 0, net: 0, ties: 0, stake: 0, snips: 0, uc: 0, uv: 0, uvb: 0, fr: 0 };
     for (const id in G.gear) { if (!G.gear[id]) continue; const g = byId(EQUIPMENT.gear, id); if (!g) continue; for (const k in g.eff) C[k] = k === 'acEff' ? Math.max(C[k], g.eff[k]) : k === 'hum' || k === 'dehum' || k === 'heat' || k === 'ac' || k === 'air' || k === 'dehumW' || k === 'co2heat' ? C[k] + g.eff[k] : Math.max(C[k], g.eff[k]); }
+    { const hv = tent(G).hv; if (hv) for (const k in hv) { if (k === 'cfm') continue; C[k] = k === 'acEff' ? Math.max(C[k], hv[k]) : k === 'ctrl' ? Math.max(C[k], hv[k]) : C[k] + hv[k]; } }
     for (const id in (G.supp || {})) { if (!G.supp[id]) continue; const x = byId(EQUIPMENT.supp, id); if (!x) continue; if (x.kind === 'under') C.uc += x.watts * x.eff; if (x.kind === 'uv') { C.uv += x.watts; if (id === 'uvb') C.uvb = 1; } if (x.kind === 'fr') C.fr += x.watts; }
     return C;
   }
@@ -121,7 +122,7 @@
       : G.fan.speed / 100;
     if (C.co2 && on && G.fan.mode === 'auto' && R.t < target + 2 && R.rh < rhTarget(G) + 5) speed = Math.min(speed, 0.3);
     R.fan = speed;
-    const flow = F.cfm * 1.699 * speed * 0.72 + 5; // m³/h, carbon-filter losses + leaks
+    const flow = (F.cfm + ((tent(G).hv || {}).cfm || 0)) * 1.699 * speed * 0.72 + 5; // m³/h, carbon-filter losses + leaks
     const cond = 1206 * flow / 3600 + 6 * A + 1;     // W/K: ventilation + walls (scale with size)
     let Q = lampQ;
     Q += 25 * speed + C.air * 15 + (R.dehumOn ? C.dehumW : 0) + (on ? (C.uc + C.uv * 0.9 + C.fr * 0.9) * 0.0 + suppW(G) * 0.92 : 0) + (on && C.co2heat ? C.co2heat : 0);

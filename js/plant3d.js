@@ -1618,17 +1618,18 @@
     g.computeVertexNormals();
     const m = new T.Mesh(g, alMat); m.castShadow = true; parent.add(m); return m;
   }
-  function fixtureMesh(c, on, cellW, parent, x, z, ceilY) {
+  function fixtureMesh(c, on, cellW, parent, x, z, ceilY, oy) {
     const L = SIM.lightModel(c); if (!L) return null;
-    const y = Math.min(c.height, ceilY - 8), spec = L.spectrum, glow = on ? clamp(c.dim / 100, 0.05, 1) : 0;
+    const y = Math.min(c.height + (oy || 0), ceilY - 8), pro = L.tier === 'Pro', spec = L.spectrum, glow = on ? clamp(c.dim / 100, 0.05, 1) : 0;
     const emi = new T.MeshStandardMaterial({ color: col3([238, 232, 222]), emissive: col3(mix(spec, [255, 255, 255], 0.45)), emissiveIntensity: on ? 0.6 + glow * 2.4 : 0, roughness: 0.4 });
     const grp = new T.Group(); grp.position.set(x, y, z); parent.add(grp);
-    let fw = Math.min(cellW * 0.86, L.kind === 'bars' ? (L.watts > 400 ? 105 : 88) : L.kind === 'tubes' ? 95 : L.kind === 'board' ? 46 + L.watts * 0.12 : 60), fd = fw * (L.kind === 'tubes' ? 0.5 : L.kind === 'hood' ? 0.7 : 0.9);
+    let fw = Math.min(cellW * 0.86, L.kind === 'bars' ? (pro ? 100 + Math.min(30, (L.watts - 600) * 0.04) : L.watts > 400 ? 105 : 88) : L.kind === 'tubes' ? 95 : L.kind === 'board' ? 46 + L.watts * 0.12 : 60), fd = fw * (L.kind === 'tubes' ? 0.5 : L.kind === 'hood' ? 0.7 : 0.9);
     if (L.kind === 'bars') {
-      const n = L.watts > 400 ? 8 : 6, bw = fw / n * 0.55;
+      const n = pro ? (L.watts >= 1000 ? 12 : 10) : L.watts > 400 ? 8 : 6, bw = fw / n * 0.55, barM = pro ? whiteMat : alMat;
       box(fw, 2.2, 3, darkMat, 0, 3, -fd / 2 + 1.5, grp); box(fw, 2.2, 3, darkMat, 0, 3, fd / 2 - 1.5, grp);
-      for (let i = 0; i < n; i++) { const bx = -fw / 2 + (i + 0.5) * fw / n; box(bw, 2.4, fd, alMat, bx, 1.2, 0, grp); box(bw * 0.7, 0.4, fd * 0.96, emi, bx, -0.1, 0, grp); for (let k = 0; k < 6; k++) box(bw * 0.9, 0.5, 0.25, darkMat, bx, 2.6, -fd / 2 + (k + 0.5) * fd / 6, grp); }
-      box(22, 5, 12, blackMat, 0, 6.5, 0, grp);
+      for (let i = 0; i < n; i++) { const bx = -fw / 2 + (i + 0.5) * fw / n; box(bw, 2.4, fd, barM, bx, 1.2, 0, grp); box(bw * 0.7, 0.4, fd * 0.96, emi, bx, -0.1, 0, grp); for (let k = 0; k < 6; k++) box(bw * 0.9, 0.5, 0.25, darkMat, bx, 2.6, -fd / 2 + (k + 0.5) * fd / 6, grp); }
+      if (pro) { box(fw * 0.5, 6, 14, whiteMat, 0, 7, 0, grp); box(fw * 0.42, 0.8, 0.6, new T.MeshBasicMaterial({ color: on ? 0x3cf0c8 : 0x224a44 }), 0, 7, 7.4, grp); for (const e of [-1, 1]) box(fw, 1.4, 1.4, new T.MeshBasicMaterial({ color: on ? 0x3cf0c8 : 0x1c3a36 }), 0, 2.6, e * (fd / 2 + 1), grp); }
+      else box(22, 5, 12, blackMat, 0, 6.5, 0, grp);
     } else if (L.kind === 'board') {
       box(fw, 2, fd, alMat, 0, 1, 0, grp); box(fw * 0.96, 0.3, fd * 0.96, emi, 0, -0.05, 0, grp);
       for (let k = 0; k < 9; k++) box(fw * 0.98, 1.4, 0.4, darkMat, 0, 2.6, -fd / 2 + (k + 0.5) * fd / 9, grp);
@@ -1656,9 +1657,10 @@
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     return g;
   }
-  function buildStatic(G, view, Tn) {
-    if (rstat) { rscene.remove(rstat); rstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
-    const grp = rstat = new T.Group(); rscene.add(grp);
+  function buildStatic(G, view, Tn, opt) {
+    opt = opt || {}; let grp;
+    if (opt.parent) { grp = new T.Group(); grp.position.x = opt.x || 0; opt.parent.add(grp); }
+    else { if (rstat) { rscene.remove(rstat); rstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); } grp = rstat = new T.Group(); rscene.add(grp); }
     const w = Tn.w * 100, d = Tn.d * 100, h = Tn.h;
     const mt = mylarMat.map; mt.repeat.set(w / 60, h / 60); mylarMat.bumpMap.repeat.copy(mt.repeat);
     const wall = (W, H, x, y, z, ry, rx) => { const m = new T.Mesh(new T.PlaneGeometry(W, H, 1, 1), mylarMat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); m.receiveShadow = true; grp.add(m); return m; };
@@ -1676,10 +1678,12 @@
     const sh = (W2, H2, x, y, z, ry, rx) => { const m = new T.Mesh(new T.PlaneGeometry(W2, H2), shellMat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); m.castShadow = true; m.receiveShadow = true; grp.add(m); };
     sh(w + 3, h + 3, 0, h / 2, -d / 2 - 1.5, Math.PI); sh(d + 3, h + 3, -w / 2 - 1.5, h / 2, 0, -Math.PI / 2); sh(d + 3, h + 3, w / 2 + 1.5, h / 2, 0, Math.PI / 2); sh(w + 3, d + 3, 0, h + 1.5, 0, 0, -Math.PI / 2);
     for (const sx of [-1, 1]) { const strip = box(1, h - 20, 0.6, new T.MeshStandardMaterial({ color: col3([60, 62, 64]), roughness: 0.6 }), sx * (w / 2 + 1.7), h / 2, d / 2 - 8, grp); strip.rotation.y = Math.PI / 2; }
+    if (!opt.parent) {
     const roomFloor = new T.Mesh(new T.PlaneGeometry(1600, 1600), new T.MeshStandardMaterial({ color: col3([46, 44, 42]), roughness: 0.78, metalness: 0.0 })); roomFloor.rotation.x = -Math.PI / 2; roomFloor.position.y = -0.3; roomFloor.receiveShadow = true; grp.add(roomFloor);
     const roomWall = new T.Mesh(new T.PlaneGeometry(1600, 600), new T.MeshStandardMaterial({ color: col3([40, 42, 45]), roughness: 0.92 })); roomWall.position.set(0, 300, -d / 2 - 70); roomWall.receiveShadow = true; grp.add(roomWall);
     const sideWall = new T.Mesh(new T.PlaneGeometry(1600, 600), new T.MeshStandardMaterial({ color: col3([34, 36, 39]), roughness: 0.92 })); sideWall.position.set(-w / 2 - 90, 300, 0); sideWall.rotation.y = Math.PI / 2; sideWall.receiveShadow = true; grp.add(sideWall);
     const skirt = box(1600, 10, 1.5, new T.MeshStandardMaterial({ color: col3([70, 72, 74]), roughness: 0.6 }), 0, 5, -d / 2 - 69, grp); skirt.castShadow = false;
+    }
     // open front: black canvas edges and the rolled-up door
     const canvasMat = new T.MeshStandardMaterial({ color: col3([20, 21, 22]), roughness: 0.92 });
     box(6, h, 2, canvasMat, -w / 2 - 2, h / 2, d / 2 + 1, grp); box(6, h, 2, canvasMat, w / 2 + 2, h / 2, d / 2 + 1, grp);
@@ -1709,6 +1713,7 @@
       box(4, 6, 4, blackMat, 0, -r - 2, -3, cf);
     }
     // floor gear along the back wall
+    if (opt.noGear) return grp;
     let gx = -w / 2 + 16;
     const floorGear = (wd, ht, dp, mat, extra) => { const m = box(wd, ht, dp, mat, gx + wd / 2, ht / 2, -d / 2 + dp / 2 + 3, grp); if (extra) extra(gx + wd / 2, ht, -d / 2 + dp / 2 + 3); gx += wd + 6; return m; };
     if (C.dehum) floorGear(26, 42, 22, whiteMat, (x, ht, z) => box(18, 10, 0.5, darkMat, x, ht - 9, z + 11.2, grp));
@@ -1716,6 +1721,102 @@
     if (C.heat) floorGear(28, 24, 10, whiteMat, (x, ht, z) => { for (let k = 0; k < 7; k++) box(2.4, ht - 4, 1, darkMat, x - 12 + k * 4, ht / 2, z + 5.3, grp); });
     if (C.co2) cyl(7, 7, 60, new T.MeshStandardMaterial({ color: col3([60, 64, 68]), metalness: 0.7, roughness: 0.35 }), gx + 8, 30, -d / 2 + 10, grp, 20), gx += 22;
     if (C.ac) floorGear(26, 60, 26, whiteMat, (x, ht, z) => box(18, 14, 0.5, darkMat, x, ht - 12, z + 13.2, grp));
+    return grp;
+  }
+  /* ---------- bigger spaces: a spare room with two tents, pro rooms on benches, a warehouse bay ---------- */
+  function layoutOf(Tn, ns) {
+    const w = Tn.w * 100, d = Tn.d * 100, st = Tn.style || 'tent';
+    if (st === 'multi') { const pos = []; for (let t = 0; t < 2; t++) for (let i = 0; i < 4; i++) pos.push([(t ? 1 : -1) * 82 + (i % 2 ? 28 : -28), (i < 2 ? 27 : -27)]); return { st, y: 0, pos, cellW: 54, tents: [-82, 82] }; }
+    if (st === 'room' || st === 'bench' || st === 'warehouse') {
+      const rows = st === 'room' ? 2 : st === 'bench' ? 2 : 4, per = Math.ceil(ns / rows), pitch = st === 'room' ? 82 : st === 'bench' ? 110 : 135;
+      const rowZ = st === 'room' ? [42, -42] : st === 'bench' ? [95, -95] : [210, 70, -70, -210], pairs = st === 'room' ? 1 : 2;
+      const pos = []; for (let i = 0; i < ns; i++) { const r = Math.floor(i / per), c = i % per; pos.push([(c - (per - 1) / 2) * pitch, rowZ[r]]); }
+      const zs = st === 'room' ? [0] : st === 'bench' ? [95, -95] : [210, 70, -70, -210];
+      return { st, y: 14, pos, cellW: Math.min(pitch, st === 'room' ? 84 : 120) * 0.92, benches: zs.map(z => ({ z, len: per * pitch + 30, wd: st === 'room' ? 170 : 104 })), per, pitch, pairs };
+    }
+    const cols = ns <= 3 ? ns : Math.ceil(Math.sqrt(ns)), rows = Math.ceil(ns / cols), cwid = w * 0.94 / cols, cdep = d * 0.92 / rows;
+    const pos = []; for (let i = 0; i < ns; i++) { const c = i % cols, r = Math.floor(i / cols); pos.push([-w * 0.47 + cwid * (c + 0.5), d * 0.46 - cdep * (r + 0.5)]); }
+    return { st: 'tent', y: 0, pos, cellW: Math.min(cwid, cdep), cwid };
+  }
+  let proT = null;
+  function proTex() {
+    if (proT) return proT;
+    const panel = canvasTex(256, (g, N) => { g.fillStyle = '#e9eced'; g.fillRect(0, 0, N, N); g.strokeStyle = 'rgba(120,130,136,0.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(N / 2, 0); g.lineTo(N / 2, N); g.moveTo(0, 0); g.lineTo(0, N); g.stroke(); for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.03})`; g.fillRect(Math.random() * N, Math.random() * N, 2, 2); } }, [1, 1]);
+    const floor = canvasTex(512, (g, N) => { g.fillStyle = '#b9c2c6'; g.fillRect(0, 0, N, N); for (let i = 0; i < 12000; i++) { g.fillStyle = `rgba(${Math.random() > 0.5 ? '255,255,255' : '60,70,75'},${Math.random() * 0.07})`; g.fillRect(Math.random() * N, Math.random() * N, 2, 2); } g.fillStyle = 'rgba(240,200,40,0.85)'; g.fillRect(0, 0, N, 10); }, [1, 1]);
+    const mesh = canvasTex(128, (g, N) => { g.fillStyle = '#d7dcde'; g.fillRect(0, 0, N, N); g.strokeStyle = '#8f999e'; g.lineWidth = 2; for (let x = 0; x <= N; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, N); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(N, x); g.stroke(); } }, [1, 1]);
+    const sign = txt => { const t = canvasTex(512, (g, N) => { g.fillStyle = '#10161a'; g.fillRect(0, 0, N, N); g.fillStyle = '#3cf0c8'; g.font = '700 70px sans-serif'; g.textAlign = 'center'; g.fillText(txt, N / 2, N / 2 + 24); g.fillRect(N * 0.2, N / 2 + 50, N * 0.6, 6); }); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t; };
+    return (proT = { panel, floor, mesh, sign });
+  }
+  function envShell(grp, cx, cz, W, D, H, wallCol, floorMat) {
+    const fl = new T.Mesh(new T.PlaneGeometry(W, D), floorMat); fl.rotation.x = -Math.PI / 2; fl.position.set(cx, -0.3, cz); fl.receiveShadow = true; grp.add(fl);
+    const wm = wallCol.isMaterial ? wallCol : new T.MeshStandardMaterial({ color: col3(wallCol), roughness: 0.85 });
+    const bw = new T.Mesh(new T.PlaneGeometry(W, H), wm); bw.position.set(cx, H / 2, cz - D / 2); bw.receiveShadow = true; grp.add(bw);
+    const lw = new T.Mesh(new T.PlaneGeometry(D, H), wm); lw.position.set(cx - W / 2, H / 2, cz); lw.rotation.y = Math.PI / 2; lw.receiveShadow = true; grp.add(lw);
+    return { bw, lw };
+  }
+  function buildMulti(G, Tn, lay) {
+    if (rstat) { rscene.remove(rstat); rstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+    const grp = rstat = new T.Group(); rscene.add(grp);
+    const W = Tn.w * 100 + 140, D = Tn.d * 100 + 160, H = Tn.h + 60;
+    envShell(grp, 0, -20, W, D, H, [196, 198, 196], new T.MeshStandardMaterial({ color: col3([120, 112, 104]), roughness: 0.7 }));
+    box(W, 10, 1.5, new T.MeshStandardMaterial({ color: col3([235, 235, 232]) }), 0, 5, -20 - D / 2 + 0.8, grp).castShadow = false;
+    lay.tents.forEach((x, i) => buildStatic(G, null, { w: 1.2, d: 1.2, h: 200 }, { parent: grp, x, noGear: i > 0 }));
+    // shared gear along the back wall between the tents, a wall controller
+    const C = G.C || SIM.cap(G); let gx = -30;
+    if (C.dehum) { box(26, 42, 22, whiteMat, gx, 21, -20 - D / 2 + 14, grp); gx += 32; }
+    if (C.ac) { box(80, 26, 20, whiteMat, 0, H - 40, -20 - D / 2 + 11, grp); box(70, 2, 1, darkMat, 0, H - 50, -20 - D / 2 + 21.2, grp); }
+    const ctl = box(24, 30, 3, darkMat, -W / 2 + 2, 140, -40, grp); ctl.rotation.y = Math.PI / 2;
+    const scr = box(18, 12, 0.6, new T.MeshBasicMaterial({ map: screenTex('#3cf0c8') }), -W / 2 + 3.8, 146, -40, grp); scr.rotation.y = Math.PI / 2; scr.castShadow = false;
+    return grp;
+  }
+  function buildPro(G, Tn, lay) {
+    if (rstat) { rscene.remove(rstat); rstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+    const grp = rstat = new T.Group(); rscene.add(grp);
+    const tx = proTex(), wh = lay.st === 'warehouse', w = Tn.w * 100, d = Tn.d * 100, h = Tn.h;
+    const W = w + (wh ? 260 : 120), D = d + (wh ? 200 : 110), Y = lay.y;
+    const steel = new T.MeshStandardMaterial({ color: col3([196, 202, 206]), roughness: 0.32, metalness: 0.75 });
+    const teal = new T.MeshStandardMaterial({ color: col3([30, 220, 180]), emissive: col3([30, 220, 180]), emissiveIntensity: 1.3 });
+    const white = new T.MeshStandardMaterial({ color: col3([240, 242, 243]), roughness: 0.4, metalness: 0.05 });
+    const floorT = tx.floor.clone(); floorT.needsUpdate = true; floorT.repeat.set(W / 300, D / 300);
+    const panT = tx.panel.clone(); panT.needsUpdate = true; panT.repeat.set(W / 120, 1);
+    const panT2 = tx.panel.clone(); panT2.needsUpdate = true; panT2.repeat.set(D / 120, 1);
+    const fm = new T.MeshStandardMaterial({ map: floorT, roughness: 0.22, metalness: 0.12 });
+    const { lw } = envShell(grp, 0, 0, W, D, h, new T.MeshStandardMaterial({ map: panT, roughness: 0.55 }), fm);
+    lw.material = new T.MeshStandardMaterial({ map: panT2, roughness: 0.55 });
+    box(W, 6, 2, teal, 0, h - 3, -D / 2 + 1, grp).castShadow = false; box(2, 6, D, teal, -W / 2 + 1, h - 3, 0, grp).castShadow = false; // light coves
+    box(W, 12, 3, steel, 0, 6, -D / 2 + 1.5, grp).castShadow = false;
+    // rolling benches: steel frames, mesh tops, wheels, teal edge strip, irrigation line with drippers
+    const meshT = tx.mesh.clone(); meshT.needsUpdate = true;
+    for (const b of lay.benches) {
+      const mt = meshT.clone(); mt.needsUpdate = true; mt.repeat.set(b.len / 20, b.wd / 20);
+      box(b.len, 2, b.wd, new T.MeshStandardMaterial({ map: mt, roughness: 0.5, metalness: 0.5 }), 0, Y - 1, b.z, grp);
+      box(b.len, 6, 2, steel, 0, Y - 3, b.z + b.wd / 2, grp); box(b.len, 6, 2, steel, 0, Y - 3, b.z - b.wd / 2, grp);
+      box(b.len, 0.8, 0.8, teal, 0, Y - 4, b.z + b.wd / 2 + 1.2, grp).castShadow = false;
+      for (let x = -b.len / 2 + 15; x <= b.len / 2 - 15; x += 90) for (const sz of [-1, 1]) { box(3, Y - 4, 3, steel, x, (Y - 4) / 2, b.z + sz * (b.wd / 2 - 6), grp); cyl(2, 2, 2, darkMat, x, 2, b.z + sz * (b.wd / 2 - 6), grp, 10, 0, Math.PI / 2); }
+      cyl(0.8, 0.8, b.len, new T.MeshStandardMaterial({ color: col3([20, 22, 24]), roughness: 0.6 }), 0, Y + 2, b.z, grp, 6, 0, Math.PI / 2);
+    }
+    for (const [x, z] of lay.pos) rod(V(x, Y + 2, lay.benches.reduce((a, b) => Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a).z), V(x + 6, Y + 26, z + 4), 0.3, darkMat, grp);
+    // control wall: three screens and the climate controller
+    const cx0 = -W / 2 + (wh ? 140 : 70);
+    box(110, 70, 4, darkMat, cx0 + 40, 150, -D / 2 + 2, grp);
+    for (let i = 0; i < 3; i++) { const s = box(32, 22, 0.6, new T.MeshBasicMaterial({ map: screenTex(['#3cf0c8', '#ff9bd2', '#ffd36b'][i]) }), cx0 + 6 + i * 34, 160, -D / 2 + 4.4, grp); s.castShadow = false; }
+    box(100, 3, 1, teal, cx0 + 40, 118, -D / 2 + 4.4, grp).castShadow = false;
+    const sg = new T.Mesh(new T.PlaneGeometry(90, 90), new T.MeshBasicMaterial({ map: tx.sign(wh ? 'BAY 01' : lay.st === 'bench' ? 'FLOWER 01' : 'ROOM 01') })); sg.position.set(W / 2 - 120, h * 0.72, -D / 2 + 1); grp.add(sg);
+    // HVAC: mini-splits on the side wall, ceiling dehumidifiers, CO2 bank; ducting and diffusers in the warehouse
+    const nAC = lay.st === 'room' ? 1 : wh ? 3 : 2;
+    for (let i = 0; i < nAC; i++) { const z = -D / 2 + (i + 0.5) * D / nAC; const u = box(22, 30, wh ? 110 : 90, white, -W / 2 + 11, h - 40, z, grp); box(1, 3, (wh ? 110 : 90) * 0.85, darkMat, -W / 2 + 22.4, h - 50, z, grp); box(0.6, 1.2, 4, teal, -W / 2 + 22.4, h - 30, z + 30, grp).castShadow = false; }
+    if (lay.st !== 'room') for (let i = 0; i < (wh ? 4 : 2); i++) { const x = (i - ((wh ? 4 : 2) - 1) / 2) * (w / (wh ? 4 : 2)); box(60, 30, 40, white, x, h - 30, 0, grp); for (const sx of [-1, 1]) rod(V(x + sx * 25, h - 15, 0), V(x + sx * 25, h, 0), 0.4, steel, grp); box(40, 1, 24, darkMat, x, h - 45.5, 0, grp); }
+    const nT = wh ? 6 : lay.st === 'bench' ? 3 : 1;
+    for (let i = 0; i < nT; i++) cyl(10, 10, 140, new T.MeshStandardMaterial({ color: col3([70, 74, 80]), metalness: 0.7, roughness: 0.35 }), W / 2 - 30 - i * 24, 70, -D / 2 + 18, grp, 20);
+    if (wh) {
+      for (let x = -W / 2 + 100; x < W / 2; x += 300) { box(14, 40, D * 0.45, steel, x, h - 20, -D * 0.275, grp).castShadow = false; }
+      for (const z of [-D * 0.3]) { box(W - 80, 60, 60, steel, 0, h - 80, z, grp); for (let x = -W / 2 + 120; x < W / 2 - 80; x += 160) box(40, 6, 40, white, x, h - 113, z, grp); }
+      box(360, h * 0.7, 6, new T.MeshStandardMaterial({ color: col3([170, 176, 180]), metalness: 0.6, roughness: 0.4 }), W / 2 - 300, h * 0.35, -D / 2 + 3, grp);
+      for (let y = 20; y < h * 0.7; y += 18) box(360, 1.2, 1, darkMat, W / 2 - 300, y, -D / 2 + 6.3, grp).castShadow = false;
+      for (let x = -W / 2 + 80; x < W / 2 - 40; x += 70) box(4, 2, D * 0.9, new T.MeshStandardMaterial({ color: col3([240, 200, 40]), roughness: 0.5 }), x * 0 + x, 0.2, 0, grp).visible = false;
+    } else {
+      box(W, 4, 4, steel, 0, h - 2, -D / 2 + 30, grp).castShadow = false;
+    }
     return grp;
   }
   /* ---------- Halcyon: a white, hyper-clean vertical-farm hangar around your grow station ---------- */
@@ -1805,16 +1906,15 @@
     if (opts.G0 && opts.G0.outdoor && window.GARDEN) return garden(opts.G0, opts, W, H, dpr, tnow);
     const Tn = SIM.tent(G), w = Tn.w * 100, d = Tn.d * 100, h = Tn.h, ns = SIM.slots(G), G0 = opts.G0;
     // sites sit on a grid like a real tent (2 x 2 in a 4 x 4), site 1 at the front left
-    const cols = ns <= 3 ? ns : Math.ceil(Math.sqrt(ns)), rows = Math.ceil(ns / cols);
-    const cwid = w * 0.94 / cols, cdep = d * 0.92 / rows;
-    const slotPos = i => { const c = i % cols, r = Math.floor(i / cols); return [-w * 0.47 + cwid * (c + 0.5), d * 0.46 - cdep * (r + 0.5)]; };
+    const lay = layoutOf(Tn, ns), LY = lay.y, cwid = lay.cwid || lay.cellW;
+    const slotPos = i => lay.pos[i] || [0, 0];
     const slotX3 = i => slotPos(i)[0], slotZ3 = i => slotPos(i)[1];
     // static shell: tent, frame, fan, filter, gear
     const C = G0.C || SIM.cap(G0);
     const lab = !!(G0.story && G0.story.ch === 'lab');
-    const sKey = [w, d, h, ns, (G0.fan || {}).id, C.air, C.dehum, C.hum, C.heat, C.co2, C.ac, lab].join('|');
+    const sKey = [w, d, h, ns, (G0.fan || {}).id, C.air, C.dehum, C.hum, C.heat, C.co2, C.ac, lab, lay.st].join('|');
     if (sKey !== roomKeyS) {
-      roomKeyS = sKey; if (lab) buildHangar(G0, Tn); else buildStatic(G0, null, Tn); rNeed = true; roomKeyD = '';
+      roomKeyS = sKey; if (lab) buildHangar(G0, Tn); else if (lay.st === 'multi') buildMulti(G0, Tn, lay); else if (lay.st !== 'tent') buildPro(G0, Tn, lay); else buildStatic(G0, null, Tn); rNeed = true; roomKeyD = '';
       rscene.background = lab ? col3([226, 233, 236]) : null; rscene.fog = lab ? new T.Fog(col3([226, 233, 236]), 700, 4600) : null;
     }
     // lights and pots
@@ -1824,19 +1924,19 @@
       roomKeyD = dKey; rNeed = true;
       if (rdyn) { rscene.remove(rdyn); rdyn.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
       rdyn = new T.Group(); rscene.add(rdyn);
-      const cellW = Math.min(cwid, cdep);
+      const cellW = lay.cellW;
       let anyOn = false, nShadow = 0, spec0 = [255, 255, 255], dimSum = 0;
       for (const [v, r] of view) {
         const c = SIM.cellOf(G0, r); if (!c) continue;
-        const on = SIM.cellOn(G0, r), fx = fixtureMesh(c, on, cellW, rdyn, slotX3(v), slotZ3(v), h - 4);
+        const on = SIM.cellOn(G0, r), fx = fixtureMesh(c, on, cellW, rdyn, slotX3(v), slotZ3(v), lay.st === 'multi' ? 196 : h - 4, LY);
         if (!fx || !on) continue;
         anyOn = true; spec0 = fx.spec; dimSum += fx.glow;
         const sp = new T.SpotLight(col3(mix(fx.spec, [255, 255, 255], 0.55)), 2.2 + fx.glow * 3.2, 0, clamp(Math.atan((cellW * 0.9) / Math.max(30, fx.y)), 0.55, 1.15), 0.85, 0);
-        sp.position.set(slotX3(v), fx.y - 1, slotZ3(v)); sp.target.position.set(slotX3(v), 0, slotZ3(v));
+        sp.position.set(slotX3(v), fx.y - 1, slotZ3(v)); sp.target.position.set(slotX3(v), LY, slotZ3(v));
         if (nShadow < 4) { sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.6; sp.shadow.radius = 5; sp.shadow.camera.near = 5; sp.shadow.camera.far = fx.y + 10; nShadow++; }
         rdyn.add(sp, sp.target);
         // a faint beam of light in the air under the lamp
-        const bh = fx.y - 2, br = Math.min(cellW * 0.55, Math.tan(sp.angle) * bh * 0.8);
+        const bh = fx.y - 2 - LY, br = Math.min(cellW * 0.55, Math.tan(sp.angle) * bh * 0.8);
         const beamG = new T.CylinderGeometry(fx.fw * 0.45, br, bh, 32, 1, true); beamG.translate(0, -bh / 2, 0);
         const bc = beamG.attributes.position, colA = [];
         for (let i = 0; i < bc.count; i++) { const t = (bc.getY(i) + bh) / bh; colA.push(t, t, t); }
@@ -1853,7 +1953,7 @@
       if (window.ROOMDBG) { hemi.intensity = 1.2; }
       if (!anyOn) { const moon = new T.PointLight(col3([90, 140, 255]), 0.25, 0, 0); moon.position.set(0, h * 0.8, d * 1.5); rdyn.add(moon); } // a dim room-light leak through the door
       mylarMat.envMapIntensity = anyOn ? 0.9 : 0.15;
-      for (const p of G.plants) { const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); rdyn.add(pot); }
+      for (const p of G.plants) { const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); pot.position.y += LY; rdyn.add(pot); }
     }
     // plants: rebuilt one at a time, at most ~3 per second
     const now = performance.now();
@@ -1861,7 +1961,7 @@
     let built = false;
     for (const p of G.plants) {
       const k = (opts.keys.get(p.id) || '') + (roomLo() ? 'L' : 'H'), o = rplants.get(p.id);
-      const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5);
+      const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5) + LY;
       if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.y !== y || o.grp.position.z !== z) { o.grp.position.set(x, y, z); rNeed = true; } continue; }
       if (o && (built || now - rLastBuild < 300 || now - o.t < 1200)) continue;
       const grp = build(p, SIM.species(p.sp), { hi: !roomLo() });
@@ -1889,7 +1989,8 @@
       for (const p of G.plants) topY = Math.max(topY, Math.min(h, SIM.potH(p) + p.height + 30));
       const vis = Math.min(h, topY);
       // three-quarter view from the front right: you see into the open door and along the tent's side
-      const yaw = aspect > 1.1 ? 0.42 : 0.22, r = 0.5 * Math.hypot(w * 1.1, vis * 1.05) + d * 0.12;
+      const wf = lay.benches ? Math.min(w, lay.benches[0].len + 40) : lay.st === 'multi' ? w * 0.95 : w, df = lay.benches ? Math.min(d, Math.abs(lay.benches[0].z - lay.benches[lay.benches.length - 1].z) + 120) : d;
+      const yaw = aspect > 1.1 ? 0.42 : 0.22, r = 0.5 * Math.hypot(wf * 1.1, vis * 1.05) + df * 0.12;
       const dist = r / Math.sin(Math.min(vf, hf) / 2) * (aspect > 1.1 ? 0.76 : 0.9) * (lab ? 1.7 : 1);
       target = V(w * 0.06, vis * (lab ? 0.4 : 0.47), d * 0.05); pos = V(target.x + Math.sin(yaw) * dist, vis * 0.47 + dist * (lab ? 0.42 : 0.17), target.z + Math.cos(yaw) * dist);
     }
@@ -2067,7 +2168,7 @@
     let built = false;
     for (const p of G.plants) {
       const k = (opts.keys.get(p.id) || '') + (roomLo() ? 'L' : 'H'), o = gplants.get(p.id);
-      const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5);
+      const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5) + LY;
       if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.z !== z) { o.grp.position.set(x, y, z); gNeed = true; } continue; }
       if (o && (built || now - gLastBuild < 300 || now - o.t < 1200)) continue;
       const grp = build(p, SIM.species(p.sp), { hi: !roomLo() });
