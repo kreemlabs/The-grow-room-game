@@ -1273,6 +1273,21 @@ html body .meter i.good{color:var(--good)}html body .meter i.warn{color:var(--wa
 #cine .ctap{position:absolute;left:0;right:0;bottom:calc(6.5vh - 6px);text-align:center;z-index:4;font:11px 'Share Tech Mono',monospace!important;letter-spacing:.2em;text-transform:uppercase;color:rgba(127,163,179,.7);animation:tapb 1.6s ease-in-out infinite}
 @keyframes tapb{50%{opacity:.3}}
 body.cine-on .bar,body.cine-on #slots,body.cine-on .slotbtn,body.cine-on .labtags,body.cine-on .hud,body.cine-on .dock,body.cine-on .tabs,body.cine-on .panel,body.cine-on .strip,body.cine-on .camnav,body.cine-on .reticle,body.cine-on .obj,body.cine-on .coach,body.cine-on #qbar,body.cine-on .toast{opacity:0!important;pointer-events:none!important;transition:opacity .4s}
+/* visits: a friend's grow room in 3D under the cut scene */
+#visit{position:fixed;inset:0;z-index:150;background:#000;opacity:0;transition:opacity .6s;--ck:#3ff3ff}
+#visit[hidden]{display:none}#visit.on{opacity:1}
+#visit .vgl{position:absolute;inset:0}
+#visit .vscan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.07) 0 1px,transparent 1px 3px),radial-gradient(130% 100% at 50% 50%,transparent 55%,rgba(0,0,0,.55))}
+#visit .vtag{position:absolute;z-index:2;left:16px;top:calc(13vh + 14px);padding:8px 14px 9px 12px;border-left:2px solid var(--ck);background:linear-gradient(90deg,rgba(0,10,15,.78),rgba(0,10,15,0));opacity:0;transform:translateX(-12px);transition:opacity .6s .5s,transform .6s .5s}
+#visit.on .vtag{opacity:1;transform:none}
+#visit .vtag small{display:block;font:9.5px 'Share Tech Mono',monospace;letter-spacing:.3em;color:var(--ck)}
+#visit .vtag b{display:block;font:700 17px/1.2 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#eaffff}
+#visit .vtag em{display:block;font:11px 'Share Tech Mono',monospace;font-style:normal;color:#7fa3b3;letter-spacing:.08em}
+body:has(#cine .cshow:not([hidden])) #visit .vtag{opacity:0}
+#cine .cshow.noimg{width:min(380px,calc(100% - 24px))}
+.vrow .vpt{flex:0 0 44px;height:44px;border:1px solid var(--ck);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--ck) 18%,transparent),transparent 70%)}
+.vrow .vpt svg{width:100%;height:100%;display:block}
+.vrow[disabled]{opacity:.45;cursor:default}
 /* holo call */
 #hcall{position:fixed;z-index:120;left:14px;top:calc(max(10px,env(safe-area-inset-top,0px)) + 112px);width:min(380px,calc(100vw - 28px));display:flex;gap:10px;padding:10px;background:linear-gradient(135deg,rgba(0,16,22,.94),rgba(0,8,12,.9));border:1px solid var(--ck);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);box-shadow:inset 0 0 30px color-mix(in srgb,var(--ck) 14%,transparent);cursor:pointer;opacity:0;transform:translateX(-24px);transition:opacity .3s,transform .3s}
 #hcall.on{opacity:1;transform:none}#hcall[hidden]{display:none}

@@ -2219,5 +2219,217 @@
     return { canvas: lOut, anchors: lab.anchors || {} };
   }
 
-  window.PLANT3D = { ok: true, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit };
+
+  /* ---------- visits: other people's grow rooms as real 3D sets for cut scenes ----------
+     visitOpen(host, { kind, plants: [{ p, S }] })  builds the set around the host's plant and starts a render loop
+     visitShot(name)  'wide' | 'plant' | 'close' | 'low' | 'out' : a slow camera move, cut-scene style
+     visitClose()  stops the loop and frees the set */
+  let VR = null, vscene = null, vcam = null, vraf = 0, vst = null, venvRT = null;
+  const vmat = (c, r, m, em, ei) => { const o = { color: col3(c), roughness: r == null ? 0.7 : r, metalness: m || 0 }; if (em) { o.emissive = col3(em); o.emissiveIntensity = ei == null ? 1 : ei; } return new T.MeshStandardMaterial(o); };
+  const vplane = (w, h, mat, x, y, z, rx, ry, par) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); m.receiveShadow = true; par.add(m); return m; };
+  const vfloor = (w, d, mat, x, z, par) => vplane(w, d, mat, x || 0, 0, z || 0, -Math.PI / 2, 0, par);
+  function vshadow(L, r, sz) { L.castShadow = true; L.shadow.mapSize.set(sz || 1024, sz || 1024); L.shadow.bias = -0.0005; L.shadow.normalBias = 0.5; L.shadow.radius = 4; if (L.isDirectionalLight) { const c = L.shadow.camera; c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.near = 10; c.far = r * 8; } else { L.shadow.camera.near = 10; L.shadow.camera.far = r * 4; } }
+  function noiseTex(base, amt, n, rep) { return canvasTex(256, (g, N) => { g.fillStyle = `rgb(${base.join(',')})`; g.fillRect(0, 0, N, N); for (let i = 0; i < (n || 5000); i++) { const k = (Math.random() - 0.5) * amt; g.fillStyle = `rgba(${k > 0 ? '255,255,255' : '0,0,0'},${Math.abs(k)})`; g.fillRect(Math.random() * N, Math.random() * N, 1 + Math.random() * 2, 1 + Math.random() * 2); } }, rep || [4, 4]); }
+  function gradTex(stops, h) { const cv = document.createElement('canvas'); cv.width = 4; cv.height = h || 256; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, cv.height); stops.forEach(([o, c]) => gr.addColorStop(o, c)); g.fillStyle = gr; g.fillRect(0, 0, 4, cv.height); const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; return t; }
+  function windowsTex(lit) { return canvasTex(128, (g, N) => { g.fillStyle = '#000'; g.fillRect(0, 0, N, N); for (let y = 4; y < N; y += 10) for (let x = 3; x < N; x += 8) { if (Math.random() > lit) continue; const w = 200 + Math.random() * 55 | 0; g.fillStyle = Math.random() < 0.2 ? `rgb(${w * 0.7 | 0},${w * 0.85 | 0},${w})` : `rgb(${w},${w * 0.78 | 0},${w * 0.5 | 0})`; g.fillRect(x, y, 5, 6); } }); }
+  function screenTex(col) { return canvasTex(256, (g, N) => { g.fillStyle = '#021014'; g.fillRect(0, 0, N, N); g.strokeStyle = col; g.globalAlpha = 0.9; g.lineWidth = 2; for (let k = 0; k < 3; k++) { g.beginPath(); for (let x = 0; x <= N; x += 8) { const y = N * (0.25 + k * 0.25) + Math.sin(x * 0.05 + k * 2) * 14 + (Math.random() - 0.5) * 8; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); } g.globalAlpha = 0.35; for (let x = 0; x < N; x += 32) g.fillRect(x, 0, 1, N); for (let y = 0; y < N; y += 32) g.fillRect(0, y, N, 1); g.globalAlpha = 1; g.fillStyle = col; g.font = 'bold 22px monospace'; g.fillText('RH 58%  24.1C', 12, 26); }); }
+  function clayPot(p) {
+    const grp = new T.Group(), H = SIM.potH(p), R = Math.max(10, H * 0.66);
+    const pts = [[R * 0.72, 0], [R * 0.74, 0.6], [R * 0.98, H - 5], [R * 1.08, H - 4.6], [R * 1.1, H], [R * 0.98, H], [R * 0.95, H - 3]].map(([r, y]) => new T.Vector2(r, y));
+    const m = new T.Mesh(new T.LatheGeometry(pts, 48), new T.MeshStandardMaterial({ map: noiseTex([176, 92, 60], 0.18, 6000, [3, 1]), roughness: 0.85, side: T.DoubleSide })); m.castShadow = m.receiveShadow = true; grp.add(m);
+    const s = new T.Mesh(new T.CircleGeometry(R * 0.95, 40), new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 })); s.rotation.x = -Math.PI / 2; s.position.y = H - 2.4; s.receiveShadow = true; grp.add(s);
+    return grp;
+  }
+  function vfan(par, x, y, z, ry, r) {
+    const f = new T.Group(); f.position.set(x, y, z); f.rotation.y = ry || 0; par.add(f); const wm = vmat([210, 212, 214], 0.45);
+    f.add(new T.Mesh(new T.TorusGeometry(r, 0.6, 6, 32), wm)); for (let i = 1; i < 5; i++) { const g = new T.Mesh(new T.TorusGeometry(r * i / 5, 0.25, 4, 28), wm); g.position.z = 2; f.add(g); }
+    const bl = new T.Group(); for (let i = 0; i < 3; i++) { const b = new T.Mesh(new T.CircleGeometry(r * 0.5, 12, 0, 1.1), vmat([190, 192, 196], 0.4)); b.material.side = T.DoubleSide; b.rotation.z = i * TAU / 3; bl.add(b); } f.add(bl); f.userData.spin = bl;
+    return f;
+  }
+  // the sets: each returns where the host's plant stands, extra plant spots, lights and the establishing move
+  const SETS = {
+    balcony(g, top) { // Jun: a city balcony at golden hour
+      vscene.background = gradTex([[0, '#1d2b4f'], [0.45, '#6b6a8f'], [0.75, '#f19a6b'], [1, '#ffd6a0']]); vscene.fog = new T.Fog(0x9a8aa8, 2500, 11000);
+      vfloor(560, 300, new T.MeshStandardMaterial({ map: paverTex(), roughness: 0.8 }), 0, -40, g);
+      const glass = new T.MeshStandardMaterial({ color: col3([180, 210, 220]), transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.5, depthWrite: false });
+      vplane(560, 105, glass, 0, 52, -150, 0, 0, g).receiveShadow = false; box(560, 4, 7, vmat([150, 154, 158], 0.3, 0.85), 0, 106, -150, g);
+      vplane(300, 105, glass, 280, 52, 0, 0, -Math.PI / 2, g).receiveShadow = false; box(4, 4, 300, vmat([150, 154, 158], 0.3, 0.85), 280, 106, 0, g);
+      for (let x = -270; x <= 270; x += 90) box(2.5, 105, 2.5, vmat([140, 144, 148], 0.35, 0.8), x, 52, -150, g);
+      vplane(300, 320, vmat([196, 186, 170], 0.9), -280, 160, -10, 0, Math.PI / 2, g); // divider wall to the neighbour
+      // planter box along the rail with herbs
+      const wood = new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.75 }); box(300, 36, 34, wood, -40, 18, -125, g);
+      const soil = new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 }); vplane(292, 28, soil, -40, 34.5, -125, -Math.PI / 2, 0, g);
+      // the skyline beyond
+      const bm = new T.MeshStandardMaterial({ color: col3([40, 42, 58]), roughness: 0.9, emissiveMap: windowsTex(0.4), emissive: col3([255, 214, 160]), emissiveIntensity: 0.75 });
+      for (let i = 0; i < 60; i++) { const w = 300 + Math.random() * 700, h = 1500 + Math.random() * 5000, x = (Math.random() - 0.5) * 16000, z = -3500 - Math.random() * 6000; const m = new T.Mesh(new T.BoxGeometry(w, h, w), bm.clone()); m.material.emissiveMap = bm.emissiveMap.clone(); m.material.emissiveMap.needsUpdate = true; m.material.emissiveMap.repeat.set(w / 700, h / 900); m.position.set(x, h / 2 - 4200, z); g.add(m); }
+      const sun = new T.DirectionalLight(col3([255, 186, 120]), 2.6); sun.position.set(-500, 260, -700); vshadow(sun, 420, 2048); g.add(sun, sun.target);
+      g.add(new T.HemisphereLight(col3([150, 170, 230]), col3([120, 90, 70]), 0.55));
+      const door = new T.PointLight(col3([255, 200, 140]), 0.6, 900, 1.5); door.position.set(-60, 160, 320); g.add(door);
+      return { base: 0, pot: 'clay', extras: [[-150, 34, -125, 0.42], [-60, 34, -125, 0.38], [40, 34, -125, 0.45], [-170, 0, 30, 0.7, 'clay'], [150, 0, -60, 0.62, 'clay']], wind: 1.5,
+        wide: [V(-200, 175, 360), V(0, 70, -80), V(130, 150, 320), V(0, 80, -50)], motes: [255, 210, 160], label: 'Balcony · 14th floor' };
+    },
+    shelf(g, top) { // Priya: a spare room full of chilies on wire shelving
+      vscene.background = new T.Color(0x0b0a0c); vscene.fog = null;
+      vfloor(460, 340, new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.6 }), 0, -30, g);
+      const paint = vmat([118, 110, 104], 0.92); vplane(460, 300, paint, 0, 150, -200, 0, 0, g); vplane(340, 300, paint, -230, 150, -30, 0, Math.PI / 2, g); vplane(340, 300, paint, 230, 150, -30, 0, -Math.PI / 2, g);
+      const chrome = vmat([200, 204, 208], 0.25, 0.9);
+      const rx = -135, rz = -165; for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(1, 1, 185, chrome, rx + sx * 60, 92, rz + sz * 22, g, 8);
+      const shelfY = [12, 72, 132, 184]; const ex = [];
+      shelfY.forEach((y, i) => { box(122, 1.5, 46, chrome, rx, y, rz, g); for (let k = -5; k <= 5; k++) box(0.5, 2, 46, chrome, rx + k * 11, y + 1, rz, g);
+        if (i < 3) { const ly = shelfY[i + 1] - 2; box(110, 1.2, 5, vmat([30, 30, 30], 0.4, 0, [255, 214, 236], 2.2), rx, ly, rz, g); const pl = new T.PointLight(col3([255, 220, 240]), 0.45, 120, 2); pl.position.set(rx, ly - 6, rz + 10); g.add(pl);
+          for (let k = -1; k <= 1; k++) ex.push([rx + k * 38, y + 1, rz, 0.3 + Math.random() * 0.06]); } });
+      const bc = [[200, 30, 20], [240, 110, 20], [60, 120, 40], [150, 20, 30], [250, 170, 30]]; for (let k = 0; k < 9; k++) { const c = bc[k % 5]; cyl(2.6, 2.6, 13, vmat(c, 0.15, 0.1), rx - 50 + k * 12, 191, rz + (k % 2 ? 6 : -4), g, 12); cyl(1.4, 1.4, 4, vmat([20, 20, 20], 0.5), rx - 50 + k * 12, 199.5, rz + (k % 2 ? 6 : -4), g, 8); }
+      // bar light over the main plant
+      const fy = Math.min(250, top + 45); box(90, 2.5, 34, vmat([150, 154, 158], 0.3, 0.85), 0, fy, 0, g); box(86, 0.5, 30, vmat([240, 230, 230], 0.4, 0, [255, 236, 245], 2.4), 0, fy - 1.4, 0, g);
+      for (const sx of [-30, 30]) rod(V(sx, fy + 1, 0), V(sx, 300, 0), 0.2, vmat([20, 20, 20], 0.5), g);
+      const sp = new T.SpotLight(col3([255, 240, 245]), 3.2, 0, 1.0, 0.7, 0); sp.position.set(0, fy - 2, 0); sp.target.position.set(0, 0, 0); vshadow(sp, fy); g.add(sp, sp.target);
+      vplane(90, 120, vmat([10, 20, 40], 0.4, 0, [30, 50, 110], 0.6), 120, 170, -199, 0, 0, g); for (let k = 0; k < 10; k++) box(92, 1.2, 1.5, vmat([200, 200, 196], 0.6), 120, 115 + k * 12, -197, g);
+      vfan(g, 170, 140, -60, -0.9, 16); cyl(1.2, 1.2, 130, vmat([30, 30, 30], 0.5), 170, 65, -63, g, 8); cyl(14, 14, 2, vmat([30, 30, 30], 0.5), 170, 1, -63, g, 20);
+      g.add(new T.HemisphereLight(col3([160, 150, 170]), col3([40, 30, 25]), 0.25));
+      return { base: 0, pot: 'fabric', extras: ex, wind: 0.9, wide: [V(220, 170, 330), V(-50, 90, -80), V(70, 150, 300), V(-30, 80, -50)], motes: [255, 225, 240], label: 'Spare room · chili lab' };
+    },
+    closet(g, top) { // Sam: a small tent in a bedroom at night
+      vscene.background = new T.Color(0x05060a); vscene.fog = null;
+      vfloor(500, 360, vmat([62, 66, 80], 1), 0, -20, g);
+      const paint = vmat([46, 50, 66], 0.95); vplane(500, 300, paint, 0, 150, -180, 0, 0, g); vplane(360, 300, paint, -250, 150, 0, 0, Math.PI / 2, g); vplane(360, 300, paint, 250, 150, 0, 0, -Math.PI / 2, g);
+      const tw = 100, th = Math.max(170, top + 60), my = new T.MeshStandardMaterial({ color: col3([214, 218, 222]), metalness: 0.75, roughness: 0.32 }), shell = vmat([22, 23, 25], 0.9);
+      vplane(tw, th, my, 0, th / 2, -tw / 2, 0, 0, g); vplane(tw, th, my, -tw / 2, th / 2, 0, 0, Math.PI / 2, g); vplane(tw, th, my, tw / 2, th / 2, 0, 0, -Math.PI / 2, g); vplane(tw, tw, my, 0, th, 0, Math.PI / 2, 0, g);
+      vplane(tw + 2, th + 2, shell, 0, th / 2, -tw / 2 - 1, 0, Math.PI, g); vplane(tw + 2, th + 2, shell, -tw / 2 - 1, th / 2, 0, 0, -Math.PI / 2, g); vplane(tw + 2, th + 2, shell, tw / 2 + 1, th / 2, 0, 0, Math.PI / 2, g); vplane(tw + 2, tw + 2, shell, 0, th + 1, 0, -Math.PI / 2, 0, g);
+      box(tw, 3, tw, vmat([20, 20, 22], 0.6), 0, 1.5, 0, g); cyl(5, 5, tw * 0.9, shell, 0, th - 4, tw / 2 + 4, g, 14, 0, Math.PI / 2); box(5, th, 2, shell, -tw / 2 - 2, th / 2, tw / 2 + 1, g); box(5, th, 2, shell, tw / 2 + 2, th / 2, tw / 2 + 1, g);
+      const ly = th - 14; box(52, 2, 52, vmat([150, 154, 158], 0.3, 0.85), 0, ly, 0, g); box(50, 0.4, 50, vmat([240, 236, 226], 0.4, 0, [255, 244, 225], 2.6), 0, ly - 1.2, 0, g);
+      const sp = new T.SpotLight(col3([255, 244, 228]), 3.4, 0, 0.95, 0.6, 0); sp.position.set(0, ly - 2, 0); sp.target.position.set(0, 0, 0); vshadow(sp, ly); g.add(sp, sp.target);
+      const glow = new T.PointLight(col3([255, 240, 220]), 0.5, 400, 1.6); glow.position.set(0, th * 0.5, tw * 0.7); g.add(glow);
+      // bed, desk, monitor, posters, LED strip
+      box(110, 40, 200, vmat([40, 40, 46], 0.8), -180, 20, -60, g); box(108, 12, 150, vmat([70, 78, 110], 0.95), -180, 46, -30, g); box(60, 14, 36, vmat([200, 200, 205], 0.95), -180, 47, -140, g);
+      box(120, 4, 60, vmat([30, 28, 26], 0.6), 170, 74, -140, g); for (const sx of [-55, 55]) box(4, 74, 56, vmat([24, 24, 26], 0.6), 170 + sx, 37, -140, g);
+      box(66, 38, 2, vmat([10, 10, 12], 0.3), 170, 102, -160, g); vplane(62, 34, new T.MeshBasicMaterial({ map: screenTex('#5cc6ff') }), 170, 102, -158.9, 0, 0, g).receiveShadow = false;
+      const mon = new T.PointLight(col3([90, 170, 255]), 0.5, 260, 2); mon.position.set(170, 105, -120); g.add(mon);
+      box(320, 1.2, 1.5, vmat([10, 10, 10], 0.5, 0, [183, 139, 255], 3), 60, 250, -179, g); const strip = new T.PointLight(col3([183, 139, 255]), 0.5, 500, 1.8); strip.position.set(60, 240, -150); g.add(strip);
+      [[-120, 180, '#ff3d5e'], [110, 200, '#3ff3ff']].forEach(([x, y, c]) => vplane(56, 76, new T.MeshStandardMaterial({ map: canvasTex(128, (q, N) => { const gr = q.createLinearGradient(0, 0, N, N); gr.addColorStop(0, c); gr.addColorStop(1, '#111'); q.fillStyle = gr; q.fillRect(0, 0, N, N); q.fillStyle = 'rgba(255,255,255,.8)'; q.font = 'bold 18px sans-serif'; q.fillText('GROW', 10, N - 14); }), roughness: 0.6 }), x, y, -179, 0, 0, g));
+      g.add(new T.HemisphereLight(col3([70, 80, 130]), col3([15, 12, 20]), 0.18));
+      return { base: 3, pot: 'fabric', extras: [], wind: 0.6, wide: [V(-170, 150, 330), V(0, 85, -20), V(110, 130, 290), V(0, 90, 0)], motes: [255, 240, 220], label: 'Bedroom · closet tent' };
+    },
+    facility(g, top) { // Mara: a clean research room with rolling benches
+      vscene.background = new T.Color(0xe8eef0); vscene.fog = new T.Fog(0xdfe8ea, 700, 1800);
+      vfloor(1300, 1000, new T.MeshStandardMaterial({ color: col3([150, 156, 158]), roughness: 0.22, metalness: 0.15, envMapIntensity: 1.1 }), 0, -250, g);
+      const wh = vmat([232, 236, 236], 0.85), ch = Math.max(360, top + 200);
+      vplane(1300, ch, wh, 0, ch / 2, -700, 0, 0, g); vplane(1000, ch, wh, -620, ch / 2, -250, 0, Math.PI / 2, g); vplane(1000, ch, wh, 620, ch / 2, -250, 0, -Math.PI / 2, g); vplane(1300, 1000, wh, 0, ch, -250, Math.PI / 2, 0, g);
+      vplane(500, 110, new T.MeshBasicMaterial({ color: col3([170, 230, 230]) }), -200, 170, -699, 0, 0, g); box(500, 4, 4, vmat([60, 64, 68], 0.4, 0.6), -200, 225, -697, g); box(500, 4, 4, vmat([60, 64, 68], 0.4, 0.6), -200, 115, -697, g);
+      box(90, 56, 3, vmat([20, 24, 28], 0.3, 0.4), 250, 150, -697, g); vplane(84, 50, new T.MeshBasicMaterial({ map: screenTex('#38ffb0') }), 250, 150, -695.4, 0, 0, g).receiveShadow = false;
+      cyl(22, 22, 1200, vmat([200, 204, 206], 0.35, 0.8), 0, ch - 40, -560, g, 24, 0, Math.PI / 2);
+      const metal = vmat([170, 176, 180], 0.35, 0.8), ex = [], by = 80;
+      for (const bx of [-230, 0, 230]) { box(150, 6, 340, metal, bx, by - 3, -150, g); for (const sx of [-68, 68]) for (const sz of [-160, 160]) box(4, by - 6, 4, metal, bx + sx, (by - 6) / 2, -150 + sz, g);
+        const fy = Math.min(ch - 20, by + top + 50); box(120, 3, 300, vmat([60, 64, 68], 0.4, 0.6), bx, fy + 2, -150, g); box(116, 0.5, 296, vmat([240, 240, 240], 0.4, 0, [255, 250, 245], 2.2), bx, fy, -150, g);
+        const sp = new T.SpotLight(col3([255, 250, 246]), bx === 0 ? 2.6 : 1.8, 0, 1.1, 0.8, 0); sp.position.set(bx, fy - 2, bx === 0 ? -20 : -150); sp.target.position.set(bx, 0, bx === 0 ? -20 : -150); if (bx === 0) vshadow(sp, fy + 50); g.add(sp, sp.target);
+        for (let z = 0; z >= -280; z -= 70) if (!(bx === 0 && z === 0)) ex.push([bx, by, z, 0.82 + Math.random() * 0.24]); }
+      g.add(new T.HemisphereLight(col3([240, 248, 255]), col3([120, 126, 130]), 0.7));
+      return { base: by, pot: 'fabric', extras: ex, wind: 0.8, wide: [V(-300, 280, 460), V(0, 120, -170), V(200, 230, 400), V(0, 130, -110)], motes: [230, 250, 255], label: 'Research room · bench B' };
+    },
+    window(g, top) { // Ines: a bright apartment, one tree by a big window
+      vscene.background = new T.Color(0xcfd8de); vscene.fog = null;
+      vfloor(640, 440, new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.55 }), 0, -40, g);
+      const wall = vmat([226, 220, 210], 0.92), wy0 = 50, wy1 = 270, ww = 320;
+      vplane(640, wy0, wall, 0, wy0 / 2, -200, 0, 0, g); vplane(640, 320 - wy1, wall, 0, (320 + wy1) / 2, -200, 0, 0, g); vplane((640 - ww) / 2, wy1 - wy0, wall, -(ww / 2 + (640 - ww) / 4), (wy0 + wy1) / 2, -200, 0, 0, g); vplane((640 - ww) / 2, wy1 - wy0, wall, ww / 2 + (640 - ww) / 4, (wy0 + wy1) / 2, -200, 0, 0, g);
+      vplane(440, 320, wall, -320, 160, -20, 0, Math.PI / 2, g); vplane(440, 320, wall, 320, 160, -20, 0, -Math.PI / 2, g);
+      const view = canvasTex(256, (q, N) => { const gr = q.createLinearGradient(0, 0, 0, N); gr.addColorStop(0, '#9cc8ec'); gr.addColorStop(0.6, '#dcecf6'); gr.addColorStop(1, '#f4f2ea'); q.fillStyle = gr; q.fillRect(0, 0, N, N); for (let i = 0; i < 40; i++) { const x = Math.random() * N, r = 14 + Math.random() * 26; q.fillStyle = `rgba(${70 + Math.random() * 30 | 0},${110 + Math.random() * 40 | 0},${60 + Math.random() * 20 | 0},.85)`; q.beginPath(); q.arc(x, N * 0.78 + Math.random() * 20, r, 0, 7); q.fill(); } });
+      view.wrapS = view.wrapT = T.ClampToEdgeWrapping; view.repeat.set(1, 1); vplane(ww + 40, wy1 - wy0 + 40, new T.MeshBasicMaterial({ map: view }), 0, (wy0 + wy1) / 2, -240, 0, 0, g).receiveShadow = false;
+      const fr = vmat([244, 244, 240], 0.5); box(ww + 8, 6, 12, fr, 0, wy0, -198, g); box(ww + 8, 6, 12, fr, 0, wy1, -198, g); for (const x of [-ww / 2, 0, ww / 2]) box(6, wy1 - wy0, 12, fr, x, (wy0 + wy1) / 2, -198, g);
+      const sheer = new T.MeshStandardMaterial({ color: col3([250, 248, 244]), transparent: true, opacity: 0.6, roughness: 0.9, side: T.DoubleSide, depthWrite: false });
+      for (const sx of [-1, 1]) { const cg = new T.PlaneGeometry(90, 290, 40, 1), P = cg.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, Math.sin(P.getX(i) * 0.28) * 4); cg.computeVertexNormals(); const c = new T.Mesh(cg, sheer); c.position.set(sx * (ww / 2 + 30), 150, -188); g.add(c); }
+      box(ww + 120, 2, 2, vmat([60, 60, 60], 0.4, 0.7), 0, 296, -186, g);
+      const sun = new T.DirectionalLight(col3([255, 246, 228]), 2.8); sun.position.set(-160, 380, -700); sun.target.position.set(0, 0, 0); vshadow(sun, 300, 2048); g.add(sun, sun.target);
+      g.add(new T.HemisphereLight(col3([220, 232, 245]), col3([150, 120, 90]), 0.75));
+      const fill = new T.PointLight(col3([255, 236, 214]), 0.35, 900, 1.2); fill.position.set(120, 200, 300); g.add(fill);
+      vplane(240, 170, vmat([200, 186, 160], 1), 0, 0.3, 0, -Math.PI / 2, 0, g);
+      const fab = vmat([74, 112, 116], 0.95); box(96, 42, 210, fab, -230, 21, 40, g); box(24, 50, 210, fab, -270, 60, 40, g); box(96, 22, 20, fab, -230, 52, -55, g); box(96, 22, 20, fab, -230, 52, 135, g);
+      box(50, 52, 50, vmat([90, 64, 44], 0.6), 190, 26, -60, g); box(30, 6, 22, vmat([150, 40, 40], 0.7), 186, 55, -60, g); box(28, 5, 20, vmat([40, 70, 120], 0.7), 188, 60, -58, g); cyl(4, 3.6, 10, vmat([240, 240, 236], 0.3), 200, 57, -48, g, 16);
+      return { base: 0, pot: 'clay', extras: [], wind: 0.5, wide: [V(230, 150, 360), V(-20, 100, -90), V(-70, 140, 330), V(0, 105, -60)], motes: [255, 246, 220], label: 'Apartment · south window' };
+    },
+    warehouse(g, top) { // Dex: a dark warehouse, rows of plants under hard light
+      vscene.background = new T.Color(0x040405); vscene.fog = new T.FogExp2(0x0a0808, 0.0011);
+      vfloor(1700, 1300, new T.MeshStandardMaterial({ map: noiseTex([70, 70, 72], 0.25, 9000, [8, 6]), roughness: 0.7, metalness: 0.1 }), 0, -350, g);
+      const corr = canvasTex(256, (q, N) => { for (let x = 0; x < N; x += 16) { const gr = q.createLinearGradient(x, 0, x + 16, 0); gr.addColorStop(0, '#2a2b2e'); gr.addColorStop(0.5, '#4a4c50'); gr.addColorStop(1, '#232427'); q.fillStyle = gr; q.fillRect(x, 0, 16, N); } }, [20, 2]);
+      const wm = new T.MeshStandardMaterial({ map: corr, roughness: 0.6, metalness: 0.5 }); vplane(1700, 700, wm, 0, 350, -1000, 0, 0, g); vplane(1300, 700, wm, -850, 350, -350, 0, Math.PI / 2, g); vplane(1300, 700, wm, 850, 350, -350, 0, -Math.PI / 2, g);
+      for (let z = -950; z <= 200; z += 230) box(1700, 10, 10, vmat([40, 40, 44], 0.5, 0.7), 0, 560, z, g);
+      box(1500, 3, 3, vmat([10, 10, 10], 0.5, 0, [255, 61, 94], 3.2), 0, 60, -995, g); const red = new T.PointLight(col3([255, 61, 94]), 0.9, 900, 1.6); red.position.set(0, 80, -900); g.add(red);
+      vfan(g, -840, 260, -300, Math.PI / 2, 60).userData.big = true; vfan(g, 840, 260, -500, -Math.PI / 2, 60);
+      const ex = [];
+      for (const rx of [-280, 0, 280]) { const fy = Math.min(520, top + 60); box(110, 4, 640, vmat([40, 42, 46], 0.4, 0.6), rx, fy + 3, -280, g); box(104, 0.5, 630, vmat([250, 240, 220], 0.4, 0, [255, 236, 200], 2.6), rx, fy, -280, g);
+        const sp = new T.SpotLight(col3([255, 236, 210]), rx === 0 ? 3.4 : 2.4, 0, 1.15, 0.7, 0); sp.position.set(rx, fy - 2, rx === 0 ? -40 : -260); sp.target.position.set(rx, 0, rx === 0 ? -40 : -260); if (rx === 0) vshadow(sp, fy + 60); g.add(sp, sp.target);
+        for (let z = 0; z >= -560; z -= 95) if (!(rx === 0 && z === 0)) ex.push([rx + (Math.random() - 0.5) * 8, 0, z, 0.86 + Math.random() * 0.22]); }
+      g.add(new T.HemisphereLight(col3([90, 80, 80]), col3([10, 8, 8]), 0.2));
+      return { base: 0, pot: 'fabric', extras: ex, wind: 1.2, wide: [V(-340, 300, 480), V(0, 100, -300), V(220, 230, 400), V(0, 110, -200)], motes: [255, 220, 200], label: 'Warehouse · unit 7' };
+    },
+  };
+  function vclear() { if (!vscene) return; while (vscene.children.length) { const o = vscene.children.pop(); o.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) { const ms = Array.isArray(m.material) ? m.material : [m.material]; ms.forEach(q => { if (q.map) q.map.dispose(); if (q.emissiveMap) q.emissiveMap.dispose(); q.dispose(); }); } if (m.isLight && m.shadow && m.shadow.map) m.shadow.map.dispose(); }); } vscene.background = null; vscene.fog = null; }
+  function visitOpen(host, spec) {
+    if (!VR) {
+      try { VR = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }); } catch (e) { return false; }
+      setupRenderer(VR); VR.setClearColor(0x000000, 1); VR.toneMappingExposure = 1.0;
+      vscene = new T.Scene(); vcam = new T.PerspectiveCamera(40, 1, 2, 9000);
+      const es = new T.Scene(); es.add(new T.Mesh(new T.BoxGeometry(10, 6, 10), new T.MeshBasicMaterial({ color: 0x3a3d40, side: T.BackSide })));
+      const pn = new T.Mesh(new T.PlaneGeometry(5, 3), new T.MeshBasicMaterial({ color: 0xfff4e6, side: T.DoubleSide })); pn.position.y = 2.9; pn.rotation.x = Math.PI / 2; es.add(pn);
+      const pm = new T.PMREMGenerator(VR); venvRT = pm.fromScene(es, 0.03); pm.dispose();
+    }
+    vclear(); vscene.environment = venvRT.texture;
+    const set = SETS[spec.kind] || SETS.closet, P = spec.plants[0];
+    const g = new T.Group(); vscene.add(g);
+    const tall = SIM.potH(P.p) + P.p.height;
+    const L = set(g, tall + (set === SETS.facility ? 80 : 0));
+    const potOf = (kind) => { const o = new T.Group(); o.add(kind === 'clay' ? clayPot(P.p) : potFor(P.p)); o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } }); return o; };
+    const pk = clamp((P.p.height + 25) / 110, 0.5, 1); // small plants get a smaller pot so the plant reads first
+    const place = (grp, x, y, z, s, ry, kind) => { const w = new T.Group(); const pot = potOf(kind || L.pot); pot.scale.multiplyScalar(pk); w.add(pot); grp.position.y = SIM.potH(P.p) * pk + (P.p.mk === 'hydro' ? 1 : -1.5); w.add(grp); w.position.set(x, y, z); w.scale.setScalar(s); w.rotation.y = ry; g.add(w); return w; };
+    const main = build(P.p, P.S, { hi: true });
+    main.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4; m.material.sizeAttenuation = false; } });
+    const mw = place(main, 0, L.base, 0, 1, 0.3);
+    if (L.extras.length) {
+      const lo = build(P.p, P.S, { hi: false }); lo.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } if (m.isPoints) m.visible = false; });
+      L.extras.forEach(([x, y, z, s, kind], i) => place(i ? lo.clone() : lo, x, y, z, s, hash(i, 77) * TAU, kind));
+    }
+    // dust drifting in the light
+    const N = 320, pos = new Float32Array(N * 3); for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 300; pos[i * 3 + 1] = Math.random() * 240; pos[i * 3 + 2] = (Math.random() - 0.5) * 300; }
+    const mg = new T.BufferGeometry(); mg.setAttribute('position', new T.BufferAttribute(pos, 3));
+    const motes = new T.Points(mg, new T.PointsMaterial({ color: col3(L.motes), size: 0.9, transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false })); motes.position.y = L.base; g.add(motes);
+    g.updateMatrixWorld(true); const bb = new T.Box3().setFromObject(mw), bp = new T.Box3().setFromObject(main), c = bb.getCenter(new T.Vector3()), r = Math.max(45, bb.getSize(new T.Vector3()).length() * 0.5);
+    vst = { host, L, g, motes, mw, c, pc: bp.getCenter(new T.Vector3()), r, top: bp.max.y, cur: null, t0: 0, dur: 9000, every: 33, lastR: 0, slow: 0, fans: [] };
+    g.traverse(o => { if (o.userData && o.userData.spin) vst.fans.push(o.userData.spin); });
+    host.appendChild(VR.domElement); VR.domElement.style.cssText = 'width:100%;height:100%;display:block';
+    visitShot('wide');
+    const loop = (t) => { vraf = requestAnimationFrame(loop); if (!vst || t - vst.lastR < vst.every) return; vst.lastR = t; vstep(t); };
+    cancelAnimationFrame(vraf); vraf = requestAnimationFrame(loop);
+    return { label: L.label };
+  }
+  function visitShot(name) {
+    const s = vst; if (!s) return; const { r, top } = s, c = s.pc, Wd = s.L.wide;
+    const orb = (yaw, pitch, dist, ty) => ({ p: V(c.x + Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, c.z + Math.cos(yaw) * Math.cos(pitch) * dist), t: V(c.x, ty, c.z) });
+    const ty = Math.max(lerp(s.c.y, c.y, 0.6), s.L.base + 30);
+    const sh = {
+      wide: [{ p: Wd[0], t: Wd[1] }, { p: Wd[2], t: Wd[3] }],
+      plant: [orb(-0.4, 0.14, r * 2.6, ty), orb(0.3, 0.2, r * 2.3, ty)],
+      close: [orb(0.35, 0.42, r * 1.2, top - r * 0.28), orb(-0.05, 0.3, r * 0.92, top - r * 0.22)],
+      low: [orb(-0.6, 0.04, r * 2.1, ty * 0.9), orb(-0.25, 0.08, r * 1.9, ty)],
+      out: [orb(0.1, 0.3, r * 1.2, top - r * 0.3), { p: Wd[2], t: Wd[3] }],
+    }[name] || null;
+    if (!sh) return;
+    s.cur = sh; s.t0 = performance.now(); s.dur = name === 'out' ? 6000 : 9000;
+  }
+  function vstep(t) {
+    const s = vst, el = VR.domElement, w = s.host.clientWidth || innerWidth, h = s.host.clientHeight || innerHeight;
+    const dpr = s.slow > 2 ? 1 : Math.min(1.6, devicePixelRatio || 1);
+    if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { VR.setPixelRatio(dpr); VR.setSize(w, h, false); vcam.aspect = w / h; vcam.fov = w / h < 0.8 ? 52 : 40; vcam.updateProjectionMatrix(); }
+    const k = clamp((t - s.t0) / s.dur, 0, 1), e = k * k * (3 - 2 * k), [A, B] = s.cur;
+    const pp = A.p.clone().lerp(B.p, e), tt = A.t.clone().lerp(B.t, e);
+    // portrait screens: pull back so the plant still fits the narrow frame
+    if (w / h < 0.8) { const d = pp.clone().sub(tt); pp.copy(tt).addScaledVector(d, 1 + (0.8 - w / h) * 0.9); }
+    pp.x += Math.sin(t * 0.00051) * 1.2; pp.y += Math.sin(t * 0.00073) * 0.8; // a hand-held drift
+    vcam.position.copy(pp); vcam.lookAt(tt);
+    WIND.t.value = t / 1000; WIND.amp.value = s.L.wind;
+    s.motes.rotation.y = t * 0.00002; s.motes.position.x = Math.sin(t * 0.00009) * 10;
+    for (const f of s.fans) f.rotation.z = t * 0.012;
+    const t0 = performance.now(); VR.render(vscene, vcam); const dt = performance.now() - t0;
+    if (dt > 28) { s.slow++; s.every = 50; } else if (s.slow > 0 && dt < 10) s.slow = Math.max(0, s.slow - 0.05);
+  }
+  function visitClose() { cancelAnimationFrame(vraf); vst = null; if (VR && VR.domElement.parentNode) VR.domElement.parentNode.removeChild(VR.domElement); vclear(); }
+
+  window.PLANT3D = { ok: true, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
