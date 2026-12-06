@@ -193,7 +193,7 @@
   function newRoom() {
     const g = SIM.newGame();
     g.money = 1500; g.cells.forEach(c => { c.dim = 50; c.height = 170; });
-    g.opt = { autopause: true, welcomed: false };
+    g.opt = { autopause: true, welcomed: false, live: true };
     g.C = SIM.cap(g); g.hour = 5; SIM.step(g); g.log = []; g.kwh = 0; /* settle the room so day 1 opens at 06:00 with live readings */
     g.log = [{ h: g.hour, text: 'Day 1. An empty 4 × 4 ft tent split into 4 light-sealed sites, each with its own 100 W quantum board, plus a 4" exhaust fan, a clip fan and a loupe. Tap + to plant.', level: 'info' }];
     return g;
@@ -1057,7 +1057,7 @@
       ${slider('sndvol', 'Master volume', 'Sound starts after your first tap', vol)}
       ${slider('musvol', 'Music volume', 'Relative to the master volume', mv)}</div>
       <div class="ssec"><h4>Gameplay</h4></div>
-      <div class="list">${tog('autopause', 'Pause when a plant needs me', 'Stops time on new problems, dry pots, or a crop that\'s ready')}
+      <div class="list">${tog('live', 'Real-time clock', 'Time keeps running while the app is closed. Forget your plants and they suffer')}${tog('remind', 'Care reminders', 'A notification before a plant needs water or help')}${tog('autopause', 'Pause when a plant needs me', 'Stops time on new problems, dry pots, or a crop that\'s ready')}
       <button class="lrow" data-info="welcome"><span class="ltx"><b>Mode: ${guided() ? 'Guided' : 'Grower'}</b><small>${guided() ? 'Ideal ranges and recommendations shown' : 'Ranges hidden; your notebook fills in by trial and error'}. Set when you start a new room.</small></span><span class="chev">›</span></button></div>
       <div class="ssec"><h4>Help</h4></div>
       <div class="list">${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
@@ -2283,7 +2283,7 @@
     if (d.supp) { G.supp[d.supp] = !G.supp[d.supp]; G.C = SIM.cap(G); b.classList.toggle('on', !!G.supp[d.supp]); return; }
     if (d.mode) { G.opt.mode = d.mode; renderSheet(true); return; }
     if (d.settings) { openSettings(); return; }
-    if (d.opt) { G.opt[d.opt] = !G.opt[d.opt]; b.classList.toggle('on', d.inv ? !G.opt[d.opt] : !!G.opt[d.opt]); if (/^no(fx|amb|mus)$/.test(d.opt)) applySound(); return; }
+    if (d.opt) { G.opt[d.opt] = !G.opt[d.opt]; b.classList.toggle('on', d.inv ? !G.opt[d.opt] : !!G.opt[d.opt]); if (/^no(fx|amb|mus)$/.test(d.opt)) applySound(); if (d.opt === 'live') { MAIN.opt.live = G.opt.live; MAIN.liveAt = Date.now(); } if (d.opt === 'remind') MAIN.opt.remind = G.opt.remind; if (d.opt === 'remind' && G.opt.remind) enableRemind().then(ok => { if (!ok) { G.opt.remind = false; b.classList.remove('on'); } }); save(); return; }
     if (d.uselight) { if (hangLight(focus, d.uselight)) { snd('light'); toast(`Hung over site ${focus + 1}.`); } closeSheet(); view(); return; }
     if (d.tent) {
       const T = byId(EQUIPMENT.tents, d.tent);
@@ -2405,7 +2405,7 @@
     knownAlerts = new Set(alertsNow().map(a => a[0]));
     snd('open'); view(); save(); morningReport(s0, stop);
   }
-  function morningReport(s0, stop) {
+  function morningReport(s0, stop, away) {
     const hh = MAIN.hour % 24, hrs = `${String(hh).padStart(2, '0')}:00`;
     const logs = []; [MAIN].concat(MAIN.garden ? [MAIN.garden] : []).forEach((w, i) => { for (const e of w.log || []) { if (e === s0.logs[i]) break; if (e.level === 'bad' || e.level === 'warn' || e.level === 'good') logs.push(e); } });
     const rows = s0.plants.map(o => { const p = o.w.plants.find(q => q.id === o.id); if (!p) return ''; const S = SIM.species(p.sp), wf = p.mk === 'hydro' ? 1 : p.rz.water / p.rz.cap, dh = p.height - o.h, dhp = p.health - o.hp;
@@ -2414,10 +2414,73 @@
       return `<div class="mrow ${p.health <= 0 ? 'dead' : issues.length ? 'warn' : ''}"><span class="mw"><i style="height:${Math.round(wf * 100)}%" class="${wf < 0.3 ? 'low' : ''}"></i></span><span class="ltx"><b>${esc(shortName(S))} <em>${o.where}</em></b><small>${esc(bits)}</small>${issues.length ? `<small class="miss">${esc(issues.join(' · '))}</small>` : ''}</span><span class="mhp ${p.health < 70 ? 'bad' : ''}">${fmt(p.health)}%</span></div>`; }).join('');
     const thirsty = MAIN.plants.some(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.5), gthirsty = MAIN.garden && MAIN.garden.plants.some(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.5);
     const dm = Math.round(MAIN.money - s0.money);
-    openSheet(Object.assign(() => `<div class="shd"><b>${stop ? 'Woken early' : 'Good morning'}</b><small>Day ${day(MAIN.hour)} · ${hrs}${dm ? ` · ${dm > 0 ? '+' : ''}${money(dm)}` : ''}</small></div>
+    openSheet(Object.assign(() => `<div class="shd"><b>${away ? 'While you were away' : stop ? 'Woken early' : 'Good morning'}</b><small>${away ? (away >= 48 ? Math.round(away / 24) + ' days' : away + ' h') + ' · ' : ''}Day ${day(MAIN.hour)} · ${hrs}${dm ? ` · ${dm > 0 ? '+' : ''}${money(dm)}` : ''}</small></div>
       ${stop ? `<div class="mstop">${ic('info')}<span>${esc(stop[1])}</span></div>` : ''}<div class="mlist">${rows}</div>
       ${logs.length ? `<div class="mlog">${logs.slice(0, 4).map(e => `<p class="${e.level}">${esc(e.text)}</p>`).join('')}</div>` : ''}
       <div class="row mact">${thirsty ? `<button class="btn" data-mwater="t">${ic('drop')} Water and feed tent</button>` : ''}${gthirsty ? `<button class="btn" data-mwater="g">${ic('drop')} Water and feed garden</button>` : ''}<button class="btn pri" data-next="1">${ic('sun')} Next morning</button></div>`, { live: true }));
+  }
+
+  /* ---------- live clock: time keeps running while the app is closed, like a real grow ---------- */
+  const LIVE_CAP_H = 24 * 30;
+  const liveOn = () => !!(MAIN && MAIN.opt && MAIN.opt.live && MAIN.opt.welcomed && !story());
+  function stepOnce() {
+    for (const p of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (p.lastFeed && p.lastFeed.tank) Object.assign(p.lastFeed, recipeOf(p));
+    SIM.step(MAIN); if (G.hour % 6 === 0) observe(); trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
+  }
+  let liveBusy = false;
+  function catchUp() {
+    if (!MAIN || liveBusy) return;
+    const now = Date.now();
+    if (!liveOn() || !MAIN.liveAt) { MAIN.liveAt = now; return; }
+    const gap = (now - MAIN.liveAt) / 3.6e6, hrs = Math.min(LIVE_CAP_H, Math.floor(gap));
+    if (hrs < 1) { acc += Math.max(0, gap); MAIN.liveAt = now; return; }
+    liveBusy = true; const s0 = mSnap(), g0 = G;
+    try { for (let i = 0; i < hrs; i++) stepOnce(); } finally { G = g0; liveBusy = false; }
+    acc += hrs >= LIVE_CAP_H ? 0 : gap - hrs; MAIN.liveAt = now;
+    knownAlerts = new Set(alertsNow().map(a => a[0]));
+    save(); view();
+    if (hrs >= 3 && !(window.CINE && CINE.busy())) morningReport(s0, null, hrs);
+  }
+  // keep the clock in step with real time while the app is open (speed buttons still run it faster)
+  function liveTick(dt) { if (!liveOn() || liveBusy) return; if (Date.now() - (MAIN.liveAt || 0) > 120000) { catchUp(); return; } if (speed === 0) acc += dt / 3600; MAIN.liveAt = Date.now(); }
+
+  /* ---------- care reminders: look ahead in a copy of the game and remind before trouble ---------- */
+  function forecastCare() {
+    if (!MAIN || !MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : []).some(p => p.health > 0)) return null;
+    let W; try { W = JSON.parse(JSON.stringify(MAIN)); if (W.garden && window.GARDEN && GARDEN.link) GARDEN.link(W); } catch (e) { return null; }
+    const all = () => W.plants.concat(W.garden ? W.garden.plants : []);
+    const bad0 = new Set(); all().forEach(p => SIM.diagnose(W.garden && W.garden.plants.includes(p) ? W.garden : W, p).forEach(d => { if (d.lvl === 'bad') bad0.add(p.id + d.title); }));
+    const g0 = G; let hit = null;
+    try {
+      G = W;
+      for (let h = 1; h <= 48 && !hit; h++) {
+        SIM.step(W);
+        for (const p of all()) { if (p.health <= 0) continue; const w = W.garden && W.garden.plants.includes(p) ? W.garden : W, S = SIM.species(p.sp), nm = shortName(S);
+          if (p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.2) { hit = { h, title: `${nm} needs water`, body: `The ${w.outdoor ? 'garden' : 'tent'} pot is nearly dry. Water it soon or it will wilt.` }; break; }
+          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open Grow Room and check on it.' }; break; }
+          const hv = SIM.harvestInfo(w, p); if (hv.can && !hv.dead) { hit = { h, title: `${nm} is ready to harvest`, body: 'Harvest it at its peak.' }; break; } }
+      }
+    } catch (e) { hit = null; } finally { G = g0; }
+    return hit;
+  }
+  let remindT = 0;
+  async function scheduleCare() {
+    clearTimeout(remindT);
+    if (!MAIN || !MAIN.opt.remind || !('Notification' in window) || Notification.permission !== 'granted' || !liveOn()) return;
+    const f = forecastCare(), rem = f ? { at: Date.now() + Math.max(0.25, f.h - 1) * 3.6e6, title: f.title, body: f.body } : null;
+    try { const c = await caches.open('growroom-remind'); if (rem) await c.put('remind.json', new Response(JSON.stringify(rem))); else await c.delete('remind.json'); } catch (e) { }
+    if (rem) remindT = setTimeout(() => showCare(rem), rem.at - Date.now()); // fires if the browser keeps the app alive in the background
+  }
+  async function showCare(rem) {
+    if (!document.hidden) return;
+    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/icon-192.png' }); } catch (e2) { } }
+  }
+  async function enableRemind() {
+    if (!('Notification' in window)) { toast('This browser cannot show notifications.', 'bad'); return false; }
+    let p = Notification.permission; if (p === 'default') { try { p = await Notification.requestPermission(); } catch (e) { } }
+    if (p !== 'granted') { toast('Notifications are blocked. Allow them for this site in your browser settings.', 'bad'); return false; }
+    try { const reg = await navigator.serviceWorker.ready; if (reg.periodicSync) { const st = await navigator.permissions.query({ name: 'periodic-background-sync' }); if (st.state === 'granted') await reg.periodicSync.register('care', { minInterval: 3 * 3.6e6 }); } } catch (e) { }
+    toast('Care reminders on.', 'good'); return true;
   }
 
   /* ---------- loop ---------- */
@@ -2436,7 +2499,8 @@
   function frame(now) {
     const rawDt = (now - last) / 1000;
     const dt = Math.min(0.25, rawDt); last = now; if (!visitOn) autoGfx(rawDt);
-    if (speed > 0) {
+    liveTick(dt);
+    if (speed > 0 || acc >= 1) {
       acc += dt * speed;
       let n = 0;
       if (acc >= 1) for (const p of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (p.lastFeed && p.lastFeed.tank) Object.assign(p.lastFeed, recipeOf(p));
@@ -2474,9 +2538,11 @@
     { const sp = document.getElementById('splash'); if (sp) { setTimeout(() => sp.classList.add('off'), 350); setTimeout(() => sp.remove(), 900); } }
     if (loaded && G.opt.welcomed && window.ORDERS && !story()) { const d = ORDERS.daily(MAIN); if (d) { queueFx(() => celebrate({ kind: 'daily', title: `Day ${d.streak} streak`, sub: `+${money(d.cash)} · +${d.xp} XP. Come back tomorrow for more${d.day7 === 7 ? '' : `; day 7 pays ${money(500)}`}.`, extra: `<div class="dtrack">${[50, 75, 100, 150, 200, 250, 500].map((c, i) => `<span class="${i < d.day7 ? 'on' : ''}"><b>${i + 1}</b><small>$${c}</small></span>`).join('')}</div>`, btn: 'Collect' })); gainXP(d.xp); } }
     if (!loaded || !G.opt.welcomed) info('welcome');
-    else toast(`Welcome back. Your room was paused at day ${day(G.hour)} while you were away. Press play to continue.`);
+    else if (!liveOn()) toast(`Welcome back. Your room was paused at day ${day(G.hour)} while you were away. Press play to continue.`);
+    if (MAIN.opt.live === undefined) { MAIN.opt.live = true; MAIN.liveAt = Date.now(); } // real-time clock is on by default from v0.32
+    catchUp();
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); scheduleCare(); } else { clearTimeout(remindT); catchUp(); } });
   window.addEventListener('pagehide', save);
   window.claude?.hot?.snapshot?.(() => G);
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? null);
@@ -2489,5 +2555,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, visit: friendVisit, consult, visitSheet, friendPlant, nextMorning };
+  window.GAME = { get: () => MAIN, info, visit: friendVisit, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare };
 }
