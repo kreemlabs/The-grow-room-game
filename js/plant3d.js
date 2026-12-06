@@ -156,7 +156,7 @@
     b.save(); b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; vein(b, '#6a6a6a', '#888888', Math.max(2.4, Wd * 0.06), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore();
     const map = new T.CanvasTexture(cv); map.encoding = T.sRGBEncoding; map.anisotropy = HI ? 8 : 4;
     const bump = new T.CanvasTexture(bv);
-    const mat = new T.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: HI ? 0.35 : 0.55, alphaTest: 0.45, alphaToCoverage: true, side: T.DoubleSide, roughness: gloss ? 0.56 : 0.78, metalness: 0, vertexColors: true });
+    const mat = new T.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: HI ? 0.35 : 0.55, alphaTest: 0.45, side: T.DoubleSide, roughness: gloss ? 0.56 : 0.78, metalness: 0, vertexColors: true });
     const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map, alphaTest: 0.45, side: T.DoubleSide });
     t = { key, mat, depth, aspect: S.a * 2.25, used: performance.now() };
     texCache.set(key, t);
@@ -1442,7 +1442,7 @@
     for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i); sp.setZ(i, (hash(Math.round(x * 3) + 500, Math.round(y * 3) + 500) - 0.5) * 0.5 + 0.4 * Math.sin(x * 0.4) * Math.cos(y * 0.5)); }
     sgeo.computeVertexNormals();
     const soilM = new T.Mesh(sgeo, new T.MeshStandardMaterial({ map: st, roughness: 0.97, metalness: 0, color: col3([150, 150, 150]) }));
-    soilM.rotation.x = -Math.PI / 2; soilM.position.y = -2.2; soilM.receiveShadow = true; grp.add(soilM);
+    soilM.rotation.x = -Math.PI / 2; soilM.position.y = -1.4; soilM.receiveShadow = true; grp.add(soilM);
     const floor = new T.Mesh(new T.CircleGeometry(260, 64), new T.MeshLambertMaterial({ color: col3([16, 17, 19]) }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -potH; floor.receiveShadow = true; if (!noFloor) grp.add(floor);
     return grp;
@@ -1453,7 +1453,7 @@
       setupRenderer(IR); IR.setClearColor(0x0b0d0f, 1);
       iscene = new T.Scene(); iscene.fog = new T.Fog(0x0b0d0f, 250, 700);
       ilights = rig(iscene);
-      icam = new T.PerspectiveCamera(35, 1, 1, 3000);
+      icam = new T.PerspectiveCamera(35, 1, 0.5, 1500);
     }
     host.appendChild(IR.domElement);
     IR.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
@@ -1468,7 +1468,7 @@
     const { p, S } = state;
     if (igrp) { iscene.remove(igrp); disposeGroup(igrp); }
     if (ipot) { iscene.remove(ipot); }
-    igrp = build(p, S, { hi: true, inspect: true }); iscene.add(igrp);
+    igrp = build(p, S, { hi: true, inspect: true }); igrp.position.y = -1.7; iscene.add(igrp); // stem base sits just under the soil surface
     ipot = potMesh(p); iscene.add(ipot);
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(10, bb.getSize(new T.Vector3()).length() * 0.5);
     ilights.aim(c, r * 1.2);
@@ -1482,7 +1482,7 @@
     const cp = Math.cos(s.pitch);
     icam.position.set(s.target.x + Math.sin(s.yaw) * cp * s.dist, s.target.y + Math.sin(s.pitch) * s.dist, s.target.z + Math.cos(s.yaw) * cp * s.dist);
     icam.lookAt(s.target);
-    const nr = s.dist < 70 ? Math.max(1, s.dist * 0.45) : 1; if (icam.near !== nr) { icam.near = nr; icam.updateProjectionMatrix(); } // close up, leaves in front of the bud are cut away
+    const nr = clamp(s.dist * 0.04, 0.4, 2); if (Math.abs(icam.near - nr) > 0.05) { icam.near = nr; icam.updateProjectionMatrix(); } // keep the near plane tiny so nothing in front of the camera gets sliced away
     WIND.t.value = performance.now() / 1000; WIND.amp.value = 1;
     IR.render(iscene, icam);
   }
@@ -1621,7 +1621,7 @@
   function fixtureMesh(c, on, cellW, parent, x, z, ceilY, oy) {
     const L = SIM.lightModel(c); if (!L) return null;
     const y = Math.min(c.height + (oy || 0), ceilY - 8), pro = L.tier === 'Pro', spec = L.spectrum, glow = on ? clamp(c.dim / 100, 0.05, 1) : 0;
-    const emi = new T.MeshStandardMaterial({ color: col3([238, 232, 222]), emissive: col3(mix(spec, [255, 255, 255], 0.45)), emissiveIntensity: on ? 0.6 + glow * 2.4 : 0, roughness: 0.4 });
+    const emi = new T.MeshStandardMaterial({ color: col3([238, 232, 222]), map: L.kind === 'bars' || L.kind === 'board' ? ledTex() : null, emissive: col3(mix(spec, [255, 255, 255], 0.45)), emissiveMap: L.kind === 'bars' || L.kind === 'board' ? ledTex() : null, emissiveIntensity: on ? 0.6 + glow * 2.4 : 0, roughness: 0.4 });
     const grp = new T.Group(); grp.position.set(x, y, z); parent.add(grp);
     let fw = Math.min(cellW * 0.86, L.kind === 'bars' ? (pro ? 100 + Math.min(30, (L.watts - 600) * 0.04) : L.watts > 400 ? 105 : 88) : L.kind === 'tubes' ? 95 : L.kind === 'board' ? 46 + L.watts * 0.12 : 60), fd = fw * (L.kind === 'tubes' ? 0.5 : L.kind === 'hood' ? 0.7 : 0.9);
     if (L.kind === 'bars') {
@@ -1629,11 +1629,12 @@
       box(fw, 2.2, 3, darkMat, 0, 3, -fd / 2 + 1.5, grp); box(fw, 2.2, 3, darkMat, 0, 3, fd / 2 - 1.5, grp);
       for (let i = 0; i < n; i++) { const bx = -fw / 2 + (i + 0.5) * fw / n; box(bw, 2.4, fd, barM, bx, 1.2, 0, grp); box(bw * 0.7, 0.4, fd * 0.96, emi, bx, -0.1, 0, grp); for (let k = 0; k < 6; k++) box(bw * 0.9, 0.5, 0.25, darkMat, bx, 2.6, -fd / 2 + (k + 0.5) * fd / 6, grp); }
       if (pro) { box(fw * 0.5, 6, 14, whiteMat, 0, 7, 0, grp); box(fw * 0.42, 0.8, 0.6, new T.MeshBasicMaterial({ color: on ? 0x3cf0c8 : 0x224a44 }), 0, 7, 7.4, grp); for (const e of [-1, 1]) box(fw, 1.4, 1.4, new T.MeshBasicMaterial({ color: on ? 0x3cf0c8 : 0x1c3a36 }), 0, 2.6, e * (fd / 2 + 1), grp); }
-      else box(22, 5, 12, blackMat, 0, 6.5, 0, grp);
+      else lightDriver(grp, 0, 6.5, 0, 22, 12);
     } else if (L.kind === 'board') {
       box(fw, 2, fd, alMat, 0, 1, 0, grp); box(fw * 0.96, 0.3, fd * 0.96, emi, 0, -0.05, 0, grp);
       for (let k = 0; k < 9; k++) box(fw * 0.98, 1.4, 0.4, darkMat, 0, 2.6, -fd / 2 + (k + 0.5) * fd / 9, grp);
-      box(18, 5, 9, blackMat, 0, 5, 0, grp);
+      lightDriver(grp, 0, 5.5, 0, 18, 10);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(0.9, 0.9, 1.2, alMat, sx * fw * 0.44, 2.2, sz * fd * 0.44, grp, 8);
     } else if (L.kind === 'hood') {
       const h = new T.Mesh(new T.CylinderGeometry(fw * 0.22, fw * 0.5, 14, 4, 1, true), new T.MeshStandardMaterial({ color: col3([210, 214, 218]), metalness: 0.9, roughness: 0.25, side: T.DoubleSide })); h.rotation.y = Math.PI / 4; h.position.y = 4; h.scale.z = 0.75; h.castShadow = true; grp.add(h);
       const bulb = cyl(2.2, 2.2, fw * 0.55, emi, 0, 2, 0, grp, 12, 0, Math.PI / 2); bulb.castShadow = false;
@@ -1642,6 +1643,8 @@
       box(fw, 3, fd, whiteMat, 0, 2, 0, grp);
       for (let k = 0; k < 4; k++) { const t = cyl(1.1, 1.1, fw * 0.94, emi, 0, -0.2, -fd / 2 + (k + 0.5) * fd / 4, grp, 10, 0, Math.PI / 2); t.castShadow = false; }
     }
+    // power cord looping from the driver to the tent pole
+    cable(parent, [V(x + 8, y + 7, z + 2), V(x + 20, y + 14, z + 6), V(x + cellW * 0.42, ceilY - 6, z + 10)], 0.35);
     // ratchet hangers up to the crossbar
     for (const sx of [-1, 1]) {
       const a = V(x + sx * fw * 0.32, y + 7, z), b = V(x + sx * fw * 0.24, ceilY - 2, z);
@@ -1657,6 +1660,76 @@
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     return g;
   }
+  /* ---------- gear details ---------- */
+  const gtxC = {};
+  function gearLabel(a, b, bg, fg) { const k = a + b + bg + fg; return gtxC[k] || (gtxC[k] = canvasTex(256, (g, N) => { g.fillStyle = bg; g.fillRect(0, 0, N, N); g.fillStyle = fg; g.font = '700 46px sans-serif'; g.textAlign = 'center'; g.fillText(a, N / 2, N * 0.45); g.font = '600 22px sans-serif'; g.fillText(b, N / 2, N * 0.66); g.fillRect(N * 0.2, N * 0.74, N * 0.6, 3); }, [1, 1])); }
+  function ledTex() { return gtxC.led || (gtxC.led = canvasTex(128, (g, N) => { g.fillStyle = '#d8d4cc'; g.fillRect(0, 0, N, N); for (let y = 4; y < N; y += 8) for (let x = 4; x < N; x += 8) { g.fillStyle = (x + y) % 24 === 0 ? '#ffd9b0' : '#fff8ec'; g.beginPath(); g.arc(x, y, 2.4, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.25)'; g.stroke(); } }, [3, 3])); }
+  function slatTex(col, dark) { const k = 'slat' + col + dark; return gtxC[k] || (gtxC[k] = canvasTex(128, (g, N) => { g.fillStyle = col; g.fillRect(0, 0, N, N); for (let y = 0; y < N; y += 8) { g.fillStyle = dark; g.fillRect(4, y + 2, N - 8, 3.5); } }, [1, 1])); }
+  function lcdTex(txt, col) { const k = 'lcd' + txt + col; return gtxC[k] || (gtxC[k] = canvasTex(128, (g, N) => { g.fillStyle = '#0a0d0e'; g.fillRect(0, 0, N, N); g.fillStyle = col; g.font = '700 54px monospace'; g.textAlign = 'center'; g.fillText(txt, N / 2, N * 0.62); }, [1, 1])); }
+  function cable(parent, pts, r) { const c = new T.CatmullRomCurve3(pts), m = new T.Mesh(new T.TubeGeometry(c, 40, r || 0.45, 6, false), blackMat); m.castShadow = true; parent.add(m); return m; }
+  function lightDriver(grp, x, y, z, w, dd) { // finned driver box with a label and a dimmer knob
+    box(w, 4, dd, blackMat, x, y, z, grp);
+    for (let k = 0; k < 7; k++) box(w * 0.94, 2.4, 0.5, darkMat, x, y + 3, z - dd / 2 + (k + 0.5) * dd / 7, grp);
+    const lb = new T.Mesh(new T.PlaneGeometry(w * 0.5, 2.6), new T.MeshStandardMaterial({ map: gearLabel('DRIVER', 'DIMMABLE 0-10V', '#d8d8d4', '#111'), roughness: 0.6 })); lb.position.set(x, y, z + dd / 2 + 0.05); grp.add(lb);
+    cyl(1.3, 1.3, 1.6, alMat, x + w / 2 - 3, y, z + dd / 2 + 0.6, grp, 12, Math.PI / 2);
+  }
+  function gearDehum(grp, x, z) {
+    const g = new T.Group(); g.position.set(x, 0, z); grp.add(g); const W = 26, H = 44, D = 22;
+    box(W, H - 4, D, whiteMat, 0, (H - 4) / 2 + 2, 0, g); box(W - 2, 3, D - 2, whiteMat, 0, H - 0.5, 0, g);
+    const gr = new T.Mesh(new T.PlaneGeometry(W - 6, 12), new T.MeshStandardMaterial({ map: slatTex('#e6e6e2', '#3a3c3e'), roughness: 0.5 })); gr.position.set(0, H - 9, D / 2 + 0.05); g.add(gr);
+    const lcd = new T.Mesh(new T.PlaneGeometry(8, 4.5), new T.MeshBasicMaterial({ map: lcdTex('55%', '#3cf0c8') })); lcd.position.set(-4, H - 19, D / 2 + 0.06); g.add(lcd);
+    for (let i = 0; i < 3; i++) { const b = new T.Mesh(new T.CircleGeometry(1, 12), new T.MeshStandardMaterial({ color: col3([60, 64, 68]) })); b.position.set(4 + i * 3, H - 19, D / 2 + 0.06); g.add(b); }
+    const tank = new T.Mesh(new T.PlaneGeometry(W - 8, 12), new T.MeshStandardMaterial({ color: col3([150, 190, 210]), transparent: true, opacity: 0.55, roughness: 0.1 })); tank.position.set(0, 10, D / 2 + 0.06); g.add(tank);
+    box(10, 1.6, 1.2, darkMat, 0, 17.5, D / 2 + 0.4, g);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(1.6, 1.6, 2, blackMat, sx * (W / 2 - 3), 1, sz * (D / 2 - 3), g, 10);
+  }
+  function gearHum(grp, x, z) {
+    const g = new T.Group(); g.position.set(x, 0, z); grp.add(g);
+    cyl(8, 9, 10, whiteMat, 0, 5, 0, g, 28);
+    const tank = cyl(7.6, 7.8, 14, new T.MeshStandardMaterial({ color: col3([140, 200, 230]), transparent: true, opacity: 0.45, roughness: 0.05 }), 0, 17, 0, g, 28); tank.castShadow = false;
+    cyl(7, 7.6, 2, whiteMat, 0, 25, 0, g, 28); cyl(2.4, 3, 4, whiteMat, 2, 28, 0, g, 16);
+    const lcd = new T.Mesh(new T.PlaneGeometry(5, 2.6), new T.MeshBasicMaterial({ map: lcdTex('62', '#7fd8ff') })); lcd.position.set(0, 6, 8.95); g.add(lcd);
+    const mist = new T.MeshStandardMaterial({ color: col3([255, 255, 255]), transparent: true, opacity: 0.18, depthWrite: false, roughness: 1 });
+    for (let i = 0; i < 5; i++) { const m = new T.Mesh(new T.SphereGeometry(2.5 + i * 1.6, 10, 8), mist); m.position.set(2 + i * 0.8, 32 + i * 4, i * 0.6); m.castShadow = false; g.add(m); }
+  }
+  function gearHeater(grp, x, z) {
+    const g = new T.Group(); g.position.set(x, 0, z); grp.add(g); const n = 7;
+    const fm = new T.MeshStandardMaterial({ color: col3([232, 232, 228]), roughness: 0.35, metalness: 0.2 });
+    for (let k = 0; k < n; k++) { const fx = -12 + k * 4; box(3, 22, 9, fm, fx, 15, 0, g); cyl(1.5, 1.5, 9, fm, fx, 26, 0, g, 10, Math.PI / 2); cyl(1.5, 1.5, 9, fm, fx, 4, 0, g, 10, Math.PI / 2); }
+    box(n * 4, 4, 9.5, fm, 3 + n * 2 - 14, 16, 0, g).scale.set(0.12, 1, 1);
+    box(6, 10, 9.4, darkMat, 16, 15, 0, g); cyl(1.4, 1.4, 1, alMat, 16, 18, 5, g, 12, Math.PI / 2); cyl(1.4, 1.4, 1, alMat, 16, 13, 5, g, 12, Math.PI / 2);
+    const lamp = new T.Mesh(new T.SphereGeometry(0.7, 8, 6), new T.MeshBasicMaterial({ color: 0xff6a3a })); lamp.position.set(16, 9.5, 4.9); g.add(lamp);
+    for (const sx of [-10, 10]) { box(2, 2, 14, blackMat, sx, 1, 0, g); for (const sz of [-6, 6]) cyl(1.2, 1.2, 1.4, blackMat, sx, 0.7, sz, g, 8); }
+  }
+  function gearCO2(grp, x, z, h) {
+    const g = new T.Group(); g.position.set(x, 0, z); grp.add(g);
+    const tm = new T.MeshStandardMaterial({ color: col3([52, 92, 70]), metalness: 0.6, roughness: 0.35 });
+    cyl(7, 7, 54, tm, 0, 27, 0, g, 24); const dome = new T.Mesh(new T.SphereGeometry(7, 24, 12, 0, TAU, 0, Math.PI / 2), tm); dome.position.y = 54; g.add(dome);
+    const lb = new T.Mesh(new T.CylinderGeometry(7.05, 7.05, 10, 24, 1, true, -0.7, 1.4), new T.MeshStandardMaterial({ map: gearLabel('CO2', 'FOOD GRADE · 20 LB', '#f2f2ee', '#1b1d1f'), roughness: 0.6 })); lb.rotation.y = Math.PI; lb.position.y = 34; g.add(lb);
+    cyl(2, 2, 4, alMat, 0, 63, 0, g, 12); box(4, 4, 4, LMb(), 0, 67, 0, g);
+    for (const sx of [-1, 1]) { cyl(2.6, 2.6, 1.6, alMat, sx * 4, 68, 1, g, 18, Math.PI / 2); const face = new T.Mesh(new T.CircleGeometry(2.1, 18), new T.MeshBasicMaterial({ color: 0xf4f4ee })); face.position.set(sx * 4, 68, 1.85); g.add(face); rod(V(sx * 4, 68, 1.9), V(sx * 4 + 1.2, 69, 1.9), 0.12, blackMat, g); }
+    box(3, 5, 3, blackMat, 0, 72, 0, g);
+    cable(g, [V(0, 74, 0), V(4, 90, 4), V(10, h - 30, 6), V(18, h - 14, 10)], 0.5);
+  }
+  function LMb() { return gtxC.brassM || (gtxC.brassM = new T.MeshStandardMaterial({ color: col3([200, 160, 80]), metalness: 1, roughness: 0.3 })); }
+  function gearAC(grp, x, z, d) {
+    const g = new T.Group(); g.position.set(x, 0, z); grp.add(g); const W = 26, H = 62, D = 26;
+    box(W, H, D, whiteMat, 0, H / 2 + 2, 0, g);
+    const top = new T.Mesh(new T.PlaneGeometry(W - 6, D - 8), new T.MeshStandardMaterial({ map: slatTex('#e8e8e4', '#4a4c4e'), roughness: 0.5 })); top.rotation.x = -Math.PI / 2; top.position.set(0, H + 2.06, 0); g.add(top);
+    const lcd = new T.Mesh(new T.PlaneGeometry(9, 4.5), new T.MeshBasicMaterial({ map: lcdTex('22°', '#7fd8ff') })); lcd.position.set(0, H - 8, D / 2 + 0.06); g.add(lcd);
+    const gr = new T.Mesh(new T.PlaneGeometry(W - 6, 24), new T.MeshStandardMaterial({ map: slatTex('#dedfdb', '#9a9c9e'), roughness: 0.6 })); gr.position.set(0, 22, D / 2 + 0.06); g.add(gr);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(1.8, 1.8, 2, blackMat, sx * (W / 2 - 3), 1, sz * (D / 2 - 3), g, 10);
+    ductCurve([V(0, 30, -D / 2), V(0, 34, -D / 2 - 4), V(4, 60, -D / 2 - 2), V(10, H + 20, -D / 2 + 1)], 5, g);
+  }
+  function powerStrip(grp, x, z, w) { // timer and power strip on the tent floor, front right
+    const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = Math.PI / 2; grp.add(g);
+    box(30, 3, 7, whiteMat, 0, 1.5, 0, g);
+    for (let i = 0; i < 5; i++) { const so = new T.Mesh(new T.PlaneGeometry(3.2, 3.2), new T.MeshStandardMaterial({ color: col3([40, 42, 44]) })); so.rotation.x = -Math.PI / 2; so.position.set(-11 + i * 5, 3.05, 0); g.add(so); }
+    const sw = new T.Mesh(new T.PlaneGeometry(2.6, 2), new T.MeshBasicMaterial({ color: 0xff4a3a })); sw.rotation.x = -Math.PI / 2; sw.position.set(13, 3.06, 0); g.add(sw);
+    box(9, 9, 6, whiteMat, -9, 7, 0, g); const dial = new T.Mesh(new T.CircleGeometry(3.4, 24), new T.MeshStandardMaterial({ map: lcdTex('24h', '#ffbe5a') })); dial.position.set(-9, 7.5, 3.05); g.add(dial);
+    cable(g, [V(15, 1, 0), V(24, 0.6, 4), V(40, 0.6, -10)], 0.5);
+  }
+  function canvasMat0() { return gtxC.cvm || (gtxC.cvm = new T.MeshStandardMaterial({ color: col3([20, 21, 22]), roughness: 0.92 })); }
   function buildStatic(G, view, Tn, opt) {
     opt = opt || {}; let grp;
     if (opt.parent) { grp = new T.Group(); grp.position.x = opt.x || 0; opt.parent.add(grp); }
@@ -1684,6 +1757,10 @@
     const sideWall = new T.Mesh(new T.PlaneGeometry(1600, 600), new T.MeshStandardMaterial({ color: col3([34, 36, 39]), roughness: 0.92 })); sideWall.position.set(-w / 2 - 90, 300, 0); sideWall.rotation.y = Math.PI / 2; sideWall.receiveShadow = true; grp.add(sideWall);
     const skirt = box(1600, 10, 1.5, new T.MeshStandardMaterial({ color: col3([70, 72, 74]), roughness: 0.6 }), 0, 5, -d / 2 - 69, grp); skirt.castShadow = false;
     }
+    // zips down the door edges, a vent sock on the side, a hygrometer clipped to the front pole
+    for (const sx of [-1, 1]) box(0.8, h - 10, 0.6, new T.MeshStandardMaterial({ color: col3([90, 92, 94]), metalness: 0.6, roughness: 0.4 }), sx * (w / 2 + 0.2), h / 2, d / 2 + 2.2, grp);
+    { const sock = cyl(9, 9, 10, canvasMat0(), -w / 2 - 6, h * 0.25, -d * 0.2, grp, 20, 0, Math.PI / 2); const tie = new T.Mesh(new T.TorusGeometry(6, 0.6, 6, 20), blackMat); tie.rotation.y = Math.PI / 2; tie.position.set(-w / 2 - 10, h * 0.25, -d * 0.2); grp.add(tie); }
+    { const hy = new T.Group(); hy.position.set(-w / 2 + 6, h * 0.55, d / 2 - 4); grp.add(hy); box(7, 8, 2, whiteMat, 0, 0, 0, hy); const sc = new T.Mesh(new T.PlaneGeometry(5.6, 4.6), new T.MeshBasicMaterial({ map: lcdTex('24.1°', '#c8f0ff') })); sc.position.set(0, 0.6, 1.05); hy.add(sc); }
     // open front: black canvas edges and the rolled-up door
     const canvasMat = new T.MeshStandardMaterial({ color: col3([20, 21, 22]), roughness: 0.92 });
     box(6, h, 2, canvasMat, -w / 2 - 2, h / 2, d / 2 + 1, grp); box(6, h, 2, canvasMat, w / 2 + 2, h / 2, d / 2 + 1, grp);
@@ -1695,11 +1772,19 @@
     const fz = -d / 2 + fr * 1.6, fy = h - fr * 2.2;
     const flen = Math.min(w * 0.4, 52 + fr * 1.5), fx0 = -w / 2 + 6 + flen / 2;
     cyl(fr * 1.25, fr * 1.25, flen, filtMat, fx0, fy, fz, grp, 28, 0, Math.PI / 2);
-    for (const e of [-1, 1]) cyl(fr * 1.3, fr * 1.3, 1.6, blackMat, fx0 + e * flen / 2, fy, fz, grp, 28, 0, Math.PI / 2);
+    for (const e of [-1, 1]) { cyl(fr * 1.3, fr * 1.3, 1.6, blackMat, fx0 + e * flen / 2, fy, fz, grp, 28, 0, Math.PI / 2); cyl(fr * 1.32, fr * 1.32, 0.6, alMat, fx0 + e * (flen / 2 - 1.2), fy, fz, grp, 28, 0, Math.PI / 2); }
+    { const lb = new T.Mesh(new T.CylinderGeometry(fr * 1.255, fr * 1.255, flen * 0.34, 28, 1, true, -0.9, 1.8), new T.MeshStandardMaterial({ map: gearLabel('CARBON', 'FILTER · ' + Math.round(F.cfm) + ' CFM', '#e8e8e2', '#1b1d1f'), roughness: 0.6 })); lb.rotation.z = Math.PI / 2; lb.rotation.x = Math.PI; lb.position.set(fx0, fy, fz); grp.add(lb); }
+    for (const sx of [fx0 - flen * 0.3, fx0 + flen * 0.3]) { const strap = new T.Mesh(new T.TorusGeometry(fr * 1.27, 0.5, 6, 32), blackMat); strap.rotation.y = Math.PI / 2; strap.position.set(sx, fy, fz); grp.add(strap); }
     const fanX = fx0 + flen / 2 + 14;
     cyl(fr * 0.65, fr * 0.65, 6, alMat, fx0 + flen / 2 + 4, fy, fz, grp, 20, 0, Math.PI / 2);
     cyl(fr * 1.1, fr * 1.1, 22, blackMat, fanX + 4, fy, fz, grp, 28, 0, Math.PI / 2);
     for (const e of [-1, 1]) cyl(fr * 1.15, fr * 1.15, 2, darkMat, fanX + 4 + e * 10, fy, fz, grp, 28, 0, Math.PI / 2);
+    { const lb = new T.Mesh(new T.CylinderGeometry(fr * 1.105, fr * 1.105, 12, 28, 1, true, -0.8, 1.6), new T.MeshStandardMaterial({ map: gearLabel('INLINE', 'EC FAN', '#121314', '#3cf0c8'), roughness: 0.5 })); lb.rotation.z = Math.PI / 2; lb.rotation.x = Math.PI; lb.position.set(fanX + 4, fy, fz); grp.add(lb); }
+    for (const cx of [fx0 + flen / 2 + 4, fanX + 15]) { const cl = new T.Mesh(new T.TorusGeometry(fr * 0.68, 0.7, 6, 24), alMat); cl.rotation.y = Math.PI / 2; cl.position.set(cx, fy, fz); grp.add(cl); }
+    // speed controller hanging on the back wall, cord down to the floor strip
+    { const sc = box(10, 14, 4, blackMat, fanX + 4, fy - fr * 1.1 - 14, -d / 2 + 2.5, grp); const dial = cyl(2.6, 2.6, 1.4, alMat, fanX + 4, fy - fr * 1.1 - 12, -d / 2 + 5, grp, 16, Math.PI / 2); dial.castShadow = false;
+      const scr = new T.Mesh(new T.PlaneGeometry(6, 2.4), new T.MeshBasicMaterial({ color: 0x3cf0c8 })); scr.position.set(fanX + 4, fy - fr * 1.1 - 18, -d / 2 + 4.6); grp.add(scr);
+      cable(grp, [V(fanX + 4, fy - fr * 1.1 - 21, -d / 2 + 3), V(fanX + 6, fy * 0.4, -d / 2 + 2), V(fanX + 10, 1, -d / 2 + 4), V(w / 2 - 8, 1, -d * 0.05 - 16)]); }
     for (const sx of [fx0 - flen * 0.3, fx0 + flen * 0.3, fanX + 4]) rod(V(sx, fy + fr * 1.2, fz), V(sx, h - 2, fz), 0.18, blackMat, grp);
     ductCurve([V(fanX + 15, fy, fz), V(fanX + 34, fy, fz), V(fanX + 46, fy + fr * 0.8, fz), V(fanX + 50, h + 2, fz)], fr * 0.62, grp);
     // circulation fan clipped to the front-right pole
@@ -1708,7 +1793,10 @@
       const r = 11;
       const grill = new T.Mesh(new T.TorusGeometry(r, 0.5, 6, 32), whiteMat); cf.add(grill);
       for (let i = 1; i < 5; i++) { const ring = new T.Mesh(new T.TorusGeometry(r * i / 5, 0.25, 4, 28), whiteMat); ring.position.z = 2; cf.add(ring); }
-      for (let i = 0; i < 3; i++) { const bl = new T.Mesh(new T.CircleGeometry(r * 0.48, 12, 0, 1.2), new T.MeshStandardMaterial({ color: col3([200, 202, 204]), side: T.DoubleSide, roughness: 0.4 })); bl.rotation.z = i * TAU / 3; cf.add(bl); }
+      const bm = new T.MeshStandardMaterial({ color: col3([206, 208, 210]), side: T.DoubleSide, roughness: 0.35 });
+      for (let i = 0; i < 5; i++) { const sh = new T.Shape(); sh.moveTo(0, 0); sh.bezierCurveTo(r * 0.25, r * 0.15, r * 0.7, r * 0.2, r * 0.82, r * 0.02); sh.bezierCurveTo(r * 0.7, -r * 0.18, r * 0.3, -r * 0.2, 0, 0); const bl = new T.Mesh(new T.ShapeGeometry(sh, 8), bm); bl.rotation.z = i * TAU / 5; bl.rotation.x = 0.25; cf.add(bl); }
+      for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; rod(V(0, 0, 2.2), V(Math.cos(a) * r, Math.sin(a) * r, 0.4), 0.18, whiteMat, cf); }
+      { const clip = box(5, 3, 8, blackMat, 0, -r - 5, -3, cf); const jaw = box(5, 1.2, 9, blackMat, 0, -r - 7.5, -2.5, cf); }
       cyl(3, 3, 6, whiteMat, 0, 0, -3, cf, 16, Math.PI / 2);
       box(4, 6, 4, blackMat, 0, -r - 2, -3, cf);
     }
@@ -1716,11 +1804,13 @@
     if (opt.noGear) return grp;
     let gx = -w / 2 + 16;
     const floorGear = (wd, ht, dp, mat, extra) => { const m = box(wd, ht, dp, mat, gx + wd / 2, ht / 2, -d / 2 + dp / 2 + 3, grp); if (extra) extra(gx + wd / 2, ht, -d / 2 + dp / 2 + 3); gx += wd + 6; return m; };
-    if (C.dehum) floorGear(26, 42, 22, whiteMat, (x, ht, z) => box(18, 10, 0.5, darkMat, x, ht - 9, z + 11.2, grp));
-    if (C.hum) floorGear(16, 22, 16, whiteMat, (x, ht, z) => cyl(3, 3, 6, col3 && whiteMat, x, ht + 3, z, grp, 12));
-    if (C.heat) floorGear(28, 24, 10, whiteMat, (x, ht, z) => { for (let k = 0; k < 7; k++) box(2.4, ht - 4, 1, darkMat, x - 12 + k * 4, ht / 2, z + 5.3, grp); });
-    if (C.co2) cyl(7, 7, 60, new T.MeshStandardMaterial({ color: col3([60, 64, 68]), metalness: 0.7, roughness: 0.35 }), gx + 8, 30, -d / 2 + 10, grp, 20), gx += 22;
-    if (C.ac) floorGear(26, 60, 26, whiteMat, (x, ht, z) => box(18, 14, 0.5, darkMat, x, ht - 12, z + 13.2, grp));
+    const gz = -d / 2 + 3;
+    if (C.dehum) { gearDehum(grp, gx + 13, gz + 11); gx += 32; }
+    if (C.hum) { gearHum(grp, gx + 9, gz + 9); gx += 24; }
+    if (C.heat) { gearHeater(grp, gx + 15, gz + 6); gx += 36; }
+    if (C.co2) { gearCO2(grp, gx + 8, gz + 8, h); gx += 24; }
+    if (C.ac) { gearAC(grp, gx + 14, gz + 13, d); gx += 34; }
+    powerStrip(grp, w / 2 - 7, -d * 0.05, w);
     return grp;
   }
   /* ---------- bigger spaces: a spare room with two tents, pro rooms on benches, a warehouse bay ---------- */
@@ -2320,6 +2410,23 @@
     LM.ledOff = new T.MeshBasicMaterial({ color: col3([60, 70, 64]) });
     const conc = canvasTex(512, (g, N) => { g.fillStyle = '#5d6062'; g.fillRect(0, 0, N, N); for (let i = 0; i < 9000; i++) { const v = 70 + hash(i, 11) * 40 | 0; g.fillStyle = `rgba(${v},${v},${v + 2},0.25)`; g.fillRect(hash(i, 12) * N, hash(i, 13) * N, 2 + hash(i, 14) * 3, 2); } }, [4, 4]);
     LM.floor = new T.MeshStandardMaterial({ map: conc, roughness: 0.34, metalness: 0.12, envMapIntensity: 0.7 });
+    // the starter kitchen: sage zellige tiles, cream walls, oak floor and a butcher-block top
+    const zel = canvasTex(512, (g, N) => {
+      g.fillStyle = '#d8d2c2'; g.fillRect(0, 0, N, N); const t = N / 6;
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) { const k = hash(c + 31, r + 17), x = c * t, y = r * t, gr = g.createRadialGradient(x + t * (0.3 + k * 0.4), y + t * 0.35, 2, x + t / 2, y + t / 2, t * 0.75);
+        gr.addColorStop(0, `rgb(${150 + k * 26 | 0},${176 + k * 20 | 0},${150 + k * 16 | 0})`); gr.addColorStop(1, `rgb(${104 + k * 20 | 0},${134 + k * 18 | 0},${110 + k * 12 | 0})`);
+        g.fillStyle = gr; g.fillRect(x + 2.5, y + 2.5, t - 5, t - 5); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 6, y + 5, t * 0.35, 3); }
+    }, [1, 1]);
+    LM.wtile = new T.MeshStandardMaterial({ map: zel, roughness: 0.16, envMapIntensity: 0.7 });
+    LM.cream = new T.MeshStandardMaterial({ color: col3([238, 226, 204]), roughness: 0.92 });
+    const oak = canvasTex(512, (g, N) => { const n = 6, w = N / n; for (let i = 0; i < n; i++) { const v = 150 + hash(i, 41) * 30 | 0; g.fillStyle = `rgb(${v + 30},${v - 2},${v - 46})`; g.fillRect(i * w, 0, w - 2, N); for (let k = 0; k < 50; k++) { g.strokeStyle = `rgba(90,52,20,${0.06 + hash(k, i) * 0.1})`; g.beginPath(); const x = i * w + hash(k, i + 7) * w; g.moveTo(x, 0); g.bezierCurveTo(x + 5, N * 0.3, x - 5, N * 0.7, x + 2, N); g.stroke(); } g.fillStyle = 'rgba(40,20,8,.45)'; g.fillRect(i * w + w - 2, 0, 2, N); for (let j = 0; j < 3; j++) { g.fillStyle = 'rgba(40,20,8,.35)'; g.fillRect(i * w, hash(i, j + 50) * N, w, 1.5); } } }, [6, 6]);
+    LM.oak = new T.MeshStandardMaterial({ map: oak, roughness: 0.55, envMapIntensity: 0.5 });
+    const block = canvasTex(256, (g, N) => { const n = 10, w = N / n; for (let i = 0; i < n; i++) { const v = 160 + hash(i, 61) * 40 | 0; g.fillStyle = `rgb(${v + 26},${v - 10},${v - 56})`; g.fillRect(i * w, 0, w, N); g.fillStyle = 'rgba(60,30,10,.3)'; g.fillRect(i * w, 0, 1, N); } }, [4, 1]);
+    LM.block = new T.MeshStandardMaterial({ map: block, roughness: 0.45, envMapIntensity: 0.5 });
+    LM.cab = new T.MeshStandardMaterial({ color: col3([110, 136, 120]), roughness: 0.5 });
+    LM.brass = new T.MeshStandardMaterial({ color: col3([200, 160, 80]), metalness: 1, roughness: 0.3 });
+    LM.terra = new T.MeshStandardMaterial({ color: col3([180, 98, 62]), roughness: 0.85 });
+    LM.leaf = new T.MeshStandardMaterial({ color: col3([58, 120, 52]), roughness: 0.6, side: T.DoubleSide });
   }
   const lbox = (w, h, d, m, x, y, z, p) => box(w, h, d, m, x, y, z, p);
   const lathe = (pts, m, p, x, y, z, seg) => { const g = new T.LatheGeometry(pts.map(([r, h]) => new T.Vector2(r, h)), seg || 32); const o = new T.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
@@ -2363,36 +2470,94 @@
     spiritstill: g => { cyl(24, 26, 10, LM.black, 0, 5, 0, g, 28); lathe([[0, 0], [24, 0], [30, 14], [30, 34], [22, 50], [10, 56], [9, 62]], LM.copper, g, 0, 10, 0); cyl(8, 8, 60, LM.copper, 0, 102, 0, g, 24); for (let i = 0; i < 4; i++) { const w = new T.Mesh(new T.CircleGeometry(4, 20), LM.glass); w.position.set(0, 80 + i * 13, 8.2); g.add(w); } const arm = new T.CatmullRomCurve3([V(0, 132, 0), V(14, 138, 0), V(34, 126, 0), V(46, 100, 0)]); g.add(new T.Mesh(new T.TubeGeometry(arm, 30, 2, 10, false), LM.copper)); cyl(12, 12, 60, LM.copper, 50, 70, 0, g, 24); lathe([[0, 0], [6, 0.5], [7, 5], [5, 10], [2, 12], [2, 17]], LM.glass, g, 66, 0, 10); return [90, 140]; },
     extractor: g => { lbox(70, 90, 50, LM.white, 0, 45, 0, g); lbox(60, 40, 1, LM.glass, 0, 60, 25.3, g); for (const x of [-18, 0, 18]) { cyl(5, 5, 34, LM.glass, x, 60, 10, g, 18); cyl(4.4, 4.4, 14 + x * 0.3, new T.MeshStandardMaterial({ color: col3([255, 220, 140]), transparent: true, opacity: 0.8, emissive: col3([120, 80, 10]), emissiveIntensity: 0.3 }), x, 50, 10, g, 16); } const scr = new T.Mesh(new T.PlaneGeometry(24, 14), new T.MeshBasicMaterial({ color: col3([40, 220, 200]) })); scr.position.set(0, 25, 25.4); g.add(scr); lbox(70, 4, 50, LM.steelD, 0, 92, 0, g); return [70, 96]; },
   };
+  // extra detail layered on the kitchen machines: knobs, handles, labels, displays
+  const EQX = {
+    stove: g => { lbox(60, 3, 8, LM.black, 0, 1.5, 25, g); for (let i = 0; i < 4; i++) { const k = new T.Mesh(new T.CircleGeometry(1.4, 14), new T.MeshBasicMaterial({ color: i === 0 ? 0xff5a3a : 0x6a6a70 })); k.rotation.x = -Math.PI / 2; k.position.set(-18 + i * 6, 3.05, 25); g.add(k); }
+      const lcd = new T.Mesh(new T.PlaneGeometry(9, 2.6), new T.MeshBasicMaterial({ map: lcdTex('7', '#ff5a3a') })); lcd.rotation.x = -Math.PI / 2; lcd.position.set(14, 3.06, 25); g.add(lcd);
+      for (const e of [-1, 1]) { const h = new T.Mesh(new T.TorusGeometry(3, 0.7, 6, 14, Math.PI), LM.black); h.position.set(-15 + e * 16.4, 22, 8); h.rotation.y = e * Math.PI / 2; g.add(h); } },
+    canner: g => { for (const e of [-1, 1]) { const h = new T.Mesh(new T.TorusGeometry(4, 0.9, 6, 16, Math.PI), LM.black); h.position.set(e * 21, 24, 0); h.rotation.set(0, e * Math.PI / 2, -Math.PI / 2); g.add(h); }
+      const tag = new T.Mesh(new T.PlaneGeometry(12, 6), new T.MeshStandardMaterial({ map: gearLabel('JAM', 'STRAWBERRY', '#f4ecd8', '#a8322a'), roughness: 0.7 })); tag.position.set(26, 5, 1.2); g.add(tag); },
+    crock: g => { for (const x of [-17, 17]) { const tag = new T.Mesh(new T.CylinderGeometry(15.3, 15.3, 7, 24, 1, true, -0.5, 1), new T.MeshStandardMaterial({ map: gearLabel(x < 0 ? 'KRAUT' : 'KIMCHI', 'DAY 3', '#efe6cf', '#4a3a26'), roughness: 0.8 })); tag.position.set(x, 16, 0); g.add(tag); const wv = new T.Mesh(new T.TorusGeometry(13.2, 0.8, 6, 30), new T.MeshStandardMaterial({ color: col3([120, 160, 180]), roughness: 0.05, transparent: true, opacity: 0.7 })); wv.rotation.x = -Math.PI / 2; wv.position.set(x, 33.4, 0); g.add(wv); } },
+    teakit: g => { const lcd = new T.Mesh(new T.PlaneGeometry(10, 2.4), new T.MeshBasicMaterial({ map: lcdTex('250g', '#9aff6a') })); lcd.position.set(-10, 1.6, 11.05); g.add(lcd); for (let i = 0; i < 3; i++) { const t = new T.Mesh(new T.CylinderGeometry(5.05, 5.05, 4, 20, 1, true, -0.6, 1.2), new T.MeshStandardMaterial({ map: gearLabel(['CHAI', 'MINT', 'SLEEP'][i], 'LOOSE LEAF', '#f2ead6', '#2a2a2a'), roughness: 0.7 })); t.position.set(8 + i * 8, 6, -4 + (i % 2) * 6); g.add(t); } },
+    dehydrator: g => { const d = cyl(2.4, 2.4, 1.2, LM.steelD, 16, 31, 21.2, g, 16, Math.PI / 2); d.castShadow = false; const lcd = new T.Mesh(new T.PlaneGeometry(8, 2.4), new T.MeshBasicMaterial({ map: lcdTex('57°', '#ffbe5a') })); lcd.position.set(-6, 31, 21.7); g.add(lcd); for (const e of [-1, 1]) lbox(2, 3, 4, LM.black, e * 21, 2, 16, g); },
+    blender: g => { for (let i = 0; i < 3; i++) { const b = new T.Mesh(new T.CircleGeometry(1.1, 12), new T.MeshBasicMaterial({ color: i === 1 ? 0x3cf0c8 : 0x55585c })); b.position.set(-5 + i * 5, 4, 9.05); g.add(b); } const h = new T.Mesh(new T.TorusGeometry(6, 1, 6, 14, Math.PI), LM.black); h.position.set(10, 28, 0); h.rotation.set(0, Math.PI / 2, -Math.PI / 2); g.add(h); },
+    sealer: g => { const lcd = new T.Mesh(new T.PlaneGeometry(10, 2), new T.MeshBasicMaterial({ map: lcdTex('SEAL', '#3cf0c8') })); lcd.position.set(10, 5, 8.05); g.add(lcd); },
+    winekit: g => { for (const x of [-12, 12]) { const tag = new T.Mesh(new T.CylinderGeometry(12.05, 12.05, 6, 24, 1, true, -0.5, 1), new T.MeshStandardMaterial({ map: gearLabel(x < 0 ? 'MERLOT' : 'MEAD', 'BATCH 1', '#f4ecd8', '#5a1a2a'), roughness: 0.7 })); tag.position.set(x, 14, 0); g.add(tag); } },
+    curejars: g => { for (let i = 0; i < 5; i++) { const hy = new T.Mesh(new T.CircleGeometry(1.4, 14), new T.MeshBasicMaterial({ map: lcdTex('62', '#c8f0ff') })); hy.position.set(-16 + i * 8, 11, 3.5); g.add(hy); } },
+  };
+  for (const k in EQX) { const base = EQB[k]; if (base) EQB[k] = g => { const r = base(g); try { EQX[k](g); } catch (e) { } return r; }; }
   const FLOOR_EQ = { dehydrator_pro: 1, freezedryer: 1, crock: 1, distiller_pro: 1, spiritstill: 1, extractor: 1 };
   function produceColor(it) {
     const S = SIM.species(it.sp), f = S.morph && S.morph.fruit;
     if (it.prod) { const m = { pickle: [150, 160, 70], ferment: [180, 170, 110], kimchi: [190, 70, 40], hotsauce: [190, 40, 20], fruithot: [230, 120, 30], jam: [150, 30, 50], passata: [180, 40, 30], pesto: [70, 120, 40], herboil: [200, 170, 60], eo: [220, 190, 120], hydrosol: [220, 230, 230], tincture: [110, 70, 30], tea: [130, 140, 80], chocolate: [70, 40, 25], nibs: [90, 55, 35], roastcoffee: [60, 38, 25], greencoffee: [150, 160, 110], blackgarlic: [30, 25, 20], cured: [100, 120, 60], rosin: [220, 170, 60], kief: [180, 170, 120], cannoil: [190, 160, 60], gummies: [220, 80, 90] }; return m[it.prod] || (f && f.color) || [140, 130, 90]; }
     return (f && f.color) || (S.morph && S.morph.leafColor) || [90, 130, 60];
   }
+  // starter-kitchen charm: trailing plant, cookbooks, fruit bowl, bread board, garlic braid, sleeping cat, kettle
+  function homely(grp, W, D, Hh, bx0, bx1, bz, top, xUsed, rx) {
+    // trailing pothos hanging from a ceiling hook near the window
+    const px = -W / 2 + 40, pz = D * 0.1 + 70;
+    rod(V(px, Hh, pz), V(px, 205, pz), 0.3, LM.black, grp); lathe([[0, 0], [9, 0], [11, 12], [11.5, 13]], LM.terra, grp, px, 192, pz, 20);
+    for (let v = 0; v < 6; v++) { const a = v / 6 * TAU, L = 22 + hash(v, 70) * 40; let prev = V(px + Math.cos(a) * 8, 204, pz + Math.sin(a) * 8);
+      for (let k = 1; k <= 7; k++) { const t = k / 7, p = V(px + Math.cos(a) * (8 + t * 6), 204 - t * L, pz + Math.sin(a) * (8 + t * 6)); rod(prev, p, 0.25, LM.leaf, grp); const lf = new T.Mesh(new T.CircleGeometry(2.6, 8), LM.leaf); lf.position.copy(p); lf.rotation.set(hash(v, k) * 3, a, 0.4); lf.scale.y = 1.4; grp.add(lf); prev = p; } }
+    // cookbooks at the right end of the wall shelf
+    const bc = [[150, 60, 50], [60, 90, 120], [210, 170, 90], [70, 110, 80], [120, 70, 110]];
+    let bxp = bx0 + (bx1 - bx0) * 0.93;
+    bc.forEach((c, i) => { const th = 3 + hash(i, 72) * 2, hh = 20 + hash(i, 73) * 6; lbox(th, hh, 17, new T.MeshStandardMaterial({ color: col3(c), roughness: 0.8 }), bxp, 177.3 + hh / 2, -D / 2 + 12, grp); bxp -= th + 0.4; });
+    // garlic braid and a copper ladle by the window
+    for (let i = 0; i < 7; i++) { const b = new T.Mesh(new T.SphereGeometry(3.4, 10, 8), new T.MeshStandardMaterial({ color: col3([236, 228, 212]), roughness: 0.7 })); b.scale.y = 0.85; b.position.set(-W / 2 + 4, 220 - i * 6, D * 0.1 - 75 + (i % 2) * 3); grp.add(b); }
+    rod(V(-W / 2 + 3, 232, D * 0.1 - 75), V(-W / 2 + 3, 176, D * 0.1 - 75), 0.4, LM.wood, grp);
+    // fruit bowl and bread board at the free end of the bench
+    if (xUsed < bx1 - 70) {
+      const fx = bx1 - 34; lathe([[0, 0], [8, 0], [15, 6], [16, 7]], LM.white, grp, fx, top, bz + 6, 24);
+      [[230, 150, 40], [200, 40, 40], [240, 210, 60], [120, 170, 60], [230, 120, 30]].forEach((c, i) => { const f = new T.Mesh(new T.SphereGeometry(3.6, 12, 10), new T.MeshStandardMaterial({ color: col3(c), roughness: 0.5 })); f.position.set(fx + Math.cos(i * 1.3) * 6, top + 6 + (i > 3 ? 4 : 0), bz + 6 + Math.sin(i * 1.3) * 6); f.castShadow = true; grp.add(f); });
+      const bb = lbox(34, 2.4, 22, LM.wood, bx1 - 34, top + 1.2, bz - 18, grp); bb.rotation.y = 0.15;
+      const loaf = new T.Mesh(new T.SphereGeometry(8, 14, 10), new T.MeshStandardMaterial({ color: col3([190, 130, 70]), roughness: 0.8 })); loaf.scale.set(1.5, 0.75, 1); loaf.position.set(bx1 - 36, top + 7, bz - 18); loaf.castShadow = true; grp.add(loaf);
+    }
+    // enamel kettle on the lower shelf corner and a basket of onions
+    lathe([[0, 0], [9, 0], [10, 6], [8, 14], [3, 17], [1, 19]], new T.MeshStandardMaterial({ color: col3([210, 60, 50]), roughness: 0.3 }), grp, bx1 - 20, 18.8, bz + 6, 24);
+    lathe([[0, 0], [12, 0], [15, 12], [15.5, 13]], new T.MeshStandardMaterial({ color: col3([170, 130, 80]), roughness: 0.95 }), grp, rx - 20, 0, -D / 2 + 70, 18);
+    for (let i = 0; i < 6; i++) { const o = new T.Mesh(new T.SphereGeometry(4, 10, 8), new T.MeshStandardMaterial({ color: col3([170, 100, 50]), roughness: 0.6 })); o.position.set(rx - 20 + Math.cos(i) * 6, 13, -D / 2 + 70 + Math.sin(i) * 6); grp.add(o); }
+    // a ginger cat asleep on the rug
+    const fur = new T.MeshStandardMaterial({ color: col3([214, 130, 60]), roughness: 0.95 }), cg = new T.Group(); cg.position.set(70, 0, -D / 2 + 120); cg.rotation.y = -0.6; grp.add(cg);
+    const body = new T.Mesh(new T.SphereGeometry(13, 18, 12), fur); body.scale.set(1.3, 0.62, 1); body.position.y = 8; body.castShadow = true; cg.add(body);
+    const head = new T.Mesh(new T.SphereGeometry(6.5, 14, 10), fur); head.position.set(14, 6.5, 6); head.scale.set(1, 0.85, 1); cg.add(head);
+    for (const e of [-1, 1]) { const ear = new T.Mesh(new T.ConeGeometry(2.2, 4.5, 6), fur); ear.position.set(15, 12, 6 + e * 3.4); ear.rotation.z = -0.3; cg.add(ear); }
+    const tail = new T.Mesh(new T.TorusGeometry(10, 2.2, 8, 20, Math.PI * 1.1), fur); tail.rotation.x = Math.PI / 2; tail.position.set(0, 3, 4); cg.add(tail);
+  }
   function buildLab(G, W, D, Hh) {
     if (lstat) { lscene.remove(lstat); lstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
     const grp = lstat = new T.Group(); lscene.add(grp); lAnch = {};
-    const fl = new T.Mesh(new T.PlaneGeometry(1400, 1400), LM.floor); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; grp.add(fl);
+    // a homely kitchen to start; it turns into a steel production kitchen once you own pro gear (or four mid-range machines)
+    const ownT = t => PROC.EQ.filter(e => PROC.owned(G, e.id) && e.tier === t).length, pro = ownT('Pro') >= 1 || ownT('Mid-range') >= 4;
+    const M = pro ? { floor: LM.floor, tile: LM.tile, paint: LM.paint, top: LM.steel, shelf: LM.steelD, leg: LM.steelD, wshelf: LM.steel, rack: LM.chrome, rackS: LM.steelD } : { floor: LM.oak, tile: LM.wtile, paint: LM.cream, top: LM.block, shelf: LM.oak, leg: LM.cab, wshelf: LM.oak, rack: LM.wood, rackS: LM.oak };
+    const fl = new T.Mesh(new T.PlaneGeometry(1400, 1400), M.floor); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; grp.add(fl);
     const tileH = 150;
     const wall = (w, h, mat, x, y, z, ry, rep) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), mat.clone()); if (rep && m.material.map) { m.material.map = m.material.map.clone(); m.material.map.needsUpdate = true; m.material.map.repeat.set(rep[0], rep[1]); } m.position.set(x, y, z); m.rotation.y = ry || 0; m.receiveShadow = true; grp.add(m); return m; };
-    wall(W, tileH, LM.tile, 0, tileH / 2, -D / 2, 0, [W / 60, tileH / 60]); wall(W, Hh - tileH, LM.paint, 0, tileH + (Hh - tileH) / 2, -D / 2);
-    wall(D, tileH, LM.tile, -W / 2, tileH / 2, 0, Math.PI / 2, [D / 60, tileH / 60]); wall(D, Hh - tileH, LM.paint, -W / 2, tileH + (Hh - tileH) / 2, 0, Math.PI / 2);
-    const ceil = new T.Mesh(new T.PlaneGeometry(W, D), LM.paint); ceil.rotation.x = Math.PI / 2; ceil.position.y = Hh; grp.add(ceil);
+    wall(W, tileH, M.tile, 0, tileH / 2, -D / 2, 0, [W / 60, tileH / 60]); wall(W, Hh - tileH, M.paint, 0, tileH + (Hh - tileH) / 2, -D / 2);
+    wall(D, tileH, M.tile, -W / 2, tileH / 2, 0, Math.PI / 2, [D / 60, tileH / 60]); wall(D, Hh - tileH, M.paint, -W / 2, tileH + (Hh - tileH) / 2, 0, Math.PI / 2);
+    const ceil = new T.Mesh(new T.PlaneGeometry(W, D), M.paint); ceil.rotation.x = Math.PI / 2; ceil.position.y = Hh; grp.add(ceil);
     // window on the left wall
     const win = new T.Mesh(new T.PlaneGeometry(110, 80), new T.MeshBasicMaterial({ color: col3([196, 214, 232]) })); win.rotation.y = Math.PI / 2; win.position.set(-W / 2 + 0.6, 190, D * 0.1); grp.add(win);
     for (const [w, h, y, z] of [[4, 88, 190, D * 0.1 - 57], [4, 88, 190, D * 0.1 + 57], [4, 4, 148, D * 0.1], [4, 4, 232, D * 0.1]]) lbox(5, h === 4 ? 4 : h, h === 4 ? 118 : 4, LM.white, -W / 2 + 2.5, y, z, grp);
     // stainless bench along the back wall
     const bx0 = -W / 2 + 6, bx1 = W / 2 - 104, bl = bx1 - bx0, bcx = (bx0 + bx1) / 2, bz = -D / 2 + 33, top = 90;
-    lbox(bl, 4, 66, LM.steel, bcx, top - 2, bz, grp); lbox(bl, 12, 1.5, LM.steel, bcx, top + 6, -D / 2 + 0.8, grp);
-    lbox(bl, 1.5, 60, LM.steelD, bcx, 18, bz, grp);
-    for (const x of [bx0 + 4, bcx, bx1 - 4]) for (const z of [bz - 28, bz + 28]) cyl(2, 2, top - 4, LM.steelD, x, (top - 4) / 2, z, grp, 12);
+    lbox(bl, pro ? 4 : 6, 66, M.top, bcx, top - (pro ? 2 : 3), bz, grp); if (pro) lbox(bl, 12, 1.5, LM.steel, bcx, top + 6, -D / 2 + 0.8, grp);
+    lbox(bl, 1.5, 60, M.shelf, bcx, 18, bz, grp);
+    if (pro) { for (const x of [bx0 + 4, bcx, bx1 - 4]) for (const z of [bz - 28, bz + 28]) cyl(2, 2, top - 4, LM.steelD, x, (top - 4) / 2, z, grp, 12); }
+    else { // painted end panels and a centre post, a skirting kick, brass rail with tea towel
+      for (const x of [bx0 + 2, bcx, bx1 - 2]) lbox(4, top - 6, 62, M.leg, x, (top - 6) / 2, bz, grp);
+      lbox(bl, 8, 2, M.leg, bcx, 4, bz + 30, grp);
+      rod(V(bx0 + 10, top - 12, bz + 34), V(bx0 + bl * 0.3, top - 12, bz + 34), 0.7, LM.brass, grp);
+      const towel = lbox(22, 26, 0.6, new T.MeshStandardMaterial({ map: canvasTex(64, (g, N) => { g.fillStyle = '#f2ece0'; g.fillRect(0, 0, N, N); g.fillStyle = '#b8483a'; for (let i = 0; i < N; i += 16) { g.fillRect(i, 0, 4, N); g.fillRect(0, i, N, 4); } }, [1, 1]), roughness: 0.9 }), bx0 + bl * 0.18, top - 25, bz + 34.6, grp); towel.castShadow = false;
+    }
     // wall shelf with product jars
-    lbox(bl * 0.9, 2.5, 26, LM.steel, bcx, 176, -D / 2 + 13, grp);
+    lbox(bl * 0.9, pro ? 2.5 : 4, 26, M.wshelf, bcx, pro ? 176 : 175.3, -D / 2 + 13, grp);
+    if (!pro) for (const x of [bcx - bl * 0.4, bcx, bcx + bl * 0.4]) { lbox(2, 14, 2, LM.brass, x, 167, -D / 2 + 1, grp); rod(V(x, 161, -D / 2 + 1), V(x, 172, -D / 2 + 20), 0.6, LM.brass, grp); }
     // wire rack with produce crates at the back right
     const rx = W / 2 - 52;
-    for (const x of [rx - 44, rx + 44]) for (const z of [-D / 2 + 2, -D / 2 + 46]) cyl(1.2, 1.2, 185, LM.chrome, x, 92.5, z, grp, 10);
+    for (const x of [rx - 44, rx + 44]) for (const z of [-D / 2 + 2, -D / 2 + 46]) { if (pro) cyl(1.2, 1.2, 185, M.rack, x, 92.5, z, grp, 10); else lbox(3.4, 185, 3.4, M.rack, x, 92.5, z, grp); }
     const shelfY = [16, 66, 116, 166];
-    for (const y of shelfY) lbox(90, 1.4, 46, LM.steelD, rx, y, -D / 2 + 24, grp);
+    for (const y of shelfY) lbox(90, pro ? 1.4 : 3, 46, M.rackS, rx, y, -D / 2 + 24, grp);
     const st = (G.stock || []).filter(i => i.g > 0);
     st.filter(i => !i.prod).slice(0, 8).forEach((it, k) => {
       const y = shelfY[Math.floor(k / 2)] + 0.7, x = rx - 21 + (k % 2) * 42, z = -D / 2 + 24;
@@ -2433,7 +2598,7 @@
       const hx = railX0 + 8 + i * (railX1 - railX0 - 16) / 8, c = dry[i % 4], len = 20 + hash(i, 33) * 10;
       rod(V(hx, 236, -D / 2 + 8), V(hx, 226, -D / 2 + 8), 0.25, LM.black, grp);
       if (i % 4 === 3) for (let j = 0; j < 6; j++) { const ch = new T.Mesh(new T.ConeGeometry(1.4, 8, 6), new T.MeshStandardMaterial({ color: col3(c), roughness: 0.5 })); ch.position.set(hx + (j % 2 - 0.5) * 3, 222 - j * 4.5, -D / 2 + 8); ch.rotation.x = Math.PI; grp.add(ch); }
-      else { const bn = new T.Mesh(new T.ConeGeometry(6, len, 7), new T.MeshStandardMaterial({ color: col3(c), roughness: 0.95 })); bn.position.set(hx, 226 - len / 2, -D / 2 + 9); bn.rotation.x = Math.PI; grp.add(bn); }
+      else { const hm = new T.MeshStandardMaterial({ color: col3(c), roughness: 0.95 }), hm2 = new T.MeshStandardMaterial({ color: col3(mix(c, [40, 60, 30], 0.3)), roughness: 0.95 }); for (let j = 0; j < 7; j++) { const a = j / 7 * TAU, sl = len * (0.75 + hash(i, j) * 0.35), bn = new T.Mesh(new T.ConeGeometry(2.2 + hash(j, i) * 1.4, sl, 5), j % 2 ? hm : hm2); bn.position.set(hx + Math.cos(a) * 2.4, 224 - sl / 2, -D / 2 + 9 + Math.sin(a) * 2.4); bn.rotation.set(Math.PI + Math.sin(a) * 0.18, 0, Math.cos(a) * 0.18); grp.add(bn); } cyl(2.6, 2.6, 2, LM.wood, hx, 225, -D / 2 + 9, grp, 10); }
     }
     const cbx = bx0 + bl * 0.68;
     lbox(74, 46, 2, LM.wood, cbx, 230, -D / 2 + 1, grp);
@@ -2448,12 +2613,13 @@
     [[13, -D / 2 + 42], [10, -D / 2 + 72], [8, -D / 2 + 100]].forEach(([r, z]) => { const pan = cyl(r, r * 0.85, r * 0.6, copper, -W / 2 + 4 + r * 0.3, 220 - r, z, grp, 24, 0, Math.PI / 2); pan.castShadow = false; cyl(1, 1, r * 1.3, copper, -W / 2 + 4, 236 - r * 0.3, z, grp, 8); });
     const rug = new T.Mesh(new T.PlaneGeometry(200, 80), new T.MeshStandardMaterial({ roughness: 1, map: canvasTex(256, (g, N) => { g.fillStyle = '#6b2f28'; g.fillRect(0, 0, N, N); const cs = ['#c9a25a', '#2e4a52', '#e8dcc0', '#8a3a2e']; for (let i = 0; i < 16; i++) { g.fillStyle = cs[i % 4]; g.fillRect(0, i * 16 + 4, N, i % 4 === 0 ? 6 : 2); } g.strokeStyle = '#e8dcc0'; g.lineWidth = 6; g.strokeRect(8, 8, N - 16, N - 16); }, [1, 1]) }));
     rug.rotation.x = -Math.PI / 2; rug.position.set(20, 0.3, -D / 2 + 115); rug.receiveShadow = true; grp.add(rug);
+    if (!pro) homely(grp, W, D, Hh, bx0, bx1, bz, top, x, rx);
     // lights: daylight through the window, warm pendants over the bench, soft fill
     const sun = new T.DirectionalLight(col3([220, 232, 255]), 0.9); sun.position.set(-W * 1.6, 300, D * 0.3); sun.target.position.set(0, 60, -D * 0.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -W; sc.right = W; sc.top = 300; sc.bottom = -100; sc.near = 10; sc.far = 1200; sun.shadow.bias = -0.0005; sun.shadow.radius = 4; grp.add(sun, sun.target);
     const pend = [bx0 + bl * 0.2, bcx, bx0 + bl * 0.8];
     pend.forEach((px, i) => {
       rod(V(px, Hh, bz + 6), V(px, 212, bz + 6), 0.25, LM.black, grp);
-      lathe([[2, 0], [14, -12], [15, -13]], LM.black, grp, px, 212, bz + 6, 28);
+      lathe(pro ? [[2, 0], [14, -12], [15, -13]] : [[2, 0], [7, -3], [12, -10], [13, -14]], pro ? LM.black : LM.brass, grp, px, 212, bz + 6, 28);
       const bulb = new T.Mesh(new T.CircleGeometry(12, 28), new T.MeshBasicMaterial({ color: col3([255, 236, 200]) })); bulb.rotation.x = Math.PI / 2; bulb.position.set(px, 199.5, bz + 6); grp.add(bulb);
       const sp = new T.SpotLight(col3([255, 226, 186]), 1.3, 0, 0.95, 0.6, 1.2); sp.position.set(px, 198, bz + 6); sp.target.position.set(px, top, bz + 10);
       if (i !== 1) { sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -0.0006; sp.shadow.radius = 4; sp.shadow.camera.near = 20; sp.shadow.camera.far = 260; }

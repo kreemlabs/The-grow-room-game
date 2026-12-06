@@ -114,7 +114,8 @@
   function openSheet(fn) { if (!fn.ctl) ctlKind = null; sheetFn = fn; renderSheet(true); $('#sheetbody').scrollTop = 0; $('#sheet').hidden = false; requestAnimationFrame(() => $('#sheet').classList.add('open')); }
   let lastSheetHtml = "";
   function renderSheet(force) { if (!sheetFn || (sheetHold && !force)) return; const html = sheetFn(); if (!force && html === lastSheetHtml) return; lastSheetHtml = html; const sc = $("#sheetbody"); const top = sc.scrollTop; sc.innerHTML = html; sc.scrollTop = top; }
-  function closeSheet() { const s = $('#sheet'); s.classList.remove('open'); sheetFn = null; ctlKind = null; setTimeout(() => { if (!sheetFn) s.hidden = true; }, 220); }
+  let sheetBack = null;
+  function closeSheet() { if (sheetBack) { const f = sheetBack; sheetBack = null; openSheet(f); return; } const s = $('#sheet'); s.classList.remove('open'); sheetFn = null; ctlKind = null; setTimeout(() => { if (!sheetFn) s.hidden = true; }, 220); }
   const sheetHead = (icon, title, sub, toneCls) => `<div class="shd"><span class="lic big ${toneCls || ''}">${ic(icon)}</span><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>`;
   const sec = (h, body) => `<div class="ssec"><h4>${h}</h4><p>${body}</p></div>`;
 
@@ -436,8 +437,7 @@
           ${row({ icon: 'box', title: 'Medium', sub: esc(M.name), right: '$' + M.cost, data: { info: 'pickmed' } })}
           ${M.kind === 'hydro' ? row({ icon: 'drop', title: 'Reservoir', sub: `${M.res} L, included`, data: { info: 'pickmed' } }) : row({ icon: 'box', title: 'Container', sub: esc(P.name), right: '$' + P.cost, data: { info: 'pickpot' } })}
         </div>`}
-        ${!G.outdoor && window.NURSERY && !(story() && story().step < 20) && S.lifecycle !== 'micro' ? `<button class="btn pri wide" data-act="nursow" ${G.money >= S.seedCost + 1 ? '' : 'disabled'}>Start in the nursery · ${money(S.seedCost + 1)}</button><p class="sub">Recommended: seedlings get gentle light and humidity, then you pot them into this site when roots fill the plug.</p>` : ''}
-        <button class="btn ${!G.outdoor && window.NURSERY && !(story() && story().step < 20) && S.lifecycle !== 'micro' ? 'ghost' : 'pri'} wide" data-act="doplant" ${G.money >= cost ? '' : 'disabled'}>${!G.outdoor && window.NURSERY && !(story() && story().step < 20) && S.lifecycle !== 'micro' ? 'Sow straight into the tent' : 'Plant'} for ${money(G.outdoor && GARDEN.layoutOf(G).L ? S.seedCost : cost)}</button>
+        <button class="btn pri wide" data-act="doplant" ${G.money >= cost ? '' : 'disabled'}>Plant for ${money(G.outdoor && GARDEN.layoutOf(G).L ? S.seedCost : cost)}</button>
       </div>` : '<p class="sub">Tap a plant to choose it.</p>'}`;
   }
 
@@ -2130,7 +2130,7 @@
     return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}
       <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
-      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}${s.growth.startMass > 3 ? ' · sold as a young plant' : ''}</small></span><button class="btn sm pri" data-nsow="${s.id}" ${free > 0 && MAIN.money >= s.seedCost + 0.5 ? '' : 'disabled'}>$${fmt(s.seedCost + 0.5, s.seedCost % 1 ? 2 : 1)}</button></div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
+      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}${s.growth.startMass > 3 ? ' · sold as a young plant' : ''}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button><button class="btn sm pri" data-nsow="${s.id}" ${free > 0 && MAIN.money >= s.seedCost + 0.5 ? '' : 'disabled'}>$${fmt(s.seedCost + 0.5, s.seedCost % 1 ? 2 : 1)}</button></div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
   }
   const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
   function sheetCal() {
@@ -2338,6 +2338,7 @@
     if (d.diff) { MAIN.opt.diff = d.diff; toast(`Difficulty: ${SIM.DIFF[d.diff].name}.`); renderSheet(true); return; }
     if (d.logf != null) { logF = d.logf; view(); return; }
     if (d.nsheet) { sowQ = ''; info(d.nsheet); return; }
+    if (d.pinfo) { sheetBack = sheetFn; info('plant:' + d.pinfo); return; }
     if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
     if (d.nsel) { const N = NW(); N.sel = N.sel === +d.nsel ? null : +d.nsel; view(); return; }
     if (d.ndome) { NW().domeMode = d.ndome; view(); return; }
