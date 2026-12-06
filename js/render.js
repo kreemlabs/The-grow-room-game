@@ -1039,7 +1039,7 @@
         catch (e) { console.warn('3D lab failed', e); render.noLab3d = true; }
       }
       const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#2a2d2e'); gr.addColorStop(1, '#121414'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '600 16px Inter, sans-serif'; g.textAlign = 'center'; g.fillText('Processing room', W / 2, H / 2); render.gm = { ns: 0 }; return;
+      g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '600 16px "IBM Plex Sans", sans-serif'; g.textAlign = 'center'; g.fillText('Processing room', W / 2, H / 2); render.gm = { ns: 0 }; return;
     }
     if (window.PLANT3D && PLANT3D.ok && PLANT3D.room && !render.flat && !render.noRoom3d) {
       try {

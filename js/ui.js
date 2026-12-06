@@ -20,6 +20,25 @@
   function syncWorld() { G = world === 'garden' && (tab === 'plant' || tab === 'garden') ? GW() : MAIN; if (!G.plants.some(p => p.id === G.sel)) { const q = G.plants.find(x => x.slot === focus) || G.plants[0]; G.sel = q ? q.id : null; if (q) focus = q.slot; } }
   function setMain(g) { MAIN = G = g; world = 'room'; if (g.garden) GARDEN.link(g); }
   let G, speed = 0.25, tab = 'plant', ptab = 'care', plantingSlot = null, pickSp = null, pickMed = 'coco', pickPot = 'fabric_pot_5_gal_19_l', acc = 0, last = performance.now(), toastT = 0;
+  // hourly sensor history for the instrument readouts (kept in memory, last 48 h)
+  const TRD = new WeakMap(), TN = 48;
+  const push = (o, k, v) => { if (!isFinite(v)) return; const a = o[k] || (o[k] = []); a.push(Math.round(v * 100) / 100); if (a.length > TN) a.shift(); };
+  function trendRec(W) {
+    if (!W || !W.room) return; let o = TRD.get(W); if (!o) TRD.set(W, o = { room: {}, p: {} });
+    push(o.room, 't', W.room.t); push(o.room, 'rh', W.room.rh); push(o.room, 'co2', W.room.co2 || 0);
+    for (const p of W.plants || []) { const q = o.p[p.id] || (o.p[p.id] = {}), r = p.rz || {};
+      push(q, 'health', p.health); push(q, 'vpd', p.vpd); push(q, 'ppfd', p.lit ? p.ppfd : 0); push(q, 'moist', r.cap ? r.water / r.cap * 100 : 0); push(q, 'ec', SIM.rzEC(p)); push(q, 'ph', r.ph); push(q, 'dist', p.dist || 0); }
+  }
+  function trendOf(W, p) { const o = TRD.get(W); if (!o) return {}; return p ? (o.p[p.id] || {}) : o.room; }
+  function tline(v, lo, hi) {
+    const w = 120, h = 26; if (!v || v.length < 2) return `<svg class="tln" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><line x1="0" y1="${h - 1}" x2="${w}" y2="${h - 1}"/></svg>`;
+    let a = Math.min(...v), b = Math.max(...v); if (lo != null) { a = Math.min(a, lo); b = Math.max(b, hi); } const pad = (b - a) * 0.12 || 1; a -= pad; b += pad;
+    const y = x => (h - 2 - (x - a) / (b - a) * (h - 4)).toFixed(1), n = v.length;
+    const pts = v.map((x, i) => `${(i / (TN - 1) * w + (TN - n) / (TN - 1) * w).toFixed(1)},${y(x)}`).join(' ');
+    const bandR = lo != null ? `<rect class="tbd" x="0" y="${y(hi)}" width="${w}" height="${Math.max(1, y(lo) - y(hi)).toFixed(1)}"/>` : '';
+    const last = pts.split(' ').pop().split(',');
+    return `<svg class="tln" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${bandR}<polyline points="${pts}"/><circle cx="${last[0]}" cy="${last[1]}" r="1.8"/></svg>`;
+  }
   let lSort = 'price', lBrandSel = 'All';
   let shopCat = 'lights', shopTier = 'All', nutQ = '', nutType = 'base', nutBrand = 'All', presetBrand = 'Verdant Labs';
   let pickCat = 'Cannabis', pickQ = '', dbCat = 'Cannabis', dbQ = '';
@@ -274,7 +293,8 @@
       [p ? fmt(p.ppfd) : '–', 'PPFD', env && p.lit && guided() ? (p.ppfd > env.ppfd[2] ? 'bad' : p.ppfd < env.ppfd[0] ? 'warn' : '') : '', 'ppfd'],
       G.outdoor ? (G.wx && G.wx.mm ? [fmt(G.wx.mm, 1), 'Rain mm/h', 'warn', 'rain'] : [fmt((R.wind || 0) * 3.6), 'Wind km/h', (R.wind || 0) > 8 ? 'warn' : '', 'wind']) : [fmt(R.co2), 'CO₂ ppm', '', 'co2']
     ];
-    $('#hud').innerHTML = cells.map(c => `<button class="lcd ${c[2]}" data-info="stat:${c[3]}"><b>${c[0]}</b><span>${c[1]}</span></button>`).join('');
+    const TR = trendOf(G), TP = p ? trendOf(G, p) : {}, ser = { temp: TR.t, rh: TR.rh, co2: TR.co2, vpd: TP.vpd, ppfd: TP.ppfd };
+    $('#hud').innerHTML = cells.map(c => `<button class="lcd ${c[2]}" data-info="stat:${c[3]}"><b>${c[0]}</b><span>${c[1]}</span>${ser[c[3]] ? tline(ser[c[3]]) : ''}</button>`).join('');
     $('#clock').innerHTML = `Day ${day(G.hour)} · ${hhmm(G.hour)}<small>${speed === 0 ? 'paused · ' : ''}${G.outdoor ? `garden · ${R.on ? 'sun up' : 'night'} · ${fmt((focusCell() || {}).hours || 12, 1)} h day` : `site ${focus + 1}: ${focusCell() ? `${SIM.cellOn(G, focus) ? 'light on' : 'light off'} · ${focusCell().hours}/${24 - focusCell().hours}` : 'no light'}`}</small>`;
     $('#money').textContent = money(G.money);
     { const L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((G.xp || 0) - lo) / (hi - lo) * 100); const lh = `<span class="lv">${L}</span><span class="xp"><i style="width:${pct.toFixed(0)}%"></i></span>`; const le = $('#lvl'); if (le.dataset.h !== lh) { le.dataset.h = lh; le.innerHTML = lh; le.title = `Grower level ${L} · ${G.xp || 0} / ${hi} XP`; } }
@@ -345,6 +365,8 @@
   function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && b.dataset.t === tab)); }
   function view() {
     setDrawer(drawer); document.body.dataset.tab = tab;
+    { const M = { plant: ['01', 'Cultivation'], room: ['02', 'Environment'], garden: ['03', 'Field site'], nurs: ['04', 'Propagation'], proc: ['05', 'Market & lab'], shop: ['06', 'Procurement'], notes: ['07', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
+      if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()} · D${Math.floor(G.hour / 24) + 1} ${String(G.hour % 24).padStart(2, '0')}:00`; }
     $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? shortName(SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Room', shop: 'Shop', notes: 'Notebook', proc: 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
     if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
@@ -470,22 +492,22 @@
     const steps = nextSteps(p);
     const st = (key, icon, title, val, sub, t) => row({ icon, title, sub, right: val, rtone: t, tone: t, data: { info: 'stat:' + key } });
     const ppTxt = c.par ? fmt(p.ppfd) : '≈' + fmt(Math.round(p.ppfd / 25) * 25);
-    const band = (v, lo, hi) => Math.max(0, Math.min(1, 0.2 + (v - lo) / Math.max(1e-6, hi - lo) * 0.6));
-    const gz = (key, icon, label, val, unit, t, f) => `<button class="gz ${t || ''}" data-info="stat:${key}"><span class="gzh">${ic(icon)}<i>${label}</i></span><b>${val}<small>${unit}</small></b>${f >= 0 ? `<span class="gzb"><em style="left:${(f * 100).toFixed(0)}%"></em></span>` : '<span class="gzb none"></span>'}</button>`;
+    const T = trendOf(G, p), TR = trendOf(G);
+    const gz = (key, code, label, val, unit, t, ser, lo, hi, ideal) => `<button class="gz ${t || ''}" data-info="stat:${key}"><span class="gzh"><i>${label}</i><code>${code}</code></span><b>${val}<small>${unit}</small></b>${tline(ser || [], lo, hi)}<span class="gzf">${ideal || '&nbsp;'}</span></button>`;
     const stepH = ([l, t, b]) => { const f = fixFor(t); return `<${f ? `button class="step ${l} fix" data-fix="${f}"` : `div class="step ${l}"`}><b>${esc(t)}${f ? `<span class="fixgo">${f.startsWith('ctl') ? 'Adjust' : 'Open'} ›</span>` : ''}</b>${b ? `<p>${esc(b)}</p>` : ''}</${f ? 'button' : 'div'}>`; };
     el.innerHTML = `<div class="steps">${steps.slice(0, 2).map(stepH).join('')}${steps.length > 2 ? (moreSteps ? steps.slice(2).map(stepH).join('') + `<button class="linky sub" data-act="moresteps">Show less</button>` : `<button class="linky sub" data-act="moresteps">${steps.length - 2} more tip${steps.length > 3 ? 's' : ''} ›</button>`) : ''}</div>
       <h3>Readings</h3>
       <div class="gauges">
-        ${gz('health', 'heart', 'Health', fmt(p.health), '%', p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad', p.health / 100)}
-        ${gz('temp', 'thermo', 'Air', fmt(R.t, 1), '°C', gTone(tone(R.t, env.temp[0], env.temp[2], 2)), band(R.t, env.temp[0], env.temp[2]))}
-        ${gz('rh', 'drop', 'Humidity', fmt(R.rh), '%', gTone(tone(R.rh, env.rh[0], env.rh[1], 6)), band(R.rh, env.rh[0], env.rh[1]))}
-        ${gz('vpd', 'wind', c.leaf ? 'Leaf VPD' : 'VPD', fmt(p.vpd, 2), 'kPa', p.lit ? gTone(tone(p.vpd, env.vpd[0], env.vpd[1], 0.3)) : '', band(p.vpd, env.vpd[0], env.vpd[1]))}
-        ${gz('ppfd', 'sun', 'Light', p.lit ? ppTxt : 'off', p.lit ? 'PPFD' : '', p.lit ? gTone(tone(p.ppfd, env.ppfd[0], env.ppfd[1], 80)) : '', p.lit ? band(p.ppfd, env.ppfd[0], env.ppfd[1]) : -1)}
-        ${gz('dist', 'ruler', 'To light', fmt(p.dist || 0), 'cm', (p.dist || 0) < 15 ? 'bad' : (p.dist || 0) < 25 ? 'warn' : '', -1)}
-        ${gz('moisture', 'drop', p.mk === 'hydro' ? 'Reservoir' : 'Moisture', fmt(wf * 100), '%', wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'good', wf)}
-        ${gz('dli', 'clock', 'DLI', fmt(p.dli, 1), 'mol', '', -1)}
-        ${gz('ec', 'flask', 'EC', c.ec ? fmt(ec, 2) : '—', '', c.ec ? gTone(tone(ec, env.ec[0], env.ec[1], 0.4)) : '', c.ec ? band(ec, env.ec[0], env.ec[1]) : -1)}
-        ${gz('ph', 'flask', 'pH', c.ph ? fmt(r.ph, 1) : '≈' + fmt(Math.round(r.ph * 2) / 2, 1), '', gTone(tone(r.ph, plo, phi, 0.3)), band(r.ph, plo, phi))}
+        ${gz('health', 'PH-01', 'Health', fmt(p.health), '%', p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad', T.health, 0, 100, p.recoverH > 0 ? `recovering ${p.recoverH} h` : 'stress index')}
+        ${gz('temp', 'TA-01', 'Air temp', fmt(R.t, 1), '°C', gTone(tone(R.t, env.temp[0], env.temp[2], 2)), TR.t, env.temp[0], env.temp[2], `ideal ${env.temp[0]}–${env.temp[2]}`)}
+        ${gz('rh', 'RH-01', 'Humidity', fmt(R.rh), '%', gTone(tone(R.rh, env.rh[0], env.rh[1], 6)), TR.rh, env.rh[0], env.rh[1], `ideal ${env.rh[0]}–${env.rh[1]}`)}
+        ${gz('vpd', 'VP-01', c.leaf ? 'Leaf VPD' : 'VPD', fmt(p.vpd, 2), 'kPa', p.lit ? gTone(tone(p.vpd, env.vpd[0], env.vpd[1], 0.3)) : '', T.vpd, env.vpd[0], env.vpd[1], `ideal ${env.vpd[0]}–${env.vpd[1]}`)}
+        ${gz('ppfd', 'LQ-01', 'PPFD', p.lit ? ppTxt : 'off', p.lit ? 'µmol' : '', p.lit ? gTone(tone(p.ppfd, env.ppfd[0], env.ppfd[1], 80)) : '', T.ppfd, env.ppfd[0], env.ppfd[1], `ideal ${env.ppfd[0]}–${env.ppfd[1]}`)}
+        ${gz('moisture', 'SM-01', p.mk === 'hydro' ? 'Reservoir' : 'Moisture', fmt(wf * 100), '%', wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'good', T.moist, 35, 85, `${fmt(r.water, 1)} / ${fmt(r.cap, 1)} L`)}
+        ${gz('ec', 'EC-01', 'Root EC', c.ec ? fmt(ec, 2) : '—', c.ec ? 'mS' : '', c.ec ? gTone(tone(ec, env.ec[0], env.ec[1], 0.4)) : '', c.ec ? T.ec : [], env.ec[0], env.ec[1], c.ec ? `ideal ${env.ec[0]}–${env.ec[1]}` : 'no meter')}
+        ${gz('ph', 'PH-02', 'Root pH', c.ph ? fmt(r.ph, 1) : '≈' + fmt(Math.round(r.ph * 2) / 2, 1), '', gTone(tone(r.ph, plo, phi, 0.3)), T.ph, plo, phi, `ideal ${plo}–${phi}`)}
+        ${gz('dist', 'DL-01', 'To light', fmt(p.dist || 0), 'cm', (p.dist || 0) < 15 ? 'bad' : (p.dist || 0) < 25 ? 'warn' : '', T.dist, null, null, `${fmt(p.height)} cm tall`)}
+        ${gz('dli', 'DLI-1', 'Daily light', fmt(p.dli, 1), 'mol', '', [], null, null, 'mol/m²/day')}
       </div>
       <h3>Nutrient status <small>in the leaves</small></h3>
       <div class="list">${['n', 'p', 'k', 'ca'].map(x => { const v = Math.min(1.2, p.st[x]); const t = v < 0.6 ? 'bad' : v < 0.8 ? 'warn' : 'good'; return `<button class="lrow nrow" data-info="stat:${x}"><span class="ltx"><b>${GD.stats[x].title}</b></span><span class="meter"><i style="width:${v / 1.2 * 100}%" class="${t}"></i></span><span class="lrt ${t}">${fmt(v * 100)}%</span><span class="chev">›</span></button>`; }).join('')}</div>
@@ -2067,7 +2089,7 @@
       if (acc >= 1) for (const p of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (p.lastFeed && p.lastFeed.tank) Object.assign(p.lastFeed, recipeOf(p));
       while (acc >= 1 && n < 120) {
         const before = G.log.length ? G.log[0] : null;
-        SIM.step(MAIN); acc -= 1; n++; if (G.hour % 6 === 0) observe();
+        SIM.step(MAIN); acc -= 1; n++; if (G.hour % 6 === 0) observe(); trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
         const top = G.log[0];
         if (top && top !== before && top.level === 'bad') { toast(top.text, 'bad'); if (G.opt.autopause) { speed = 0; markSpeed(); acc = 0; break; } }
         else if (top && top !== before && /flowering|stretch|bolting|bolted|re-vegged|set fruit|flowers set/i.test(top.text)) toast(top.text);

@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-title" content="Grow Room">
 <meta name="description" content="A realistic grow-room and garden simulator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion: a game, but styled like pro grow hardware
    IDEA the room behaves like a real tent read through a climate controller and a grower's notebook
@@ -1002,7 +1002,127 @@ html body h4.lh,html body .thead{letter-spacing:.08em!important;font-weight:700;
  html body .panel .view{padding:2px 12px 22px}
  html body .subtabs{top:0}
 }
-@media(max-width:400px){html body .clock,html body .clockc .clock{font-size:12.5px!important}html body .bar .money,html body #money,html body .chip.money{font-size:13.5px!important}html body .bar .chip{padding:0 7px!important}html body .speed button{width:25px!important}html body .chips{gap:4px}}
+@media(max-width:400px){html body .clock,html body .clockc .clock{font-size:14.5px!important}html body .bar .money,html body #money,html body .chip.money{font-size:15px!important}html body .bar .chip{padding:0 7px!important}html body .speed button{width:25px!important}html body .chips{gap:4px}}
+
+/* ================= v0.29 type and shape: IBM Plex, squarer, more ordered =================
+   Plex Sans for reading, Plex Sans Condensed for titles, labels and readings, Plex Mono for prices.
+   Corners tightened to 4-8 px; section labels are small caps with a rule so screens read as a grid. */
+:root{--ui:'IBM Plex Sans',system-ui,sans-serif;--disp:'IBM Plex Sans Condensed','IBM Plex Sans',sans-serif;--num:'IBM Plex Sans Condensed','IBM Plex Sans',sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;--serif:var(--ui);--r:6px;--r2:8px}
+html body,html body *{font-family:var(--ui)!important}
+html body{font-size:14px;letter-spacing:0}
+html body .ico,html body svg,html body svg *{font-family:inherit}
+/* titles */
+html body #ptitle,html body .vhead h2,html body .shd b,html body .shd h2,html body .sheetcard h2,html body .ohd b,html body .repcard b,html body .career b{font-family:var(--disp)!important;font-weight:600!important;letter-spacing:.005em!important;text-transform:none}
+html body #ptitle{font-size:22px!important}
+/* readings and numbers: condensed, tabular */
+html body .clock,html body .bar .money,html body #money,html body .lcd b,html body .gz b,html body .mstat b,html body .bigval,html body .gwx b,html body .gday b,html body .goalbar em,html body .lrt,html body .xpop,html body .lvlc .lv,html body .lvl b,html body .badge{font-family:var(--disp)!important;font-weight:600!important;font-variant-numeric:tabular-nums;letter-spacing:0!important}
+html body .num,html body .tk i,html body .tpx,html body .tsell .num,html body .ohd em,html body .mkstats b,html body .pchart text{font-family:var(--mono)!important;font-weight:500!important;letter-spacing:-.01em!important;font-variant-numeric:tabular-nums}
+html body .tk b,html body .sym{font-family:var(--mono)!important;font-weight:600!important;letter-spacing:.02em!important}
+/* labels: small condensed caps */
+html body .lcd span,html body .gzh,html body .gday small,html body .mstat span,html body .specs span,html body .thead,html body h4.lh,html body .ssec h4,html body .clock small{font-family:var(--disp)!important;font-weight:500!important;text-transform:uppercase;letter-spacing:.08em!important;font-size:10px!important}
+html body .gzh i{font-style:normal}
+html body h3{font-family:var(--disp)!important;font-weight:600!important;font-size:11.5px!important;text-transform:uppercase;letter-spacing:.1em!important;color:var(--dim)!important;margin:20px 0 8px!important;display:flex;align-items:center;gap:8px}
+html body h3::before{width:3px!important;height:12px!important;border-radius:1px!important;box-shadow:none!important;background:var(--hue)!important}
+html body h3::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.07)}
+html body .dock button,html body .tabs button{font-family:var(--disp)!important;font-weight:500!important;font-size:10.5px!important;letter-spacing:.03em!important}
+html body .subtabs button{font-family:var(--disp)!important;font-weight:600!important;font-size:13px!important;letter-spacing:.02em!important}
+html body .btn{font-weight:600!important}
+html body .btn.pri{font-family:var(--disp)!important;font-weight:600!important;letter-spacing:.02em!important;font-size:15px}
+html body .pill{font-family:var(--disp)!important;font-weight:600!important;letter-spacing:.04em!important;text-transform:uppercase;font-size:10px!important}
+html body .lead{font-size:14.5px;line-height:1.55}
+html body .ltx b,html body .lrow b,html body .qb b,html body .step b,html body .tmain b{font-weight:600!important;letter-spacing:0}
+html body .ltx small,html body .qb small,html body .tmain small,html body .ohd small{font-size:12px!important;font-style:normal!important}
+/* shape: squarer */
+html body .list,html body .tlist,html body .ocard,html body .repcard,html body .pchart,html body .stat,html body .mstat,html body .specs>div,html body .gwx,html body .gday,html body .career,html body .mkstats>span,html body .gz,html body .qb,html body .step,html body .goalbar,html body .potc,html body .toast,html body .coach,html body .bdgtoast{border-radius:var(--r2)!important}
+html body .btn,html body .btn.pri,html body .pclose,html body .sclose,html body select,html body input.search,html body input[type=search],html body #savepaste,html body .lic,html body .camlbl,html body [data-inspect],html body .lcd,html body .bar .chip,html body .speed{border-radius:var(--r)!important}
+html body .speed button.on,html body .speed button[data-s="0"].on{border-radius:4px!important}
+html body .subtabs{border-radius:var(--r2)!important;padding:3px!important;gap:3px}
+html body .subtabs button{border-radius:5px!important}
+html body .seg button,html body .chipbar button,html body .seg>*,html body .pill,html body .sym{border-radius:4px!important}
+html body .tog{border-radius:4px!important}html body .tog::after{border-radius:3px!important}
+html body .gzb,html body .xpbar,html body .repbar,html body .meter{border-radius:2px!important}
+html body .gzb em{border-radius:2px!important;width:4px!important;height:12px!important;margin:-6px 0 0 -2px!important}
+html body .sheetcard{border-radius:12px 12px 0 0!important}
+html body .lvlc .lv,html body .lvl{border-radius:6px!important}
+@media(max-width:860px){html body .panel{border-radius:12px 0 0 12px!important}}
+@media(min-width:861px){html body .sheetcard{border-radius:0!important}}
+/* order and spacing */
+html body .gauges{gap:6px}
+html body .gz{padding:9px 10px 10px;gap:5px}
+html body .gz b{font-size:21px!important}
+html body .lrow{padding-top:11px;padding-bottom:11px}
+html body .step{padding:10px 12px!important}
+
+/* ================= v0.29 instrument layer: lab / data-system look =================
+   Blue-black base, 1 px lines, faint measurement grid, mono readouts with 48 h trend traces and ideal bands,
+   numbered sections, module codes. Section hue stays as the data accent. */
+:root{--bg:#06090c;--panel:#0a0e12;--ln:rgba(140,175,200,.13);--ln2:rgba(140,175,200,.22);--ink:#e3eaf0;--dim:#8796a3;--faint:#55626d;--data:#59d0ff;--good:#53d98f;--warnc:#f5b544;--badc:#ff5f57}
+html body .panel{background:linear-gradient(rgba(140,175,200,.035) 1px,transparent 1px) 0 0/100% 24px,linear-gradient(90deg,rgba(140,175,200,.035) 1px,transparent 1px) 0 0/24px 100%,linear-gradient(180deg,#0b1015,#080b0f)!important;border-color:var(--ln2)!important}
+html body .sheetcard{background:linear-gradient(rgba(140,175,200,.03) 1px,transparent 1px) 0 0/100% 24px,linear-gradient(90deg,rgba(140,175,200,.03) 1px,transparent 1px) 0 0/24px 100%,#0a0e12!important;border-color:var(--ln2)!important}
+html body .phd{border-bottom:1px solid var(--ln)!important;padding-bottom:10px!important;align-items:flex-end}
+html body .ptw{display:flex;flex-direction:column;gap:3px;min-width:0}
+html body #pmod{font-family:var(--mono)!important;font-size:9.5px;letter-spacing:.08em;color:var(--hue);opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body #pmod::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;background:var(--good);box-shadow:0 0 6px var(--good);vertical-align:1px}
+html body #ptitle{font-size:21px!important;line-height:1.05}
+/* numbered sections */
+html body #view,html body .sheetbody{counter-reset:sec}
+html body h3{counter-increment:sec;color:var(--ink)!important;font-size:11px!important}
+html body h3::before{content:counter(sec,decimal-leading-zero)!important;width:auto!important;height:auto!important;background:none!important;color:var(--hue);font-family:var(--mono)!important;font-weight:500;font-size:10.5px;letter-spacing:0}
+html body h3::after{background:var(--ln)!important}
+/* lists as data tables */
+html body .list,html body .tlist,html body .ocard,html body .repcard,html body .pchart,html body .stat,html body .mstat,html body .gwx,html body .gday,html body .career,html body .mkstats>span,html body .qb,html body .goalbar{background:rgba(9,14,19,.82)!important;border:1px solid var(--ln)!important;border-radius:4px!important}
+html body .lrow{border-color:var(--ln)!important}
+html body .lrt,html body .lrow .rt,html body .lrow>em,html body .rv{font-family:var(--mono)!important;font-weight:500!important;font-variant-numeric:tabular-nums}
+html body .lic{border-radius:3px!important;background:rgba(89,208,255,.06)!important;border:1px solid var(--ln)!important;color:var(--hue)!important}
+html body .lic.good{background:rgba(83,217,143,.08)!important}html body .lic.warn{background:rgba(245,181,68,.08)!important}html body .lic.bad{background:rgba(255,95,87,.1)!important}
+html body .step{border-radius:4px!important;background:rgba(9,14,19,.82)!important;border:1px solid var(--ln)!important;border-left:3px solid var(--faint)!important}
+html body .step.bad{border-left-color:var(--badc)!important}html body .step.warn{border-left-color:var(--warnc)!important}html body .step.info{border-left-color:var(--data)!important}
+html body .step b::before{font-family:var(--mono);font-size:9.5px;font-weight:500;letter-spacing:.06em;margin-right:8px;padding:1px 4px;border:1px solid currentColor;border-radius:2px;vertical-align:1px}
+html body .step.bad b::before{content:'ALARM';color:var(--badc)}html body .step.warn b::before{content:'WARN';color:var(--warnc)}html body .step.info b::before{content:'NOTE';color:var(--data)}html body .step.good b::before{content:'OK';color:var(--good)}
+/* instrument readouts */
+html body .gauges{display:grid;grid-template-columns:repeat(2,1fr);gap:0!important;border:1px solid var(--ln);border-radius:4px;background:rgba(9,14,19,.82);overflow:hidden}
+@media(min-width:700px){html body .gauges{grid-template-columns:repeat(2,1fr)}}
+html body .gz{border-radius:0!important;background:transparent!important;border:0!important;border-right:1px solid var(--ln)!important;border-bottom:1px solid var(--ln)!important;padding:8px 10px 7px!important;gap:3px!important}
+html body .gz:nth-child(2n){border-right:0!important}
+html body .gz.bad{background:rgba(255,95,87,.06)!important}
+html body .gzh{display:flex;justify-content:space-between;align-items:center;color:var(--dim)}
+html body .gzh code{font-family:var(--mono)!important;font-size:9px;color:var(--faint);letter-spacing:.04em;text-transform:none}
+html body .gz b{font-family:var(--mono)!important;font-weight:500!important;font-size:20px!important;letter-spacing:-.02em!important;color:var(--ink)}
+html body .gz.good b{color:var(--ink)}html body .gz.warn b{color:var(--warnc)}html body .gz.bad b{color:var(--badc)}
+html body .gz b small{font-family:var(--mono)!important;font-size:10px;color:var(--dim)}
+html body .gzf{font-family:var(--mono)!important;font-size:9.5px;color:var(--faint);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tln{display:block;width:100%;height:26px;overflow:visible}
+.tln polyline{fill:none;stroke:var(--g,var(--data));stroke-width:1.3;vector-effect:non-scaling-stroke}
+.tln line{stroke:var(--ln2);stroke-dasharray:2 3;vector-effect:non-scaling-stroke}
+.tln .tbd{fill:rgba(83,217,143,.09)}
+.tln circle{fill:var(--g,var(--data))}
+html body .gz{--g:var(--data)}html body .gz.warn{--g:var(--warnc)}html body .gz.bad{--g:var(--badc)}html body .gz.good{--g:var(--good)}
+/* HUD as sensor strip */
+html body .lcd{background:rgba(6,9,12,.82)!important;border:1px solid var(--ln2)!important;border-radius:3px!important;--g:var(--data)}
+html body .lcd b{font-family:var(--mono)!important;font-weight:500!important;letter-spacing:-.02em!important}
+html body .lcd span{font-family:var(--mono)!important;font-size:8.5px!important;letter-spacing:.04em!important}
+html body .lcd .tln{height:12px;margin-top:2px;opacity:.85}html body .lcd .tln .tbd{display:none}
+html body .lcd.warn{--g:var(--warnc)}html body .lcd.bad{--g:var(--badc)}
+html body .clock,html body .bar .money,html body #money{font-family:var(--mono)!important;font-weight:500!important;letter-spacing:-.02em!important}
+html body .bar .chip,html body .speed{border-radius:3px!important;border-color:var(--ln2)!important;background:rgba(6,9,12,.85)!important}
+html body .speed button.on,html body .speed button[data-s="0"].on{background:var(--data)!important;color:#03141c!important;border-radius:2px!important}
+/* controls */
+html body .btn{border-radius:3px!important;border:1px solid var(--ln2)!important;background:rgba(140,175,200,.04)!important}
+html body .btn.pri{background:var(--hue)!important;color:#041015!important;box-shadow:none!important;text-transform:uppercase;letter-spacing:.06em!important;font-size:13.5px!important}
+html body .subtabs{background:transparent!important;border:1px solid var(--ln2)!important;border-radius:3px!important;padding:0!important;gap:0!important}
+html body .subtabs button{border-radius:0!important;border-right:1px solid var(--ln)!important;text-transform:uppercase;font-size:11.5px!important;letter-spacing:.06em!important;padding:9px 2px!important}
+html body .subtabs button:last-child{border-right:0!important}
+html body .subtabs button.on{background:color-mix(in srgb,var(--hue) 18%,transparent)!important;color:var(--hue)!important;box-shadow:inset 0 -2px 0 var(--hue)}
+html body .seg button,html body .chipbar button,html body .seg>*{border-radius:2px!important;border-color:var(--ln2)!important}
+html body .seg button.on,html body .chipbar button.on{background:color-mix(in srgb,var(--hue) 20%,transparent)!important;color:var(--hue)!important;border-color:var(--hue)!important}
+html body .pill{border-radius:2px!important;background:transparent!important;border:1px solid currentColor!important;font-family:var(--mono)!important;font-size:9.5px!important;letter-spacing:.04em!important}
+html body .pill.good,html body .pill.veg,html body .pill.seedling{color:var(--good)}html body .pill.warn,html body .pill.mid,html body .pill.stretch{color:var(--warnc)}html body .pill.bad{color:var(--badc)}
+html body .goalbar em,html body .gday b,html body .gwx b,html body .mstat b,html body .bigval,html body .repcard b+span+small{font-family:var(--mono)!important;font-weight:500!important}
+html body .tog{border-radius:2px!important}html body .tog::after{border-radius:1px!important}
+html body .potc{border-radius:4px!important;background:rgba(6,9,12,.85)!important;border:1px solid var(--ln2)!important}
+html body .toast,html body .coach{border-radius:4px!important;border-color:var(--ln2)!important}
+html body .sheetcard{border-radius:6px 6px 0 0!important}
+@media(max-width:860px){html body .panel{border-radius:6px 0 0 6px!important}}
 </style>
 </head>
 <body>
@@ -1035,7 +1155,7 @@ html body h4.lh,html body .thead{letter-spacing:.08em!important;font-weight:700;
   </section>
   <div class="scrim" id="scrim" aria-hidden="true"></div>
   <aside class="panel" id="panel" aria-label="Menu">
-    <div class="phd" id="phd"><i class="grab"></i><b id="ptitle">Grow</b><button class="pclose" data-act="drawerclose" aria-label="Close menu">×</button></div>
+    <div class="phd" id="phd"><i class="grab"></i><span class="ptw"><small id="pmod"></small><b id="ptitle">Grow</b></span><button class="pclose" data-act="drawerclose" aria-label="Close menu">×</button></div>
     <div class="view" id="view"></div>
   </aside>
   <nav class="tabs dock" id="tabs">
