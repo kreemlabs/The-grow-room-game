@@ -1034,13 +1034,15 @@
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (opts.place === 'lab') {
       render.slotXY = () => [-9999, -9999]; render.labAnchors = {};
+      if (render.noLab3d && performance.now() - (render.noLab3dAt || 0) > 3000 && (render.lab3dFails || 0) < 6) render.noLab3d = false;
       if (window.PLANT3D && PLANT3D.ok && PLANT3D.lab && !render.flat && !render.noLab3d) {
         try { const lr = PLANT3D.lab(G0, W, H, Math.min(dpr, 2)); g.drawImage(lr.canvas, 0, 0, W, H); render.labAnchors = lr.anchors; render.gm = { ns: 0 }; return; }
-        catch (e) { console.warn('3D lab failed', e); render.noLab3d = true; }
+        catch (e) { console.warn('3D lab failed', e); render.noLab3d = true; render.noLab3dAt = performance.now(); render.lab3dFails = (render.lab3dFails || 0) + 1; }
       }
       const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#2a2d2e'); gr.addColorStop(1, '#121414'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
       g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '600 16px "IBM Plex Sans", sans-serif'; g.textAlign = 'center'; g.fillText('Processing room', W / 2, H / 2); render.gm = { ns: 0 }; return;
     }
+    if (render.noRoom3d && performance.now() - (render.noRoom3dAt || 0) > 3000 && (render.room3dFails || 0) < 6) render.noRoom3d = false;
     if (window.PLANT3D && PLANT3D.ok && PLANT3D.room && !render.flat && !render.noRoom3d) {
       try {
         G_hour = G0.hour;
@@ -1051,7 +1053,7 @@
         g.drawImage(rr.canvas, 0, 0, W, H);
         render.gm = rr.gm; render.zoom = 1; render.toScreen = (x, y) => [x, y]; render.slotXY = rr.slotXY;
         return;
-      } catch (e) { console.warn('3D room failed, using flat art', e); render.noRoom3d = true; }
+      } catch (e) { console.warn('3D room failed, using flat art', e); render.noRoom3d = true; render.noRoom3dAt = performance.now(); render.room3dFails = (render.room3dFails || 0) + 1; }
     }
     render.slotXY = null;
     if (G0.outdoor) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#6f9fd0'); gr.addColorStop(0.7, '#b9d3ea'); gr.addColorStop(0.7, '#4d7a33'); gr.addColorStop(1, '#3c6128'); g.fillStyle = gr; g.fillRect(0, 0, W, H); render.gm = { ns: 4 }; render.slotXY = i => [W * (0.2 + 0.2 * i), H * 0.8]; return; }

@@ -646,7 +646,7 @@
     if (s.overwater) add('warn', 'Overwatered', 'The soil has stayed soggy for days, so roots are short of oxygen. Leaves droop and feel heavy. Let it dry to about 40% before watering again.');
     if (s.hypoxia) add('bad', 'Roots suffocating', 'Deep water culture needs an air pump and stones. Buy one in the shop.');
     if (s.rootrot) add('bad', 'Root rot (Pythium)', 'Warm reservoir water holds little oxygen. Roots are brown and slimy. Keep the room under 24 °C and run the air pump.');
-    if (s.salt) add('bad', 'Nutrient burn', `Root-zone EC is ${rzEC(p).toFixed(1)}, well above the ${env.ec[1]} target. Leaf tips burn brown and claw down. Flush with plain water, then feed lighter.`);
+    if (s.salt) { const hot = /soil/.test(p.medium || '') && byId(EQUIPMENT.media, p.medium) && /super|amended|organic|worm/i.test(byId(EQUIPMENT.media, p.medium).name); add('bad', 'Nutrient burn', `Root-zone EC is ${rzEC(p).toFixed(1)}, well above the ${env.ec[1]} target. Leaf tips burn brown and claw down. ${hot ? 'This soil is already loaded with food, so young plants need plain water only for the first weeks. ' : ''}Flush with plain water, then feed lighter.`); }
     const names = { n: 'Nitrogen', p: 'Phosphorus', k: 'Potassium', ca: 'Calcium/magnesium' };
     const symptom = { n: 'Lower leaves yellow from the bottom up.', p: 'Dark, dull leaves with purple petioles and slow flowering.', k: 'Leaf edges scorch brown and yellow.', ca: 'Rusty spots on new growth; weak stems.' };
     for (const x of ['n', 'p', 'k', 'ca']) {
