@@ -18,7 +18,7 @@
   function prodRecipes(S) {
     if (!window.PROC || !PROC.R) return [];
     const fake = { sp: S.id, prod: null, tags: [...PROC.tagsOf(S)], q: 0.8, g: 1000 };
-    return PROC.R.filter(r => { try { return !!r.in(fake); } catch (e) { return false; } });
+    return PROC.R.filter(r => { if (r.street) return false; try { return !!r.in(fake); } catch (e) { return false; } });
   }
   const yOf = (r, S) => { const y = typeof r.y === 'function' ? r.y(S) : r.y; return y > 0 ? y : 0.2; };
   const kindOf = S => /cannabis/i.test(S.category) ? 'cannabis' : S.category === 'Herbs' || S.category === 'Medicinal & ethnobotanical' || S.yield.part === 'leaf' && S.category !== 'Leafy greens' ? 'herb' : 'food';
