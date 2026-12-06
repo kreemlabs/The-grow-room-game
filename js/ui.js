@@ -1952,9 +1952,18 @@
   document.addEventListener('pointerup', () => { setTimeout(() => { sheetHold = false; }, 0); });
   $('#toast').addEventListener('click', e => { if (e.target.closest('.tundo') && undoFn) { const f = undoFn; undoFn = null; $('#toast').hidden = true; f(); return; } if (lastFix) doFix(lastFix); $('#toast').hidden = true; });
   const stageEl = document.getElementById('stage');
-  stageEl.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; swipe = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  stageEl.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; swipe = { x: e.clientX, y: e.clientY, lx: e.clientX, t: performance.now() }; });
+  // overview (tent, garden, kitchen): drag sideways to look around when the scene is wider than the screen
+  const panKind = () => place === 'lab' ? 'lab' : cam === 'pot' ? null : place === 'garden' ? 'garden' : 'room';
+  stageEl.addEventListener('pointermove', e => {
+    if (!swipe || !window.PLANT3D || !PLANT3D.panBy) return; const k = panKind(); if (!k) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (!swipe.pan && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) swipe.pan = true;
+    if (swipe.pan) { PLANT3D.panBy(k, e.clientX - swipe.lx, stageEl.clientWidth); swipe.lx = e.clientX; }
+  });
   stageEl.addEventListener('pointerup', e => {
-    if (!swipe) return; if (place === 'lab') { swipe = null; return; } const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
+    if (!swipe) return; if (swipe.pan) { swipe = null; swallowClick = true; setTimeout(() => swallowClick = false, 350); return; }
+    if (place === 'lab') { swipe = null; return; } const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) { swallowClick = true; setTimeout(() => swallowClick = false, 350); if (cam !== 'pot') cam = 'pot'; setFocus(focus + (dx < 0 ? 1 : -1), true); }
   });
   stageEl.addEventListener('pointercancel', () => { swipe = null; });

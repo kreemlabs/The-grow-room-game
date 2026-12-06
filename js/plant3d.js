@@ -1991,6 +1991,16 @@
     for (const m of o.pts) { m.material.opacity = 0.95 * q; m.visible = q > 0.04; }
     return true;
   }
+  // sideways pan in the overview when the scene is wider than the screen (portrait phones)
+  const PAN = { room: 0, garden: 0, lab: 0 }, PANW = { room: 1, garden: 1, lab: 1 };
+  function panShift(kind, target, pos, yaw, half, lo, hi) {
+    PANW[kind] = half;
+    const s = PAN[kind] = lo > hi ? 0 : clamp(PAN[kind], lo, hi);
+    if (!s) return;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    target.x += rx * s; target.z += rz * s; pos.x += rx * s; pos.z += rz * s;
+  }
+  function panBy(kind, dx, W) { if (!(kind in PAN)) return; PAN[kind] -= dx * (2 * (PANW[kind] || 1)) / Math.max(1, W); }
   function room(G, opts, W, H, dpr, tnow) {
     if (!RR) roomInit();
     if (opts.G0 && opts.G0.outdoor && window.GARDEN) return garden(opts.G0, opts, W, H, dpr, tnow);
@@ -2083,6 +2093,7 @@
       const yaw = aspect > 1.1 ? 0.42 : 0.22, r = 0.5 * Math.hypot(wf * 1.1, vis * 1.05) + df * 0.12;
       const dist = r / Math.sin(Math.min(vf, hf) / 2) * (aspect > 1.1 ? 0.76 : 0.9) * (lab ? 1.7 : 1);
       target = V(w * 0.06, vis * (lab ? 0.4 : 0.47), d * 0.05); pos = V(target.x + Math.sin(yaw) * dist, vis * 0.47 + dist * (lab ? 0.42 : 0.17), target.z + Math.cos(yaw) * dist);
+      { const half = dist * Math.tan(hf / 2) * 0.92, ext = Math.max(wf, df * 0.6) / 2 + 20 - half; panShift('room', target, pos, yaw, half, -ext - w * 0.06, ext - w * 0.06); }
     }
     if (!rCam || opts.snap) rCam = { t: target.clone(), p: pos.clone() };
     const dt = rCam.t.distanceTo(target) + rCam.p.distanceTo(pos);
@@ -2345,6 +2356,7 @@
       const yaw = aspect > 1.1 ? 0.5 : 0.25, r = 0.5 * Math.hypot(w * 1.2, vis * 1.1) + d * 0.15;
       const dist = r / Math.sin(Math.min(vf, hf) / 2) * (aspect > 1.1 ? 0.8 : 0.95);
       target = V(0, vis * 0.42, 0); pos = V(Math.sin(yaw) * dist, vis * 0.42 + dist * 0.28, Math.cos(yaw) * dist);
+      { const half = dist * Math.tan(hf / 2) * 0.92, ext = Math.max(w, d * 0.7) / 2 + 30 - half; panShift('garden', target, pos, yaw, half, -ext, ext); }
     }
     if (!gCam || opts.snap) gCam = { t: target.clone(), p: pos.clone() };
     const dt = gCam.t.distanceTo(target) + gCam.p.distanceTo(pos);
@@ -2637,6 +2649,7 @@
     const fitW = wide ? 500 : 290, dist = Math.min(900, Math.max((fitW / 2) / Math.tan(hf / 2), 120 / Math.tan(vfr / 2)));
     const yaw = wide ? 0.3 : 0.16, target = V(wide ? -20 : -50, wide ? 98 : 112, -RD / 2 + 80);
     const pos = V(target.x + Math.sin(yaw) * dist, 98 + dist * (wide ? 0.2 : 0.07), target.z + Math.cos(yaw) * dist);
+    { const half = Math.max(1, dist - 60) * Math.tan(hf / 2), ext = RW / 2 - 25 - half; panShift('lab', target, pos, yaw, half, -ext - target.x, ext - target.x); }
     if (!lCam) lCam = { t: target.clone(), p: pos.clone() };
     if (lCam.t.distanceTo(target) + lCam.p.distanceTo(pos) > 0.3) { lCam.t.lerp(target, 0.2); lCam.p.lerp(pos, 0.2); lNeed = true; }
     const dims = [W, H, dpr].join('x'); if (dims !== lDims) { lDims = dims; lNeed = true; lCam = { t: target.clone(), p: pos.clone() }; }
@@ -2868,5 +2881,5 @@
   }
   function visitClose() { cancelAnimationFrame(vraf); vst = null; if (VR && VR.domElement.parentNode) VR.domElement.parentNode.removeChild(VR.domElement); vclear(); }
 
-  window.PLANT3D = { ok: true, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
