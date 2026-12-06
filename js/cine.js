@@ -29,7 +29,7 @@
   function root() {
     if (el) return el;
     el = document.createElement('div'); el.id = 'cine'; el.hidden = true;
-    el.innerHTML = `<div class="cbar top"></div><div class="cbar bot"></div><div class="cfx"></div><div class="cshow" hidden></div><div class="csub"><div class="cpt"></div><div class="ctx"><b class="cwho"></b><p class="cline"></p><div class="cch"></div></div></div><button class="cskip">Skip ▸▸</button><div class="ctap">tap to continue</div>`;
+    el.innerHTML = `<div class="cart"></div><div class="cbar top"></div><div class="cbar bot"></div><div class="cfx"></div><div class="cshow" hidden></div><div class="csub"><div class="cpt"></div><div class="ctx"><b class="cwho"></b><p class="cline"></p><div class="cch"></div></div></div><button class="cskip">Skip ▸▸</button><div class="ctap">tap to continue</div>`;
     document.body.appendChild(el);
     el.addEventListener('click', e => {
       if (e.target.closest('.cskip')) { end(true); return; }
@@ -41,12 +41,32 @@
     return el;
   }
   function type(p, txt) {
-    st.typing = true; let n = 0; p.textContent = '';
-    const tick = () => { if (!st) return; if (!st.typing) { p.textContent = txt; return; } n += 2; p.textContent = txt.slice(0, n); if (n < txt.length) setTimeout(tick, 18); else st.typing = false; };
+    st.typing = true; let n = 0; p.textContent = ''; const tok = st.tok = (st.tok || 0) + 1, me = st;
+    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { p.textContent = txt; return; } n += 2; p.textContent = txt.slice(0, n); if (n < txt.length) setTimeout(tick, 18); else st.typing = false; };
     tick();
+  }
+  // illustrated scene behind the subtitles: crossfades between beats and pans to whoever is speaking
+  function art(b) {
+    const box = el.querySelector('.cart');
+    if (b.scene === null) { st.scene = null; } else if (b.scene) st.scene = b.scene;
+    const sc = st.scene; el.classList.toggle('art', !!sc);
+    if (!sc || !window.COMIC) { box.innerHTML = ''; st.sKey = ''; return; }
+    const W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight, kc = Math.max(W / 400, H / 240);
+    const port = W / H < 1.2, k = port ? Math.min(kc, W / 230) : kc, sw = 400 * k, sh = 240 * k;
+    const sp = (sc.chars || []).find(q => q[0] === b.who), fx = sc.fx_x != null ? sc.fx_x : sp ? sp[1] : 200;
+    const left = Math.max(W - sw, Math.min(0, W / 2 - fx * k)), top = port ? Math.max(0, (H - sh) / 2 - H * .07) : (H - sh) / 2;
+    box.style.setProperty('--bgk', kc / k * 1.25);
+    const key = JSON.stringify(sc);
+    if (key !== st.sKey) {
+      st.sKey = key; const L = document.createElement('div'); L.className = 'cl'; const svg = COMIC.panelSVG(sc); L.innerHTML = (port ? `<div class="clbg">${svg}</div>` : '') + svg;
+      L.style.cssText = `width:${sw}px;height:${sh}px;transform:translate(${left}px,${top}px)`; box.appendChild(L);
+      requestAnimationFrame(() => L.classList.add('in'));
+      const old = [...box.children].slice(0, -1); setTimeout(() => old.forEach(o => o.remove()), 900);
+    } else { const L = box.lastElementChild; if (L) L.style.transform = `translate(${left}px,${top}px)`; }
   }
   function show() {
     const b = st.beats[st.i], c = CAST[b.who] || CAST.sys;
+    art(b);
     if (b.cam && st.opts.cam) st.opts.cam(b.cam);
     if (b.do) try { b.do(); } catch (e) { }
     el.style.setProperty('--ck', c.col);
@@ -71,7 +91,7 @@
     if (s.opts.onEnd) s.opts.onEnd({ skipped, choice: s.choice });
   }
   function play(beats, opts) {
-    root(); st = { beats, opts: opts || {}, i: 0, typing: false, choice: null };
+    root(); st = { beats, opts: opts || {}, i: 0, typing: false, choice: null, scene: null, sKey: '' }; el.querySelector('.cart').innerHTML = '';
     el.hidden = false; document.body.classList.add('cine-on'); requestAnimationFrame(() => el.classList.add('on'));
     show();
   }

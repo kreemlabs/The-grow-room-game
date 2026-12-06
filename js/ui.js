@@ -1503,58 +1503,58 @@
     if (window.CINE && !window.__noCel) CINE.card('PROLOGUE', 'Night shift', 'Halcyon Grow Lab · Kuala Lumpur', go); else { renderCoach(true); go(); }
   }
   const PROLOGUE = [
-    { line: 'Kuala Lumpur. 02:40. Rain for the ninth night running.', fx: 'rain', cam: { tent: true, zoom: 1.18, x: -3, y: 2 } },
-    { who: 'sys', line: 'Halcyon Grow Lab. Night shift. New apprentice badge accepted.', fx: 'rain glitch' },
-    { who: 'sys', line: 'NOTICE: Verdant Corp acquisition talks, day 41.', fx: 'glitch' },
-    { who: 'mara', line: 'You must be the new one. I\'m Mara. I run the rooms here.', cam: { focus: 0, zoom: 1.1, x: 2, y: 0 } },
-    { who: 'mara', line: 'Every plant in this building is measured, logged and fed by the hour.', cam: { focus: 0, zoom: 1.2, x: -2, y: -3 } },
-    { who: 'mara', line: 'Ignore the suits upstairs. In here, only the plants matter.' },
-    { who: 'mara', line: 'Grow one basil plant with me. Get it right and I\'ll vouch for you.' },
-    { who: 'mara', line: 'I\'ll be right here. Follow my notes at the bottom of the screen.' },
+    { scene: { bg: 'city', fx: 'rain' }, line: 'Kuala Lumpur. 02:40. Rain for the ninth night running.', fx: 'rain', cam: { tent: true, zoom: 1.18, x: -3, y: 2 } },
+    { scene: { bg: 'tower', figs: [['you', 200, 232, 36, true]], fx: 'rain' }, who: 'sys', line: 'Halcyon Grow Lab. Night shift. New apprentice badge accepted.', fx: 'rain glitch' },
+    { scene: { bg: 'screen', head: 'NOTICE', lines: ['VERDANT CORP ACQUISITION', 'Talks: day 41', 'Staff are asked not to comment'], col: '#b78bff', fx: 'glitch' }, who: 'sys', line: 'NOTICE: Verdant Corp acquisition talks, day 41.', fx: 'glitch' },
+    { scene: { bg: 'lab', chars: [['you', 95, 'neutral', { s: .72 }], ['mara', 275, 'smile']] }, who: 'mara', line: 'You must be the new one. I\'m Mara. I run the rooms here.', cam: { focus: 0, zoom: 1.1, x: 2, y: 0 } },
+    { scene: { bg: 'lab', chars: [['mara', 200, 'neutral', { s: .95 }]] }, who: 'mara', line: 'Every plant in this building is measured, logged and fed by the hour.', cam: { focus: 0, zoom: 1.2, x: -2, y: -3 } },
+    { scene: { bg: 'lab', chars: [['mara', 230, 'serious', { s: .95 }]] }, who: 'mara', line: 'Ignore the suits upstairs. In here, only the plants matter.' },
+    { scene: { bg: 'tent', chars: [['mara', 290, 'smile', { s: .85 }]] }, who: 'mara', line: 'Grow one basil plant with me. Get it right and I\'ll vouch for you.' },
+    { scene: { bg: 'tent', chars: [['you', 105, 'smile', { s: .72 }], ['mara', 290, 'smile', { s: .85 }]] }, who: 'mara', line: 'I\'ll be right here. Follow my notes at the bottom of the screen.' },
   ];
   const ACTS = [
     { kick: 'ACT II', title: 'Going solo', sub: 'One tent. $500. No safety net.',
       intro: [
-        { line: 'Three weeks later.', fx: 'rain', cam: { tent: true, zoom: 1.15, x: 2, y: 1 } },
-        { who: 'sys', line: 'OWNERSHIP TRANSFER COMPLETE. NEW OWNER: VERDANT CORP.', fx: 'glitch' },
-        { who: 'verdant', line: 'Halcyon belongs to Verdant now. Thank you for your service.' },
-        { who: 'mara', line: 'They bought the lab. Every room, every strain. I\'m out.', cam: { focus: 0, zoom: 1.12, x: -2, y: 0 } },
-        { who: 'mara', line: 'But I kept one thing for you. A 4×4 tent, four lights, $500.' },
-        { who: 'mara', line: 'Grow anything. Sell it well. Build something they can\'t buy.' },
+        { scene: { bg: 'city', fx: 'rain', seed: 5 }, line: 'Three weeks later.', fx: 'rain', cam: { tent: true, zoom: 1.15, x: 2, y: 1 } },
+        { scene: { bg: 'screen', head: 'SYSTEM', lines: ['OWNERSHIP TRANSFER COMPLETE', 'New owner: VERDANT CORP', 'All Halcyon staff report to HR'], fx: 'glitch' }, who: 'sys', line: 'OWNERSHIP TRANSFER COMPLETE. NEW OWNER: VERDANT CORP.', fx: 'glitch' },
+        { scene: { bg: 'office', chars: [['verdant', 200, 'smirk', { s: .95 }]] }, who: 'verdant', line: 'Halcyon belongs to Verdant now. Thank you for your service.' },
+        { scene: { bg: 'city', chars: [['mara', 210, 'sad', { s: .9 }]], fx: 'rain', seed: 9 }, who: 'mara', line: 'They bought the lab. Every room, every strain. I\'m out.', cam: { focus: 0, zoom: 1.12, x: -2, y: 0 } },
+        { scene: { bg: 'room', chars: [['mara', 300, 'smile', { s: .85 }]] }, who: 'mara', line: 'But I kept one thing for you. A 4×4 tent, four lights, $500.' },
+        { scene: { bg: 'room', chars: [['you', 110, 'serious', { s: .75 }], ['mara', 300, 'serious', { s: .85 }]] }, who: 'mara', line: 'Grow anything. Sell it well. Build something they can\'t buy.' },
       ],
       obj: [['Plant your first crop', () => MAIN.plants.length > 0 || hvs().length > 0], ['Bring in a harvest', () => hvs().length >= 1], ['Deliver a buyer order', () => (MAIN.ordDone || 0) >= 1]],
       outro: ['ines', ['Ines Halloran, produce broker. I heard about your first delivery.', 'Reliable growers are rare. I can send better buyers your way.', 'Build a name. The big ones will come to you.']] },
     { kick: 'ACT III', title: 'Reputation', sub: 'Every delivery is a promise.',
       intro: [
-        { who: 'dex', line: 'So you\'re the one taking my café orders.', fx: 'glitch', cam: { focus: 1, zoom: 1.14, x: 2, y: -1 } },
-        { who: 'dex', line: 'Enjoy it while it lasts. Buyers forget fast.' },
-        { who: 'ines', line: 'Ignore Dex. Hit your deadlines and the buyers stay with you.' },
-        { who: 'mara', line: 'One more thing. Blight is moving through the city gardens.', cam: { tent: true, zoom: 1.08, x: 0, y: 2 } },
-        { who: 'mara', line: 'Try the garden, but keep it clean. Clones from the nursery help.' },
+        { scene: { bg: 'cafe', chars: [['dex', 270, 'smirk', { s: .95 }]], fx: 'glitch' }, who: 'dex', line: 'So you\'re the one taking my café orders.', fx: 'glitch', cam: { focus: 1, zoom: 1.14, x: 2, y: -1 } },
+        { scene: { bg: 'cafe', chars: [['dex', 230, 'angry', { s: .98 }]] }, who: 'dex', line: 'Enjoy it while it lasts. Buyers forget fast.' },
+        { scene: { bg: 'cafe', chars: [['dex', 310, 'smirk', { s: .7 }], ['ines', 130, 'smile', { s: .92 }]] }, who: 'ines', line: 'Ignore Dex. Hit your deadlines and the buyers stay with you.' },
+        { scene: { bg: 'room', chars: [['mara', 220, 'serious', { s: .9 }]], seed: 3 }, who: 'mara', line: 'One more thing. Blight is moving through the city gardens.', cam: { tent: true, zoom: 1.08, x: 0, y: 2 } },
+        { scene: { bg: 'room', chars: [['mara', 220, 'neutral', { s: .9 }]], seed: 3 }, who: 'mara', line: 'Try the garden, but keep it clean. Clones from the nursery help.' },
       ],
       obj: [['Reach Known reputation (30)', () => (MAIN.rep || 0) >= 30], ['Harvest from the garden', () => hvs().some(h => h.w === 'g')], ['Deliver 3 orders in a row on time', () => !!(MAIN.badges || {}).streak3], ['Earn $5,000 in sales', () => (MAIN.earned || 0) >= 5000]],
       outro: ['ines', ['Your name keeps coming up. A hotel chain asked about you.', 'They want a steady supplier. Top grades only.', 'I\'ll set up a meeting. Don\'t make me look bad.']] },
     { kick: 'ACT IV', title: 'Expansion', sub: 'The big buyers are watching.',
       intro: [
-        { who: 'ines', line: 'The hotel group wants grade A and up, every week.', cam: { focus: 0, zoom: 1.12, x: -2, y: -2 } },
-        { who: 'ines', line: 'Reach Trusted and ten deliveries, and the contract is yours.' },
-        { who: 'dex', line: 'A hotel contract? You\'ll need more than luck.', fx: 'glitch' },
-        { who: 'mara', line: 'Push for quality. One A+ harvest will get you noticed.' },
+        { scene: { bg: 'lobby', chars: [['ines', 200, 'smile', { s: .95 }]] }, who: 'ines', line: 'The hotel group wants grade A and up, every week.', cam: { focus: 0, zoom: 1.12, x: -2, y: -2 } },
+        { scene: { bg: 'lobby', chars: [['ines', 200, 'serious', { s: .95 }]] }, who: 'ines', line: 'Reach Trusted and ten deliveries, and the contract is yours.' },
+        { scene: { bg: 'cafe', chars: [['dex', 220, 'smirk', { s: .95 }]], fx: 'glitch', seed: 4 }, who: 'dex', line: 'A hotel contract? You\'ll need more than luck.', fx: 'glitch' },
+        { scene: { bg: 'tent', chars: [['mara', 280, 'serious', { s: .88 }]], seed: 8 }, who: 'mara', line: 'Push for quality. One A+ harvest will get you noticed.' },
       ],
       obj: [['Harvest an A+ crop', () => hvs().some(h => h.grade === 'A+')], ['Reach Trusted reputation (55)', () => (MAIN.rep || 0) >= 55], ['Deliver 10 orders', () => (MAIN.ordDone || 0) >= 10], ['Earn $25,000 in sales', () => (MAIN.earned || 0) >= 25000]],
       outro: ['ines', ['Contract signed. You supply the hotels now.', 'Someone else noticed too. Verdant wants a meeting.']] },
     { kick: 'FINALE', title: 'The offer', sub: 'Everything has a price. Or does it?', finale: true,
       intro: [
-        { who: 'verdant', line: 'We\'ve watched you grow. Impressive numbers.', fx: 'glitch', cam: { tent: true, zoom: 1.2, x: 0, y: 0 } },
-        { who: 'verdant', line: 'Verdant offers $250,000 for your operation. Buyers, brand, everything.' },
-        { who: 'dex', line: 'Take it. That\'s more than this tent will ever make.' },
-        { who: 'mara', line: 'Your call. It always was.', cam: { focus: 0, zoom: 1.14, x: 2, y: -2 } },
-        { who: 'you', line: 'My decision:', choice: [['Sell to Verdant', 'sell'], ['Stay independent', 'stay']] },
+        { scene: { bg: 'boardroom', chars: [['verdant', 200, 'smile', { s: .95 }]], fx: 'glitch' }, who: 'verdant', line: 'We\'ve watched you grow. Impressive numbers.', fx: 'glitch', cam: { tent: true, zoom: 1.2, x: 0, y: 0 } },
+        { scene: { bg: 'boardroom', chars: [['verdant', 200, 'smirk', { s: .98 }]] }, who: 'verdant', line: 'Verdant offers $250,000 for your operation. Buyers, brand, everything.' },
+        { scene: { bg: 'boardroom', chars: [['verdant', 300, 'smirk', { s: .72 }], ['dex', 110, 'smirk', { s: .9 }]] }, who: 'dex', line: 'Take it. That\'s more than this tent will ever make.' },
+        { scene: { bg: 'room', chars: [['mara', 200, 'neutral', { s: .92 }]], seed: 6 }, who: 'mara', line: 'Your call. It always was.', cam: { focus: 0, zoom: 1.14, x: 2, y: -2 } },
+        { scene: { bg: 'boardroom', chars: [['you', 200, 'serious', { s: .95 }]] }, who: 'you', line: 'My decision:', choice: [['Sell to Verdant', 'sell'], ['Stay independent', 'stay']] },
       ], obj: [] },
   ];
   const ENDINGS = {
-    sell: [{ who: 'verdant', line: 'A wise decision. Your buyers are ours now.' }, { line: 'The money is real. The tent stays yours. The name does not.', fx: 'rain' }, { who: 'mara', line: 'Start again if you want. You know how now.' }],
-    stay: [{ who: 'verdant', line: 'Your loss. The offer won\'t come twice.', fx: 'glitch' }, { who: 'mara', line: 'Then we build it together. I\'m in.' }, { who: 'ines', line: 'Independent and in demand. My favourite kind of grower.' }],
+    sell: [{ scene: { bg: 'office', chars: [['verdant', 200, 'smile', { s: .95 }]] }, who: 'verdant', line: 'A wise decision. Your buyers are ours now.' }, { scene: { bg: 'city', fx: 'rain', seed: 21 }, line: 'The money is real. The tent stays yours. The name does not.', fx: 'rain' }, { scene: { bg: 'room', chars: [['mara', 200, 'sad', { s: .9 }]] }, who: 'mara', line: 'Start again if you want. You know how now.' }],
+    stay: [{ scene: { bg: 'office', chars: [['verdant', 200, 'angry', { s: .95 }]] }, who: 'verdant', line: 'Your loss. The offer won\'t come twice.', fx: 'glitch' }, { scene: { bg: 'tent', chars: [['you', 110, 'smile', { s: .75 }], ['mara', 290, 'smile', { s: .88 }]] }, who: 'mara', line: 'Then we build it together. I\'m in.' }, { scene: { bg: 'lobby', chars: [['ines', 200, 'smile', { s: .95 }]] }, who: 'ines', line: 'Independent and in demand. My favourite kind of grower.' }],
   };
   let cinePlace = null;
   function camCine(o) {
@@ -1633,17 +1633,17 @@
       const F = pick.map((w, i) => friendPlant(w, (seed + i * 0.37) % 1)).filter(Boolean);
       const rows = f => [['Age', `${f.days} days`], ['Height', `${fmt(f.p.height)} cm`], ['Health', `${fmt(f.p.health)}%`, f.p.health > 70 ? 'ok' : 'warn'], ['Stage', stName(f.p)], f.p.ph && f.p.ph.name ? ['Pheno', f.p.ph.name] : ['Grade', gradeOf(Math.min(1, f.p.health / 100))]];
       const says = f => { const h = fmt(f.p.height); return { jun: `Balcony-grown ${nm(f.S)}. ${h} cm and it still fits the railing.`, priya: `Meet my ${nm(f.S)}. Hot enough to strip paint.`, sam: `Weekend project: ${nm(f.S)}. Day ${f.days}, not bad, right?`, mara: `Something rare: ${nm(f.S)}. Took me years to get this right.`, ines: `My one indulgence. A ${nm(f.S)} in a pot by the window.`, dex: `${nm(f.S)}. ${h} cm of pure quality. Beat that.` }[f.who]; };
-      const beats = [{ line: manual ? 'You invited the crew over. Phones down, plants out.' : 'Friday night. The crew drops by with their latest grows.', fx: 'rain', cam: { tent: true, zoom: 1.12, x: 0, y: 2 } }];
-      F.forEach(f => { beats.push({ who: f.who, line: says(f), show: { who: f.who, img: f.img, kicker: `${CINE.CAST[f.who].name.toUpperCase()}'S GROW`, title: f.S.name, rows: rows(f) } }); });
+      const beats = [{ line: manual ? 'You invited the crew over. Phones down, plants out.' : 'Friday night. The crew drops by with their latest grows.', fx: 'rain', scene: { bg: 'room', seed: 7, chars: F.slice(0, 3).map((f, i) => [f.who, 90 + i * 110, 'smile', { s: .68 }]) }, cam: { tent: true, zoom: 1.12, x: 0, y: 2 } }];
+      F.forEach((f, i) => { beats.push({ who: f.who, line: says(f), scene: { bg: 'room', seed: 7, chars: [['you', 80, 'smile', { s: .62 }], [f.who, 270, i % 2 ? 'smirk' : 'smile', { s: .9 }]] }, show: { who: f.who, img: f.img, kicker: `${CINE.CAST[f.who].name.toUpperCase()}'S GROW`, title: f.S.name, rows: rows(f) } }); });
       if (mine) { const S = SIM.species(mine.sp), best = F.slice().sort((a, b) => b.p.height - a.p.height)[0], d = Math.round(mine.height - (best ? best.p.height : 0));
         let myImg = ''; try { if (window.PLANT3D && PLANT3D.ok) myImg = PLANT3D.sprite(mine, S, Math.max(1.2, Math.min(7, 380 / (mine.height + 25))), 1, 360, 420, 16).toDataURL('image/png'); } catch (e) { }
-        beats.push({ who: 'you', line: `And here's mine: ${nm(S)}, day ${Math.floor(mine.ageH / 24)}.`, cam: { focus: mine.slot, zoom: 1.2, x: 0, y: -2 }, show: { who: 'you', img: myImg, kicker: 'YOUR GROW', title: S.name, rows: [['Height', `${fmt(mine.height)} cm`], ['Health', `${fmt(mine.health)}%`, mine.health > 70 ? 'ok' : 'warn'], ['Stage', stName(mine)], ['VPD', `${fmt(mine.vpd, 2)} kPa`]] } });
+        beats.push({ who: 'you', scene: { bg: 'tent', seed: 12, chars: [['you', 290, 'smile', { s: .85 }]] }, line: `And here's mine: ${nm(S)}, day ${Math.floor(mine.ageH / 24)}.`, cam: { focus: mine.slot, zoom: 1.2, x: 0, y: -2 }, show: { who: 'you', img: myImg, kicker: 'YOUR GROW', title: S.name, rows: [['Height', `${fmt(mine.height)} cm`], ['Health', `${fmt(mine.health)}%`, mine.health > 70 ? 'ok' : 'warn'], ['Stage', stName(mine)], ['VPD', `${fmt(mine.vpd, 2)} kPa`]] } });
         const crit = mine.health < 70 ? 'It looks stressed. Check the climate before anything else.' : mine.vpd > 1.5 ? 'The air is too dry for it. Raise the humidity a bit.' : (mine.ppfd || 0) < 250 && mine.lit ? 'It could take more light. Bring the lamp down.' : 'Healthy and even. Keep doing what you are doing.';
         const judge = F.find(f => f.who === 'mara') || F[0];
         beats.push({ who: judge.who, line: d > 0 ? `Yours is ${d} cm taller than anything here. Respect.` : `${Math.abs(d)} cm behind ${CINE.CAST[best.who].name}'s, but it's early.`, keepShow: true });
         beats.push({ who: judge.who, line: crit });
       } else beats.push({ who: F[0].who, line: 'Empty tent? Next time, show us something.' });
-      beats.push({ line: 'Good night. Everyone heads home with a few cuttings and new ideas.' });
+      beats.push({ line: 'Good night. Everyone heads home with a few cuttings and new ideas.', scene: { bg: 'city', fx: 'rain', seed: 14 } });
       cut(beats, () => { const xp = 30 + F.length * 10; gainXP(xp); MAIN.rep = Math.min(100, (MAIN.rep || 0) + 1); MAIN.log.unshift({ h: MAIN.hour, text: `Grow night with ${F.map(f => CINE.CAST[f.who].name).join(', ')}. +${xp} XP.`, level: 'good' }); save(); });
     }, 60);
   }
