@@ -1,0 +1,96 @@
+/* Cut scenes, holo calls and chapter cards for the story campaign.
+   CINE.play(beats, opts)  in-engine cut scene: letterbox, slow camera move on the live 3D view, one short line at a time.
+   CINE.call(who, lines)   small holo video call during play; lines advance on tap or by themselves.
+   CINE.card(kicker, title, sub)  full-screen chapter title card.
+   A beat: { who, line, cam: { focus, zoom, x, y }, fx: 'rain' | 'flash' | 'glitch', choice: [[label, value], ...] } */
+(function () {
+  const CAST = {
+    mara: { name: 'Mara Okafor', role: 'Head grower', col: '#38ffb0', hair: 'bun' },
+    dex: { name: 'Dex Varga', role: 'Rival grower', col: '#ff3d5e', hair: 'short' },
+    ines: { name: 'Ines Halloran', role: 'Produce broker', col: '#ffc23d', hair: 'long' },
+    verdant: { name: 'R. Kessler', role: 'Verdant Corp', col: '#b78bff', hair: 'slick' },
+    you: { name: 'You', role: '', col: '#3ff3ff', hair: 'short' },
+    jun: { name: 'Jun', role: 'Neighbour · balcony grower', col: '#7dff6a', hair: 'short' },
+    priya: { name: 'Priya', role: 'Friend · chili fanatic', col: '#ff8a3d', hair: 'long' },
+    sam: { name: 'Sam', role: 'Cousin · weekend grower', col: '#5cc6ff', hair: 'slick' },
+    sys: { name: 'HALCYON OS', role: 'System', col: '#3ff3ff', hair: 'none' },
+  };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // holo bust drawn in SVG: head, neck, shoulders, a hair shape, scan lines
+  function portrait(who) {
+    const c = CAST[who] || CAST.sys, k = c.col;
+    if (c.hair === 'none') return `<svg viewBox="0 0 100 100" class="pt"><circle cx="50" cy="50" r="30" fill="none" stroke="${k}" stroke-width="2"/><circle cx="50" cy="50" r="18" fill="none" stroke="${k}" stroke-width="1" stroke-dasharray="3 4"/><circle cx="50" cy="50" r="6" fill="${k}"/><path d="M50 8v12M50 80v12M8 50h12M80 50h12" stroke="${k}" stroke-width="1.5"/></svg>`;
+    const hair = { bun: `<circle cx="50" cy="20" r="9"/><path d="M30 42c0-16 9-24 20-24s20 8 20 24c-4-8-12-12-20-12s-16 4-20 12z"/>`, short: `<path d="M31 40c0-15 8-22 19-22s19 7 19 22c-3-5-8-9-19-9s-16 4-19 9z"/>`, long: `<path d="M29 44c0-17 9-26 21-26s21 9 21 26v22c-3-4-5-10-6-18-3-7-8-11-15-11s-12 4-15 11c-1 8-3 14-6 18z"/>`, slick: `<path d="M31 38c1-13 9-20 19-20 11 0 18 6 19 18-6-6-14-8-22-7-7 1-12 4-16 9z"/>` }[c.hair];
+    return `<svg viewBox="0 0 100 100" class="pt"><defs><pattern id="sl-${who}" width="4" height="3" patternUnits="userSpaceOnUse"><rect width="4" height="1.4" fill="${k}" opacity=".55"/></pattern><linearGradient id="fd-${who}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${k}" stop-opacity=".5"/><stop offset="1" stop-color="${k}" stop-opacity="0"/></linearGradient></defs>
+      <g fill="url(#sl-${who})" stroke="${k}" stroke-width="1.2"><path d="M14 100c2-20 16-30 36-30s34 10 36 30z"/><path d="M43 62h14v10H43z"/><ellipse cx="50" cy="44" rx="17" ry="21"/></g>
+      <g fill="${k}" opacity=".85">${hair}</g><path d="M14 100c2-20 16-30 36-30s34 10 36 30z" fill="url(#fd-${who})"/></svg>`;
+  }
+  let el = null, st = null;
+  function root() {
+    if (el) return el;
+    el = document.createElement('div'); el.id = 'cine'; el.hidden = true;
+    el.innerHTML = `<div class="cbar top"></div><div class="cbar bot"></div><div class="cfx"></div><div class="cshow" hidden></div><div class="csub"><div class="cpt"></div><div class="ctx"><b class="cwho"></b><p class="cline"></p><div class="cch"></div></div></div><button class="cskip">Skip ▸▸</button><div class="ctap">tap to continue</div>`;
+    document.body.appendChild(el);
+    el.addEventListener('click', e => {
+      if (e.target.closest('.cskip')) { end(true); return; }
+      const ch = e.target.closest('[data-cc]'); if (ch) { const v = ch.dataset.cc; st.choice = v; next(); return; }
+      if (st && st.beats[st.i] && st.beats[st.i].choice) return;
+      if (st && st.typing) { st.typing = false; return; }
+      next();
+    });
+    return el;
+  }
+  function type(p, txt) {
+    st.typing = true; let n = 0; p.textContent = '';
+    const tick = () => { if (!st) return; if (!st.typing) { p.textContent = txt; return; } n += 2; p.textContent = txt.slice(0, n); if (n < txt.length) setTimeout(tick, 18); else st.typing = false; };
+    tick();
+  }
+  function show() {
+    const b = st.beats[st.i], c = CAST[b.who] || CAST.sys;
+    if (b.cam && st.opts.cam) st.opts.cam(b.cam);
+    if (b.do) try { b.do(); } catch (e) { }
+    el.style.setProperty('--ck', c.col);
+    el.querySelector('.cpt').innerHTML = b.who ? portrait(b.who) : '';
+    el.querySelector('.csub').classList.toggle('nar', !b.who);
+    el.querySelector('.cwho').innerHTML = b.who ? `${esc(c.name)}<small>${esc(c.role)}</small>` : '';
+    const sh = el.querySelector('.cshow');
+    if (b.show) { sh.hidden = false; sh.style.setProperty('--sk', (CAST[b.show.who] || c).col); sh.innerHTML = `<div class="shimg">${b.show.img ? `<img src="${b.show.img}" alt="">` : ''}<i class="shscan"></i></div><div class="shtx"><small>${esc(b.show.kicker || '')}</small><b>${esc(b.show.title || '')}</b>${(b.show.rows || []).map(([k, v, t]) => `<span class="${t || ''}"><em>${esc(k)}</em>${esc(v)}</span>`).join('')}</div>`; }
+    else if (!b.keepShow) { sh.hidden = true; sh.innerHTML = ''; }
+    const fx = el.querySelector('.cfx'); fx.className = 'cfx ' + (b.fx || st.opts.fx || '');
+    el.querySelector('.cch').innerHTML = b.choice ? b.choice.map(([l, v]) => `<button data-cc="${esc(v)}">${esc(l)}</button>`).join('') : '';
+    el.querySelector('.ctap').hidden = !!b.choice;
+    type(el.querySelector('.cline'), b.line || '');
+    if (window.SFX) try { SFX.play('tick'); } catch (e) { }
+  }
+  function next() { if (!st) return; st.i++; if (st.i >= st.beats.length) end(false); else show(); }
+  function end(skipped) {
+    if (!st) return; const s = st; st = null; el.classList.remove('on');
+    setTimeout(() => { if (!st) el.hidden = true; }, 450);
+    document.body.classList.remove('cine-on');
+    if (s.opts.cam) s.opts.cam(null);
+    if (s.opts.onEnd) s.opts.onEnd({ skipped, choice: s.choice });
+  }
+  function play(beats, opts) {
+    root(); st = { beats, opts: opts || {}, i: 0, typing: false, choice: null };
+    el.hidden = false; document.body.classList.add('cine-on'); requestAnimationFrame(() => el.classList.add('on'));
+    show();
+  }
+  /* holo call: a small panel in the corner, no letterbox, game keeps running behind it */
+  let cl = null, clT = 0;
+  function call(who, lines, onEnd) {
+    if (!cl) { cl = document.createElement('div'); cl.id = 'hcall'; cl.hidden = true; document.body.appendChild(cl); }
+    const c = CAST[who] || CAST.sys; let i = 0;
+    const draw = () => { cl.style.setProperty('--ck', c.col); cl.innerHTML = `<div class="hpt">${portrait(who)}<i class="hrec">● LIVE</i></div><div class="htx"><b>${esc(c.name)}<small>${esc(c.role)}</small></b><p>${esc(lines[i])}</p><span>${i + 1}/${lines.length} · tap</span></div>`; };
+    const adv = () => { clearTimeout(clT); i++; if (i >= lines.length) { cl.classList.remove('on'); setTimeout(() => { cl.hidden = true; }, 350); cl.onclick = null; if (onEnd) onEnd(); return; } draw(); clT = setTimeout(adv, 6500); };
+    draw(); cl.hidden = false; requestAnimationFrame(() => cl.classList.add('on')); cl.onclick = adv; clearTimeout(clT); clT = setTimeout(adv, 6500);
+    if (window.SFX) try { SFX.play('open'); } catch (e) { }
+  }
+  function card(kicker, title, sub, onEnd) {
+    const c = document.createElement('div'); c.className = 'ccard';
+    c.innerHTML = `<div class="cck">${esc(kicker)}</div><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}<i class="ccl"></i>`;
+    document.body.appendChild(c); requestAnimationFrame(() => c.classList.add('on'));
+    let done = false; const fin = () => { if (done) return; done = true; c.classList.remove('on'); setTimeout(() => c.remove(), 500); if (onEnd) onEnd(); };
+    c.addEventListener('click', fin); setTimeout(fin, 3200);
+  }
+  window.CINE = { CAST, portrait, play, call, card, busy: () => !!st };
+})();

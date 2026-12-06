@@ -10,6 +10,17 @@
     herb: [['Tea shop', 0], ['Home cook down the road', 0], ['Herbalist', 15], ['Apothecary', 35], ['Spa and wellness', 55], ['Natural remedies brand', 75]],
     cannabis: [['Licensed dispensary', 0], ['Medical clinic (licensed)', 20], ['Craft dispensary', 45], ['Connoisseur club (licensed)', 70]],
   };
+  // friends and neighbours ask small favours for everyday produce: little money, goodwill and reputation
+  const FRIENDS = ['Aunt Rosa', 'Jun next door', 'Mike from the gym', 'Your landlord', 'Priya from book club', 'Old Tan at the market', 'Your cousin Sam', 'Lena (street food stall)', 'Coach Ravi', 'Mrs Lim upstairs'];
+  // raw plant material that holds value on its own; everything else sells to businesses as a made product
+  const VALUABLE = /cannabis|hemp|kratom|kava|tobacco|mapacho|coca|saffron|vanilla|ginseng|hops|coffee|cacao/;
+  const valuable = S => VALUABLE.test(S.id) || (S.yield && S.yield.price >= 0.5);
+  function prodRecipes(S) {
+    if (!window.PROC || !PROC.R) return [];
+    const fake = { sp: S.id, prod: null, tags: [...PROC.tagsOf(S)], q: 0.8, g: 1000 };
+    return PROC.R.filter(r => { try { return !!r.in(fake); } catch (e) { return false; } });
+  }
+  const yOf = (r, S) => { const y = typeof r.y === 'function' ? r.y(S) : r.y; return y > 0 ? y : 0.2; };
   const kindOf = S => /cannabis/i.test(S.category) ? 'cannabis' : S.category === 'Herbs' || S.category === 'Medicinal & ethnobotanical' || S.yield.part === 'leaf' && S.category !== 'Leafy greens' ? 'herb' : 'food';
   const GRADES = [['C', 0.45], ['B', 0.65], ['A', 0.8], ['A+', 0.9]];
   const gradeQ = g => (GRADES.find(x => x[0] === g) || GRADES[0])[1];
@@ -51,7 +62,12 @@
   function make(G) {
     state(G); G.seedO = G.seedO || Math.floor(Math.random() * 1e9);
     const n = ++G.ordN, S = SIM.species(pickSpecies(G, n)); if (!S) return null;
-    const kind = kindOf(S), list = BUYERS[kind].filter(b => b[1] <= G.rep), buyer = list[Math.floor(hash(G.seedO, n + 3) * list.length)];
+    const kind = kindOf(S), list = BUYERS[kind].filter(b => b[1] <= G.rep);
+    const recs = prodRecipes(S), rt = hash(G.seedO, n + 21), val = valuable(S);
+    const type = val ? (recs.length && rt > 0.6 ? 'prod' : 'raw') : (recs.length && rt > 0.55 ? 'prod' : 'favour');
+    const buyer = type === 'favour' ? [FRIENDS[Math.floor(hash(G.seedO, n + 3) * FRIENDS.length)]] : list[Math.floor(hash(G.seedO, n + 3) * list.length)];
+    if (type === 'favour') return makeFavour(G, n, S, buyer[0]);
+    if (type === 'prod') return makeProd(G, n, S, buyer[0], kind, recs[Math.floor(hash(G.seedO, n + 22) * recs.length)]);
     const W = [G].concat(G.garden ? [G.garden] : []), growingNow = W.flatMap(w => w.plants || []).find(p => p.sp === S.id && p.health > 0);
     const repK = 1 + G.rep / 100;
     const tg = typicalGrams(G, S) * (0.3 + hash(G.seedO, n + 4) * 0.5) * repK, grams = tg > 50 ? Math.round(tg / 10) * 10 : Math.max(5, Math.round(tg));
@@ -64,8 +80,24 @@
     G.orders.push(o);
     return o;
   }
+  function makeFavour(G, n, S, who) {
+    const typ = typicalGrams(G, S), g0 = Math.min(typ * 0.35, 600) * (0.5 + hash(G.seedO, n + 4) * 0.7), grams = g0 > 50 ? Math.round(g0 / 10) * 10 : Math.max(5, Math.round(g0));
+    const days = Math.min(60, Math.round(cropDays(S) * 1.1 + 10)), cash = Math.round(grams * S.yield.price * 0.6 + 5);
+    const o = { id: n, type: 'favour', buyer: who, kind: 'friend', sp: S.id, name: S.name, unit: S.yield.unit || 'g', grams, grade: 'C', pay: cash, xp: 12 + Math.round(grams / 50), rep: 1, made: G.hour, due: G.hour + days * H };
+    G.orders.push(o); return o;
+  }
+  function makeProd(G, n, S, who, kind, r) {
+    const repK = 1 + G.rep / 100, y = yOf(r, S), out = typicalGrams(G, S) * y * (0.35 + hash(G.seedO, n + 4) * 0.5) * repK;
+    const amt = out > 50 ? Math.round(out / 10) * 10 : Math.max(r.unit === 'g' ? 5 : 1, Math.round(out));
+    const gi = Math.min(3, Math.floor(hash(G.seedO, n + 5) * (1.5 + G.rep / 30))), grade = GRADES[gi][0];
+    const unitP = S.yield.price / y * (r.mult || 1.5), prem = 1.35 + gi * 0.15 + hash(G.seedO, n + 6) * 0.3;
+    const pay = Math.round(amt * unitP * (0.4 + 0.9 * GRADES[gi][1]) * prem + 30 + gi * 20 + G.rep * 0.8);
+    const days = Math.min(120, Math.round(cropDays(S) * 1.2 + (r.hrs || 24) / 24 + 10));
+    const o = { id: n, type: 'prod', prod: r.id, prodName: r.name, buyer: who, kind, sp: S.id, name: r.name + ' · ' + S.name, unit: r.unit || 'g', grams: amt, grade, pay, unitP, xp: 25 + gi * 12 + Math.round(amt / 40), rep: 3 + gi, made: G.hour, due: G.hour + days * H };
+    G.orders.push(o); return o;
+  }
   // store lots that can fill an order (raw produce of that crop, fresh, good enough)
-  function lots(G, o) { return (G.stock || []).filter(it => !it.prod && it.sp === o.sp && it.q >= gradeQ(o.grade) - 0.001 && window.PROC && PROC.fresh(G, it) > 0); }
+  function lots(G, o) { return (G.stock || []).filter(it => (o.type === 'prod' ? it.prod === o.prod : !it.prod) && it.sp === o.sp && it.q >= gradeQ(o.grade) - 0.001 && window.PROC && PROC.fresh(G, it) > 0); }
   function have(G, o) { return lots(G, o).reduce((a, it) => a + it.g, 0); }
   function canDeliver(G, o) { return have(G, o) >= o.grams - 0.01; }
   function deliver(G, id) {
@@ -74,22 +106,22 @@
     let need = o.grams;
     for (const it of lots(G, o).sort((a, b) => a.q - b.q)) { const take = Math.min(it.g, need); it.g -= take; need -= take; if (need <= 0.01) break; }
     G.stock = G.stock.filter(it => it.g > 0.01);
-    G.ordStreak++; const bonus = Math.min(0.25, (G.ordStreak - 1) * 0.05), pay = Math.round(o.pay * (1 + bonus));
+    if (o.type !== 'favour') G.ordStreak++; const bonus = o.type === 'favour' ? 0 : Math.min(0.25, (G.ordStreak - 1) * 0.05), pay = Math.round(o.pay * (1 + bonus)); if (o.type === 'favour') G.favours = (G.favours || 0) + 1;
     G.money += pay; G.earned = (G.earned || 0) + pay; G.sold = (G.sold || 0) + pay;
-    G.rep = Math.min(100, G.rep + o.rep); G.ordDone++;
+    G.rep = Math.min(100, G.rep + o.rep); if (o.type !== 'favour') G.ordDone++;
     G.orders = G.orders.filter(x => x !== o);
-    SIM.log(G, `Order delivered to ${o.buyer}: ${o.grams} ${o.unit} of ${o.name}. Paid ${'$' + pay}${bonus ? ` (${Math.round(bonus * 100)}% streak bonus)` : ''}. Reputation +${o.rep}.`, 'good');
+    SIM.log(G, `${o.type === 'favour' ? 'Favour done for' : 'Order delivered to'} ${o.buyer}: ${o.grams} ${o.unit} of ${o.name}. Paid ${'$' + pay}${bonus ? ` (${Math.round(bonus * 100)}% streak bonus)` : ''}. Reputation +${o.rep}.`, 'good');
     return { pay, xp: o.xp, bonus, o };
   }
-  function decline(G, id) { state(G); const o = G.orders.find(x => x.id === id); if (!o) return; G.orders = G.orders.filter(x => x !== o); G.rep = Math.max(0, G.rep - 1); G.ordStreak = 0; G.nextOrderH = G.hour + 12; }
+  function decline(G, id) { state(G); const o = G.orders.find(x => x.id === id); if (!o) return; G.orders = G.orders.filter(x => x !== o); if (o.type !== 'favour') { G.rep = Math.max(0, G.rep - 1); G.ordStreak = 0; } G.nextOrderH = G.hour + 12; }
   // hourly: expire late orders, offer new ones (up to 3, one every ~2 days)
   function tick(G) {
     state(G);
-    for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
+    for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); if (o.type === 'favour') { SIM.log(G, `${o.buyer} found ${o.name} somewhere else. No hard feelings.`, 'info'); continue; } G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
     const max = 3 + (G.rep >= 50 ? 1 : 0);
     if (G.orders.length < max && G.hour >= (G.nextOrderH || 0) && (G.hour % H) === 8) {
       const o = make(G); G.nextOrderH = G.hour + H * (1 + Math.floor(hash(G.seedO, G.ordN + 9) * 2));
-      if (o) SIM.log(G, `New order: ${o.buyer} wants ${o.grams} ${o.unit} of ${o.name}, grade ${o.grade} or better, within ${Math.round((o.due - G.hour) / H)} days. Pays $${o.pay}.`, 'info');
+      if (o) SIM.log(G, `${o.type === 'favour' ? 'Favour asked' : 'New order'}: ${o.buyer} wants ${o.grams} ${o.unit} of ${o.name}, grade ${o.grade} or better, within ${Math.round((o.due - G.hour) / H)} days. Pays $${o.pay}.`, 'info');
     }
   }
 
@@ -129,5 +161,5 @@
     return fresh;
   }
 
-  window.ORDERS = { BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
+  window.ORDERS = { FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
 })();

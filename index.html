@@ -1240,6 +1240,95 @@ html body .meter i.good{color:var(--good)}html body .meter i.warn{color:var(--wa
 .reticle .rht{position:absolute;right:-4px;bottom:-18px;font:10px 'Share Tech Mono',monospace;color:var(--holo);letter-spacing:.08em}
 .reticle .rht small{font-size:8px;margin-left:2px}
 @media(max-width:860px){.reticle .rco{font-size:12.5px;padding:3px 5px}.reticle .l1,.reticle .l2{right:calc(100% + 12px)}.reticle .r1,.reticle .r2{left:calc(100% + 12px)}.reticle .rco::before{width:12px}.dr-open .reticle{opacity:.0}}
+
+/* ================= v0.31 story: cut scenes, holo calls, chapter cards, objective line ================= */
+#cine{position:fixed;inset:0;z-index:200;pointer-events:auto;cursor:pointer;--ck:#3ff3ff}
+#cine[hidden]{display:none}
+#cine .cbar{position:absolute;left:0;right:0;height:13vh;background:#000;transition:transform .5s cubic-bezier(.2,.8,.2,1);z-index:2}
+#cine .cbar.top{top:0;transform:translateY(-100%)}#cine .cbar.bot{bottom:0;transform:translateY(100%)}
+#cine.on .cbar{transform:none}
+#cine .cbar.bot::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--ck),transparent);opacity:.6}
+#cine .cfx{position:absolute;inset:0;pointer-events:none;z-index:1;opacity:0;transition:opacity .6s}
+#cine.on .cfx{opacity:1;background:radial-gradient(120% 90% at 50% 50%,transparent 45%,rgba(0,0,0,.65))}
+#cine .cfx.rain{background:repeating-linear-gradient(104deg,transparent 0 9px,rgba(170,220,255,.07) 9px 10px),radial-gradient(120% 90% at 50% 50%,transparent 40%,rgba(0,5,12,.75));background-size:100% 100%,100% 100%;animation:rainf .35s linear infinite}
+@keyframes rainf{to{background-position:-22px 60px,0 0}}
+#cine .cfx.glitch{animation:glit 2.2s steps(1) infinite}
+@keyframes glit{0%,100%{box-shadow:none}92%{box-shadow:inset 0 0 0 100vmax rgba(63,243,255,.06)}94%{box-shadow:inset 0 0 0 100vmax rgba(255,61,154,.07);transform:translateX(3px)}96%{transform:none}}
+#cine .csub{position:absolute;left:50%;bottom:calc(13vh + 18px);transform:translate(-50%,16px);width:min(720px,calc(100% - 24px));display:flex;gap:14px;align-items:flex-end;z-index:3;opacity:0;transition:opacity .4s .2s,transform .4s .2s}
+#cine.on .csub{opacity:1;transform:translate(-50%,0)}
+#cine .cpt{flex:0 0 auto;width:92px;height:92px;border:1px solid var(--ck);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--ck) 18%,transparent),rgba(0,8,12,.85));clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);box-shadow:inset 0 0 24px color-mix(in srgb,var(--ck) 30%,transparent)}
+#cine .cpt svg,.cav svg,#hcall .hpt svg{width:100%;height:100%;display:block;animation:hflick 4s infinite}
+@keyframes hflick{0%,100%{opacity:1}48%{opacity:1}50%{opacity:.75}52%{opacity:1}}
+#cine .csub.nar .cpt{display:none}
+#cine .ctx{flex:1;min-width:0;padding:10px 14px 12px;background:linear-gradient(90deg,rgba(0,10,15,.86),rgba(0,10,15,.6));border-left:2px solid var(--ck)}
+#cine .csub.nar .ctx{text-align:center;border-left:0;background:transparent}
+#cine .cwho{display:block;font:700 13px/1 'Chakra Petch',sans-serif!important;letter-spacing:.14em;text-transform:uppercase;color:var(--ck);margin-bottom:7px}
+#cine .cwho small{font:11px 'Share Tech Mono',monospace!important;color:#7fa3b3;letter-spacing:.06em;margin-left:10px;text-transform:none}
+#cine .cline{margin:0;font:500 19px/1.35 'Chakra Petch',sans-serif!important;color:#eaffff;text-shadow:0 2px 12px #000;min-height:1.35em}
+#cine .csub.nar .cline{font:400 16px/1.4 'Share Tech Mono',monospace!important;letter-spacing:.12em;text-transform:uppercase;color:#bfefff}
+#cine .cch{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+#cine .cch button{font:700 14px 'Chakra Petch',sans-serif!important;letter-spacing:.1em;text-transform:uppercase;padding:12px 18px;border:1px solid var(--ck);background:rgba(63,243,255,.08);color:#eaffff;clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);cursor:pointer}
+#cine .cch button:first-child:nth-last-child(2){border-color:#b78bff;background:rgba(183,139,255,.14)}#cine .cch button:last-child:nth-child(2){border-color:#38ffb0;background:rgba(56,255,176,.14)}
+#cine .cskip{position:absolute;right:16px;top:calc(13vh + 12px);z-index:4;font:600 12px 'Chakra Petch',sans-serif!important;letter-spacing:.14em;text-transform:uppercase;color:#7fa3b3;background:rgba(0,10,15,.6);border:1px solid rgba(63,243,255,.3);padding:7px 12px;cursor:pointer;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+#cine .ctap{position:absolute;left:0;right:0;bottom:calc(6.5vh - 6px);text-align:center;z-index:4;font:11px 'Share Tech Mono',monospace!important;letter-spacing:.2em;text-transform:uppercase;color:rgba(127,163,179,.7);animation:tapb 1.6s ease-in-out infinite}
+@keyframes tapb{50%{opacity:.3}}
+body.cine-on .bar,body.cine-on #slots,body.cine-on .slotbtn,body.cine-on .labtags,body.cine-on .hud,body.cine-on .dock,body.cine-on .tabs,body.cine-on .panel,body.cine-on .strip,body.cine-on .camnav,body.cine-on .reticle,body.cine-on .obj,body.cine-on .coach,body.cine-on #qbar,body.cine-on .toast{opacity:0!important;pointer-events:none!important;transition:opacity .4s}
+/* holo call */
+#hcall{position:fixed;z-index:120;left:14px;top:calc(max(10px,env(safe-area-inset-top,0px)) + 112px);width:min(380px,calc(100vw - 28px));display:flex;gap:10px;padding:10px;background:linear-gradient(135deg,rgba(0,16,22,.94),rgba(0,8,12,.9));border:1px solid var(--ck);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);box-shadow:inset 0 0 30px color-mix(in srgb,var(--ck) 14%,transparent);cursor:pointer;opacity:0;transform:translateX(-24px);transition:opacity .3s,transform .3s}
+#hcall.on{opacity:1;transform:none}#hcall[hidden]{display:none}
+#hcall .hpt{position:relative;flex:0 0 64px;height:64px;border:1px solid color-mix(in srgb,var(--ck) 50%,transparent);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--ck) 20%,transparent),transparent 70%)}
+#hcall .hrec{position:absolute;left:3px;bottom:2px;font:8px 'Share Tech Mono',monospace!important;font-style:normal;color:#ff3d5e;letter-spacing:.08em;animation:tapb 1.2s infinite}
+#hcall .htx{min-width:0;flex:1}
+#hcall b{display:block;font:700 12px 'Chakra Petch',sans-serif!important;letter-spacing:.12em;text-transform:uppercase;color:var(--ck)}
+#hcall b small{font:10px 'Share Tech Mono',monospace!important;color:#7fa3b3;margin-left:8px;letter-spacing:.04em;text-transform:none}
+#hcall p{margin:5px 0 4px;font:500 14.5px/1.35 'Chakra Petch',sans-serif!important;color:#eaffff}
+#hcall span{font:9.5px 'Share Tech Mono',monospace!important;color:#48636f;letter-spacing:.1em;text-transform:uppercase}
+@media(max-width:860px){#hcall{top:auto;bottom:calc(var(--dockH) + env(safe-area-inset-bottom,0px) + 112px);left:10px;right:10px;width:auto}}
+/* chapter card */
+.ccard{position:fixed;inset:0;z-index:210;display:grid;place-content:center;text-align:center;background:radial-gradient(80% 60% at 50% 50%,rgba(0,24,32,.92),#000);opacity:0;transition:opacity .45s;cursor:pointer}
+.ccard.on{opacity:1}
+.ccard .cck{font:14px 'Share Tech Mono',monospace!important;letter-spacing:.5em;color:#3ff3ff;margin-bottom:14px;animation:ckin .9s ease-out}
+.ccard h1{margin:0;font:700 clamp(38px,9vw,84px)/1 'Chakra Petch',sans-serif!important;letter-spacing:.12em;text-transform:uppercase;color:#eaffff;text-shadow:0 0 30px rgba(63,243,255,.45);animation:ckin 1.1s ease-out}
+.ccard p{margin:16px 0 0;font:500 16px 'Chakra Petch',sans-serif!important;letter-spacing:.08em;color:#7fa3b3;animation:ckin 1.4s ease-out}
+.ccard .ccl{display:block;width:0;height:1px;margin:22px auto 0;background:linear-gradient(90deg,transparent,#3ff3ff,transparent);animation:ccl 1.6s .3s ease-out forwards}
+@keyframes ckin{from{opacity:0;letter-spacing:.9em;filter:blur(6px)}to{opacity:1;filter:none}}
+@keyframes ccl{to{width:min(420px,80vw)}}
+/* objective line */
+.obj{position:absolute;z-index:6;left:12px;top:calc(var(--ct) + 6px);display:flex;align-items:center;gap:8px;max-width:min(460px,calc(100% - 24px));padding:6px 12px 6px 10px;border:0;border-left:2px solid #38ffb0;background:linear-gradient(90deg,rgba(0,16,22,.85),rgba(0,16,22,.35));color:#eaffff;cursor:pointer;text-align:left}
+.obj[hidden]{display:none}
+.obj b{font:11px 'Share Tech Mono',monospace!important;color:#38ffb0;letter-spacing:.12em}
+.obj i{font:700 11px 'Chakra Petch',sans-serif!important;font-style:normal;letter-spacing:.12em;text-transform:uppercase;color:#7fa3b3}
+.obj span{font:500 13px 'Chakra Petch',sans-serif!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.obj span::before{content:'▸ ';color:#38ffb0}
+.obj em{font:11px 'Share Tech Mono',monospace!important;font-style:normal;color:#38ffb0;margin-left:auto}
+@media(max-width:860px){.obj{top:auto;bottom:calc(var(--dockH) + env(safe-area-inset-bottom,0px) + 112px);left:10px;right:10px;max-width:none}.obj i{display:none}.dr-open .obj{opacity:0;pointer-events:none}}
+/* story sheet */
+.acts{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}
+.actr{padding:10px 12px;border:1px solid rgba(63,243,255,.16);background:rgba(63,243,255,.03);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.actr.on{border-color:#38ffb0;background:rgba(56,255,176,.06)}.actr.lock{opacity:.45}
+.ak{display:flex;align-items:baseline;gap:10px}.ak b{font:12px 'Share Tech Mono',monospace!important;color:#38ffb0;letter-spacing:.1em}.ak i{font:700 15px 'Chakra Petch',sans-serif!important;font-style:normal;letter-spacing:.08em;text-transform:uppercase}.ak em{margin-left:auto;font:10px 'Share Tech Mono',monospace!important;font-style:normal;color:#7fa3b3;letter-spacing:.1em}
+.actr ul{margin:8px 0 0;padding:0;list-style:none}.actr li{font-size:13.5px;padding:4px 0 4px 22px;position:relative;color:#bcd}.actr li::before{content:'';position:absolute;left:2px;top:8px;width:9px;height:9px;border:1px solid #7fa3b3;transform:rotate(45deg)}.actr li.ok{color:#38ffb0}.actr li.ok::before{background:#38ffb0;border-color:#38ffb0}
+.cav{overflow:hidden}
+
+/* show-and-tell panel in cut scenes */
+#cine .cshow{position:absolute;z-index:3;left:50%;top:calc(13vh + 14px);transform:translateX(-50%);display:flex;gap:14px;align-items:stretch;width:min(560px,calc(100% - 24px));padding:12px;border:1px solid var(--sk,#3ff3ff);background:linear-gradient(135deg,rgba(0,18,26,.92),rgba(0,8,12,.88));clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);box-shadow:inset 0 0 40px color-mix(in srgb,var(--sk,#3ff3ff) 12%,transparent);animation:shin .45s cubic-bezier(.2,.8,.2,1)}
+#cine .cshow[hidden]{display:none}
+@keyframes shin{from{opacity:0;transform:translate(-50%,-12px) scale(.97)}}
+#cine .shimg{position:relative;flex:0 0 42%;min-height:150px;max-height:34vh;background:radial-gradient(circle at 50% 70%,color-mix(in srgb,var(--sk,#3ff3ff) 18%,transparent),transparent 70%),repeating-linear-gradient(0deg,rgba(63,243,255,.05) 0 1px,transparent 1px 3px);border:1px solid color-mix(in srgb,var(--sk,#3ff3ff) 30%,transparent);overflow:hidden;display:grid;place-items:end center}
+#cine .shimg img{max-width:100%;max-height:34vh;display:block;filter:drop-shadow(0 0 10px color-mix(in srgb,var(--sk,#3ff3ff) 35%,transparent))}
+#cine .shscan{position:absolute;left:0;right:0;height:2px;top:0;background:linear-gradient(90deg,transparent,var(--sk,#3ff3ff),transparent);animation:rsw 2.4s ease-in-out infinite alternate}
+#cine .shtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+#cine .shtx small{font:10px 'Share Tech Mono',monospace!important;letter-spacing:.14em;color:var(--sk,#3ff3ff)}
+#cine .shtx b{font:700 18px/1.15 'Chakra Petch',sans-serif!important;letter-spacing:.04em;color:#eaffff;margin-bottom:4px}
+#cine .shtx span{display:flex;justify-content:space-between;gap:10px;font:13px 'Share Tech Mono',monospace!important;color:#dff;border-bottom:1px solid rgba(63,243,255,.12);padding:3px 0}
+#cine .shtx span em{font-style:normal;color:#7fa3b3;letter-spacing:.08em;text-transform:uppercase;font-size:10.5px}
+#cine .shtx span.ok{color:#38ffb0}#cine .shtx span.warn{color:#ffc23d}
+@media(max-width:600px){#cine .cshow{flex-direction:column}#cine .shimg{flex-basis:auto;max-height:26vh;min-height:110px}#cine .shimg img{max-height:26vh}#cine .cpt{width:64px;height:64px}#cine .cline{font-size:16px!important}}
+/* order types */
+html body .ocard .otype{display:inline-block;font:10px 'Share Tech Mono',monospace!important;letter-spacing:.14em;color:var(--dim);margin-bottom:6px}
+html body .ocard.favour{border-color:rgba(125,255,106,.35)!important}html body .ocard.favour .otype{color:#7dff6a}
+html body .ocard.prod .otype{color:#ffc23d}html body .ocard.raw .otype{color:#3ff3ff}
+html body .storyb{margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -1252,6 +1341,7 @@ html body .meter i.good{color:var(--good)}html body .meter i.warn{color:var(--wa
     <div class="camnav" id="camnav"></div>
     <div class="labtags" id="labtags"></div>
     <div class="reticle" id="reticle" hidden></div>
+    <button class="obj" id="obj" hidden></button>
     <div class="hudfx" aria-hidden="true"></div>
     <header class="bar">
       <div class="chips">
@@ -1304,6 +1394,7 @@ html body .meter i.good{color:var(--good)}html body .meter i.warn{color:var(--wa
 <script src="js/plant3d.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/sfx.js"></script>
+<script src="js/cine.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>
