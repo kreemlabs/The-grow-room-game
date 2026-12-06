@@ -1718,6 +1718,79 @@
     if (C.ac) floorGear(26, 60, 26, whiteMat, (x, ht, z) => box(18, 14, 0.5, darkMat, x, ht - 12, z + 13.2, grp));
     return grp;
   }
+  /* ---------- Halcyon: a white, hyper-clean vertical-farm hangar around your grow station ---------- */
+  let hangT = null;
+  function hangarTex() {
+    if (hangT) return hangT;
+    const floor = canvasTex(512, (g, N) => { g.fillStyle = '#e4e8ea'; g.fillRect(0, 0, N, N); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${Math.random() > 0.5 ? '255,255,255' : '120,130,135'},${Math.random() * 0.06})`; g.fillRect(Math.random() * N, Math.random() * N, 2, 2); } g.strokeStyle = 'rgba(150,160,165,0.35)'; g.lineWidth = 2; g.strokeRect(0, 0, N, N); g.fillStyle = 'rgba(40,200,170,0.5)'; g.fillRect(0, N * 0.5 - 3, N, 6); }, [40, 40]);
+    const sign = canvasTex(1024, (g, N) => { g.fillStyle = '#f1f4f5'; g.fillRect(0, 0, N, N); g.fillStyle = '#18a88c'; g.font = '600 150px sans-serif'; g.textAlign = 'center'; g.fillText('HALCYON', N / 2, N * 0.55); g.fillStyle = '#8a969c'; g.font = '500 44px sans-serif'; g.fillText('GROW LAB  ·  BAY 07', N / 2, N * 0.68); g.fillStyle = '#18a88c'; g.beginPath(); g.ellipse(N / 2 - 30, N * 0.3, 26, 60, -0.5, 0, TAU); g.ellipse(N / 2 + 30, N * 0.3, 26, 60, 0.5, 0, TAU); g.fill(); });
+    sign.wrapS = sign.wrapT = T.ClampToEdgeWrapping;
+    const panel = canvasTex(256, (g, N) => { g.fillStyle = '#eef1f2'; g.fillRect(0, 0, N, N); g.strokeStyle = 'rgba(140,150,155,0.45)'; g.lineWidth = 3; g.strokeRect(2, 2, N - 4, N - 4); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(8, 8, N - 16, 30); }, [30, 4]);
+    return (hangT = { floor, sign, panel });
+  }
+  function buildHangar(G, Tn) {
+    if (rstat) { rscene.remove(rstat); rstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+    const grp = rstat = new T.Group(); rscene.add(grp);
+    const w = Tn.w * 100, d = Tn.d * 100, h = Tn.h, tx = hangarTex();
+    const white = new T.MeshStandardMaterial({ color: col3([238, 241, 242]), roughness: 0.35, metalness: 0.05 });
+    const steel = new T.MeshStandardMaterial({ color: col3([205, 210, 214]), roughness: 0.3, metalness: 0.7 });
+    const teal = new T.MeshStandardMaterial({ color: col3([30, 210, 175]), emissive: col3([30, 210, 175]), emissiveIntensity: 1.2 });
+    const glass = new T.MeshStandardMaterial({ color: col3([220, 238, 240]), roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.18, depthWrite: false, side: T.DoubleSide });
+    const ledMat = new T.MeshStandardMaterial({ color: col3([255, 240, 248]), emissive: col3([255, 214, 236]), emissiveIntensity: 1.6 });
+    const ceilLight = new T.MeshStandardMaterial({ color: col3([255, 255, 255]), emissive: col3([240, 248, 255]), emissiveIntensity: 1.4 });
+    // epoxy floor, slightly glossy so the lights streak across it
+    const fl = new T.Mesh(new T.PlaneGeometry(9000, 9000), new T.MeshStandardMaterial({ map: tx.floor, roughness: 0.2, metalness: 0.15, color: col3([196, 204, 208]) })); fl.rotation.x = -Math.PI / 2; fl.position.y = -0.3; fl.receiveShadow = true; grp.add(fl);
+    // hangar shell: far wall with the Halcyon sign, arched ceiling with light strips
+    const HZ = -4200, HH = 1100;
+    const far = new T.Mesh(new T.PlaneGeometry(9000, HH), new T.MeshStandardMaterial({ map: tx.panel, roughness: 0.6, color: col3([235, 239, 240]) })); far.position.set(0, HH / 2, HZ); grp.add(far);
+    const sg = new T.Mesh(new T.PlaneGeometry(900, 900), new T.MeshBasicMaterial({ map: tx.sign, color: col3([255, 255, 255]) })); sg.position.set(0, 620, HZ + 2); grp.add(sg);
+    const ceil = new T.Mesh(new T.PlaneGeometry(9000, 9000), new T.MeshStandardMaterial({ color: col3([226, 230, 232]), roughness: 0.8, side: T.DoubleSide })); ceil.rotation.x = Math.PI / 2; ceil.position.y = HH; grp.add(ceil);
+    for (let z = 400; z > HZ; z -= 420) { box(6000, 24, 18, steel, 0, HH - 30, z, grp).castShadow = false; box(5000, 3, 26, ceilLight, 0, HH - 44, z - 140, grp).castShadow = false; }
+    for (const x of [-1300, -650, 650, 1300]) box(14, 30, 9000, steel, x, HH - 60, 0, grp).castShadow = false;
+    // rows of multi-tier racks receding into the haze, each tier lit and full of plants
+    const rowsX = [], tiers = [28, 88, 148, 208], zFront = 120, zBack = HZ + 300, len = zFront - zBack;
+    for (let k = 0; k < 6; k++) { rowsX.push(-(w / 2 + 210 + k * 230)); rowsX.push(w / 2 + 330 + k * 230); }
+    const plantG = new T.IcosahedronGeometry(5.5, 1), plantM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true });
+    const per = Math.floor(len / 15), nInst = rowsX.length * tiers.length * per * 2;
+    const inst = new T.InstancedMesh(plantG, plantM, nInst), M4 = new T.Matrix4(), Q = new T.Quaternion(), S3 = new T.Vector3(), P3 = new T.Vector3(), C3 = new T.Color();
+    let n = 0;
+    rowsX.forEach((x, ri) => {
+      for (const ty of tiers) {
+        box(90, 2.5, len, white, x, ty, zFront - len / 2, grp).castShadow = false; // shelf
+        box(60, 1.2, len, ledMat, x, ty + 56, zFront - len / 2, grp).castShadow = false; // light bar above
+        box(70, 6, len, white, x, ty - 3.5, zFront - len / 2, grp).castShadow = false; // channel
+        for (let i = 0; i < per; i++) for (const sx of [-1, 1]) {
+          const r = hash(ri * 97 + ty, i * 2 + (sx > 0)), s = 0.7 + r * 0.6;
+          P3.set(x + sx * 17, ty + 3 + s * 3, zFront - 8 - i * 15); S3.set(s * 1.3, s * (0.6 + r * 0.35), s * 1.3); Q.setFromAxisAngle(UP, r * 6);
+          M4.compose(P3, Q, S3); inst.setMatrixAt(n, M4); C3.setRGB(0.12 + r * 0.1, 0.42 + r * 0.25, 0.14 + r * 0.06).convertSRGBToLinear(); inst.setColorAt(n, C3); n++;
+        }
+      }
+      for (let z = zFront; z > zBack; z -= 300) for (const sx of [-1, 1]) box(4, 270, 4, steel, x + sx * 44, 135, z, grp).castShadow = false; // uprights
+      box(92, 10, 6, teal, x, 6, zFront + 2, grp).castShadow = false; // row end light
+    });
+    inst.count = n; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; grp.add(inst);
+    // your grow station: white gantry, frosted glass sides, lit plinth
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(5, h, 5, white, sx * (w / 2 + 6), h / 2, sz * (d / 2 + 6), grp);
+    box(w + 22, 8, d + 22, white, 0, h + 2, 0, grp);
+    for (const zz of [-d * 0.18, d * 0.18]) box(w + 10, 2.4, 2.4, steel, 0, h - 4, zz, grp);
+    const pl = box(w + 30, 6, d + 30, white, 0, -2, 0, grp); pl.castShadow = false;
+    box(w + 30, 1.2, 1.2, teal, 0, 1.4, d / 2 + 15.5, grp).castShadow = false;
+    const gs = (W2, H2, x, z, ry) => { const m = new T.Mesh(new T.PlaneGeometry(W2, H2), glass); m.position.set(x, H2 / 2 + 4, z); m.rotation.y = ry; grp.add(m); };
+    gs(w + 10, h - 8, 0, -d / 2 - 6, 0); gs(d + 10, h - 8, -w / 2 - 6, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(1, h - 10, 1, teal, sx * (w / 2 + 3.2), h / 2, sz * (d / 2 + 8.6), grp).castShadow = false;
+    box(w + 22, 1, 1, teal, 0, h - 2.2, d / 2 + 11.2, grp).castShadow = false;
+    const dark = new T.MeshStandardMaterial({ color: col3([40, 46, 50]), roughness: 0.4, metalness: 0.5 });
+    box(w + 14, 3, 3, dark, 0, h + 7, d / 2 + 10, grp); box(30, 10, 14, dark, 0, h + 11, 0, grp);
+    // status tablet on the front post
+    const tab = box(22, 15, 1.2, new T.MeshBasicMaterial({ map: screenTex('#3cf0c8') }), -w / 2 - 6, 112, d / 2 + 9, grp); tab.rotation.y = 0.4; tab.castShadow = false;
+    box(1.5, 112, 1.5, steel, -w / 2 - 6, 56, d / 2 + 8, grp);
+    // a white clean-room trolley with nutrient bottles
+    box(40, 4, 26, white, -w / 2 - 95, 70, d / 2 - 10, grp); box(40, 4, 26, white, -w / 2 - 95, 25, d / 2 - 10, grp);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(2, 72, 2, steel, -w / 2 - 95 + sx * 18, 36, d / 2 - 10 + sz * 11, grp);
+    [[30, 190, 160], [240, 120, 60], [120, 90, 200], [230, 230, 235]].forEach((c, i) => cyl(3.2, 3.2, 14, new T.MeshStandardMaterial({ color: col3(c), roughness: 0.3 }), -w / 2 - 109 + i * 9, 79, d / 2 - 10, grp, 14));
+    if ((G.C || SIM.cap(G)).air) { const cf = new T.Group(); cf.position.set(w / 2 - 8, h * 0.66, d / 2 - 8); cf.rotation.y = -Math.PI * 0.78; cf.rotation.x = 0.25; grp.add(cf); const r = 10; cf.add(new T.Mesh(new T.TorusGeometry(r, 0.5, 6, 32), white)); for (let i = 1; i < 5; i++) { const ring = new T.Mesh(new T.TorusGeometry(r * i / 5, 0.25, 4, 28), white); ring.position.z = 2; cf.add(ring); } cyl(3, 3, 6, white, 0, 0, -3, cf, 16, Math.PI / 2); }
+    return grp;
+  }
   function roomPlantsKey(G, keys) { return G.plants.map(p => p.id + ':' + p.slot + ':' + (keys.get(p.id) || '')).join(','); }
   /* opts: { G0, focus, keys: Map(id->look key), slotX3(i) } */
   // trichome glints are unlit points: fade them with the light that actually falls on the plant
@@ -1738,8 +1811,12 @@
     const slotX3 = i => slotPos(i)[0], slotZ3 = i => slotPos(i)[1];
     // static shell: tent, frame, fan, filter, gear
     const C = G0.C || SIM.cap(G0);
-    const sKey = [w, d, h, ns, (G0.fan || {}).id, C.air, C.dehum, C.hum, C.heat, C.co2, C.ac].join('|');
-    if (sKey !== roomKeyS) { roomKeyS = sKey; buildStatic(G0, null, Tn); rNeed = true; }
+    const lab = !!(G0.story && G0.story.ch === 'lab');
+    const sKey = [w, d, h, ns, (G0.fan || {}).id, C.air, C.dehum, C.hum, C.heat, C.co2, C.ac, lab].join('|');
+    if (sKey !== roomKeyS) {
+      roomKeyS = sKey; if (lab) buildHangar(G0, Tn); else buildStatic(G0, null, Tn); rNeed = true; roomKeyD = '';
+      rscene.background = lab ? col3([226, 233, 236]) : null; rscene.fog = lab ? new T.Fog(col3([226, 233, 236]), 700, 4600) : null;
+    }
     // lights and pots
     const view = opts.view;
     const dKey = view.map(([v, r]) => { const c = SIM.cellOf(G0, r); return c ? [v, c.id, Math.round(c.height), c.dim, SIM.cellOn(G0, r) ? 1 : 0].join(':') : v + ':-'; }).join(',') + '|' + G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.rz.water / p.rz.cap * 4)).join(',');
@@ -1768,6 +1845,7 @@
         beam.position.set(slotX3(v), fx.y - 1, slotZ3(v)); rdyn.add(beam);
         const glowL = new T.PointLight(col3(fx.spec), 0.25 + fx.glow * 0.35, w * 1.2, 1.5); glowL.position.set(slotX3(v), fx.y - 12, slotZ3(v) + 10); rdyn.add(glowL);
       }
+      if (lab) { const hl = new T.HemisphereLight(col3([250, 252, 255]), col3([150, 158, 164]), 0.55); rdyn.add(hl); const sun = new T.DirectionalLight(col3([255, 250, 244]), 0.55); sun.position.set(300, 900, 500); sun.target.position.set(0, 0, 0); vshadow(sun, 260, 1024); rdyn.add(sun, sun.target); }
       const hemi = new T.HemisphereLight(anyOn ? col3(mix(spec0, [255, 255, 255], 0.6)) : col3([60, 80, 110]), col3([12, 12, 14]), anyOn ? 0.18 + dimSum / Math.max(1, view.length) * 0.22 : 0.07);
       rdyn.add(hemi);
       const roomL = new T.SpotLight(col3([255, 226, 190]), anyOn ? 0.35 : 0.5, 0, 0.9, 1, 0); roomL.position.set(w * 0.9, h * 2.2, d * 2.2); roomL.target.position.set(0, h * 0.3, 0);
@@ -1804,7 +1882,7 @@
       const fh = clamp(Math.max(top + 30, 95), 0, h), fwid = Math.max(cwid * 1.5, fh * 0.75);
       const dist = Math.max((fh * 0.55) / Math.tan(vf / 2), (fwid / 2) / Math.tan(hf / 2));
       const fx = slotX3(opts.focus), fz = slotZ3(opts.focus), yaw = 0.12;
-      target = V(fx, fh * 0.45, fz); pos = V(fx + Math.sin(yaw) * dist, fh * 0.45 + dist * 0.16, fz + Math.cos(yaw) * dist);
+      const fl = lab ? Math.max(fh, h + 10) : fh, dl = dist * (lab ? 1.75 : 1), ya = lab ? 0.5 : yaw; target = V(fx, fl * (lab ? 0.5 : 0.45), fz); pos = V(fx + Math.sin(ya) * dl, fl * (lab ? 0.5 : 0.45) + dl * (lab ? 0.2 : 0.16), fz + Math.cos(ya) * dl);
     } else {
       // frame from the floor to just above the highest lamp (or the tallest plant), not the empty roof
       let topY = 90; for (const [, r] of view) { const c = SIM.cellOf(G0, r); if (c) topY = Math.max(topY, Math.min(h, c.height + 22)); }
@@ -1812,8 +1890,8 @@
       const vis = Math.min(h, topY);
       // three-quarter view from the front right: you see into the open door and along the tent's side
       const yaw = aspect > 1.1 ? 0.42 : 0.22, r = 0.5 * Math.hypot(w * 1.1, vis * 1.05) + d * 0.12;
-      const dist = r / Math.sin(Math.min(vf, hf) / 2) * (aspect > 1.1 ? 0.76 : 0.9);
-      target = V(w * 0.06, vis * 0.47, d * 0.05); pos = V(target.x + Math.sin(yaw) * dist, vis * 0.47 + dist * 0.17, target.z + Math.cos(yaw) * dist);
+      const dist = r / Math.sin(Math.min(vf, hf) / 2) * (aspect > 1.1 ? 0.76 : 0.9) * (lab ? 1.7 : 1);
+      target = V(w * 0.06, vis * (lab ? 0.4 : 0.47), d * 0.05); pos = V(target.x + Math.sin(yaw) * dist, vis * 0.47 + dist * (lab ? 0.42 : 0.17), target.z + Math.cos(yaw) * dist);
     }
     if (!rCam || opts.snap) rCam = { t: target.clone(), p: pos.clone() };
     const dt = rCam.t.distanceTo(target) + rCam.p.distanceTo(pos);
