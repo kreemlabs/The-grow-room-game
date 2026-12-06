@@ -263,6 +263,44 @@
     }
     return { name: ph.name, drift: pr.drift, why: pr.why, traits: traits.concat(extra), muts };
   }
+  /* ---------- hidden traits: the things that make one plant different from its siblings ----------
+     vigour (shows in the first weeks), root strength (shows when you pot up), mould resistance, resin and
+     terpene loudness (flower crops), potency (cannabis). Rolled from the plant's own seed, so old saves get them too. */
+  const AMP = { none: 0, low: 0.35, moderate: 0.65, high: 1 };
+  function hidden(p, S) {
+    const ph = ensure(p, S); if (ph.hid) return ph.hid;
+    const pr = profile(S), canna = !!pr.canna, a = canna ? 1 : AMP[pr.drift] || 0;
+    const r = k => hash(Math.floor((p.seed || 0.5) * 4294967295) | 0, 900 + k * 13);
+    const vig = +(1 + (r(1) - 0.5) * 0.26 * a).toFixed(3);
+    const root = +(1 + (r(2) - 0.5) * 0.7 * Math.max(a, 0.4)).toFixed(3);
+    const mould = +(1 + (r(3) - 0.5) * 0.9 * Math.max(a, 0.3)).toFixed(3);
+    const flower = S.yield && S.yield.part === 'flower';
+    let resin = null, terp = null, pot = null;
+    if (flower) {
+      const rr = Math.min(0.999, r(4) * (ph.colour === 'frosty' ? 0.55 : 1) + (ph.colour === 'frosty' ? 0.45 : 0) + (ph.keeper ? 0.15 : 0));
+      resin = rr < 0.2 ? 0 : rr < 0.62 ? 1 : rr < 0.9 ? 2 : 3;
+      terp = r(5) < 0.25 ? 0 : r(5) < 0.75 ? 1 : 2;
+      if (canna && S.traits && S.traits.thc != null) { const m = 0.88 + resin * 0.05 + (r(6) - 0.5) * 0.08; pot = { thc: +(S.traits.thc * m).toFixed(1), cbd: S.traits.cbd != null ? +(S.traits.cbd * (0.9 + r(7) * 0.2)).toFixed(1) : null }; }
+    }
+    return (ph.hid = { vig, root, mould, resin, terp, pot, qMul: resin == null ? 1 : [0.95, 1, 1.04, 1.08][resin] * (terp == null ? 1 : [0.98, 1, 1.03][terp]) });
+  }
+  const RESIN = ['Light resin: thin frost, sugar leaves stay green', 'Average resin', 'Heavy resin: frosted sugar leaves, sticky to the touch', 'Greasy resin: buds look wet with trichomes, scissors gum up fast'];
+  const TERPW = ['Mild nose: quiet, easy to keep discreet', 'Typical nose', 'Loud nose: fills the room, needs a good carbon filter'];
+  /* each trait with when you can see it on the plant: seen now, or a likely read from the seed until that stage */
+  function hiddenList(p, S) {
+    const h = hidden(p, S), pr = profile(S), out = [], st = p.stage, early = st === 'seedling';
+    const inFl = st === 'flower' || st === 'fruit' || st === 'ripening', late = inFl && p.stageH > 24 * 21;
+    const lvl = (v, lo, hi, a, b, c) => v < lo ? a : v > hi ? c : b;
+    if (pr.drift !== 'none' || pr.canna) {
+      out.push({ k: 'Vigour', v: lvl(h.vig, 0.96, 1.04, 'slower than its siblings', 'average growth rate', 'fast grower, outpaces its siblings'), seen: !early, when: 'shows from the first true leaves', tone: h.vig > 1.04 ? 'good' : h.vig < 0.96 ? 'warn' : '' });
+      out.push({ k: 'Roots', v: lvl(h.root, 0.88, 1.12, 'sensitive roots: potting up sets it back longer', 'average roots', 'strong roots: shrugs off potting up'), seen: !!p.potUps, when: 'shows when you pot it up', tone: h.root > 1.12 ? 'good' : h.root < 0.88 ? 'warn' : '' });
+      out.push({ k: 'Mould resistance', v: lvl(h.mould, 0.9, 1.1, 'tough: resists bud rot and mildew', 'average', 'prone to mould: keep humidity low late in flower'), seen: late || (p.mold || 0) > 0.5, when: 'shows in late flower or a humid spell', tone: h.mould < 0.9 ? 'good' : h.mould > 1.1 ? 'warn' : '' });
+    }
+    if (h.resin != null) out.push({ k: 'Resin', v: RESIN[h.resin], seen: late, when: 'frost shows from week 3 of flower', tone: h.resin >= 2 ? 'good' : h.resin === 0 ? 'warn' : '' });
+    if (h.terp != null) out.push({ k: 'Aroma strength', v: TERPW[h.terp], seen: inFl || st === 'stretch', when: 'shows once flowers form', tone: '' });
+    if (h.pot) out.push({ k: 'Potency', v: `THC about ${h.pot.thc}%${h.pot.cbd ? ` · CBD about ${h.pot.cbd}%` : ''}`, seen: late, when: 'a good estimate once the resin is up', tone: '' });
+    return out;
+  }
   const mulOf = (p, key) => (p.ph && p.ph.mut || []).reduce((a, k) => { const m = mutOf(k); return a * (m && m[key] || 1); }, 1);
-  window.PHENO = { BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
+  window.PHENO = { hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();

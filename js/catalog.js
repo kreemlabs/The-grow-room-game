@@ -119,6 +119,7 @@
 
   /* ---------- pots and media ---------- */
   E.pots = [
+    ['Starter cup 0.5 L', 0.5, 1], ['Plastic pot 1 gal (3.8 L)', 3.8, 3], ['Fabric pot 1 gal (3.8 L)', 3.8, 6], ['Plastic pot 2 gal (7.5 L)', 7.5, 4],
     ['Fabric pot 3 gal (11 L)', 11, 12], ['Fabric pot 5 gal (19 L)', 19, 15], ['Fabric pot 7 gal (26 L)', 26, 18], ['Fabric pot 10 gal (38 L)', 38, 22],
     ['Fabric pot 15 gal (57 L)', 57, 28], ['Fabric pot 25 gal (95 L)', 95, 40], ['Air-pruning pot 5 gal', 19, 25], ['Air-pruning pot 10 gal', 38, 34],
     ['Plastic nursery pot 3 gal', 11, 4], ['Plastic nursery pot 7 gal', 26, 7], ['Microgreen tray 10 × 20"', 4, 6], ['Ceramic glazed pot 30 L', 30, 45]
