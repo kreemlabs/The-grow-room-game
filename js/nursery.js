@@ -173,11 +173,12 @@
     return p;
   }
   /* move a nursery start into the tent or garden, potting it up */
-  function transplant(MAIN, p, toW, medium, potId) {
+  function transplant(MAIN, p, toW, medium, potId, want) {
     const N = get(MAIN);
     if (p.cut) return 'No roots yet: wait until the cutting has rooted.';
-    const slot = freeSlot(toW, SIM.slots(toW)); if (slot < 0) return toW.outdoor ? 'All garden spots are taken.' : 'Every tent site is taken.';
-    const M = SIM.byId(EQUIPMENT.media, medium); if (M && M.kind === 'hydro') return 'Pot cuttings into soil or coco here.';
+    const n = SIM.slots(toW), slot = want != null && want < n && !toW.plants.some(q => q.slot === want) ? want : freeSlot(toW, n); if (slot < 0) return toW.outdoor ? 'All garden spots are taken.' : 'Every tent site is taken. Harvest or remove a plant first.';
+    let M = SIM.byId(EQUIPMENT.media, medium); if (!M || M.kind === 'hydro') { medium = 'coco'; M = SIM.byId(EQUIPMENT.media, medium); }
+    if (!potId || !SIM.byId(EQUIPMENT.pots, potId)) potId = (EQUIPMENT.pots.find(x => /5_gal/.test(x.id)) || EQUIPMENT.pots[0]).id;
     const before = MAIN.money, tmp = SIM.plant(toW, p.sp, medium, slot, potId);
     if (typeof tmp === 'string') return tmp;
     const S = SIM.species(p.sp);
