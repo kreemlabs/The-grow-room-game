@@ -1523,7 +1523,7 @@
     if (state.onPick) state.onPick(null);
   }
   function inspectUpdate(p) { if (!state) return; state.p = p; rebuildInspect(false); }
-  function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
+  function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
   function inspectHome() { if (state && state.home) flyTo(state.home.t.clone(), state.home.d); }
 
   // camera control for scripted views: dist is a fraction of the home distance, ty a fraction of plant height
@@ -1548,6 +1548,8 @@
    * The whole tent (reflective walls, frame, LED fixtures with their own spotlights, fan, filter,
    * ducting, gear, fabric pots and the plants) is a real lit scene. It renders only when something
    * changes and is drawn into the 2D canvas, which keeps the HUD overlays working unchanged. */
+  let rLost = false;
+  const camOK = c => c && isFinite(c.t.x + c.t.y + c.t.z + c.p.x + c.p.y + c.p.z);
   let RR = null, rscene = null, rcam = null, rstat = null, rdyn = null, roomKeyS = '', roomKeyD = '', envRT = null;
   const rplants = new Map(); let rLastBuild = 0, rCam = null, rNeed = true, rDims = '';
   const rOut = document.createElement('canvas');
@@ -1591,6 +1593,8 @@
   function roomInit() {
     RR = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     setupRenderer(RR); RR.setClearColor(0x050606, 1); RR.toneMappingExposure = 1.0; RR.shadowMap.autoUpdate = true;
+    RR.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); rLost = true; }, false);
+    RR.domElement.addEventListener('webglcontextrestored', () => { rLost = false; try { const t = makeEnv(); if (rscene) rscene.environment = t; if (lscene) lscene.environment = t; if (gscene) gscene.environment = t; } catch (e) { } roomKeyS = ''; roomKeyD = ''; gKeyS = ''; gKeyD = ''; lKey = ''; rDims = ''; gDims = ''; lDims = ''; rNeed = gNeed = lNeed = true; }, false);
     rscene = new T.Scene(); rscene.environment = makeEnv();
     rcam = new T.PerspectiveCamera(36, 1, 2, 4000);
     const mt = mylarTextures();
@@ -2095,12 +2099,12 @@
       target = V(w * 0.06, vis * (lab ? 0.4 : 0.47), d * 0.05); pos = V(target.x + Math.sin(yaw) * dist, vis * 0.47 + dist * (lab ? 0.42 : 0.17), target.z + Math.cos(yaw) * dist);
       { const half = dist * Math.tan(hf / 2) * 0.92, ext = Math.max(wf, df * 0.6) / 2 + 20 - half; panShift('room', target, pos, yaw, half, -ext - w * 0.06, ext - w * 0.06); }
     }
-    if (!rCam || opts.snap) rCam = { t: target.clone(), p: pos.clone() };
+    if (!rCam || opts.snap || !camOK(rCam)) rCam = { t: target.clone(), p: pos.clone() };
     const dt = rCam.t.distanceTo(target) + rCam.p.distanceTo(pos);
     if (dt > 0.05) { rCam.t.lerp(target, 0.16); rCam.p.lerp(pos, 0.16); rNeed = true; }
     const dims = [W, H, dpr].join('x');
     if (dims !== rDims) { rDims = dims; rNeed = true; }
-    if (rNeed) {
+    if (rNeed && !rLost && !RR.getContext().isContextLost()) {
       rNeed = false;
       const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr);
       const t0r = performance.now();
@@ -2358,12 +2362,12 @@
       target = V(0, vis * 0.42, 0); pos = V(Math.sin(yaw) * dist, vis * 0.42 + dist * 0.28, Math.cos(yaw) * dist);
       { const half = dist * Math.tan(hf / 2) * 0.92, ext = Math.max(w, d * 0.7) / 2 + 30 - half; panShift('garden', target, pos, yaw, half, -ext, ext); }
     }
-    if (!gCam || opts.snap) gCam = { t: target.clone(), p: pos.clone() };
+    if (!gCam || opts.snap || !camOK(gCam)) gCam = { t: target.clone(), p: pos.clone() };
     const dt = gCam.t.distanceTo(target) + gCam.p.distanceTo(pos);
     if (dt > 0.3) { gCam.t.lerp(target, 0.16); gCam.p.lerp(pos, 0.16); gNeed = true; } else if (dt > 0) { gCam.t.copy(target); gCam.p.copy(pos); }
     const dims = [W, H, dpr].join('x');
     if (dims !== gDims) { gDims = dims; gNeed = true; }
-    if (gNeed) {
+    if (gNeed && !rLost && !RR.getContext().isContextLost()) {
       gNeed = false;
       const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr), t0r = performance.now();
       RR.setPixelRatio(1); RR.setSize(Wp, Hp, false);
@@ -2650,10 +2654,10 @@
     const yaw = wide ? 0.3 : 0.16, target = V(wide ? -20 : -50, wide ? 98 : 112, -RD / 2 + 80);
     const pos = V(target.x + Math.sin(yaw) * dist, 98 + dist * (wide ? 0.2 : 0.07), target.z + Math.cos(yaw) * dist);
     { const half = Math.max(1, dist - 60) * Math.tan(hf / 2), ext = RW / 2 - 25 - half; panShift('lab', target, pos, yaw, half, -ext - target.x, ext - target.x); }
-    if (!lCam) lCam = { t: target.clone(), p: pos.clone() };
+    if (!lCam || !camOK(lCam)) lCam = { t: target.clone(), p: pos.clone() };
     if (lCam.t.distanceTo(target) + lCam.p.distanceTo(pos) > 0.3) { lCam.t.lerp(target, 0.2); lCam.p.lerp(pos, 0.2); lNeed = true; }
     const dims = [W, H, dpr].join('x'); if (dims !== lDims) { lDims = dims; lNeed = true; lCam = { t: target.clone(), p: pos.clone() }; }
-    if (lNeed) {
+    if (lNeed && !rLost && !RR.getContext().isContextLost()) {
       lNeed = false;
       const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr);
       RR.setPixelRatio(1); RR.setSize(Wp, Hp, false);
@@ -2879,7 +2883,7 @@
     const t0 = performance.now(); VR.render(vscene, vcam); const dt = performance.now() - t0;
     if (dt > 28) { s.slow++; s.every = 50; } else if (s.slow > 0 && dt < 10) s.slow = Math.max(0, s.slow - 0.05);
   }
-  function visitClose() { cancelAnimationFrame(vraf); vst = null; if (VR && VR.domElement.parentNode) VR.domElement.parentNode.removeChild(VR.domElement); vclear(); }
+  function visitClose() { cancelAnimationFrame(vraf); vst = null; if (VR && VR.domElement.parentNode) VR.domElement.parentNode.removeChild(VR.domElement); if (VR) { try { VR.setSize(1, 1, false); VR.renderLists.dispose(); } catch (e) { } } vclear(); }
 
   window.PLANT3D = { ok: true, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();

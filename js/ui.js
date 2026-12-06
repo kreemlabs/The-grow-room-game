@@ -493,7 +493,7 @@
       q('data-act="feed"', 'drop', hyd ? 'Top up' : 'Water + feed', hyd ? 'reservoir' : `soil ${Math.round(wf * 100)}%`, !hyd && wf < 0.3 ? 'urgent' : ''),
       hyd ? '' : q('data-act="plain"', 'drop', 'Plain water', 'no nutrients'),
       live > 1 ? q('data-act="waterall"', 'drop', 'Water all', `${live} plants`) : '',
-      G.outdoor ? '' : q('data-act="lightrec"', 'sun', 'Auto light', 'best setting'),
+      G.outdoor ? '' : q('data-act="lightrec"', 'sun', 'Auto light', recFee() ? `advisor $${recFee()}` : 'best setting'),
       nTrain ? q('data-ptab="train"', 'scissors', 'Train', `${nTrain} option${nTrain > 1 ? 's' : ''}`) : '',
       hi.can ? q('data-ptab="harvest"', 'leaf', 'Harvest', 'ready', 'good') : '',
     ].join('');
@@ -776,7 +776,7 @@
       ${range('lh', 'Hanging height from the floor', 40, T.h, 1, Math.min(c.height, T.h), ' cm', 'stat:dist')}
       <label class="f">Day length <button class="qi" data-info="photoperiod" aria-label="Explain">${ic('info')}</button></label>
       <div class="seg" id="photo">${[24, 20, 18, 16, 14, 13, 12, 11].map(h => `<button data-ph="${h}" class="${c.hours === h ? 'on' : ''}">${h}/${24 - h}${guided() && h === r.hours ? ' ★' : ''}</button>`).join('')}</div>
-      ${guided() ? `<div class="actions"><button class="btn pri wide" data-act="lightrec">Apply recommended settings</button></div>` : `<p class="hint">Grower mode: no recommendations. Try settings, watch the plant, and your notebook fills in.</p>`}
+      ${guided() ? `<div class="actions"><button class="btn pri wide" data-act="lightrec">Apply recommended settings${recFee() ? ` · $${recFee()}` : ''}</button>${recFee() ? '<p class="hint">Paying the advisor is quick. Trying settings yourself is free.</p>' : ''}</div>` : `<p class="hint">Grower mode: no recommendations. Try settings, watch the plant, and your notebook fills in.</p>`}
       <div class="list tight">${row({ icon: 'cart', title: 'Compare other lights for this pot', sub: 'each site can have a different fixture', data: { act: 'shoplights' } })}</div>`;
   }
   function lightLive() {
@@ -1565,6 +1565,7 @@
     return g;
   }
   const story = () => G.story && G.story.ch === 'lab' ? G.story : null;
+  const REC_FEE = 25; const recFee = () => story() ? 0 : REC_FEE;
   const sflag = k => { const s = story(); if (s) s.flags[k] = 1; };
   const tp = () => G.plants[0];
   const STEPS = [
@@ -1897,7 +1898,7 @@
   /* ---------- events ---------- */
   document.querySelectorAll('#tabs button').forEach(b => { b.innerHTML = ic({ plant: 'sprout', room: 'thermo', shop: 'box', notes: 'clock', proc: 'flask', garden: 'leaf', nurs: 'tray' }[b.dataset.t] || 'info') + `<span>${b.textContent}</span>`; });
   $('#obj').addEventListener('click', e => { e.stopPropagation(); campSheet(); });
-  $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (drawer && tab === b.dataset.t) { setDrawer(false); return; } tab = b.dataset.t; drawer = true; $('#view').scrollTop = 0; if (tab !== 'plant') plantingSlot = null; if (tab === 'proc') place = 'lab'; if (tab === 'room') { world = 'room'; place = 'grow'; } if (tab === 'garden') { world = 'garden'; place = 'garden'; } if (tab === 'plant') place = world === 'garden' ? 'garden' : 'grow'; syncWorld(); view(); });
+  $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (drawer && tab === b.dataset.t) { setDrawer(false); return; } const prevTab = tab; tab = b.dataset.t; drawer = true; $('#view').scrollTop = 0; if (tab !== 'plant') plantingSlot = null; if (tab === 'proc') place = 'lab'; if (tab === 'room') { world = 'room'; place = 'grow'; } if (tab === 'garden') { world = 'garden'; place = 'garden'; } if (tab === 'plant') { if (world === 'garden' && prevTab !== 'garden') world = 'room'; place = world === 'garden' ? 'garden' : 'grow'; } syncWorld(); view(); });
   $('#strip').addEventListener('click', onClick);
   $('#coach').addEventListener('click', e => { const b = e.target.closest('[data-coach]'); if (!b) return; const st = storyStep(), k = b.dataset.coach;
     if (k === 'next') { if (st && st.end) storyEnd(); else storyAdvance(); }
@@ -2493,7 +2494,7 @@
       case 'unpick': pickSp = null; view(); break;
       case 'shoplights': tab = 'shop'; drawer = true; shopCat = 'lights'; view(); break;
       case 'shopcat': closeSheet(); tab = 'shop'; drawer = true; shopCat = d.cat; view(); break;
-      case 'lightrec': if (p && !G.outdoor) { sflag('lightrec'); const r = lightRec(p), c = r.c, S = SIM.species(p.sp); if (c) { c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
+      case 'lightrec': if (p && !G.outdoor) { const r = lightRec(p), c = r.c, S = SIM.species(p.sp); const fee = recFee(); if (c && fee && MAIN.money < fee) { toast(`The advisor charges $${fee}. Set the light yourself for free.`, 'bad'); break; } if (c) { if (fee) { MAIN.money -= fee; MAIN.spent = (MAIN.spent || 0) + fee; } sflag('lightrec'); c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`${fee ? `Advisor ($${fee}): ` : ''}Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
       case 'scale': if (p) { const env = SIM.stageEnv(p); scaleTank(ensureTank(p), (env.ec[0] + env.ec[1]) / 2); tankView(); } break;
       case 'feed': if (p) { snd('water'); sflag('fed'); const u = story() ? null : snap([p]); const r = recipeOf(p); SIM.water(G, p, r); buzz(12); toast(`${p.mk === 'hydro' ? 'Reservoir topped up' : 'Watered to runoff'} at EC ${fmt(r.ec, 1)}, pH ${fmt(r.ph, 1)}.`, 'good', u); live(); } break;
       case 'gcompost': { const err = GARDEN.compost(GW()); if (err) toast(err, 'bad'); else { snd('plant'); toast('Compost spread.', 'good'); } view(); break; }
