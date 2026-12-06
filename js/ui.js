@@ -327,6 +327,7 @@
       if (!p) { html += `<button class="slotbtn" data-slot="${i}" style="left:${x}px;top:${potMode ? Math.round($('#scene').clientHeight * 0.55) : fy - 8}px">+${narrow ? '' : potMode ? ` Plant in site ${i + 1}` : ' Plant here'}</button>`; continue; }
       if (potMode) continue;
       const S = SIM.species(p.sp), d = SIM.diagnose(G, p), bad = d.filter(x => x.lvl === 'bad').length, warn = d.filter(x => x.lvl === 'warn').length;
+      if (NS > 8 && !bad) continue; // big rooms: only flag plants that need you
       html += `<button class="tag ${G.sel === p.id ? 'on' : ''}" data-slot="${i}" style="left:${x}px;top:${Math.min(fy + 6, $('#scene').clientHeight - 26)}px">${esc(narrow ? shortName(S).split(' ').pop() : shortName(S))}${bad ? ` <em class="b">●</em>` : warn ? ` <em>●</em>` : ''}</button>`;
     }
     { const so = $('#slots'); if (so.dataset.h !== html) { so.dataset.h = html; so.innerHTML = html; } }
@@ -629,7 +630,7 @@
   ];
   function reqLevel(kind, x) {
     if (x.tier === 'Pro') return 5; if (x.tier === 'Mid-range') return 3;
-    if (kind === 't') return x.id === 'r300' ? 6 : x.slots >= 6 ? 4 : x.slots >= 5 ? 3 : 1;
+    if (kind === 't') return ({ r2x4: 5, r300: 6, r460: 8, wh24: 10 })[x.id] || (x.slots >= 6 ? 4 : x.slots >= 5 ? 3 : 1);
     if (kind === 'g') return x.cost >= 1000 ? 5 : x.cost >= 400 ? 3 : 1;
     return 1;
   }
@@ -1170,7 +1171,7 @@
     let vs = compareVs(kind, x);
     if (false && kind === 'l' && focusCell() && focusCell().id !== id) { const cur = SIM.lightModel(focusCell()); const d = (ppfdIn(x) / ppfdIn(cur) - 1) * 100; vs = `<div class="step info"><b>vs your ${esc(cur.name)}</b><p>${d >= 0 ? '+' : ''}${fmt(d)}% light · ${x.watts - cur.watts >= 0 ? '+' : ''}${x.watts - cur.watts} W of heat · ${x.watts >= cur.watts ? '+' : '−'}${money(Math.abs(x.watts - cur.watts) * 18 * 30 / 1000 * 0.15)}/month power.</p></div>`; }
     if (false && kind === 'f' && G.fan.id !== id) { const cur = byId(EQUIPMENT.fans, G.fan.id); const d = (x.cfm / cur.cfm - 1) * 100; vs = `<div class="step info"><b>vs your ${esc(cur.name)}</b><p>${d >= 0 ? '+' : ''}${fmt(d)}% airflow${x.ec && !cur.ec ? ', quieter and cheaper to run' : ''}.</p></div>`; }
-    const expl = kind === 'l' ? GD.lights[x.kind] + ' ' + GD.lights.eff : kind === 'g' ? (GD.gear[gearKey(x)] || '') : kind === 'f' ? 'Inline fans pull hot, humid air out through a carbon filter (so no smell leaves the tent) and draw fresh air with CO₂ in. Size it to swap the tent air at least once a minute.' : kind === 's' ? x.desc : 'A tent sets how many plants you can grow and how much light you need. Bigger spaces cost more to light and climate-control.';
+    const expl = kind === 'l' ? GD.lights[x.kind] + ' ' + GD.lights.eff : kind === 'g' ? (GD.gear[gearKey(x)] || '') : kind === 'f' ? 'Inline fans pull hot, humid air out through a carbon filter (so no smell leaves the tent) and draw fresh air with CO₂ in. Size it to swap the tent air at least once a minute.' : kind === 's' || (kind === 't' && x.desc) ? x.desc : 'A tent sets how many plants you can grow and how much light you need. Bigger spaces cost more to light and climate-control.';
     return `${sheetHead(kind === 'l' || kind === 's' ? 'sun' : kind === 'f' ? 'fan' : kind === 't' ? 'tent' : { climate: 'thermo', sensors: 'gauge', roots: 'drop', training: 'scissors' }[gearCat(x)], esc(x.name), x.tier ? pill(x.tier, x.tier === 'Pro' ? 'pro' : x.tier === 'Mid-range' ? 'mid' : '') : '')}
       ${kind === 'l' ? `<div class="lid">${lightBadge(x)}<span>${brandPill(lBrand(x))} <b>${esc(KIND_NAME[x.kind])}</b><small>${esc((LBRANDS[lBrand(x)] || {}).spec || '')}</small></span></div><p class="lead">${esc((LBRANDS[lBrand(x)] || {}).what || '')}</p>` : ''}
       ${x.desc && kind !== 's' ? `<p class="lead">${esc(x.desc)}</p>` : ''}
@@ -1179,7 +1180,7 @@
       ${vs}
       ${sec('How it works', esc(expl))}
       ${compareTable(kind, x)}
-      <div class="sbuy">${locked(kind, x) ? `<p class="sub lockmsg">${ic('lock')} Unlocks at grower level ${locked(kind, x)} (you are level ${level()}). Complete goals and harvest to level up.</p>` : ''}${kind === 'l' ? `${nOwn ? `<span class="pill good">You own ${nOwn}${G.spareLights[id] ? ` · ${G.spareLights[id]} spare` : ''}</span>` : ''}${G.spareLights[id] > 0 && (!focusCell() || focusCell().id !== id) ? ` <button class="btn pri" data-uselight="${id}">Hang over site ${focus + 1}</button>` : ''}<button class="btn ${G.spareLights[id] > 0 ? 'ghost' : 'pri'} wide" data-buy="l:${id}" ${G.money >= x.cost && !locked(kind, x) ? '' : 'disabled'}>Buy ${nOwn ? 'another' : 'one'} for ${money(x.cost)}</button><p class="sub">Each pot has its own light. ${focusCell() ? `Site ${focus + 1} has a ${esc(SIM.lightModel(focusCell()).name)}.` : `Site ${focus + 1} has no light, so a new one hangs there.`}</p>` : owned ? `<span class="pill good">Owned</span>${kind === 'l' && G.light.id !== id ? ` <button class="btn pri" data-uselight="${id}">Hang this light</button>` : ''}` : `<button class="btn pri wide" data-buy="${kind}:${id}" ${G.money >= x.cost && !locked(kind, x) ? '' : 'disabled'}>Buy for ${money(x.cost)}</button>${G.money < x.cost ? `<p class="sub">You need ${money(x.cost - G.money)} more.</p>` : ''}`}</div>`;
+      <div class="sbuy">${locked(kind, x) ? `<p class="sub lockmsg">${ic('lock')} Unlocks at grower level ${locked(kind, x)} (you are level ${level()}). Complete goals and harvest to level up.</p>` : ''}${kind === 'l' ? `${nOwn ? `<span class="pill good">You own ${nOwn}${G.spareLights[id] ? ` · ${G.spareLights[id]} spare` : ''}</span>` : ''}${G.spareLights[id] > 0 && (!focusCell() || focusCell().id !== id) ? ` <button class="btn pri" data-uselight="${id}">Hang over site ${focus + 1}</button>` : ''}<button class="btn ${G.spareLights[id] > 0 ? 'ghost' : 'pri'} wide" data-buy="l:${id}" ${G.money >= x.cost && !locked(kind, x) ? '' : 'disabled'}>Buy ${nOwn ? 'another' : 'one'} for ${money(x.cost)}</button>${(() => { const e = (G.cells || []).filter(c => !c).length; return e > 1 && !locked(kind, x) ? `<button class="btn ghost wide" data-buyall="${id}" ${G.money >= x.cost * e ? '' : 'disabled'}>Light all ${e} empty sites · ${money(x.cost * e)}</button>` : ''; })()}<p class="sub">Each pot has its own light. ${focusCell() ? `Site ${focus + 1} has a ${esc(SIM.lightModel(focusCell()).name)}.` : `Site ${focus + 1} has no light, so a new one hangs there.`}</p>` : owned ? `<span class="pill good">Owned</span>${kind === 'l' && G.light.id !== id ? ` <button class="btn pri" data-uselight="${id}">Hang this light</button>` : ''}` : `<button class="btn pri wide" data-buy="${kind}:${id}" ${G.money >= x.cost && !locked(kind, x) ? '' : 'disabled'}>Buy for ${money(x.cost)}</button>${G.money < x.cost ? `<p class="sub">You need ${money(x.cost - G.money)} more.</p>` : ''}`}</div>`;
   }
   function sheetNut(id) {
     const n = byId(NUTS(), id), p = sel();
@@ -2302,6 +2303,14 @@
       G.tent = T.id; SIM.syncCells(G); focus = Math.min(focus, T.slots - 1); view(); toast(`Moved into the ${T.name}.`); return;
     }
     if (d.train && p) { if (d.train === 'pinch') sflag('pinched'); const u = story() ? null : snap([p]); SIM.train(G, p, d.train); snd(TRAIN_SND[d.train] || 'prune'); toast(`${SIM.TRAIN[d.train].label} done.`, 'good', u); closeSheet(); view(); return; }
+    if (d.buyall) {
+      const x = byId(EQUIPMENT.lights, d.buyall), empty = (G.cells || []).map((c, i) => c ? -1 : i).filter(i => i >= 0);
+      if (!x || !empty.length || G.money < x.cost * empty.length || locked('l', x)) return;
+      for (const i of empty) { G.money -= x.cost; G.spent += x.cost; G.spareLights[x.id] = (G.spareLights[x.id] || 0) + 1; hangLight(i, x.id); }
+      G.C = SIM.cap(G); const msg = `Bought ${empty.length} × ${x.name} and hung one over every empty site`;
+      G.log.unshift({ h: G.hour, text: `${msg} (${money(x.cost * empty.length)}).`, level: 'info' });
+      snd('light'); toast(msg + '.', 'good'); renderSheet(true); view(); return;
+    }
     if (d.buy) {
       const [k, id] = d.buy.split(':');
       const list = { l: EQUIPMENT.lights, f: EQUIPMENT.fans, g: EQUIPMENT.gear, t: EQUIPMENT.tents, s: EQUIPMENT.supp }[k];
