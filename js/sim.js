@@ -88,15 +88,37 @@
       flowerHealth: 0, flowerHours: 0, lastFeed: { ec: M.kind === 'soil' ? 0 : 1.0, ph: M.kind === 'soil' ? 6.5 : 5.9, formula: 'grow' },
       ppfd: 0, dli: 0, dliAcc: 0, leafT: 22, vpd: 1, issues: [], harvests: 0, rev: 0
     };
-    if (S.growth.startMass > 3) {
-      p.baseH = S.growth.heightA * Math.pow(p.biomass * 0.45, S.growth.heightB); p.height = p.baseH;
-      p.nodeProg = Math.min(S.growth.maxNodes, 4 + Math.log2(S.growth.startMass) * 1.5); p.nodes = Math.floor(p.nodeProg);
-      if (S.lifecycle !== 'micro') p.stage = 'veg';
-    }
+    // every plant starts as a seed (or a clove, tuber or cutting) in the soil; only nursery transplants arrive grown
+    sow(p, S);
     if (window.PHENO) { PHENO.assign(p, S); if (p.ph.mut && p.ph.mut.length) p.mutHidden = true; }
     G.plants.push(p);
     log(G, `Planted ${S.name} in ${P ? P.name.toLowerCase() + ', ' : ''}${M.name.toLowerCase()} (slot ${slot + 1}).`);
     return p;
+  }
+
+  function sow(p, S) {
+    const lk = S.look || {}, big = S.growth.startMass > 3;
+    p.germ = 0; p.germH = 0; p.height = 0; p.baseH = 0; p.nodes = 0; p.nodeProg = 0.2;
+    p.biomass = big ? 0.6 : 0.06; p.leaf = p.biomass * 0.55; // the seed's own reserve
+    p.germDays = (lk.germ || 7) * (0.85 + Math.random() * 0.3);
+  }
+  // before it sprouts: the seed soaks up water and swells, the root breaks out, then the shoot pushes up through the soil
+  function germHour(G, p, S) {
+    p.germH++;
+    const e = S.stages.seedling || S.stages.veg, T = G.room.t, wf = p.rz.water / p.rz.cap;
+    const fT = clamp(1 - Math.pow((T - e.temp[1]) / Math.max(4, (T < e.temp[1] ? e.temp[1] - e.temp[0] : e.temp[2] - e.temp[1]) * 1.3), 2), 0, 1);
+    const fW = p.mk === 'hydro' ? 1 : wf < 0.12 ? 0 : wf < 0.3 ? (wf - 0.12) / 0.18 : wf > 0.95 ? 0.6 : 1;
+    p.germ = Math.min(1, p.germ + fT * fW / (p.germDays * 24));
+    p.rz.water = Math.max(0, p.rz.water - (p.mk === 'hydro' ? 0.001 : 0.004 * wf) * (G.outdoor ? 1.6 : 1));
+    if (p.germH > p.germDays * 24 * 4 && p.germ < 1) { p.health -= 0.25; if (p.health <= 0) { p.health = 0; log(G, `${S.name}: the seed rotted in the ground without sprouting. Seeds need warmth and moist (not soaked) soil.`, 'bad'); } }
+    if (p.germ >= 1) { const gr = S.growth, stem = Math.max(0.01, p.biomass - p.leaf); p.baseH = gr.heightA * Math.pow(stem, gr.heightB); p.hLeft = 3.7 + p.baseH; p.hRate = p.hLeft / (24 * 8); p.ageH = 0; p.stageH = 0; p.height = 0.3; p.nodeProg = 0.5; tlEv(G, p, 'Sprouted', 'stage'); log(G, `${S.name} has sprouted${S.look && S.look.shoot ? ': a shoot is up' : ': the first seed leaves are breaking the soil'}.`, 'good'); }
+  }
+  const sprouting = p => p.germ != null && p.germ < 1;
+  // finer stage for display: Seed, Sprouting, Seedling (cotyledons), Seedling, then the sim stages
+  function growthStage(p) {
+    if (sprouting(p)) return p.germ < 0.55 ? 'seed' : 'germ';
+    if (p.stage === 'seedling' && p.germ != null && p.ageH < 72) return 'sprout';
+    return p.stage;
   }
 
   function suppW(G) { let w = 0; for (const id in (G.supp || {})) if (G.supp[id]) { const x = byId(EQUIPMENT.supp, id); if (x) w += x.watts * (x.kind === 'under' ? (G.suppN && G.suppN[id]) || 1 : 1); } return w; }
@@ -223,6 +245,7 @@
     const S = species(p.sp), env = stageEnv(p), R = G.room, cell = cellOf(G, p.slot) || newCell(null, 0), L = lightModel(cell) || { radiant: 0 };
     const gr = S.growth, C = G.C || cap(G), A = cellArea(G);
     if (p.health <= 0) return;
+    if (sprouting(p)) { germHour(G, p, S); p.ppfd = 0; p.stress = {}; p.rev++; return; }
     p.ageH++; p.stageH++;
     if (dormancy(G, p, S, cell.hours || 12)) { tlHour(G, p); if (p.health <= 0) { tlEv(G, p, 'Died', 'bad'); log(G, `${S.name} died in the winter cold.`, 'bad'); } p.rev++; return; }
     const top = potH(p) + p.height;
@@ -310,6 +333,7 @@
     if (S.lifecycle === 'head') coef *= p.stage === 'bolt' ? 1 : 0.35;
     if (p.ph && p.ph.mut && p.ph.mut.length && window.PHENO) coef *= PHENO.mulOf(p, 'height');
     p.height += dBase * coef;
+    if (p.hLeft > 0) { const dh = Math.min(p.hLeft, p.hRate * fT * fH); p.height += dh; p.hLeft -= dh; } // a new sprout stretches up over its first week
     if (p.stage !== 'flower' || S.lifecycle === 'fruiting') {
       p.nodeProg += fT * fH * clamp(ppfd / env.ppfd[0], 0, 1) * (on ? 1 : 0) / gr.internodeHours * 1.4;
       p.nodes = Math.min(gr.maxNodes, Math.floor(p.nodeProg));
@@ -637,6 +661,7 @@
     const S = species(p.sp), env = stageEnv(p), out = [], s = p.stress, R = G.room, hrs = (cellOf(G, p.slot) || { hours: 0 }).hours;
     const add = (lvl, title, body) => out.push({ lvl, title, body });
     if (p.health <= 0) { add('bad', 'Dead', 'This plant is gone. Remove it to free the slot.'); return out; }
+    if (sprouting(p)) { const wf = p.rz.water / p.rz.cap; add(wf < 0.3 ? 'warn' : 'info', p.germ < 0.55 ? 'Seed in the soil' : 'Sprouting', wf < 0.3 ? 'The mix is drying out: seeds stop sprouting when dry. Water lightly.' : `Swelling and rooting underground. Keep the mix moist and warm (${env.temp[0]}–${env.temp[2]} °C). About ${Math.max(1, Math.round((1 - p.germ) * p.germDays))} day(s) to go.`); return out; }
     if (p.dormant) { add('info', 'Dormant for winter', `Resting until days lengthen and the soil warms (about 9 °C). It survives down to about −${(perennial(S) || {}).hard || 0} °C. Little or no water needed.`); return out; }
     if (p.rest) add('info', 'Resting after harvest', 'A perennial: it keeps growing leaves but will not crop again until after its winter rest.');
     if (s.heat) add('bad', 'Heat stress', `Leaf surface is ${p.leafT.toFixed(1)} °C, above the ${env.temp[2]} °C limit. Leaves curl upward ("taco"). ${G.outdoor ? 'Give it afternoon shade cloth, mulch the pot, water early, or move it indoors.' : 'Raise the light, dim it, or vent harder.'}`);
@@ -698,5 +723,5 @@
     return p;
   }
   const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  window.SIM = { potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { sow, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
