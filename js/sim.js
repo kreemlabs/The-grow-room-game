@@ -332,11 +332,14 @@
     if (p.train.scrog) coef *= 0.5;
     if (S.lifecycle === 'head') coef *= p.stage === 'bolt' ? 1 : 0.35;
     if (p.ph && p.ph.mut && p.ph.mut.length && window.PHENO) coef *= PHENO.mulOf(p, 'height');
+    const gSize = window.PHENO && p.ph ? PHENO.hidden(p, S).size || 1 : 1;
+    if (p.stage !== 'flower') coef *= gSize;
+    if (p.stage === 'veg' && p.ph && p.ph.lean) coef *= p.ph.lean === 's' ? 1.2 : p.ph.lean === 'i' ? 0.84 : 1; // sativas shoot up, indicas stay squat
     p.height += dBase * coef;
     if (p.hLeft > 0) { const dh = Math.min(p.hLeft, p.hRate * fT * fH); p.height += dh; p.hLeft -= dh; } // a new sprout stretches up over its first week
     if (p.stage !== 'flower' || S.lifecycle === 'fruiting') {
       p.nodeProg += fT * fH * clamp(ppfd / env.ppfd[0], 0, 1) * (on ? 1 : 0) / gr.internodeHours * 1.4;
-      p.nodes = Math.min(gr.maxNodes, Math.floor(p.nodeProg));
+      p.nodes = Math.min(Math.round(gr.maxNodes * gSize), Math.floor(p.nodeProg));
     }
 
     // water and nutrient uptake
@@ -625,11 +628,13 @@
     if (!h.can) return;
     if (h.dead) { G.plants = G.plants.filter(x => x !== p); G.sel = null; return; }
     const grade = h.q > 0.9 ? 'A+' : h.q > 0.8 ? 'A' : h.q > 0.65 ? 'B' : h.q > 0.45 ? 'C' : 'D';
-    const value = h.grams * S.yield.price * (0.4 + 0.9 * h.q);
+    const rv = window.PHENO && p.ph ? PHENO.valOf(p) : 1, rare = rv > 1 && PHENO.rareOf(p.ph.rare);
+    const value = h.grams * S.yield.price * (0.4 + 0.9 * h.q) * rv;
     const store = window.PROC && !(G.opt && G.opt.autosell);
-    if (store) PROC.addRaw(G, S, h.grams, h.q); else { G.money += value; G.earned += value; }
-    G.harvests.unshift({ h: G.hour, sp: S.name, id: S.id, cat: S.category, grams: h.grams, unit: S.yield.unit, grade, value, ph: p.ph && p.ph.drift !== 'none' ? p.ph.name : null, w: G.outdoor ? 'g' : 't', clone: !!p.motherId });
-    if (window.PHENO && p.ph && p.ph.drift !== 'none') log(G, `Phenotype: ${p.ph.name}. ${PHENO.aromaText(p, S, G)}`);
+    if (store) { const it = PROC.addRaw(G, S, h.grams, h.q); if (it && rare) { it.price *= rv; it.name += ' · ' + rare.name; it.rare = rare.k; } } else { G.money += value; G.earned += value; }
+    G.harvests.unshift({ h: G.hour, sp: S.name, id: S.id, cat: S.category, grams: h.grams, unit: S.yield.unit, grade, value, ph: p.ph && p.ph.drift !== 'none' ? (window.PHENO ? PHENO.nameOf(p, S) : p.ph.name) : null, w: G.outdoor ? 'g' : 't', clone: !!p.motherId });
+    if (window.PHENO && p.ph && p.ph.drift !== 'none') log(G, `Phenotype: ${PHENO.nameOf(p, S)}. ${PHENO.aromaText(p, S, G)}`);
+    if (rare) log(G, `Rare pheno harvested: ${rare.name}. ${rare.txt} Sells for about ${Math.round((rv - 1) * 100)}% more. Clone it before it is gone.`, 'good');
     if (window.PHENO && p.ph && p.ph.mut && p.ph.mut.length) log(G, `Mutation harvested: ${p.ph.mut.map(k => PHENO.mutOf(k).name).join(', ')}. A collector's curiosity.`, 'good');
     log(G, `Harvested ${Math.round(h.grams)} ${S.yield.unit} of ${S.yield.label.toLowerCase()}, grade ${grade}. ${store ? `Moved to your store, worth about $${value.toFixed(0)} as it is. Sell it or process it in the Market tab (Make).` : `Sold for $${value.toFixed(0)}.`}`, 'good');
     p.harvests++;
