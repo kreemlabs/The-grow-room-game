@@ -15,6 +15,8 @@
   // raw plant material that holds value on its own; everything else sells to businesses as a made product
   const VALUABLE = /cannabis|hemp|kratom|kava|tobacco|mapacho|coca|saffron|vanilla|ginseng|hops|coffee|cacao/;
   const valuable = S => VALUABLE.test(S.id) || (S.yield && S.yield.price >= 0.5);
+  // cannabis has no legal buyers here: only the back-room contacts (street.js) ask for it
+  const backOnly = S => !!S && /cannabis/i.test(S.category || '');
   function prodRecipes(S) {
     if (!window.PROC || !PROC.R) return [];
     const fake = { sp: S.id, prod: null, tags: [...PROC.tagsOf(S)], q: 0.8, g: 1000 };
@@ -53,15 +55,15 @@
     const W = [G].concat(G.garden ? [G.garden] : []);
     const growing = W.flatMap(w => w.plants || []).filter(p => p.health > 0).map(p => p.sp);
     const grown = (G.harvests || []).map(h => h.id).filter(Boolean);
-    const pool = [...new Set(growing.concat(grown))];
+    const pool = [...new Set(growing.concat(grown))].filter(id => !backOnly(SIM.species(id)));
     const r = hash(G.seedO || 1, n);
     if (pool.length && r < 0.75) return pool[Math.floor(hash(G.seedO || 1, n + 7) * pool.length)];
-    const all = window.PLANTS.filter(S => S.lifecycle !== 'micro' && S.yield && S.yield.price > 0);
+    const all = window.PLANTS.filter(S => S.lifecycle !== 'micro' && S.yield && S.yield.price > 0 && !backOnly(S));
     return all[Math.floor(hash(G.seedO || 1, n + 13) * all.length)].id;
   }
   function make(G) {
     state(G); G.seedO = G.seedO || Math.floor(Math.random() * 1e9);
-    const n = ++G.ordN, S = SIM.species(pickSpecies(G, n)); if (!S) return null;
+    const n = ++G.ordN, S = SIM.species(pickSpecies(G, n)); if (!S || backOnly(S)) return null;
     const kind = kindOf(S), list = BUYERS[kind].filter(b => b[1] <= G.rep);
     const recs = prodRecipes(S), rt = hash(G.seedO, n + 21), val = valuable(S);
     const type = val ? (recs.length && rt > 0.6 ? 'prod' : 'raw') : (recs.length && rt > 0.55 ? 'prod' : 'favour');
@@ -117,6 +119,7 @@
   // hourly: expire late orders, offer new ones (up to 3, one every ~2 days)
   function tick(G) {
     state(G);
+    if (G.orders.some(o => backOnly(SIM.species(o.sp)))) G.orders = G.orders.filter(o => !backOnly(SIM.species(o.sp))); // older saves: legal buyers no longer ask for cannabis
     for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); if (o.type === 'favour') { SIM.log(G, `${o.buyer} found ${o.name} somewhere else. No hard feelings.`, 'info'); continue; } G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
     const max = 3 + (G.rep >= 50 ? 1 : 0);
     if (G.orders.length < max && G.hour >= (G.nextOrderH || 0) && (G.hour % H) === 8) {
@@ -161,5 +164,5 @@
     return fresh;
   }
 
-  window.ORDERS = { FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
+  window.ORDERS = { backOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
 })();

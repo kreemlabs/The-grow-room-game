@@ -101,14 +101,18 @@
   const GRADEQ = { C: 0.45, B: 0.65, A: 0.8 };
   // what each contact likes to buy on the side
   const TASTE = { sam: ['velvet', 'gnome', 'lean'], rico: ['velvet', 'rosie', 'prism', 'gnome', 'lean', 'kitty'], kos: ['static', 'snowline', 'bluglass', 'kitty', 'spice', 'drift', 'quiet'], vee: ['halo', 'saint', 'breakthrough', 'snowline', 'bluglass', 'quiet', 'rosie'] };
-  const prodR = id => RX.find(r => r.id === id);
+  // cannabis has no legal buyers in the game: every contact also asks you to grow flower for them
+  const FLOWER = { id: 'cured', name: 'Cured flower', cat: 'Grow me some', tier: 1, unit: 'g', heatK: 0.6, pf: () => 11, flower: 1,
+    hint: { sam: 'Mine ran dry. Your home-grown is better than anything round here.', rico: 'The club wants something green and honest. No tricks, just good flower.', kos: 'My boats want weed, not powder. Grow it heavy.', vee: 'My clients smoke only the best. Top shelf, sticky, cured right.' } };
+  const prodR = id => id === 'cured' ? FLOWER : RX.find(r => r.id === id);
   function pickAsk(G) {
     const s = S(G), met = ['sam', 'rico', 'kos', 'vee'].filter((w, i) => LADDER.findIndex(l => l.who === w) < Math.max(1, s.stage)), top = Math.max(1, s.stage);
-    const opts = met.flatMap(w => TASTE[w].filter(id => prodR(id).tier <= top).map(id => [w, id]));
+    const opts = met.flatMap(w => TASTE[w].filter(id => prodR(id).tier <= top).map(id => [w, id]).concat([[w, 'cured'], [w, 'cured']]));
     return opts.length ? opts[Math.floor(Math.random() * opts.length)] : null;
   }
   const CH = [['Do it', 'yes'], ['Just this once', 'once'], ['No. I\'m out', 'no']];
 
+  const flowerGrade = w => ({ sam: 'C', rico: 'B', kos: 'B', vee: 'A' })[w] || 'C';
   function S(G) { return G.street || (G.street = { stage: 0, heat: 0, known: {}, deals: [], nextH: null, pending: null, stop: false, done: 0, rep: {}, log: [] }); }
   const on = G => !(G.opt && G.opt.nostreet);
   const visible = G => { const s = G.street; return !!s && (s.stage > 0 || s.deals.length > 0); };
@@ -143,6 +147,7 @@
           { who: 'vee', line: 'Halo tabs glazed in Velvet. Sixty of them, grade A. Then we talk about forever.', choice: CH }],
     }[s.stage];
     if (key === 'ask') { const a = s.ask || (s.ask = pickAsk(G)); if (!a) return null; const r = prodR(a[1]), bg = { sam: 'room', rico: 'cafe', kos: 'city', vee: 'den' }[a[0]];
+      if (r.flower) { const g = flowerGrade(a[0]); return [{ scene: sc(bg, a[0]), who: a[0], line: r.hint[a[0]] }, { who: a[0], line: `Grow me some cannabis. Cured flower, grade ${g} or better. I pay cash.`, choice: [['Take it', 'yes'], ['Lie low this time', 'skip']] }]; }
       return [{ scene: sc(bg, a[0]), who: a[0], line: `${r.hintS}` }, { who: a[0], line: `I want ${r.name}. ${r.cat}, grade ${r.tier >= 4 ? 'A' : r.tier >= 3 ? 'B' : 'C'}. ${s.known[r.id] ? 'You know how.' : 'I\'ll tell you what goes in it.'}`, choice: [['Take it', 'yes'], ['Lie low this time', 'skip']] }]; }
     return L || null;
   }
@@ -158,7 +163,11 @@
     if (key === 'raid') return raid(G, ch || 'bluff');
     if (key === 'back') { if (ch === 'no') { s.nextH = G.hour + 30 * H; return 'out'; } s.stop = false; s.nextH = G.hour + 2 * H; s.pendKey = null; return 'back'; }
     if (key === 'ask') { const a = s.ask; s.ask = null; if (!a || ch === 'skip') { s.heat = Math.max(0, s.heat - 8); s.nextH = G.hour + 5 * H; return 'skip'; }
-      const r = prodR(a[1]); s.known[r.id] = 1; const k = 0.7 + Math.random() * 0.8, base = r.unit === 'pcs' ? 40 + r.tier * 30 : r.unit === 'mL' ? 250 + r.tier * 120 : 10 + r.tier * 8, amt = Math.round(base * k / 5) * 5 || 5;
+      const r = prodR(a[1]);
+      if (r.flower) { const big = { sam: 1, rico: 2, kos: 4, vee: 3 }[a[0]] || 1, amt = Math.round(big * (10 + Math.random() * 15) / 5) * 5, g = flowerGrade(a[0]);
+        s.deals.push({ id: ++s.done + 9000, who: a[0], prod: 'cured', name: 'Cured flower', amt, unit: 'g', pay: Math.round(amt * r.pf() * (1 + 'CBA'.indexOf(g) * 0.35) * (0.85 + Math.random() * 0.3)), grade: g, heat: 2 + big, due: G.hour + (110 + big * 10) * H, stage: -1, grow: 1 });
+        return 'deal'; }
+      s.known[r.id] = 1; const k = 0.7 + Math.random() * 0.8, base = r.unit === 'pcs' ? 40 + r.tier * 30 : r.unit === 'mL' ? 250 + r.tier * 120 : 10 + r.tier * 8, amt = Math.round(base * k / 5) * 5 || 5;
       const d = { id: ++s.done + 9000, who: a[0], prod: r.id, name: r.name, amt, unit: r.unit, pay: Math.round(amt * r.pf() * (0.8 + Math.random() * 0.3)), grade: r.tier >= 4 ? 'A' : r.tier >= 3 ? 'B' : 'C', heat: Math.round((3 + r.tier * 3) * (r.heatK || 1)), due: G.hour + (18 + r.tier * 3) * H, stage: -1 };
       s.deals.push(d); return 'deal'; }
     const st = LADDER[s.stage]; if (!st) return null;
