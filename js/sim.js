@@ -290,7 +290,7 @@
     // a tiny root ball in a big, wet pot: roots sit in soggy mix and the start is slow. Small pots dry back faster.
     const rbr = p.biomass / rootCap, overPot = p.mk !== 'hydro' && !p.tray && !p.ground && rbr < 0.012 && p.rz.water / p.rz.cap > 0.55 ? 0.9 + 0.1 * rbr / 0.012 : 1;
     const fRoot = overPot / (1 + Math.pow(rbr, 2.5));
-    const la = p.leaf * gr.sla * (1 + (out ? 0.6 : 0.12) * Math.exp(-p.biomass / 4)); // young leaves are thin: seedlings spread more leaf per gram
+    const la = p.leaf * gr.sla * (1 + (out ? 0.6 : 0.12) * Math.exp(-p.biomass / 4) + 1.5 * Math.exp(-p.biomass / 1.5)); // young leaves are thin: seedlings spread more leaf per gram (v0.49: real seedlings grow 15-25% a day)
     const absA = foot * (1 - Math.exp(-0.85 * la / foot));
     // field canopies share sunlight through several leaf layers (plus diffuse skylight), so they saturate far later than a single leaf
     const isat = out ? gr.isat * (1 + Math.min(1.5, la / foot * 0.5)) : gr.isat;
@@ -298,6 +298,7 @@
     const gross = ppfd * 0.0036 * absA * eff * fT * fV * fC * fW * fN * fH * (p.fS || 1) * recov * trainMul * fRoot * (C.fr && on ? 1.04 : 1);
     const resp = 0.0003 * (p.leaf + 0.25 * (p.biomass - p.leaf)) * Math.pow(2, (R.t - 20) / 10);
     let net = gross - resp;
+    if (window.__dbg && (window.__dbg.id === p.id || window.__dbg.id === 'any')) Object.assign(window.__dbg, { ppfd, la, absA, eff, fT, fV, fC, fW, fN, fH, fS: p.fS, recov, trainMul, fRoot, gross, resp, stage: p.stage });
 
     // allocation
     const fr = { leaf: 0.55, yield: 0 };

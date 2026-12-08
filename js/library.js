@@ -35,16 +35,16 @@
     latin: 'Capsicum chinense', seedCost: 5,
     photo: { flowerAtNodes: 13, setDays: 24, ripenDays: 75 },
     stages: { seedling: { days: 30, temp: [23, 28, 33], night: 22 }, veg: { temp: [22, 28, 33], night: 21 }, flower: { temp: [22, 27, 32], night: 20 }, fruit: { temp: [22, 27, 32], night: 20 } },
-    growth: { lue: 0.42, internodeHours: 90, heightA: 8 },
+    growth: { lue: 0.42, internodeHours: 90, heightA: 11.5 },
     yield: { label: 'Ripe superhots', price: 0.07 },
     morph: { fruit: { shape: 'lantern', size: 4.5, color: [236, 110, 20] } },
     notes: ['Needs heat: germinates slowly below 26 °C and sulks under 20 °C nights.', 'Long season; the hottest cultivars take 100–150 days from transplant to ripe fruit.']
   });
-  T.pepper_baccatum = merge(clone(base('pepper_cayenne')), { latin: 'Capsicum baccatum', seedCost: 4, photo: { flowerAtNodes: 14, ripenDays: 80 }, growth: { heightA: 11 }, morph: { fruit: { shape: 'long', size: 10, color: [244, 180, 30] } }, notes: ['South American ají peppers: tall, fruity, citrusy. Long season.'] });
+  T.pepper_baccatum = merge(clone(base('pepper_cayenne')), { latin: 'Capsicum baccatum', seedCost: 4, photo: { flowerAtNodes: 14, ripenDays: 80 }, growth: { heightA: 15 }, morph: { fruit: { shape: 'long', size: 10, color: [244, 180, 30] } }, notes: ['South American ají peppers: tall, fruity, citrusy. Long season.'] });
   T.pepper_pubescens = merge(clone(base('pepper_cayenne')), {
     latin: 'Capsicum pubescens', seedCost: 6, photo: { flowerAtNodes: 15, ripenDays: 85 },
     stages: { veg: { temp: [14, 21, 27], night: 13 }, flower: { temp: [14, 20, 26], night: 12 }, fruit: { temp: [14, 20, 26], night: 12 } },
-    growth: { heightA: 12, internodeHours: 95 }, morph: { leafColor: [64, 112, 52], fruit: { shape: 'round', size: 5, color: [212, 30, 20] } },
+    growth: { heightA: 16, internodeHours: 95 }, morph: { leafColor: [64, 112, 52], fruit: { shape: 'round', size: 5, color: [212, 30, 20] } },
     notes: ['Highland pepper: likes it cool (nights 10–14 °C). Hairy leaves, purple flowers, black seeds.', 'Flowers drop in heat above about 28 °C.']
   });
   T.pepper_frutescens = merge(clone(base('pepper_cayenne')), { latin: 'Capsicum frutescens', photo: { flowerAtNodes: 12, ripenDays: 60 }, morph: { fruit: { shape: 'long', size: 4, color: [214, 26, 18] } }, notes: ['Small upright pods held above the foliage.'] });
