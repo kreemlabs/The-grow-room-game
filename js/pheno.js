@@ -27,15 +27,16 @@
     const a = pick(weighted, r(1)), b = pick(weighted.filter(t => t.k !== a.k), r(2));
     const ty = (S.traits && S.traits.type) || 'Hybrid';
     const lean = pick([{ k: 'i', name: 'broad-leaf, squat (indica-leaning)', w: /Indica/.test(ty) ? 6 : 2 }, { k: 'b', name: 'balanced', w: 4 }, { k: 's', name: 'narrow-leaf, tall (sativa-leaning)', w: /Sativa/.test(ty) ? 6 : 2 }], r(3));
-    const purpleBias = /purple|grape|blue|gsc|cookies|punch|granddaddy/i.test(S.name) ? 0.65 : 0.12;
-    const colour = r(4) < purpleBias ? 'purple' : r(5) < 0.25 ? 'lime' : r(6) < 0.35 ? 'frosty' : 'green';
+    const purpleBias = /purple|grape|blue|gsc|cookies|punch|granddaddy|black|dark/i.test(S.name) ? 0.6 : 0.14;
+    const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = /cherry|red|strawberr|ruby|pink|watermelon/i.test(S.name) ? 0.45 : 0.08;
+    const colour = r(4) < purpleBias ? (r(12) < blackBias ? 'black' : 'purple') : r(13) < redBias ? 'red' : r(5) < 0.22 ? 'lime' : r(6) < 0.33 ? 'frosty' : 'green';
     const dens = pick([{ k: 'dense', name: 'rock-hard, dense', w: lean.k === 'i' ? 5 : 2 }, { k: 'medium', name: 'medium', w: 4 }, { k: 'airy', name: 'airy and foxtailing', w: lean.k === 's' ? 4 : 1 }], r(7));
     const keeper = a.w > 1 && r(8) < 0.2; // a standout plant
     return {
       name: `${a.name} pheno`, aroma: [a, b], lean: lean.k, leanTxt: lean.name, colour, density: dens.k, densTxt: dens.name,
       leafW: lean.k === 'i' ? 1.2 : lean.k === 's' ? 0.75 : 1, stretch: lean.k === 's' ? 1.15 : lean.k === 'i' ? 0.88 : 1,
       yieldMul: (dens.k === 'dense' ? 1.04 : dens.k === 'airy' ? 0.94 : 1) * (keeper ? 1.08 : 1) * (0.94 + r(9) * 0.1), keeper,
-      traits: [`Aroma: ${a.note}, with a background of ${b.note}`, `Structure: ${lean.name}`, `Bud colour: ${colour === 'purple' ? 'purple-capable (anthocyanins show with cool nights late in flower)' : colour === 'lime' ? 'bright lime green' : colour === 'frosty' ? 'heavy white trichome frost' : 'deep green'}`, `Buds: ${dens.name}`].concat(keeper ? ['A standout "keeper": vigorous, heavy and loud'] : [])
+      traits: [`Aroma: ${a.note}, with a background of ${b.note}`, `Structure: ${lean.name}`, `Buds: ${dens.name}`].concat(keeper ? ['A standout "keeper": vigorous, heavy and loud'] : [])
     };
   }
 
@@ -112,7 +113,7 @@
   const mr = (p, i) => { let h = Math.imul((p.id * 2654435761 + 97) ^ (i * 40503 + 0x9e3779b9), 2246822519); h ^= h >>> 15; h = Math.imul(h, 3266489917); h ^= h >>> 16; h = Math.imul(h ^ ((p.seed || 0) * 1e6 | 0), 668265263); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
   function rollMut(p, S, r) {
     const out = []; let sh = 0; for (const ch of S.id) sh = (sh * 31 + ch.charCodeAt(0)) % 100003;
-    MUT.forEach((m, i) => { if (m.who(S) && mr(p, i + sh * 13) < m.p * (S.category === 'Cannabis' ? 1.5 : 1)) out.push(m.k); });
+    MUT.forEach((m, i) => { if (m.who(S) && mr(p, i + sh * 13) < m.p * (S.category === 'Cannabis' ? 2.2 : 1.4)) out.push(m.k); });
     if (out.includes('mono')) { const j = out.indexOf('webbed'); if (j >= 0) out.splice(j, 1); }
     return out;
   }
@@ -142,7 +143,9 @@
     popcorn: { name: 'loose popcorn nugs', len: 0.85, wid: 0.72, gap: 1.45 },
     fox: { name: 'foxtailing sativa spires', len: 1.2, wid: 0.75, gap: 0.7 },
   };
-  const PISTIL = { orange: [214, 104, 34], rust: [168, 64, 30], pink: [222, 120, 140], cream: [236, 214, 170], amber: [200, 130, 52] };
+  const PISTIL = { orange: [214, 104, 34], rust: [168, 64, 30], pink: [226, 118, 150], cream: [236, 214, 170], amber: [200, 130, 52], red: [196, 38, 34], magenta: [196, 44, 130], purple: [128, 56, 168], white: [246, 242, 232] };
+  const BUDCOL = { green: 'deep green', lime: 'bright lime green, turning gold late', frosty: 'pale, frost-white', purple: 'purple: calyxes and sugar leaves turn violet as it ripens (deeper with cool nights)', black: 'near-black: deep purple calyxes that go almost black in the last weeks', red: 'ruby red: calyxes blush red-pink as it ripens', ghost: 'ghostly pale cream-green, almost white' };
+  const LEAFT = { std: null, dark: 'dark blue-green leaves', lime: 'pale lime leaves', blue: 'blue-tinged leaves', purple: 'fan leaves turn purple late in flower', black: 'very dark leaves that turn purple-black late', redstem: 'red-purple stems and leaf stalks' };
   const SHAPES3 = { tree: 'Christmas-tree', candle: 'candelabra (strong side branches racing the top)', bush: 'bushy and even', lanky: 'lanky with long gaps between nodes', spread: 'wide and open' };
   function rollForm(p, S, drift) {
     const sd = Math.floor(p.ph.seed * 4294967295) | 0, g = k => hash(sd, k * 7 + 3);
@@ -155,7 +158,7 @@
       brLen: bell(3, 0.72, 1.32), brAng: bell(4, 0.72, 1.3), skip: g(5) < 0.45 ? g(6) * 0.3 * amt : 0,
       tilt: Math.abs(bell(7, -0.1, 0.1)), tiltAz: g(8) * 6.283, asym: Math.abs(bell(9, -0.35, 0.35)), asymAz: g(10) * 6.283,
       spread: bell(11, 0.8, 1.2), pet: bell(12, 0.75, 1.3), droop: bell(13, -0.18, 0.18), size: bell(14, 0.84, 1.18),
-      leafMax: canna ? pick([{ k: 7, w: 2 }, { k: 9, w: 5 }, { k: 11, w: lean === 's' ? 3 : 1.5 }, { k: 13, w: 0.6 }], g(15)).k : 0,
+      leafMax: canna ? pick([{ k: 5, w: lean === 'i' ? 1.5 : 0.2 }, { k: 7, w: lean === 'i' ? 5 : 2 }, { k: 9, w: lean === 's' ? 2 : 5 }, { k: 11, w: lean === 's' ? 5 : 1 }, { k: 13, w: lean === 's' ? 2 : 0.3 }], g(15)).k : 0,
       serr: bell(16, 0.6, 1.4), twist: bell(17, -0.25, 0.25),
     };
     if (canna && /^cannabis/.test(S.id) && !/hops/.test(S.id)) {
@@ -163,29 +166,100 @@
       const type = pick([
         { k: 'spear', w: 3 + (lean === 's' ? 2 : 0) }, { k: 'chunky', w: lean === 'i' ? 4 : 1.5 }, { k: 'golf', w: lean === 'i' ? 2.5 : 1.2 },
         { k: 'tower', w: 3 }, { k: 'popcorn', w: dens === 'airy' ? 2 : 0.6 }, { k: 'fox', w: lean === 's' ? 3 : dens === 'airy' ? 2 : 0.4 }], g(20)).k;
-      const pc = pick([{ k: 'orange', w: 5 }, { k: 'rust', w: 2.5 }, { k: 'amber', w: 2 }, { k: 'pink', w: 0.8 }, { k: 'cream', w: p.ph.colour === 'lime' ? 3 : 0.6 }], g(21)).k;
+      const dk = p.ph.colour === 'purple' || p.ph.colour === 'black';
+      const pc = pick([{ k: 'orange', w: 4 }, { k: 'rust', w: 2 }, { k: 'amber', w: 1.8 }, { k: 'pink', w: 1 + (p.ph.colour === 'red' ? 1.5 : 0) }, { k: 'cream', w: p.ph.colour === 'lime' ? 3 : 0.6 }, { k: 'red', w: 0.9 + (p.ph.colour === 'red' ? 2 : 0) }, { k: 'magenta', w: 0.5 + (dk ? 0.8 : 0) }, { k: 'purple', w: 0.35 + (dk ? 1.2 : 0) }, { k: 'white', w: 0.4 + (p.ph.colour === 'frosty' ? 1 : 0) }], g(21)).k;
       f.bud = {
         type, typeTxt: BUDS[type].name, len: BUDS[type].len * bell(22, 0.85, 1.18), wid: BUDS[type].wid * bell(23, 0.85, 1.18), gap: BUDS[type].gap * bell(24, 0.85, 1.18),
         calyx: bell(25, 0.75, 1.35) * (dens === 'dense' ? 1.05 : 1), tight: bell(26, 0.7, 1.25) * (dens === 'dense' ? 1.15 : dens === 'airy' ? 0.8 : 1),
-        l2c: bell(27, 0.45, 1.6), pist: bell(28, 0.6, 1.5), pistCol: pc, pistRGB: PISTIL[pc], frost: bell(29, 0.65, 1.45) * (p.ph.colour === 'frosty' ? 1.3 : 1),
+        l2c: bell(27, 0.45, 1.6), pist: bell(28, 0.6, 1.5), pistCol: pc, pistRGB: PISTIL[pc], frost: bell(29, 0.55, 1.6) * (p.ph.colour === 'frosty' ? 1.35 : 1),
         fox: type === 'fox' ? 0.45 + g(30) * 0.35 : dens === 'airy' ? g(31) * 0.3 : g(32) * 0.12, swell: bell(33, 0.85, 1.2),
       };
+    }
+    if (canna && !/hops/.test(S.id)) {
+      const c = p.ph.colour;
+      f.leafTone = pick([{ k: 'std', w: 6 }, { k: 'dark', w: lean === 'i' ? 4 : 1.5 }, { k: 'lime', w: 1 + (c === 'lime' ? 2 : 0) }, { k: 'blue', w: 0.8 }, { k: 'purple', w: 0.6 + (c === 'purple' ? 2.5 : 0) }, { k: 'black', w: 0.2 + (c === 'black' ? 2.5 : 0) }, { k: 'redstem', w: 1 + (c === 'red' ? 1.5 : 0) }], g(60)).k;
+      // leaflet width by type: sativa thin and long, indica broad and short, hybrids in between (a rare needle-leaf on top)
+      f.lw = g(61) < 0.04 ? 0.48 : lean === 's' ? bell(62, 0.55, 0.85) : lean === 'i' ? bell(62, 1.08, 1.45) : bell(62, 0.8, 1.15);
     }
     if (S.lifecycle === 'fruiting' && M.fruit) f.fruit = { spread: bell(40, 0.12, 0.42), irreg: clamp(bell(41, 0, 1), 0, 1), truss: bell(42, 0.75, 1.3), curl: bell(43, 0, 1), lean: bell(44, -0.4, 0.4), ripen: bell(45, 0.6, 1.4) };
     if (M.leaf === 'rosette') f.leafy = { frill: clamp(bell(50, 0.2, 1) + (/lollo|frill|oak|curl|frisee|endive|salad_bowl/i.test(S.id) ? 0.6 : 0), 0, 1.4), tight: bell(51, 0.6, 1.3), red: bell(52, 0.7, 1.3) };
     return f;
   }
+  /* ---------- rare phenos: the jackpot plants. Rolled at planting, revealed only when the plant is old enough to show
+     them (rv: 0 seedling, 1 veg, 2 early flower, 3 mid flower / fruit set, 4 late flower / colouring fruit, 5 ripe). val multiplies sale price. */
+  const RARE = [
+    { k: 'diamond', name: 'Diamond Frost', canna: 1, w: 3, val: 1.3, rv: 4, txt: 'Buds glitter white: an extreme trichome coat, sugar leaves frosted solid.', fx: { frost: 1.95, resin: 3 } },
+    { k: 'obsidian', name: 'Obsidian', canna: 1, w: 2, val: 1.35, rv: 4, txt: 'Calyxes go almost black under the frost, with dark fan leaves.', fx: { colour: 'black', leafTone: 'black', pist: 'amber' } },
+    { k: 'ruby', name: 'Ruby', canna: 1, w: 2, val: 1.25, rv: 4, txt: 'Calyxes blush ruby red with blood-red pistils.', fx: { colour: 'red', pist: 'red' } },
+    { k: 'rainbow', name: 'Rainbow', canna: 1, w: 1.2, val: 1.4, rv: 4, txt: 'Violet calyxes, hot pink pistils and lime leaves on one plant.', fx: { colour: 'purple', pist: 'pink', leafTone: 'lime' } },
+    { k: 'ghost', name: 'Ghost', canna: 1, w: 1.5, val: 1.3, rv: 4, txt: 'Pale, almost white buds with snow-white pistils.', fx: { colour: 'ghost', pist: 'white', frost: 1.5 } },
+    { k: 'gasbomb', name: 'Gas Bomb', canna: 1, w: 2, val: 1.2, rv: 2, txt: 'A nose so loud it fills the building: pure fuel and funk.', fx: { terp: 2, aroma: 'gas' } },
+    { k: 'monster', name: 'Monster Cola', canna: 1, w: 2, val: 1.1, yieldMul: 1.2, rv: 3, txt: 'Colas stack into fat, heavy towers far bigger than its sisters.', fx: { bud: 'chunky', wid: 1.22 } },
+    { k: 'potent', name: 'Lab Record', canna: 1, w: 1.5, val: 1.3, rv: 5, txt: 'Tests far above the strain average: a breeder\'s dream.', fx: { pot: 1.2, resin: 2 } },
+    { k: 'champion', name: 'Champion', w: 3, val: 1.05, yieldMul: 1.22, rv: 1, txt: 'Outgrows every sibling: thick stems, big leaves, heavy cropper.' },
+    { k: 'gourmet', name: 'Gourmet', w: 2.5, val: 1.3, rv: 4, txt: 'Exceptional flavour and aroma: chefs pay a premium.', rvOf: S => S.lifecycle === 'fruiting' ? 4 : 1 },
+    { k: 'show', name: 'Show Winner', w: 1.5, val: 1.25, rv: 4, who: S => S.lifecycle === 'fruiting', txt: 'Flawless, even, vividly coloured produce: show-bench quality.' },
+  ];
+  const rareOf = k => RARE.find(x => x.k === k);
+  function rollRare(p, S, pr) {
+    if (pr.drift === 'none' && !pr.canna) return null;
+    const r = k => hash(Math.floor(p.seed * 4294967295) | 0, 700 + k * 29);
+    const chance = pr.canna ? 0.16 : ({ low: 0.04, moderate: 0.07, high: 0.1 }[pr.drift] || 0.04);
+    if (r(1) >= chance) return null;
+    return pick(RARE.filter(x => (!!x.canna === !!pr.canna || (pr.canna && x.k === 'champion')) && (!x.who || x.who(S))), r(2)).k;
+  }
+  // apply a rare's looks onto the rolled phenotype (also used to upgrade old saves)
+  function applyRare(p, S) {
+    const ph = p.ph, R0 = ph.rare && rareOf(ph.rare); if (!R0) return;
+    const fx = R0.fx || {}, b = ph.form && ph.form.bud;
+    if (fx.colour) ph.colour = fx.colour;
+    if (fx.aroma && ph.aroma && ph.aroma[0] !== fx.aroma) ph.aroma = [fx.aroma, ph.aroma[0] === fx.aroma ? ph.aroma[1] : ph.aroma[0]];
+    if (ph.form && fx.leafTone) ph.form.leafTone = fx.leafTone;
+    if (b) { if (fx.pist) { b.pistCol = fx.pist; b.pistRGB = PISTIL[fx.pist]; } if (fx.frost) b.frost = Math.max(b.frost, fx.frost); if (fx.bud) { b.type = fx.bud; b.typeTxt = BUDS[fx.bud].name; } if (fx.wid) b.wid *= fx.wid; }
+    if (R0.yieldMul) ph.yieldMul = (ph.yieldMul || 1) * R0.yieldMul;
+  }
   function assign(p, S) {
     if (p.seed == null) p.seed = Math.random();
     const r = k => hash(Math.floor(p.seed * 4294967295) | 0, k * 17 + 11);
     const pr = profile(S);
-    if (pr.canna) { p.ph = Object.assign({ drift: pr.drift, seed: p.seed }, cannaPheno(S, r)); p.ph.aroma = p.ph.aroma.map(a => a.k); p.ph.mut = rollMut(p, S, r); p.ph.form = rollForm(p, S, pr.drift); return p.ph; }
+    if (pr.canna) { p.ph = Object.assign({ drift: pr.drift, seed: p.seed }, cannaPheno(S, r)); p.ph.aroma = p.ph.aroma.map(a => a.k); p.ph.mut = rollMut(p, S, r); p.ph.form = rollForm(p, S, pr.drift); p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S); return p.ph; }
     const [name, , fx] = pick(pr.list.map(x => Object.assign([x[0], x[1], x[2]], { w: x[1] })), r(1));
     p.ph = { drift: pr.drift, name, leafW: fx.leafW || 1, tint: fx.tint || null, petal: fx.petal || null, fruitCol: fx.fruitCol || null, yieldMul: (fx.yieldMul || 1) * (pr.drift === 'none' ? 1 : 0.95 + r(2) * 0.1), heat: fx.heat || 1, smell: fx.aroma || null, mut: rollMut(p, S, r), seed: p.seed };
-    p.ph.form = rollForm(p, S, pr.drift);
+    p.ph.form = rollForm(p, S, pr.drift); p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S);
     return p.ph;
   }
-  const ensure = (p, S) => { if (!p.ph) return assign(p, S); if (!p.ph.form) { if (p.ph.seed == null) p.ph.seed = p.seed = Math.random(); p.ph.form = rollForm(p, S, p.ph.drift); } return p.ph; };
+  const ensure = (p, S) => {
+    if (!p.ph) return assign(p, S);
+    if (!p.ph.form) { if (p.ph.seed == null) p.ph.seed = p.seed = Math.random(); p.ph.form = rollForm(p, S, p.ph.drift); }
+    if (!p.ph.x) { // saves from before v0.47: add leaf tones, new pistils and rare phenos
+      const pr = profile(S), f = rollForm(p, S, p.ph.drift);
+      if (f.leafTone) { p.ph.form.leafTone = f.leafTone; p.ph.form.lw = f.lw; }
+      if (f.bud && p.ph.form.bud) { p.ph.form.bud.pistCol = f.bud.pistCol; p.ph.form.bud.pistRGB = f.bud.pistRGB; }
+      p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S); delete p.ph.hid;
+    }
+    return p.ph;
+  };
+  /* ---------- how far along the plant is, for revealing traits: -1 seed, 0 seedling, 1 veg, 2 early flower, 3 mid flower / fruit set, 4 late flower / colouring, 5 ripe ---------- */
+  function reveal(p, S) {
+    if (p.germ != null && p.germ < 1) return -1;
+    if ((p.harvests || 0) > 0) return 5;
+    const st = p.stage;
+    if (st === 'seedling') return 0;
+    if (st === 'stretch') return 2;
+    if (st === 'flower' && S.yield && S.yield.part === 'flower' && S.photo && S.photo.flowerDays) { const t = p.stageH / (S.photo.flowerDays * 24); return t < 0.35 ? 2 : t < 0.65 ? 3 : t < 0.9 ? 4 : 5; }
+    if (st === 'flower' || st === 'bolt') return 2;
+    if (st === 'fruit') { const r = p.ripe || 0; return r < 0.4 ? 3 : r < 0.9 ? 4 : 5; }
+    return 1;
+  }
+  const tagOf = p => { const n = Math.floor((p.seed || 0.5) * 46655); return n.toString(36).toUpperCase().padStart(3, '0'); };
+  function nameOf(p, S) {
+    const ph = ensure(p, S), rv = reveal(p, S), R0 = ph.rare && rareOf(ph.rare);
+    const rOk = R0 && rv >= (R0.rvOf ? R0.rvOf(S) : R0.rv);
+    let base;
+    if (ph.aroma && S.category === 'Cannabis') base = rv >= 2 ? (TERP.find(x => x.k === ph.aroma[0]) || {}).name + ' pheno' : `Pheno #${tagOf(p)}`;
+    else base = rv >= ((ph.fruitCol || ph.petal || (ph.heat && ph.heat !== 1)) ? 3 : 1) ? ph.name : `Pheno #${tagOf(p)}`;
+    return rOk ? `${R0.name} · ${base}` : base;
+  }
 
   /* ---------- what you notice ---------- */
   function aromaText(p, S, G) {
@@ -193,7 +267,7 @@
     if (ph.aroma && S.category === 'Cannabis') {
       const [a, b] = ph.aroma.map(k => TERP.find(x => x.k === k));
       if (p.stage === 'seedling') return 'Barely any smell yet; a faint green, grassy note when you brush the leaves.';
-      if (p.stage === 'veg') return `Rub a stem: ${a.rub}. The leaves smell green and herbal; the real aroma builds in flower.`;
+      if (p.stage === 'veg') return 'Rub a stem: green and herbal, with something sharper underneath. The real aroma shows once it flowers.';
       if (p.stage === 'stretch') return `The first resin is forming. A gentle squeeze of a top gives a hint of ${a.note}.`;
       const loud = t < 0.4 ? 'faint' : t < 0.7 ? 'clear' : t < 1 ? 'loud' : 'very loud, filling the tent';
       return `${loud[0].toUpperCase() + loud.slice(1)}: ${a.note}, with ${b.note} underneath. Chemistry: mostly ${a.chem}.${G && G.C && !G.C.co2 && t > 0.7 ? ' A carbon filter is doing real work now.' : ''}`;
@@ -232,7 +306,7 @@
       if (t < 0.3) return 'Small clusters of white hairs; nothing to squeeze yet.';
       const firm = d === 'dense' ? 'rock-hard and tight' : d === 'airy' ? 'loose, with foxtails stacking on the tips' : 'firm with a little give';
       const sticky = t > 0.6 ? ' Sticky resin coats your fingers.' : '';
-      const purple = ph.colour === 'purple' && t > 0.6 ? ' Sugar leaves and calyxes are turning purple.' : '';
+      const purple = t > 0.6 ? ({ purple: ' Sugar leaves and calyxes are turning purple.', black: ' Calyxes are going a deep purple-black.', red: ' Calyxes are blushing red.', ghost: ' The buds are pale, almost white.' }[ph.colour] || '') : '';
       return `Buds feel ${firm}.${sticky}${purple}${p.mold > 1 ? ' Some inner buds feel damp: check for grey mould.' : ''}`;
     }
     if (p.stage === 'fruit') { const r = p.ripe || 0; return r < 0.5 ? 'Fruit is hard and unripe.' : r < 0.9 ? 'Fruit is starting to colour and soften.' : r <= 1.1 ? 'Fruit is ripe: full colour, gives slightly when pressed.' : 'Overripe: soft, some splitting.'; }
@@ -249,19 +323,41 @@
     const ms = (ensure(p, S).mut || []).map(mutOf).filter(Boolean);
     return (ms.length ? [['Unusual', ms.map(m => m.seen).join(' ')]] : []).concat([['Smell', aromaText(p, S, G)], ['Soil and roots', moisture(p)], ['Leaves', leafFeel(p, S)], [S.yield.part === 'flower' ? 'Buds' : S.lifecycle === 'fruiting' ? 'Fruit' : 'Growth', density(p, S)], ['Stem', stem(p)]]);
   }
+  const STAGE_TXT = ['once true leaves form', 'in veg', 'in early flower', 'from mid flower', 'late in flower', 'at harvest'];
   function card(p, S) {
-    const ph = ensure(p, S), pr = profile(S);
-    const traits = ph.traits || [ph.smell ? `Aroma: ${ph.smell}` : null, ph.petal ? 'Flower colour differs from the usual' : null, ph.fruitCol ? 'Fruit colour differs from the usual' : null, ph.heat && ph.heat !== 1 ? `Heat: ${ph.heat > 1 ? 'hotter' : 'milder'} than typical` : null, ph.yieldMul > 1.05 ? 'Vigorous, above-average yield' : ph.yieldMul < 0.9 ? 'Weaker than average' : null].filter(Boolean);
-    const muts = (ph.mut || []).map(mutOf).filter(Boolean);
-    const f = ph.form, extra = [];
-    if (f && !(S.morph && (S.morph.phyllo === 'tray' || S.morph.leaf === 'cactus'))) {
-      if (!(S.morph && S.morph.phyllo === 'rosette')) extra.push(`Growth habit: ${SHAPES3[f.shape]}${f.inter > 1.15 ? ', stretchy' : f.inter < 0.85 ? ', tight nodes' : ''}${f.asym > 0.25 ? ', leans to one side' : ''}`);
-      if (f.leafMax) extra.push(`Fan leaves: up to ${f.leafMax} leaflets`);
-      if (f.bud) extra.push(`Bud structure: ${f.bud.typeTxt}, ${f.bud.calyx > 1.12 ? 'big swollen calyxes' : f.bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${f.bud.l2c > 1.2 ? 'leafy (more trimming)' : f.bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}, ${f.bud.pistCol} pistils when ripe${f.bud.fox > 0.4 ? ', foxtails by nature' : ''}`);
-      if (f.fruit) extra.push(`Fruit: ${f.fruit.spread > 0.3 ? 'very uneven sizes' : f.fruit.spread < 0.18 ? 'even sizes' : 'mixed sizes'}${f.fruit.irreg > 0.6 ? ', irregular shapes' : ''}`);
-      if (f.leafy) extra.push(`Leaves: ${f.leafy.frill > 0.9 ? 'deeply frilled' : f.leafy.frill > 0.5 ? 'wavy' : 'smooth'}, ${f.leafy.tight > 1.1 ? 'tight head' : f.leafy.tight < 0.85 ? 'loose and open' : 'semi-open'}`);
+    const ph = ensure(p, S), pr = profile(S), rv = reveal(p, S), canna = !!(ph.aroma && S.category === 'Cannabis');
+    const f = ph.form, extra = [], later = [];
+    const gate = (lvl, txt, what) => { if (rv >= lvl) { if (txt) extra.push(txt); } else later.push([lvl, what]); };
+    let traits = [];
+    if (canna) {
+      const [a, b] = ph.aroma.map(k => TERP.find(x => x.k === k)), bud = f && f.bud;
+      gate(1, `Type: ${ph.lean === 's' ? 'sativa-leaning: thin, long leaflets, tall and stretchy' : ph.lean === 'i' ? 'indica-leaning: broad, short leaflets, squat frame' : 'hybrid: medium leaflets, balanced frame'}`, 'type');
+      if (f && f.leafTone) gate(1, `Leaves: ${f.lw < 0.55 ? 'needle-thin leaflets' : f.lw < 0.8 ? 'narrow leaflets' : f.lw > 1.2 ? 'broad, paddle leaflets' : 'medium leaflets'}${f.leafMax ? `, up to ${f.leafMax} fingers` : ''}${f.leafTone !== 'std' && f.leafTone !== 'purple' && f.leafTone !== 'black' ? ', ' + LEAFT[f.leafTone] : ''}`, 'leaves');
+      gate(2, `Aroma: ${a.note}, with a background of ${b.note}`, 'aroma');
+      if (bud) gate(3, `Bud structure: ${bud.typeTxt}, ${bud.calyx > 1.12 ? 'big swollen calyxes' : bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${bud.l2c > 1.2 ? 'leafy (more trimming)' : bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}${bud.fox > 0.4 ? ', foxtails by nature' : ''}`, 'bud structure');
+      if (bud) gate(3, `Pistils: ${bud.pistCol}`, 'pistil colour');
+      gate(4, `Bud colour: ${BUDCOL[ph.colour] || BUDCOL.green}${f && (f.leafTone === 'purple' || f.leafTone === 'black') ? '; ' + LEAFT[f.leafTone] : ''}`, 'bud colour');
+      const fr = bud ? bud.frost * [0.8, 1, 1.18, 1.36][hidden(p, S).resin == null ? 1 : hidden(p, S).resin] : 0;
+      if (bud) gate(4, `Frost: ${fr > 1.75 ? 'diamond-level, buds look sugared' : fr > 1.3 ? 'heavy white frost' : fr > 0.9 ? 'good frost' : 'light frost'}`, 'frost');
+      gate(2, `Buds: ${ph.densTxt}`, 'density');
+      if (ph.keeper) gate(5, 'A standout "keeper": vigorous, heavy and loud', 'keeper potential');
+    } else {
+      const late = ph.fruitCol || ph.petal || (ph.heat && ph.heat !== 1) ? 3 : 1;
+      traits = [ph.smell ? `Aroma: ${ph.smell}` : null, ph.petal ? 'Flower colour differs from the usual' : null, ph.fruitCol ? 'Fruit colour differs from the usual' : null, ph.heat && ph.heat !== 1 ? `Heat: ${ph.heat > 1 ? 'hotter' : 'milder'} than typical` : null, ph.yieldMul > 1.05 ? 'Vigorous, above-average yield' : ph.yieldMul < 0.9 ? 'Weaker than average' : null].filter(Boolean);
+      if (rv < late && traits.length) { later.push([late, late > 1 ? 'pheno type' : 'aroma and vigour']); traits = []; }
+      if (f && !(S.morph && (S.morph.phyllo === 'tray' || S.morph.leaf === 'cactus'))) {
+        if (f.fruit) gate(3, `Fruit: ${f.fruit.spread > 0.3 ? 'very uneven sizes' : f.fruit.spread < 0.18 ? 'even sizes' : 'mixed sizes'}${f.fruit.irreg > 0.6 ? ', irregular shapes' : ''}`, 'fruit shape');
+        if (f.leafy) gate(1, `Leaves: ${f.leafy.frill > 0.9 ? 'deeply frilled' : f.leafy.frill > 0.5 ? 'wavy' : 'smooth'}, ${f.leafy.tight > 1.1 ? 'tight head' : f.leafy.tight < 0.85 ? 'loose and open' : 'semi-open'}`, 'leaf form');
+      }
     }
-    return { name: ph.name, drift: pr.drift, why: pr.why, traits: traits.concat(extra), muts };
+    if (f && !(S.morph && (S.morph.phyllo === 'tray' || S.morph.leaf === 'cactus' || S.morph.phyllo === 'rosette'))) gate(1, `Growth habit: ${SHAPES3[f.shape]}${f.inter > 1.15 ? ', stretchy' : f.inter < 0.85 ? ', tight nodes' : ''}${f.asym > 0.25 ? ', leans to one side' : ''}`, 'growth habit');
+    const R0 = ph.rare && rareOf(ph.rare), rLvl = R0 ? (R0.rvOf ? R0.rvOf(S) : R0.rv) : 9;
+    const rare = R0 && rv >= rLvl ? { k: R0.k, name: R0.name, txt: R0.txt, val: R0.val } : null;
+    if (R0 && !rare) later.push([rLvl, 'something unusual']);
+    const nxt = later.length ? Math.min(...later.map(x => x[0])) : null;
+    const hiddenTxt = later.length ? `Not showing yet: ${[...new Set(later.map(x => x[1]))].join(', ')}. Next reveal ${STAGE_TXT[Math.max(0, nxt)]}.` : '';
+    const muts = (ph.mut || []).map(mutOf).filter(Boolean);
+    return { name: nameOf(p, S), drift: pr.drift, why: pr.why, traits: traits.concat(extra), muts, rare, hiddenTxt, rv };
   }
   /* ---------- hidden traits: the things that make one plant different from its siblings ----------
      vigour (shows in the first weeks), root strength (shows when you pot up), mould resistance, resin and
@@ -277,10 +373,11 @@
     const flower = S.yield && S.yield.part === 'flower';
     let resin = null, terp = null, pot = null;
     if (flower) {
+      const fx = (ph.rare && rareOf(ph.rare) || {}).fx || {};
       const rr = Math.min(0.999, r(4) * (ph.colour === 'frosty' ? 0.55 : 1) + (ph.colour === 'frosty' ? 0.45 : 0) + (ph.keeper ? 0.15 : 0));
-      resin = rr < 0.2 ? 0 : rr < 0.62 ? 1 : rr < 0.9 ? 2 : 3;
-      terp = r(5) < 0.25 ? 0 : r(5) < 0.75 ? 1 : 2;
-      if (canna && S.traits && S.traits.thc != null) { const m = 0.88 + resin * 0.05 + (r(6) - 0.5) * 0.08; pot = { thc: +(S.traits.thc * m).toFixed(1), cbd: S.traits.cbd != null ? +(S.traits.cbd * (0.9 + r(7) * 0.2)).toFixed(1) : null }; }
+      resin = Math.max(fx.resin || 0, rr < 0.2 ? 0 : rr < 0.62 ? 1 : rr < 0.9 ? 2 : 3);
+      terp = Math.max(fx.terp || 0, r(5) < 0.25 ? 0 : r(5) < 0.75 ? 1 : 2);
+      if (canna && S.traits && S.traits.thc != null) { const m = (0.88 + resin * 0.05 + (r(6) - 0.5) * 0.08) * (fx.pot || 1); pot = { thc: +(S.traits.thc * m).toFixed(1), cbd: S.traits.cbd != null ? +(S.traits.cbd * (0.9 + r(7) * 0.2)).toFixed(1) : null }; }
     }
     return (ph.hid = { vig, root, mould, resin, terp, pot, qMul: resin == null ? 1 : [0.95, 1, 1.04, 1.08][resin] * (terp == null ? 1 : [0.98, 1, 1.03][terp]) });
   }
@@ -288,19 +385,21 @@
   const TERPW = ['Mild nose: quiet, easy to keep discreet', 'Typical nose', 'Loud nose: fills the room, needs a good carbon filter'];
   /* each trait with when you can see it on the plant: seen now, or a likely read from the seed until that stage */
   function hiddenList(p, S) {
-    const h = hidden(p, S), pr = profile(S), out = [], st = p.stage, early = st === 'seedling';
-    const inFl = st === 'flower' || st === 'fruit' || st === 'ripening', late = inFl && p.stageH > 24 * 21;
+    const h = hidden(p, S), pr = profile(S), out = [], rv = reveal(p, S), early = rv < 1;
+    const inFl = rv >= 2, late = rv >= 4;
     const lvl = (v, lo, hi, a, b, c) => v < lo ? a : v > hi ? c : b;
     if (pr.drift !== 'none' || pr.canna) {
       out.push({ k: 'Vigour', v: lvl(h.vig, 0.96, 1.04, 'slower than its siblings', 'average growth rate', 'fast grower, outpaces its siblings'), seen: !early, when: 'shows from the first true leaves', tone: h.vig > 1.04 ? 'good' : h.vig < 0.96 ? 'warn' : '' });
       out.push({ k: 'Roots', v: lvl(h.root, 0.88, 1.12, 'sensitive roots: potting up sets it back longer', 'average roots', 'strong roots: shrugs off potting up'), seen: !!p.potUps, when: 'shows when you pot it up', tone: h.root > 1.12 ? 'good' : h.root < 0.88 ? 'warn' : '' });
-      out.push({ k: 'Mould resistance', v: lvl(h.mould, 0.9, 1.1, 'tough: resists bud rot and mildew', 'average', 'prone to mould: keep humidity low late in flower'), seen: late || (p.mold || 0) > 0.5, when: 'shows in late flower or a humid spell', tone: h.mould < 0.9 ? 'good' : h.mould > 1.1 ? 'warn' : '' });
+      out.push({ k: 'Mould resistance', v: lvl(h.mould, 0.9, 1.1, 'tough: resists bud rot and mildew', 'average', 'prone to mould: keep humidity low late in flower'), seen: late || (p.mold || 0) > 0.5, when: 'shows late in flower or in a humid spell', tone: h.mould < 0.9 ? 'good' : h.mould > 1.1 ? 'warn' : '' });
     }
-    if (h.resin != null) out.push({ k: 'Resin', v: RESIN[h.resin], seen: late, when: 'frost shows from week 3 of flower', tone: h.resin >= 2 ? 'good' : h.resin === 0 ? 'warn' : '' });
-    if (h.terp != null) out.push({ k: 'Aroma strength', v: TERPW[h.terp], seen: inFl || st === 'stretch', when: 'shows once flowers form', tone: '' });
+    if (h.resin != null) out.push({ k: 'Resin', v: RESIN[h.resin], seen: late, when: 'frost builds up late in flower', tone: h.resin >= 2 ? 'good' : h.resin === 0 ? 'warn' : '' });
+    if (h.terp != null) out.push({ k: 'Aroma strength', v: TERPW[h.terp], seen: inFl, when: 'shows once flowers form', tone: '' });
     if (h.pot) out.push({ k: 'Potency', v: `THC about ${h.pot.thc}%${h.pot.cbd ? ` · CBD about ${h.pot.cbd}%` : ''}`, seen: late, when: 'a good estimate once the resin is up', tone: '' });
+    for (const t of out) if (!t.seen) { t.v = 'Not showing yet'; t.tone = ''; }
     return out;
   }
+  const valOf = p => { const R0 = p.ph && p.ph.rare && rareOf(p.ph.rare); return R0 ? R0.val : 1; };
   const mulOf = (p, key) => (p.ph && p.ph.mut || []).reduce((a, k) => { const m = mutOf(k); return a * (m && m[key] || 1); }, 1);
-  window.PHENO = { hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
+  window.PHENO = { RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();
