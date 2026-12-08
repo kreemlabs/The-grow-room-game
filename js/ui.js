@@ -1728,7 +1728,7 @@
     openSheet(Object.assign(() => { const c = MAIN.camp || { act: 0 };
       return `<div class="shd"><b>Story</b><small>Halcyon and after</small></div><div class="acts">${ACTS.map((A, i) => { const st = i < c.act || c.done ? 'done' : i === c.act ? 'on' : 'lock';
         return `<div class="actr ${st}"><div class="ak"><b>${A.kick}</b><i>${esc(A.title)}</i><em>${st === 'done' ? 'COMPLETE' : st === 'on' ? 'ACTIVE' : 'LOCKED'}</em></div>${st === 'on' ? `<ul>${A.obj.map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return `<li class="${ok ? 'ok' : ''}">${esc(t)}</li>`; }).join('')}</ul>` : ''}</div>`; }).join('')}</div>
-        ${c.done ? `<p class="sub">Ending: ${c.ending === 'sell' ? 'sold to Verdant' : 'stayed independent'}.</p>` : ''}<button class="btn pri wide" data-act="meetup" ${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? 'disabled' : ''}>Invite friends over${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button>${expertOn() ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : `<p class="sub">Expert calls unlock at Known reputation (30): people ask you over to fix sick plants and judge harvests.</p>`}<button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button><button class="btn wide" data-act="replayact">Replay the last cut scene</button>`; }, { live: true }));
+        ${c.done ? `<p class="sub">Ending: ${c.ending === 'sell' ? 'sold to Verdant' : 'stayed independent'}.</p>` : ''}<div class="frl">${Object.keys(HOMES).map(k => { const C = CINE.CAST[k], l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1]; return `<div class="frr" style="--ck:${C.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(C.name.split(' ')[0])}${hearts(k)}</b><small>${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}</small></span></div>`; }).join('')}</div><button class="btn pri wide" data-act="meetup" ${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? 'disabled' : ''}>Invite friends over${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button>${expertOn() ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : `<p class="sub">Expert calls unlock at Known reputation (30): people ask you over to fix sick plants and judge harvests.</p>`}<button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button><button class="btn wide" data-act="replayact">Replay the last cut scene</button>`; }, { live: true }));
   }
 
   /* ---------- grow nights: friends drop by, everyone shows their plant, you compare (offline, cut scene) ---------- */
@@ -1738,6 +1738,8 @@
     const cat = { jun: /^(?!Cannabis)/, priya: /Peppers/, sam: /Cannabis/, dex: /Cannabis/, ines: /Fruit/ }[who], pool = PLANTS.filter(S => S.id.includes(k) && S.lifecycle !== 'micro' && (!cat || cat.test(S.category))); const S = pool.length ? pool[Math.floor(seed * 97) % pool.length] : PLANTS[1];
     const W = newRoom(), p = SIM.plant(W, S.id, 'coco', 0); if (!p) return null;
     p.lastFeed = { ec: 1.4, ph: 6, formula: 'grow' }; W.cells.forEach(c => { c.dim = 70; c.height = 150; });
+    // friends run a dialled-in room: humidifier, heater and a sensible set point, so their plants show what good care looks like
+    W.gear = Object.assign({}, W.gear, { humidifier: true, heater_m: true, controller_pro: true }); W.set = Object.assign({}, W.set, { day: 25, night: 21, rh: 62 }); W.C = SIM.cap(W);
     const days = Math.round(Math.min(ORDERS.cropDays(S) * (0.55 + seed * 0.35), 90));
     const g0 = G; G = W;
     try { for (let h = 0; h < days * 24; h++) { if (h % 6 === 0 && p.rz && p.rz.water / p.rz.cap < 0.45) SIM.water(W, p, recipeOf(p)); if (h % 24 === 0) { const r = lightRec(p), c = r.c; if (c) { c.height = r.recHeight; c.dim = r.recDim; c.hours = S.lifecycle === 'shortday' && h >= 24 * 35 ? 12 : r.hours; } } SIM.step(W); } } finally { G = g0; }
@@ -1746,27 +1748,66 @@
     return { who, S, p, img, days };
   }
   const nm = S => shortName(S);
+  /* ---------- friendship: every grow night and visit brings you closer; each new level has a scene and a gift ---------- */
+  const FLV = [0, 3, 7, 12], FLN = ['Acquaintance', 'Friend', 'Close friend', 'Best friend'];
+  const flv = who => { const n = ((MAIN.friends || {})[who] || 0); let l = 0; FLV.forEach((t, i) => { if (n >= t) l = i; }); return l; };
+  // [line when you reach this level, what they give you]; story arcs run across the levels
+  const ARC = {
+    jun: [null, ['The building wants pots off the balconies. I tidied mine up like you said. They let me keep it.', 'seed'], ['I entered the rooftop garden contest. Your tips are all over my entry.', 'cash'], ['I won the rooftop contest! Half the prize is yours. No arguing.', 'cash']],
+    priya: [null, ['I\'m bottling my sauce for the night market. Taste this. Brutal, right?', 'seed'], ['Three stalls want my sauce now. I need a grower I trust for the peppers. You.', 'cash'], ['My sauce has a name now: "Expert Fire". After you. Here\'s your cut.', 'cash']],
+    sam: [null, ['Went to your place, came home and fixed my light leak. Buds are tighter already.', 'seed'], ['I got a real tent now. Same brand as yours. Don\'t laugh.', 'cash'], ['First harvest from the new tent. Best I\'ve grown. Half of that is your doing.', 'cash']],
+    mara: [null, ['You remind me of me, ten years ago. Less coffee, though.', 'seed'], ['I\'m writing up the old Halcyon methods before Verdant buries them. Help me test them?', 'cash'], ['The notes are done. Your name is on the first page. Partner.', 'cash']],
+    ines: [null, ['You never miss a deadline. Do you know how rare that is?', 'seed'], ['A restaurant group asked who supplies my best produce. I said a friend.', 'cash'], ['I\'m opening my own shop. First shelf is for your produce, if you want it.', 'cash']],
+    dex: [null, ['Fine. Your last harvest was good. Don\'t let it go to your head.', 'seed'], ['Verdant tried to buy me out too. I told them where to go. You started that.', 'cash'], ['Rivals, sure. But if Verdant comes for you, call me.', 'cash']],
+  };
+  function befriend(who, n, beats, f) { // adds friendship; when a level is reached, appends the scene and gives the gift
+    MAIN.friends = MAIN.friends || {}; const lv0 = flv(who); MAIN.friends[who] = (MAIN.friends[who] || 0) + n; const lv = flv(who);
+    if (lv <= lv0 || !ARC[who] || !ARC[who][lv]) return null;
+    const [line, kind] = ARC[who][lv], c = CINE.CAST[who];
+    beats.push({ who, line, scene: beats.inVisit ? undefined : { bg: 'hangout', chars: [['you', 110, 'smile', { s: .7 }], [who, 285, 'smile', { s: .9 }]] }, show: { who, kicker: 'FRIENDSHIP UP', title: `${c.name} · ${FLN[lv]}`, rows: [['Level', `${lv} of 3`], ['Gift', kind === 'seed' ? `A start of ${f ? nm(f.S) : 'their plant'}` : money(150 * lv)]] } });
+    return () => {
+      let txt = '';
+      if (kind === 'seed' && f && window.NURSERY) { const before = MAIN.money, r = NURSERY.sow(MAIN, f.S.id); if (typeof r === 'string') { MAIN.money += 150; txt = `${c.name} gave you $150 (the nursery tray was full).`; } else { MAIN.money = before; txt = `${c.name} gave you a start of ${f.S.name}. It's in the nursery.`; } }
+      else { MAIN.money += 150 * lv; txt = `${c.name} gave you ${money(150 * lv)}.`; }
+      gainXP(40 * lv); MAIN.log.unshift({ h: MAIN.hour, text: `${c.name} is now your ${FLN[lv].toLowerCase()}. ${txt}`, level: 'good' }); toast(txt, 'good');
+    };
+  }
+  const hearts = who => { const l = flv(who); return `<span class="fh">${[1, 2, 3].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</span>`; };
+  const plantImg = (p, S) => { try { if (window.PLANT3D && PLANT3D.ok) return PLANT3D.sprite(p, S, Math.max(1.2, Math.min(7, 380 / (p.height + 25))), 1, 360, 420, 16).toDataURL('image/png'); } catch (e) { } return ''; };
   function meetup(manual) {
     const own = MAIN.plants.filter(q => q.health > 0); const mine = own.slice().sort((a, b) => (b.yieldMass || 0) - (a.yieldMass || 0) || b.height - a.height)[0];
-    const pick = ['jun', 'priya', 'sam', 'mara', 'ines', 'dex'].sort(() => Math.random() - 0.5).slice(0, 3), seed = Math.random();
+    const pool = ['jun', 'priya', 'sam', 'mara', 'ines', 'dex'].filter(w => visitUnlocked(w));
+    const pick = pool.sort(() => Math.random() - 0.5).slice(0, 3), seed = Math.random();
     MAIN.meetN = (MAIN.meetN || 0) + 1; MAIN.meetH = MAIN.hour;
     toast('Friends are on their way over…');
     setTimeout(() => {
-      const F = pick.map((w, i) => friendPlant(w, (seed + i * 0.37) % 1)).filter(Boolean);
+      const F = pick.map((w, i) => friendPlant(w, (seed + i * 0.37) % 1)).filter(Boolean); if (!F.length) return;
       const rows = f => [['Age', `${f.days} days`], ['Height', `${fmt(f.p.height)} cm`], ['Health', `${fmt(f.p.health)}%`, f.p.health > 70 ? 'ok' : 'warn'], ['Stage', stName(f.p)], f.p.ph && f.p.ph.name ? ['Pheno', f.p.ph.name] : ['Grade', gradeOf(Math.min(1, f.p.health / 100))]];
       const says = f => { const h = fmt(f.p.height); return { jun: `Balcony-grown ${nm(f.S)}. ${h} cm and it still fits the railing.`, priya: `Meet my ${nm(f.S)}. Hot enough to strip paint.`, sam: `Weekend project: ${nm(f.S)}. Day ${f.days}, not bad, right?`, mara: `Something rare: ${nm(f.S)}. Took me years to get this right.`, ines: `My one indulgence. A ${nm(f.S)} in a pot by the window.`, dex: `${nm(f.S)}. ${h} cm of pure quality. Beat that.` }[f.who]; };
-      const beats = [{ line: manual ? 'You invited the crew over. Phones down, plants out.' : 'Friday night. The crew drops by with their latest grows.', fx: 'rain', scene: { bg: 'room', seed: 7, chars: F.slice(0, 3).map((f, i) => [f.who, 90 + i * 110, 'smile', { s: .68 }]) }, cam: { tent: true, zoom: 1.12, x: 0, y: 2 } }];
-      F.forEach((f, i) => { beats.push({ who: f.who, line: says(f), scene: { bg: 'room', seed: 7, chars: [['you', 80, 'smile', { s: .62 }], [f.who, 270, i % 2 ? 'smirk' : 'smile', { s: .9 }]] }, show: { who: f.who, img: f.img, kicker: `${CINE.CAST[f.who].name.toUpperCase()}'S GROW`, title: f.S.name, rows: rows(f) } }); });
+      const hello = { jun: 'Shoes off, I know. I brought snacks.', priya: 'I brought sauce. You\'re welcome.', sam: 'Is the tent on? I want to see the tent.', mara: 'Nice place. You kept the tent clean. Good.', ines: 'I brought tea. Proper tea.', dex: 'Nice little flat. Cosy. Small.' };
+      // the plants stand on the coffee table as real renders
+      const myImg = mine ? plantImg(mine, SIM.species(mine.sp)) : '';
+      const xs = [120, 195, 270], props = F.map((f, i) => ({ img: f.img, x: xs[i], y: 192, h: 86 })).concat(myImg ? [{ img: myImg, x: 340, y: 196, h: 78 }] : []);
+      const crew = F.map((f, i) => [f.who, [70, 200, 330][i], 'smile', { s: .62, dy: 6 }]);
+      const beats = [
+        { scene: { bg: 'door', seed: 3, chars: [['you', 290, 'neutral', { s: .7 }]] }, line: manual ? 'You invited the crew over. The door buzzes right on time.' : 'Friday night. The door buzzes.', cam: { tent: true, zoom: 1.12, x: 0, y: 2 } },
+      ];
+      F.forEach((f, i) => beats.push({ scene: { bg: 'door', seed: 3, chars: [['you', 300, 'smile', { s: .66 }], [f.who, 140 - i * 6, 'smile', { s: .86 + i * .02 }]] }, who: f.who, line: hello[f.who] }));
+      beats.push({ scene: { bg: 'hangout', chars: crew, props }, line: 'Plants on the table. Phones down.' });
+      F.forEach((f, i) => { beats.push({ who: f.who, line: says(f), scene: { bg: 'hangout', chars: [['you', 70, 'smile', { s: .6, dy: 8 }], [f.who, 290, i % 2 ? 'smirk' : 'smile', { s: .9 }]], props, fx_x: 250 }, show: { who: f.who, img: f.img, kicker: `${CINE.CAST[f.who].name.toUpperCase()}'S GROW`, title: f.S.name, rows: rows(f) } }); });
+      const gifts = [];
       if (mine) { const S = SIM.species(mine.sp), best = F.slice().sort((a, b) => b.p.height - a.p.height)[0], d = Math.round(mine.height - (best ? best.p.height : 0));
-        let myImg = ''; try { if (window.PLANT3D && PLANT3D.ok) myImg = PLANT3D.sprite(mine, S, Math.max(1.2, Math.min(7, 380 / (mine.height + 25))), 1, 360, 420, 16).toDataURL('image/png'); } catch (e) { }
-        beats.push({ who: 'you', scene: { bg: 'tent', seed: 12, chars: [['you', 290, 'smile', { s: .85 }]] }, line: `And here's mine: ${nm(S)}, day ${Math.floor(mine.ageH / 24)}.`, cam: { focus: mine.slot, zoom: 1.2, x: 0, y: -2 }, show: { who: 'you', img: myImg, kicker: 'YOUR GROW', title: S.name, rows: [['Height', `${fmt(mine.height)} cm`], ['Health', `${fmt(mine.health)}%`, mine.health > 70 ? 'ok' : 'warn'], ['Stage', stName(mine)], ['VPD', `${fmt(mine.vpd, 2)} kPa`]] } });
-        const crit = mine.health < 70 ? 'It looks stressed. Check the climate before anything else.' : mine.vpd > 1.5 ? 'The air is too dry for it. Raise the humidity a bit.' : (mine.ppfd || 0) < 250 && mine.lit ? 'It could take more light. Bring the lamp down.' : 'Healthy and even. Keep doing what you are doing.';
         const judge = F.find(f => f.who === 'mara') || F[0];
-        beats.push({ who: judge.who, line: d > 0 ? `Yours is ${d} cm taller than anything here. Respect.` : `${Math.abs(d)} cm behind ${CINE.CAST[best.who].name}'s, but it's early.`, keepShow: true });
-        beats.push({ who: judge.who, line: crit });
-      } else beats.push({ who: F[0].who, line: 'Empty tent? Next time, show us something.' });
+        beats.push({ who: 'you', scene: { bg: 'hangout', chars: [['you', 200, 'smile', { s: .88 }]], props }, line: `And here's mine: ${nm(S)}, day ${Math.floor(mine.ageH / 24)}.`, cam: { focus: mine.slot, zoom: 1.2, x: 0, y: -2 },
+          show: { who: 'you', img: myImg, kicker: 'YOUR GROW', title: S.name, rows: [['Height', `${fmt(mine.height)} cm`], ['Health', `${fmt(mine.health)}%`, mine.health > 70 ? 'ok' : 'warn'], ['Stage', stName(mine)]],
+            vs: best ? { who: best.who, img: best.img, kicker: `${CINE.CAST[best.who].name.toUpperCase()}`, title: best.S.name, rows: [['Height', `${fmt(best.p.height)} cm`], ['Health', `${fmt(best.p.health)}%`, best.p.health > 70 ? 'ok' : 'warn'], ['Stage', stName(best.p)]] } : null } });
+        const crit = mine.health < 70 ? 'It looks stressed. Check the climate before anything else.' : mine.vpd > 1.5 ? 'The air is too dry for it. Raise the humidity a bit.' : (mine.ppfd || 0) < 250 && mine.lit ? 'It could take more light. Bring the lamp down.' : 'Healthy and even. Keep doing what you are doing.';
+        beats.push({ who: judge.who, scene: { bg: 'hangout', chars: [['you', 90, d > 0 ? 'smile' : 'neutral', { s: .66, dy: 6 }], [judge.who, 290, d > 0 ? 'surprised' : 'smirk', { s: .9 }]], props }, line: d > 0 ? `Yours is ${d} cm taller than anything here. Respect.` : `${Math.abs(d)} cm behind ${CINE.CAST[best.who].name}'s, but it's early.`, keepShow: true });
+        beats.push({ who: judge.who, line: crit, scene: { bg: 'hangout', chars: [['you', 90, 'neutral', { s: .66, dy: 6 }], [judge.who, 290, 'serious', { s: .9 }]], props } });
+      } else beats.push({ who: F[0].who, line: 'Empty tent? Next time, show us something.', scene: { bg: 'hangout', chars: [['you', 90, 'sad', { s: .66, dy: 6 }], [F[0].who, 290, 'smirk', { s: .9 }]], props } });
+      F.forEach(f => { const g = befriend(f.who, 1, beats, f); if (g) gifts.push(g); });
       beats.push({ line: 'Good night. Everyone heads home with a few cuttings and new ideas.', scene: { bg: 'city', fx: 'rain', seed: 14 } });
-      cut(beats, () => { const xp = 30 + F.length * 10; gainXP(xp); MAIN.rep = Math.min(100, (MAIN.rep || 0) + 1); MAIN.log.unshift({ h: MAIN.hour, text: `Grow night with ${F.map(f => CINE.CAST[f.who].name).join(', ')}. +${xp} XP.`, level: 'good' }); save(); });
+      cut(beats, () => { const xp = 30 + F.length * 10; gainXP(xp); MAIN.rep = Math.min(100, (MAIN.rep || 0) + 1); gifts.forEach(g => g()); MAIN.log.unshift({ h: MAIN.hour, text: `Grow night with ${F.map(f => CINE.CAST[f.who].name).join(', ')}. +${xp} XP.`, level: 'good' }); save(); });
     }, 60);
   }
   function meetTick() {
@@ -1810,7 +1851,7 @@
   function visitSheet() {
     openSheet(Object.assign(() => { const w = visitWait();
       return `<div class="shd"><b>Visit a friend</b><small>${w ? `next visit in ${w} d` : 'see how they grow'}</small></div><div class="list">${Object.keys(HOMES).map(k => { const c = CINE.CAST[k], ok = visitUnlocked(k);
-        return `<button class="lrow vrow" style="--ck:${c.col}" data-visit="${k}" ${!ok || w ? 'disabled' : ''}><span class="vpt">${CINE.portrait(k)}</span><span class="ltx"><b>${esc(HOMES[k][1])}</b><small>${ok ? esc(c.role) : k === 'dex' ? 'Unlocks in Act IV' : 'Unlocks in Act III'}</small></span></button>`; }).join('')}</div><p class="sub">Give good advice for reputation and XP.</p>`; }, { live: true }));
+        return `<button class="lrow vrow" style="--ck:${c.col}" data-visit="${k}" ${!ok || w ? 'disabled' : ''}><span class="vpt">${CINE.portrait(k)}</span><span class="ltx"><b>${esc(HOMES[k][1])}${hearts(k)}</b><small>${ok ? esc(c.role) : k === 'dex' ? 'Unlocks in Act IV' : 'Unlocks in Act III'}</small></span></button>`; }).join('')}</div><p class="sub">Give good advice for reputation and XP.</p>`; }, { live: true }));
   }
   function friendVisit(who) {
     MAIN.visH = MAIN.hour; MAIN.visN = (MAIN.visN || 0) + 1;
@@ -1827,16 +1868,19 @@
       const need = p.health < 70 ? 'stress' : p.vpd > 1.5 ? 'dry' : p.ppfd < lo ? 'light' : 'good';
       const ADV = { stress: ['Check the climate', 'You\'re right. The room swings too much at night.'], dry: ['Raise the humidity', 'I did wonder why the tips were crisping.'], light: ['It needs more light', 'Lamp down a notch, then. Good eye.'], good: ['Change nothing', 'That\'s what I hoped you\'d say.'] };
       const look = p.ph && p.ph.name && !/true to type|typical/i.test(p.ph.name) ? `Look at this one. ${p.ph.name}. Lean in, smell it.` : `Look close. ${stName(p)}, and it's still filling out.`;
+      const lvl = flv(who), arcNow = ARC[who] && ARC[who][lvl];
       const beats = [
         { line: `${HOMES[who][1]}.`, cam: { shot: 'wide' } },
-        { who, line: L[0] },
+        { who, line: lvl && arcNow ? (lvl >= 3 ? 'My favourite person. Come in, come in.' : L[0]) : L[0] },
         { who, line: L[1], cam: { shot: 'low' } },
         { who, line: `This is my ${nm(f.S)}. Day ${f.days}.`, cam: { shot: 'plant' }, show: { who, kicker: `${n.toUpperCase()}'S GROW`, title: f.S.name, rows } },
         { who, line: look, cam: { shot: 'close' }, keepShow: true },
         { who, line: 'So, expert. What would you change?', keepShow: true, choice: Object.keys(ADV).map(k => [ADV[k][0], k]) },
       ];
       visitCut(who, f, beats, (r, more) => { const ok = r && r.choice === need;
-        more([{ who, line: ok ? ADV[need][1] : `Hm. I think it needs this: ${ADV[need][0].toLowerCase()}.`, cam: { shot: 'plant' } }, { who, line: L[2], cam: { shot: 'out' } }, { line: 'You head home with new ideas.' }], () => {
+        const tail = [{ who, line: ok ? ADV[need][1] : `Hm. I think it needs this: ${ADV[need][0].toLowerCase()}.`, cam: { shot: 'plant' } }, { who, line: L[2], cam: { shot: 'out' } }]; tail.inVisit = true;
+        const gift = befriend(who, ok ? 2 : 1, tail, f); tail.push({ line: 'You head home with new ideas.' });
+        more(tail, () => { if (gift) gift();
           const xp = ok ? 50 : 20; gainXP(xp); MAIN.rep = Math.min(100, (MAIN.rep || 0) + (ok ? 2 : 0));
           toast(ok ? `Good advice · +2 rep · +${xp} XP` : `+${xp} XP for the visit`, ok ? 'good' : '');
           MAIN.log.unshift({ h: MAIN.hour, text: `Visited ${n}'s grow (${nm(f.S)}). ${ok ? 'Your advice landed.' : 'You missed what it needed.'}`, level: ok ? 'good' : 'info' }); save(); });
@@ -2876,5 +2920,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, visit: friendVisit, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
+  window.GAME = { get: () => MAIN, info, visit: friendVisit, meetup, campStart, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }

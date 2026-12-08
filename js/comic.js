@@ -11,7 +11,10 @@
   const defs = P => `<defs>
     <pattern id="${P}ht" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="2.5" cy="2.5" r="1.05" fill="#000" opacity=".55"/></pattern>
     <pattern id="${P}htl" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="2" cy="2" r=".7" fill="#fff" opacity=".35"/></pattern>
-    <pattern id="${P}rain" width="40" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(12)"><path d="M5 0v14M22 18v18M34 40v14M14 44v10" stroke="#9fd8ff" stroke-width=".8" opacity=".45"/></pattern>
+    <pattern id="${P}rain" width="40" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(12)"><path d="M5 0v14M22 18v18M34 40v14M14 44v10" stroke="#9fd8ff" stroke-width=".8" opacity=".45"/><animateTransform attributeName="patternTransform" type="translate" from="0 0" to="0 60" dur=".45s" repeatCount="indefinite" additive="sum"/></pattern>
+    <radialGradient id="${P}fhl" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></radialGradient>
+    <linearGradient id="${P}tsh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+    <radialGradient id="${P}lamp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd9a0" stop-opacity=".55"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/></radialGradient>
     <filter id="${P}glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <filter id="${P}blur"><feGaussianBlur stdDeviation="6"/></filter>
     <linearGradient id="${P}vig" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".3" stop-color="#000" stop-opacity="0"/><stop offset=".75" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
@@ -104,6 +107,31 @@
       srand(o.seed || 71); s += plant(140, 230, 2.4, '#3f8f3a', '#5fb84a') + plant(270, 232, 2.1, '#3a8a40', '#6ac454');
       return s;
     },
+
+    door(P, o) { srand(o.seed || 81); // your front door from inside: warm hall light, buzzer screen, rain on the glass panel
+      let s = `<rect width="400" height="240" fill="#120d0a"/><rect x="0" y="196" width="400" height="44" fill="#2a1d14"/>`;
+      for (let x = 0; x < 400; x += 40) s += `<path d="M${x} 196v44" stroke="#1a120c" stroke-width="2"/>`;
+      s += `<rect x="0" y="0" width="400" height="196" fill="#2e2622"/><rect x="0" y="0" width="400" height="196" fill="url(#${P}htl)" opacity=".12"/>`;
+      s += `<ellipse cx="200" cy="10" rx="190" ry="120" fill="url(#${P}lamp)"/><rect x="180" y="0" width="40" height="6" fill="#ffe2b0" filter="url(#${P}glow)"/>`;
+      s += `<rect x="128" y="34" width="144" height="170" fill="#3a2a20" stroke="${INK}" stroke-width="2.5"/><rect x="138" y="44" width="124" height="70" fill="#0b1426" stroke="${INK}" stroke-width="2"/><rect x="138" y="44" width="124" height="70" fill="url(#${P}rain)"/>`;
+      s += windows(140, 60, 120, 54, .35, ['#ffd27a', '#7fe8ff']);
+      s += `<rect x="146" y="124" width="108" height="72" fill="none" stroke="#241811" stroke-width="2"/><circle cx="252" cy="140" r="4.5" fill="#d8b86a" stroke="${INK}" stroke-width="1.4"/>`;
+      s += `<g filter="url(#${P}glow)"><rect x="300" y="88" width="34" height="48" rx="3" fill="#06141a" stroke="#3ff3ff" stroke-width="1.4"/><circle cx="317" cy="104" r="6" fill="none" stroke="#3ff3ff" stroke-width="1.2"/><rect x="306" y="118" width="22" height="3" fill="#38ffb0" class="blink"/></g>`;
+      s += `<rect x="40" y="70" width="52" height="66" fill="#1c1410" stroke="${INK}" stroke-width="2"/><rect x="46" y="76" width="40" height="54" fill="#4a6a3a"/>` + plant(66, 128, .9, '#3f8f3a', '#6ac454');
+      s += `<rect x="20" y="168" width="70" height="28" fill="#3a2a20" stroke="${INK}" stroke-width="2"/><path d="M30 168l6-12h10l6 12M58 168l4-16h10l4 16" fill="#222" stroke="${INK}" stroke-width="1.4"/>`;
+      return s;
+    },
+    hangout(P, o) { srand(o.seed || 91); // your living room at night: sofa, coffee table where friends set their plants, the tent glowing in the corner
+      let s = `<rect width="400" height="240" fill="#0e0c12"/><rect x="0" y="0" width="400" height="168" fill="#1a1620"/>`;
+      s += `<rect x="150" y="18" width="150" height="96" fill="#0a1226" stroke="${INK}" stroke-width="3"/>` + windows(152, 30, 146, 84, .32, ['#ffd27a', '#ffe6a8', '#7fe8ff']) + `<rect x="150" y="18" width="150" height="96" fill="url(#${P}rain)" opacity=".6"/><path d="M225 18v96M150 66h150" stroke="${INK}" stroke-width="3"/>`;
+      s += `<rect x="10" y="30" width="96" height="150" fill="#15171c" stroke="${INK}" stroke-width="2.5"/><rect x="18" y="38" width="80" height="134" fill="#e8f0e8" opacity=".9"/><rect x="18" y="38" width="80" height="134" fill="url(#${P}htl)" opacity=".4"/><rect x="26" y="42" width="64" height="5" fill="#fff" filter="url(#${P}glow)"/>` + plant(46, 168, 1.1, '#3f8f3a', '#5fb84a') + plant(74, 170, 1.0, '#3a8a40', '#6ac454');
+      s += `<path d="M106 40L180 210H106z" fill="#fffbe6" opacity=".05"/>`;
+      s += `<g><path d="M330 60l-14 40h34z" fill="#e8c890" stroke="${INK}" stroke-width="1.6"/><path d="M333 100v74" stroke="#222" stroke-width="2.5"/><ellipse cx="333" cy="80" rx="60" ry="50" fill="url(#${P}lamp)"/></g>`;
+      s += `<rect x="0" y="168" width="400" height="72" fill="#1d1712"/><ellipse cx="200" cy="214" rx="170" ry="22" fill="#2a2018" stroke="${INK}" stroke-width="1.5"/>`;
+      s += `<path d="M60 176h280l18 26H42z" fill="#4a3424" stroke="${INK}" stroke-width="2"/><path d="M42 202h316v6H42z" fill="#2e2016" stroke="${INK}" stroke-width="1.6"/><path d="M60 208v22M340 208v22" stroke="#2e2016" stroke-width="4"/>`;
+      s += `<path d="M60 177h280" stroke="#ffd9a0" stroke-width="1" opacity=".35"/><rect x="250" y="168" width="22" height="9" rx="2" fill="#c84a3a" stroke="${INK}" stroke-width="1.2"/><rect x="276" y="170" width="10" height="7" fill="#d8d0c0" stroke="${INK}" stroke-width="1"/>`;
+      return s;
+    },
     rain(P) { return `<rect width="400" height="240" fill="#060a14"/><rect width="400" height="240" fill="url(#${P}rain)"/>`; },
   };
 
@@ -149,7 +177,7 @@
       tee: base + `<path d="M80 174c6 8 12 10 20 10s14-2 20-10" fill="none" ${s}/>`,
       flannel: base + `<path d="M8 240c6-46 34-66 92-68 58 2 86 22 92 68z" fill="url(#plaid)" opacity=".0"/><path d="M40 200h120M30 222h140M70 178v62M130 178v62" stroke="${shade(c1, -.4)}" stroke-width="5" opacity=".7"/><path d="M84 174l16 22 16-22" fill="${c2}" ${s}/>`,
     }[L.top] || base;
-    return t + `<path d="M8 240c6-46 34-66 92-68 58 2 86 22 92 68z" fill="url(#__HT__)" opacity=".5"/>`;
+    return t + `<path d="M8 240c6-46 34-66 92-68 58 2 86 22 92 68z" fill="url(#__HT__)" opacity=".35"/><path d="M8 240c6-46 34-66 92-68 58 2 86 22 92 68z" fill="url(#__TSH__)"/><path d="M186 236c-4-30-18-50-50-60" fill="none" stroke="${L.acc}" stroke-width="2" opacity=".55"/>`;
   }
   function face(L, expr) {
     const sk = L.skin, sd = shade(sk, -.28), s = `stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"`;
@@ -163,16 +191,18 @@
       <path d="M68 92c0-22 10-34 22-38" fill="none" stroke="__ACC__" stroke-width="1.6" opacity=".9"/>
       ${L.stubble ? `<path d="M74 116c6 16 16 24 26 26 10-2 20-10 26-26-6 8-16 12-26 12s-20-4-26-12z" fill="${INK}" opacity=".18"/>` : ''}
       <path d="${brow[0]}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path d="${brow[1]}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
-      ${eye(86)}${eye(114)}
+      <path d="M66 90c0-34 68-34 68 0 0 28-14 50-34 54-20-4-34-26-34-54z" fill="url(#__FHL__)"/>
+      <g class="eyes">${eye(86)}${eye(114)}</g>
       <path d="M101 98l-4 14 6 2" fill="none" stroke="${shade(sk, -.45)}" stroke-width="1.8" stroke-linecap="round"/>
-      ${mouth}${L.fem ? `<ellipse cx="80" cy="114" rx="6" ry="3" fill="#ff7a7a" opacity=".18"/><ellipse cx="120" cy="114" rx="6" ry="3" fill="#ff7a7a" opacity=".18"/>` : ''}`;
+      <g class="mc">${mouth}</g><g class="mo"><path d="M91 122q9-3 18 0q-2 9-9 9t-9-9z" fill="#3a0e0e" stroke="${INK}" stroke-width="2"/><path d="M93 123q7-2 14 0" stroke="#fff" stroke-width="1.6" fill="none"/></g>${L.fem ? `<ellipse cx="80" cy="114" rx="6" ry="3" fill="#ff7a7a" opacity=".18"/><ellipse cx="120" cy="114" rx="6" ry="3" fill="#ff7a7a" opacity=".18"/>` : ''}`;
   }
   // a head-and-shoulders figure, 200 x 240 units, bottom centre at its anchor
   function bust(who, expr, P) {
     const L = LOOK[who] || LOOK.you, id = P + 'b' + (uid++);
-    let s = hairBack(L) + torso(L) + face(L, expr || 'neutral') + hairFront(L);
+    let s = `<g class="hb">${hairBack(L)}</g><g class="tor">${torso(L)}</g><g class="hd">${face(L, expr || 'neutral')}${hairFront(L)}`;
     if (L.phones) s += `<path d="M62 92c0-44 76-44 76 0" fill="none" stroke="#222" stroke-width="6"/><rect x="56" y="88" width="12" height="20" rx="4" fill="#333" stroke="${INK}" stroke-width="1.6"/><rect x="132" y="88" width="12" height="20" rx="4" fill="#333" stroke="${INK}" stroke-width="1.6"/>`;
-    return s.replace(/__HT__/g, P + 'ht').replace(/__ACC__/g, L.acc).replace('id="__FACE__"', `id="${id}"`);
+    s += '</g>';
+    return s.replace(/__HT__/g, P + 'ht').replace(/__FHL__/g, P + 'fhl').replace(/__TSH__/g, P + 'tsh').replace(/__ACC__/g, L.acc).replace('id="__FACE__"', `id="${id}"`);
   }
   // small full-length figure for wide shots: dark silhouette with a rim of colour
   function figure(who, x, y, h, P, umbrella) {
@@ -181,16 +211,26 @@
   }
 
   /* ---------- a panel ---------- */
+  // one character group; CSS transform (user units) so cine.js can slide it to a new spot
+  function charG(who, x, expr, o, P, i) {
+    o = o || {}; const sc = o.s || 0.86, y = 240 - 240 * sc + (o.dy || 0), fl = o.flip ? -1 : 1;
+    return `<g class="ch" data-who="${who}" style="transform:translate(${(x - 100 * sc * fl).toFixed(1)}px,${y.toFixed(1)}px) scale(${(sc * fl).toFixed(3)},${sc.toFixed(3)});--bd:${(i * 1.3 + (who.length % 3) * .7).toFixed(1)}s"><g class="brt">${bust(who, expr, P)}</g></g>`;
+  }
+  const charsSVG = (pan, P) => (pan.chars || []).map(([who, x, expr, o], i) => charG(who, x, expr, o, P, i)).join('');
+  // props: real images (plant sprites) standing on the set, with a soft shadow
+  const propsSVG = pan => (pan.props || []).map(q => `<g class="prop"><ellipse cx="${q.x}" cy="${q.y}" rx="${(q.h * .32).toFixed(1)}" ry="${(q.h * .05).toFixed(1)}" fill="#000" opacity=".45"/>${q.img ? `<image href="${q.img}" x="${(q.x - q.h * .43).toFixed(1)}" y="${(q.y - q.h).toFixed(1)}" width="${(q.h * .86).toFixed(1)}" height="${q.h}" preserveAspectRatio="xMidYMax meet"/>` : ''}</g>`).join('');
   function panelSVG(pan) {
     const P = 'p' + (uid++) + '_', bg = BG[pan.bg] || BG.rain;
-    let s = `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${defs(P)}<g>${bg(P, pan)}</g>`;
+    let s = `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" data-p="${P}">${defs(P)}<g class="bgl">${bg(P, pan)}`;
     (pan.figs || []).forEach(([who, x, y, h, um]) => { s += figure(who, x, y, h, P, um); });
-    (pan.chars || []).forEach(([who, x, expr, o]) => { o = o || {}; const sc = o.s || 0.86, y = 240 - 240 * sc + (o.dy || 0); s += `<g transform="translate(${x - 100 * sc * (o.flip ? -1 : 1)} ${y}) scale(${sc * (o.flip ? -1 : 1)} ${sc})">${bust(who, expr, P)}</g>`; });
-    s += `<rect width="400" height="240" fill="url(#${P}vig)"/>`;
+    s += propsSVG(pan) + `</g><g class="chs">${charsSVG(pan, P)}</g>`;
+    s += `<rect width="400" height="240" fill="url(#${P}vig)" pointer-events="none"/>`;
     if (pan.fx === 'rain') s += `<rect width="400" height="240" fill="url(#${P}rain)" opacity=".7"/>`;
-    if (pan.fx === 'glitch') s += `<g opacity=".5"><rect y="60" width="400" height="5" fill="#3ff3ff"/><rect y="150" width="400" height="3" fill="#ff3d5e"/></g>`;
+    if (pan.fx === 'glitch') s += `<g opacity=".5" class="gl"><rect y="60" width="400" height="5" fill="#3ff3ff"/><rect y="150" width="400" height="3" fill="#ff3d5e"/></g>`;
     return s + '</svg>';
   }
+  // a head crop for the subtitle portrait
+  function headSVG(who, expr) { if (!LOOK[who]) return ''; const P = 'f' + (uid++) + '_'; return `<svg viewBox="46 28 108 118" class="pt pf" xmlns="http://www.w3.org/2000/svg">${defs(P)}<g class="ch spk"><g class="brt">${bust(who, expr || 'neutral', P)}</g></g></svg>`; }
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // speech balloon placed near the speaker's head inside the panel (positions in %)
   function balloon(pan, who, line, CAST) {
@@ -198,5 +238,5 @@
     const c = (CAST[who] || {}).col || '#3ff3ff';
     return `<div class="kb ${left ? 'l' : 'r'}" style="--kx:${x}%;--kc:${c}"><b>${esc((CAST[who] || {}).name || '')}</b>${esc(line)}</div>`;
   }
-  window.COMIC = { panelSVG, balloon, LOOK, BG };
+  window.COMIC = { panelSVG, charG, charsSVG, face: headSVG, balloon, LOOK, BG };
 })();

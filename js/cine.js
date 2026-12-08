@@ -17,7 +17,8 @@
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // holo bust drawn in SVG: head, neck, shoulders, a hair shape, scan lines
-  function portrait(who) {
+  function portrait(who, expr) {
+    if (window.COMIC && COMIC.LOOK && COMIC.LOOK[who] && COMIC.face) return COMIC.face(who, expr);
     const c = CAST[who] || CAST.sys, k = c.col;
     if (c.hair === 'none') return `<svg viewBox="0 0 100 100" class="pt"><circle cx="50" cy="50" r="30" fill="none" stroke="${k}" stroke-width="2"/><circle cx="50" cy="50" r="18" fill="none" stroke="${k}" stroke-width="1" stroke-dasharray="3 4"/><circle cx="50" cy="50" r="6" fill="${k}"/><path d="M50 8v12M50 80v12M8 50h12M80 50h12" stroke="${k}" stroke-width="1.5"/></svg>`;
     const hair = { bun: `<circle cx="50" cy="20" r="9"/><path d="M30 42c0-16 9-24 20-24s20 8 20 24c-4-8-12-12-20-12s-16 4-20 12z"/>`, short: `<path d="M31 40c0-15 8-22 19-22s19 7 19 22c-3-5-8-9-19-9s-16 4-19 9z"/>`, long: `<path d="M29 44c0-17 9-26 21-26s21 9 21 26v22c-3-4-5-10-6-18-3-7-8-11-15-11s-12 4-15 11c-1 8-3 14-6 18z"/>`, slick: `<path d="M31 38c1-13 9-20 19-20 11 0 18 6 19 18-6-6-14-8-22-7-7 1-12 4-16 9z"/>` }[c.hair];
@@ -29,7 +30,7 @@
   function root() {
     if (el) return el;
     el = document.createElement('div'); el.id = 'cine'; el.hidden = true;
-    el.innerHTML = `<div class="cart"></div><div class="cbar top"></div><div class="cbar bot"></div><div class="cfx"></div><div class="cshow" hidden></div><div class="csub"><div class="cpt"></div><div class="ctx"><b class="cwho"></b><p class="cline"></p><div class="cch"></div></div></div><button class="cskip">Skip ▸▸</button><div class="ctap">tap to continue</div>`;
+    el.innerHTML = `<div class="cart"></div><div class="cbar top"></div><div class="cbar bot"></div><div class="cfx"></div><div class="cshow" hidden></div><div class="csub"><div class="cpt"></div><div class="ctx"><div class="cpips"></div><b class="cwho"></b><p class="cline"></p><div class="cch"></div></div></div><button class="cskip">Skip ▸▸</button><div class="ctap">tap to continue</div>`;
     document.body.appendChild(el);
     el.addEventListener('click', e => {
       if (e.target.closest('.cskip')) { end(true); return; }
@@ -41,28 +42,55 @@
     return el;
   }
   function type(p, txt) {
-    st.typing = true; let n = 0; p.textContent = ''; const tok = st.tok = (st.tok || 0) + 1, me = st;
-    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { p.textContent = txt; return; } n += 2; p.textContent = txt.slice(0, n); if (n < txt.length) setTimeout(tick, 18); else st.typing = false; };
+    st.typing = true; el.classList.add('talk'); let n = 0; p.textContent = ''; const tok = st.tok = (st.tok || 0) + 1, me = st;
+    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { p.textContent = txt; el.classList.remove('talk'); return; } n += 2; p.textContent = txt.slice(0, n); if (n < txt.length) setTimeout(tick, 22); else { st.typing = false; setTimeout(() => { if (st === me && !st.typing) el.classList.remove('talk'); }, 260); } };
     tick();
   }
-  // illustrated scene behind the subtitles: crossfades between beats and pans to whoever is speaking
+  // illustrated scene behind the subtitles: crossfades when the set changes; when only the people change,
+  // they walk in, slide to new spots and change expression in place. The speaker is lit, the others dim.
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function fit(sc, port) { // narrow screens: pull people toward the middle so nobody is cut off
+    const n = (sc.chars || []).length; if (!port || n < 2) return sc;
+    const k = n >= 3 ? .58 : .74, ks = n >= 3 ? .84 : .94;
+    return Object.assign({}, sc, { chars: sc.chars.map(([w, x, e, o]) => [w, 200 + (x - 200) * k, e, Object.assign({}, o, { s: ((o && o.s) || .86) * ks })]) });
+  }
+  function syncChars(svg, sc) {
+    const P = svg.dataset.p, g = svg.querySelector('.chs'); if (!g) return;
+    const want = sc.chars || [], seen = new Set();
+    want.forEach(([who, x, e, o], i) => {
+      seen.add(who); let n = g.querySelector(`.ch[data-who="${who}"]`); const tmp = document.createElementNS(SVGNS, 'svg');
+      tmp.innerHTML = COMIC.charG(who, x, e, o, P, i); const fresh = tmp.firstElementChild;
+      if (!n) { fresh.classList.add('enter'); fresh.dataset.e = e || ''; g.appendChild(fresh); return; }
+      n.classList.remove('leave'); n.style.transform = fresh.style.transform;
+      if ((n.dataset.e || '') !== (e || '')) { n.replaceChild(fresh.firstElementChild, n.firstElementChild); n.dataset.e = e || ''; }
+    });
+    g.querySelectorAll('.ch').forEach(n => { if (!seen.has(n.dataset.who) && !n.classList.contains('leave')) { n.classList.add('leave'); setTimeout(() => n.remove(), 600); } });
+  }
   function art(b) {
     const box = el.querySelector('.cart');
     if (b.scene === null) { st.scene = null; } else if (b.scene) st.scene = b.scene;
-    const sc = st.scene; el.classList.toggle('art', !!sc);
-    if (!sc || !window.COMIC) { box.innerHTML = ''; st.sKey = ''; return; }
+    const sc0 = st.scene; el.classList.toggle('art', !!sc0);
+    if (!sc0 || !window.COMIC) { box.innerHTML = ''; st.sKey = st.bKey = ''; return; }
     const W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight, kc = Math.max(W / 400, H / 240);
-    const port = W / H < 1.2, k = port ? Math.min(kc, W / 230) : kc, sw = 400 * k, sh = 240 * k;
+    const port = W / H < 1.2, k = port ? Math.min(kc, W / 230) : kc, sw = 400 * k, sh = 240 * k, sc = fit(sc0, port);
     const sp = (sc.chars || []).find(q => q[0] === b.who), fx = sc.fx_x != null ? sc.fx_x : sp ? sp[1] : 200;
     const left = Math.max(W - sw, Math.min(0, W / 2 - fx * k)), top = port ? Math.max(0, (H - sh) / 2 - H * .07) : (H - sh) / 2;
     box.style.setProperty('--bgk', kc / k * 1.25);
-    const key = JSON.stringify(sc);
-    if (key !== st.sKey) {
-      st.sKey = key; const L = document.createElement('div'); L.className = 'cl'; const svg = COMIC.panelSVG(sc); L.innerHTML = (port ? `<div class="clbg">${svg}</div>` : '') + svg;
+    const key = JSON.stringify(sc), bKey = JSON.stringify(Object.assign({}, sc, { chars: null }));
+    let L = box.lastElementChild;
+    if (bKey !== st.bKey || !L) {
+      st.bKey = bKey; L = document.createElement('div'); L.className = 'cl'; const svg = COMIC.panelSVG(sc); L.innerHTML = (port ? `<div class="clbg">${COMIC.panelSVG(Object.assign({}, sc, { chars: [] }))}</div>` : '') + svg;
+      L.querySelectorAll(':scope > svg .ch').forEach(n => { n.classList.add('enter'); n.dataset.e = ((sc.chars || []).find(q => q[0] === n.dataset.who) || [])[2] || ''; });
       L.style.cssText = `width:${sw}px;height:${sh}px;transform:translate(${left}px,${top}px)`; box.appendChild(L);
       requestAnimationFrame(() => L.classList.add('in'));
       const old = [...box.children].slice(0, -1); setTimeout(() => old.forEach(o => o.remove()), 900);
-    } else { const L = box.lastElementChild; if (L) L.style.transform = `translate(${left}px,${top}px)`; }
+    } else {
+      if (key !== st.sKey) syncChars(L.querySelector(':scope > svg'), sc);
+      L.style.transform = `translate(${left}px,${top}px)`;
+    }
+    st.sKey = key;
+    const inScene = !!sp;
+    L.querySelectorAll(':scope > svg .ch').forEach(n => { const me = n.dataset.who === b.who; n.classList.toggle('spk', me); n.classList.toggle('dim', inScene && !me); });
   }
   function show() {
     const b = st.beats[st.i], c = CAST[b.who] || CAST.sys;
@@ -70,17 +98,24 @@
     if (b.cam && st.opts.cam) st.opts.cam(b.cam);
     if (b.do) try { b.do(); } catch (e) { }
     el.style.setProperty('--ck', c.col);
-    el.querySelector('.cpt').innerHTML = b.who ? portrait(b.who) : '';
+    const ex = ((st.scene && st.scene.chars) || []).find(q => q[0] === b.who);
+    el.querySelector('.cpt').innerHTML = b.who ? portrait(b.who, ex ? ex[2] : b.expr) : '';
+    const n = st.beats.length; el.querySelector('.cpips').innerHTML = n > 1 ? Array.from({ length: Math.min(n, 16) }, (_, j) => `<i class="${j < Math.round((st.i + 1) / n * Math.min(n, 16)) ? 'on' : ''}"></i>`).join('') : '';
     el.querySelector('.csub').classList.toggle('nar', !b.who);
     el.querySelector('.cwho').innerHTML = b.who ? `${esc(c.name)}<small>${esc(c.role)}</small>` : '';
     const sh = el.querySelector('.cshow');
-    if (b.show) { sh.hidden = false; sh.style.setProperty('--sk', (CAST[b.show.who] || c).col); sh.classList.toggle('noimg', !b.show.img); sh.innerHTML = `${b.show.img ? `<div class="shimg"><img src="${b.show.img}" alt=""><i class="shscan"></i></div>` : ''}<div class="shtx"><small>${esc(b.show.kicker || '')}</small><b>${esc(b.show.title || '')}</b>${(b.show.rows || []).map(([k, v, t]) => `<span class="${t || ''}"><em>${esc(k)}</em>${esc(v)}</span>`).join('')}</div>`; }
-    else if (!b.keepShow) { sh.hidden = true; sh.innerHTML = ''; }
+    if (b.show) { sh.hidden = false; sh.style.setProperty('--sk', (CAST[b.show.who] || c).col); sh.classList.toggle('noimg', !b.show.img); sh.classList.toggle('vs', !!b.show.vs); sh.classList.remove('in'); sh.innerHTML = showCard(b.show); requestAnimationFrame(() => sh.classList.add('in')); }
+    else if (!b.keepShow) { sh.hidden = true; sh.innerHTML = ''; sh.classList.remove('in'); }
     const fx = el.querySelector('.cfx'); fx.className = 'cfx ' + (b.fx || st.opts.fx || '');
     el.querySelector('.cch').innerHTML = b.choice ? b.choice.map(([l, v]) => `<button data-cc="${esc(v)}">${esc(l)}</button>`).join('') : '';
     el.querySelector('.ctap').hidden = !!b.choice;
     type(el.querySelector('.cline'), b.line || '');
     if (window.SFX) try { SFX.play('tick'); } catch (e) { }
+  }
+  const row = ([k, v, t]) => { const m = /^(\d+(?:\.\d+)?)%$/.exec(String(v)); return `<span class="${t || ''}"><em>${esc(k)}</em>${esc(v)}${m ? `<i class="shm" style="--v:${Math.min(100, +m[1])}%"></i>` : ''}</span>`; };
+  function showCard(o) {
+    const one = (q, cls) => `<div class="shc ${cls || ''}" style="--sk:${(CAST[q.who] || CAST.sys).col}">${q.img ? `<div class="shimg"><img src="${q.img}" alt=""><i class="shscan"></i><i class="shbase"></i></div>` : ''}<div class="shtx"><small>${esc(q.kicker || '')}</small><b>${esc(q.title || '')}</b>${(q.rows || []).map(row).join('')}</div></div>`;
+    return o.vs ? `<div class="shvs">${one(o, 'a')}<em class="vsx">VS</em>${one(o.vs, 'b')}</div>` : one(o);
   }
   function next() { if (!st) return; st.i++; if (st.i >= st.beats.length) end(false); else show(); }
   function end(skipped) {
@@ -100,7 +135,7 @@
   function call(who, lines, onEnd) {
     if (!cl) { cl = document.createElement('div'); cl.id = 'hcall'; cl.hidden = true; document.body.appendChild(cl); }
     const c = CAST[who] || CAST.sys; let i = 0;
-    const draw = () => { cl.style.setProperty('--ck', c.col); cl.innerHTML = `<div class="hpt">${portrait(who)}<i class="hrec">● LIVE</i></div><div class="htx"><b>${esc(c.name)}<small>${esc(c.role)}</small></b><p>${esc(lines[i])}</p><span>${i + 1}/${lines.length} · tap</span></div>`; };
+    const draw = () => { cl.style.setProperty('--ck', c.col); cl.innerHTML = `<div class="hpt">${portrait(who)}<i class="hrec">● LIVE</i></div><div class="htx"><b>${esc(c.name)}<small>${esc(c.role)}</small></b><p>${esc(lines[i])}</p><span>${i + 1}/${lines.length} · tap</span></div>`; cl.classList.add('talk'); clearTimeout(cl._t); cl._t = setTimeout(() => cl.classList.remove('talk'), Math.min(2600, 400 + lines[i].length * 28)); };
     const adv = () => { clearTimeout(clT); i++; if (i >= lines.length) { cl.classList.remove('on'); setTimeout(() => { cl.hidden = true; }, 350); cl.onclick = null; if (onEnd) onEnd(); return; } draw(); clT = setTimeout(adv, 6500); };
     draw(); cl.hidden = false; requestAnimationFrame(() => cl.classList.add('on')); cl.onclick = adv; clearTimeout(clT); clT = setTimeout(adv, 6500);
     if (window.SFX) try { SFX.play('open'); } catch (e) { }
