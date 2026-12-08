@@ -86,11 +86,15 @@
 
   /* ---------- painted leaf textures (albedo + bump), shared by every leaf of a kind/colour ---------- */
   const texCache = new Map();
+  // phones have far less GPU memory: smaller leaf textures and a smaller cache
+  const LOWMEM = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || (navigator.deviceMemory || 8) <= 4 || Math.min(screen.width, screen.height) < 600;
+  const TEX_MAX = LOWMEM ? 36 : 90;
   function leafTex(k, col, frac, sig, burn, gloss) {
-    const key = [HI ? 'H' : 'L', k, col.map(v => v | 0).join(','), frac.toFixed(2), sig, Math.round(burn * 8)].join('|');
+    // coarse key: tiny colour shifts from day to day reuse the same texture instead of making a new one (each is several MB of GPU memory)
+    const key = [HI ? 'H' : 'L', k, col.map(v => Math.round(v / 14) * 14).join(','), (Math.round(frac * 10) / 10).toFixed(1), sig, Math.round(burn * 4)].join('|');
     let t = texCache.get(key);
     if (t) { t.used = performance.now(); return t; }
-    const S = SHAPES[k], Hh = HI ? 1024 : 512, Ww = Math.max(48, Math.round(Hh * S.a * 2.25 / 8) * 8), sc = Hh / 512;
+    const S = SHAPES[k], Hh = HI ? (LOWMEM ? 512 : 1024) : (LOWMEM ? 256 : 512), Ww = Math.max(48, Math.round(Hh * S.a * 2.25 / 8) * 8), sc = Hh / 512;
     const cv = document.createElement('canvas'); cv.width = Ww; cv.height = Hh;
     const bv = document.createElement('canvas'); bv.width = Ww; bv.height = Hh;
     const g = cv.getContext('2d'), b = bv.getContext('2d');
@@ -160,8 +164,8 @@
     const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map, alphaTest: 0.45, side: T.DoubleSide });
     t = { key, mat, depth, aspect: S.a * 2.25, used: performance.now() };
     texCache.set(key, t);
-    if (texCache.size > 140) { // drop the least recently used
-      const old = [...texCache.values()].sort((x, y) => x.used - y.used).slice(0, 30);
+    if (texCache.size > TEX_MAX) { // drop the least recently used
+      const old = [...texCache.values()].sort((x, y) => x.used - y.used).slice(0, Math.ceil(TEX_MAX / 4));
       for (const o of old) { o.mat.map.dispose(); o.mat.bumpMap.dispose(); o.mat.dispose(); o.depth.dispose(); texCache.delete(o.key); }
     }
     return t;
@@ -1448,6 +1452,7 @@
     return grp;
   }
   function inspectOpen(host, p, S, onPick) {
+    if (IR && IR.getContext().isContextLost()) { try { IR.dispose(); } catch (e) { } IR = null; }
     if (!IR) {
       try { IR = new T.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { return false; }
       setupRenderer(IR); IR.setClearColor(0x0b0d0f, 1);
@@ -1590,11 +1595,21 @@
     const pm = new T.PMREMGenerator(RR); envRT = pm.fromScene(es, 0.03); pm.dispose();
     return envRT.texture;
   }
-  function roomInit() {
-    RR = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+  // the shared room/garden/kitchen renderer; rebuilt from scratch if the phone drops the graphics context and never gives it back
+  function rrRefresh() { try { const t = makeEnv(); if (rscene) rscene.environment = t; if (lscene) lscene.environment = t; if (gscene) gscene.environment = t; } catch (e) { } roomKeyS = ''; roomKeyD = ''; gKeyS = ''; gKeyD = ''; lKey = ''; rDims = ''; gDims = ''; lDims = ''; rNeed = gNeed = lNeed = true; }
+  let rLostT = 0;
+  function makeRR() {
+    const R0 = RR;
+    RR = new T.WebGLRenderer({ antialias: !LOWMEM, alpha: false, preserveDrawingBuffer: true });
     setupRenderer(RR); RR.setClearColor(0x050606, 1); RR.toneMappingExposure = 1.0; RR.shadowMap.autoUpdate = true;
-    RR.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); rLost = true; }, false);
-    RR.domElement.addEventListener('webglcontextrestored', () => { rLost = false; try { const t = makeEnv(); if (rscene) rscene.environment = t; if (lscene) lscene.environment = t; if (gscene) gscene.environment = t; } catch (e) { } roomKeyS = ''; roomKeyD = ''; gKeyS = ''; gKeyD = ''; lKey = ''; rDims = ''; gDims = ''; lDims = ''; rNeed = gNeed = lNeed = true; }, false);
+    if (LOWMEM) RR.shadowMap.type = T.PCFShadowMap;
+    const me = RR;
+    RR.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (RR !== me) return; rLost = true; clearTimeout(rLostT); rLostT = setTimeout(() => { if (rLost && RR === me) { rLost = false; try { makeRR(); rrRefresh(); } catch (er) { rLost = true; } } }, 2500); }, false);
+    RR.domElement.addEventListener('webglcontextrestored', () => { if (RR !== me) return; clearTimeout(rLostT); rLost = false; rrRefresh(); }, false);
+    if (R0) { try { R0.dispose(); } catch (e) { } }
+  }
+  function roomInit() {
+    makeRR();
     rscene = new T.Scene(); rscene.environment = makeEnv();
     rcam = new T.PerspectiveCamera(36, 1, 2, 4000);
     const mt = mylarTextures();
@@ -2817,6 +2832,7 @@
   };
   function vclear() { if (!vscene) return; while (vscene.children.length) { const o = vscene.children.pop(); o.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) { const ms = Array.isArray(m.material) ? m.material : [m.material]; ms.forEach(q => { if (q.map) q.map.dispose(); if (q.emissiveMap) q.emissiveMap.dispose(); q.dispose(); }); } if (m.isLight && m.shadow && m.shadow.map) m.shadow.map.dispose(); }); } vscene.background = null; vscene.fog = null; }
   function visitOpen(host, spec) {
+    if (VR && VR.getContext().isContextLost()) { try { VR.dispose(); } catch (e) { } VR = null; }
     if (!VR) {
       try { VR = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }); } catch (e) { return false; }
       setupRenderer(VR); VR.setClearColor(0x000000, 1); VR.toneMappingExposure = 1.0;
@@ -2885,5 +2901,7 @@
   }
   function visitClose() { cancelAnimationFrame(vraf); vst = null; if (VR && VR.domElement.parentNode) VR.domElement.parentNode.removeChild(VR.domElement); if (VR) { try { VR.setSize(1, 1, false); VR.renderLists.dispose(); } catch (e) { } } vclear(); }
 
-  window.PLANT3D = { ok: true, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
+  const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
+  window.PLANT3D = { ok: true, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
