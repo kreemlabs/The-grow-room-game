@@ -89,7 +89,7 @@ window.PLANTS = [
       fruit:    { temp: [18, 24, 30], night: 17, rh: [60, 75], vpd: [0.7, 1.1], ppfd: [400, 700, 1100], ec: [2.2, 3.5], npk: { n: 0.8, p: 0.7, k: 2.0, ca: 1.5 } }
     },
     ph: { soil: [6.2, 6.8], coco: [5.8, 6.3], hydro: [5.6, 6.2] },
-    growth: { lue: 0.5, isat: 950, sla: 0.036, heightA: 12, heightB: 0.4, stretch: 1.0, internodeHours: 70, maxNodes: 30 },
+    growth: { lue: 0.5, isat: 950, sla: 0.036, heightA: 18, heightB: 0.4, stretch: 1.0, internodeHours: 70, maxNodes: 30 },
     yield: { part: 'fruit', label: 'Ripe tomatoes', hi: 0.55, unit: 'g fresh', fresh: 14, price: 0.012 },
     risks: { botrytis: 0.6, mildew: 0.4, tipburn: 0, ber: 1.0 },
     training: ['sucker', 'top', 'pollinate', 'defoliate', 'stake'],
@@ -117,7 +117,7 @@ window.PLANTS = [
       fruit:    { temp: [20, 26, 30], night: 18, rh: [55, 70], vpd: [0.8, 1.2], ppfd: [400, 700, 1100], ec: [1.8, 2.8], npk: { n: 0.8, p: 0.8, k: 1.8, ca: 1.2 } }
     },
     ph: { soil: [6.0, 6.8], coco: [5.8, 6.3], hydro: [5.8, 6.3] },
-    growth: { lue: 0.45, isat: 900, sla: 0.032, heightA: 8.5, heightB: 0.38, stretch: 1.0, internodeHours: 80, maxNodes: 24 },
+    growth: { lue: 0.45, isat: 900, sla: 0.032, heightA: 12.5, heightB: 0.38, stretch: 1.0, internodeHours: 80, maxNodes: 24 },
     yield: { part: 'fruit', label: 'Ripe chilies', hi: 0.45, unit: 'g fresh', fresh: 9, price: 0.03 },
     risks: { botrytis: 0.4, mildew: 0.5, tipburn: 0, ber: 0.6 },
     training: ['top', 'pollinate'],
@@ -143,7 +143,7 @@ window.PLANTS = [
       flower:   { temp: [18, 25, 30], night: 19, rh: [50, 65], vpd: [0.8, 1.2], ppfd: [200, 400, 800], ec: [1.0, 1.6], npk: { n: 1.0, p: 0.8, k: 1.2, ca: 0.8 } }
     },
     ph: { soil: [6.0, 7.0], coco: [5.8, 6.3], hydro: [5.5, 6.5] },
-    growth: { lue: 0.5, isat: 600, sla: 0.045, heightA: 6.5, heightB: 0.42, stretch: 1.2, internodeHours: 72, maxNodes: 16 },
+    growth: { lue: 0.5, isat: 600, sla: 0.045, heightA: 8.5, heightB: 0.42, stretch: 1.2, internodeHours: 72, maxNodes: 16 },
     yield: { part: 'leaf', label: 'Fresh basil', hi: 0.5, unit: 'g fresh', fresh: 10, price: 0.04 },
     risks: { botrytis: 0.3, mildew: 1.0, tipburn: 0, ber: 0 },
     training: ['pinch', 'deflower'],

@@ -164,5 +164,5 @@
     return fresh;
   }
 
-  window.ORDERS = { backOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
+  window.ORDERS = { makeFavour, backOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
 })();

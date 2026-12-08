@@ -1557,6 +1557,29 @@ html body .srow{padding:9px 10px;margin:6px 0;border:1px solid rgba(255,255,255,
 .frr{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid color-mix(in srgb,var(--ck) 30%,transparent);background:color-mix(in srgb,var(--ck) 5%,transparent)}
 .frr .vpt{width:36px;height:36px;flex:0 0 36px;overflow:hidden;border:1px solid var(--ck)}.frr .vpt svg{width:100%;height:100%}
 .frr b{display:block;font-size:13px}.frr small{font-size:10.5px;color:#7fa3b3}
+.obj .evx{text-decoration:none;font:600 11px 'Chakra Petch',sans-serif!important;letter-spacing:.06em;color:#ffc23d;white-space:nowrap;padding-left:8px;border-left:1px solid rgba(255,194,61,.35)}
+.evbox{margin:10px 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ck) 45%,transparent);border-left:3px solid var(--ck);background:linear-gradient(90deg,color-mix(in srgb,var(--ck) 12%,transparent),transparent)}
+.evbox small{display:block;font:10px 'Share Tech Mono',monospace;letter-spacing:.2em;color:var(--ck)}.evbox b{display:block;font:700 16px 'Chakra Petch',sans-serif;margin:3px 0}.evbox span{font-size:12.5px;color:#cfe}
+.frr small.ng{display:block;color:var(--ck);opacity:.85}
+.ocard .ofr{flex:0 0 38px;width:38px;height:38px;overflow:hidden;border:1px solid var(--ck);margin-right:8px}.ocard .ofr svg{width:100%;height:100%}
+.ocard.favour .ohd{align-items:center}
+/* photo mode */
+body.photo-on .bar,body.photo-on #slots,body.photo-on .slotbtn,body.photo-on .labtags,body.photo-on .hud,body.photo-on .dock,body.photo-on .tabs,body.photo-on .panel,body.photo-on .strip,body.photo-on .camnav,body.photo-on .reticle,body.photo-on .obj,body.photo-on .coach,body.photo-on #qbar,body.photo-on .toast,body.photo-on #areaal,body.photo-on #hcall,body.photo-on .hudfx{opacity:0!important;pointer-events:none!important;transition:opacity .3s}
+#photo{position:fixed;inset:0;z-index:180;pointer-events:none}
+#photo[hidden]{display:none}
+#photo .pbar{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center;pointer-events:auto;padding:8px 10px;background:rgba(0,10,15,.72);border:1px solid rgba(63,243,255,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+#photo .pbar button{white-space:nowrap;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#cfe;background:transparent;border:1px solid rgba(63,243,255,.3);padding:8px 10px;cursor:pointer}
+#photo .pbar button.on{border-color:#3ff3ff;color:#3ff3ff;box-shadow:inset 0 0 12px rgba(63,243,255,.25)}
+#photo .pshut{width:58px;height:58px;border-radius:50%!important;border:3px solid #eaffff!important;background:radial-gradient(#eaffff 52%,transparent 54%)!important;padding:0!important}
+#photo .pshut:active{transform:scale(.92)}
+#photo .pclose{white-space:nowrap;width:auto!important;min-width:90px;max-width:none!important;overflow:visible;text-align:center;position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top,0px));pointer-events:auto;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.12em;color:#cfe;background:rgba(0,10,15,.7);border:1px solid rgba(63,243,255,.35);padding:8px 12px;cursor:pointer}
+#photo .phint{position:absolute;left:14px;top:calc(22px + env(safe-area-inset-top,0px));max-width:calc(100% - 130px);white-space:normal!important;font:10px 'Share Tech Mono',monospace;letter-spacing:.18em;color:rgba(207,238,255,.75);text-transform:uppercase;white-space:nowrap}
+#photo .pflash{position:absolute;inset:0;background:#fff;opacity:0}
+#photo .pflash.go{animation:pflash .5s ease-out}@keyframes pflash{0%{opacity:.85}100%{opacity:0}}
+#photo .pprev{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(86vw,720px);pointer-events:auto;background:rgba(0,10,15,.92);border:1px solid #3ff3ff;padding:10px;display:flex;flex-direction:column;gap:8px}
+#photo .pprev img{max-width:100%;max-height:62vh;display:block}
+#photo .pprev div{display:flex;gap:8px}#photo .pprev button,#photo .pprev a{flex:1;text-align:center;font:600 13px 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:10px;border:1px solid #3ff3ff;color:#eaffff;background:rgba(63,243,255,.1);text-decoration:none;cursor:pointer}
+#scene.f-warm{filter:sepia(.25) saturate(1.25) contrast(1.05)}#scene.f-cool{filter:hue-rotate(-12deg) saturate(1.1) brightness(1.04)}#scene.f-noir{filter:grayscale(1) contrast(1.25)}#scene.f-vivid{filter:saturate(1.6) contrast(1.1)}
 </style>
 </head>
 <body>
@@ -1576,6 +1599,7 @@ html body .srow{padding:9px 10px;margin:6px 0;border:1px solid rgba(255,255,255,
         <div class="chip clockc"><i id="pilot"></i><span class="clock" id="clock">Day 1 · 06:00</span></div>
         <div class="chip money" id="money">$0</div>
         <button class="chip lvlc" id="lvl" data-gotonotes="1" aria-label="Grower level"></button>
+        <button class="chip setc" id="photobtn" aria-label="Photo mode" title="Photo mode"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
         <button class="chip setc" id="setbtn" aria-label="Settings" title="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg></button>
       </div>
       <div class="speed" id="speed">
