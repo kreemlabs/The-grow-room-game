@@ -3087,7 +3087,7 @@
       const sun = new T.DirectionalLight(col3([255, 186, 120]), 2.6); sun.position.set(-500, 260, -700); vshadow(sun, 420, 2048); g.add(sun, sun.target);
       g.add(new T.HemisphereLight(col3([150, 170, 230]), col3([120, 90, 70]), 0.55));
       const door = new T.PointLight(col3([255, 200, 140]), 0.6, 900, 1.5); door.position.set(-60, 160, 320); g.add(door);
-      return { base: 0, pot: 'clay', extras: [[-150, 34, -125, 0.42], [-60, 34, -125, 0.38], [40, 34, -125, 0.45], [-170, 0, 30, 0.7, 'clay'], [150, 0, -60, 0.62, 'clay']], wind: 1.5,
+      return { base: 0, pot: 'clay', extras: [[-150, 34, -125, Math.min(1, 40 / Math.max(18, top))], [-60, 34, -125, Math.min(.95, 36 / Math.max(18, top))], [40, 34, -125, Math.min(1, 42 / Math.max(18, top))], [-170, 0, 30, Math.max(.7, Math.min(1.3, 70 / Math.max(18, top))), 'clay'], [150, 0, -60, Math.max(.62, Math.min(1.2, 62 / Math.max(18, top))), 'clay']], wind: 1.5,
         wide: [V(-200, 175, 360), V(0, 70, -80), V(130, 150, 320), V(0, 80, -50)], motes: [255, 210, 160], label: 'Balcony · 14th floor' };
     },
     shelf(g, top) { // Priya: a spare room full of chilies on wire shelving
@@ -3099,7 +3099,7 @@
       const shelfY = [12, 72, 132, 184]; const ex = [];
       shelfY.forEach((y, i) => { box(122, 1.5, 46, chrome, rx, y, rz, g); for (let k = -5; k <= 5; k++) box(0.5, 2, 46, chrome, rx + k * 11, y + 1, rz, g);
         if (i < 3) { const ly = shelfY[i + 1] - 2; box(110, 1.2, 5, vmat([30, 30, 30], 0.4, 0, [255, 214, 236], 2.2), rx, ly, rz, g); const pl = new T.PointLight(col3([255, 220, 240]), 0.45, 120, 2); pl.position.set(rx, ly - 6, rz + 10); g.add(pl);
-          for (let k = -1; k <= 1; k++) ex.push([rx + k * 38, y + 1, rz, 0.3 + Math.random() * 0.06]); } });
+          for (let k = -1; k <= 1; k++) ex.push([rx + k * 38, y + 1, rz, Math.min(1.1, 46 / Math.max(18, top)) * (0.9 + Math.random() * 0.2)]); } });
       const bc = [[200, 30, 20], [240, 110, 20], [60, 120, 40], [150, 20, 30], [250, 170, 30]]; for (let k = 0; k < 9; k++) { const c = bc[k % 5]; cyl(2.6, 2.6, 13, vmat(c, 0.15, 0.1), rx - 50 + k * 12, 191, rz + (k % 2 ? 6 : -4), g, 12); cyl(1.4, 1.4, 4, vmat([20, 20, 20], 0.5), rx - 50 + k * 12, 199.5, rz + (k % 2 ? 6 : -4), g, 8); }
       // bar light over the main plant
       const fy = Math.min(250, top + 45); box(90, 2.5, 34, vmat([150, 154, 158], 0.3, 0.85), 0, fy, 0, g); box(86, 0.5, 30, vmat([240, 230, 230], 0.4, 0, [255, 236, 245], 2.4), 0, fy - 1.4, 0, g);
