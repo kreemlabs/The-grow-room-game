@@ -332,11 +332,14 @@
     if (p.train.scrog) coef *= 0.5;
     if (S.lifecycle === 'head') coef *= p.stage === 'bolt' ? 1 : 0.35;
     if (p.ph && p.ph.mut && p.ph.mut.length && window.PHENO) coef *= PHENO.mulOf(p, 'height');
+    const gSize = window.PHENO && p.ph ? PHENO.hidden(p, S).size || 1 : 1;
+    if (p.stage !== 'flower') coef *= gSize;
+    if (p.stage === 'veg' && p.ph && p.ph.lean) coef *= p.ph.lean === 's' ? 1.2 : p.ph.lean === 'i' ? 0.84 : 1; // sativas shoot up, indicas stay squat
     p.height += dBase * coef;
     if (p.hLeft > 0) { const dh = Math.min(p.hLeft, p.hRate * fT * fH); p.height += dh; p.hLeft -= dh; } // a new sprout stretches up over its first week
     if (p.stage !== 'flower' || S.lifecycle === 'fruiting') {
       p.nodeProg += fT * fH * clamp(ppfd / env.ppfd[0], 0, 1) * (on ? 1 : 0) / gr.internodeHours * 1.4;
-      p.nodes = Math.min(gr.maxNodes, Math.floor(p.nodeProg));
+      p.nodes = Math.min(Math.round(gr.maxNodes * gSize), Math.floor(p.nodeProg));
     }
 
     // water and nutrient uptake

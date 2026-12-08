@@ -34,7 +34,7 @@
     const keeper = a.w > 1 && r(8) < 0.2; // a standout plant
     return {
       name: `${a.name} pheno`, aroma: [a, b], lean: lean.k, leanTxt: lean.name, colour, density: dens.k, densTxt: dens.name,
-      leafW: lean.k === 'i' ? 1.2 : lean.k === 's' ? 0.75 : 1, stretch: lean.k === 's' ? 1.15 : lean.k === 'i' ? 0.88 : 1,
+      leafW: lean.k === 'i' ? 1.2 : lean.k === 's' ? 0.75 : 1, stretch: lean.k === 's' ? 1.35 : lean.k === 'i' ? 0.75 : 1,
       yieldMul: (dens.k === 'dense' ? 1.04 : dens.k === 'airy' ? 0.94 : 1) * (keeper ? 1.08 : 1) * (0.94 + r(9) * 0.1), keeper,
       traits: [`Aroma: ${a.note}, with a background of ${b.note}`, `Structure: ${lean.name}`, `Buds: ${dens.name}`].concat(keeper ? ['A standout "keeper": vigorous, heavy and loud'] : [])
     };
@@ -145,21 +145,23 @@
   };
   const PISTIL = { orange: [214, 104, 34], rust: [168, 64, 30], pink: [226, 118, 150], cream: [236, 214, 170], amber: [200, 130, 52], red: [196, 38, 34], magenta: [196, 44, 130], purple: [128, 56, 168], white: [246, 242, 232] };
   const BUDCOL = { green: 'deep green', lime: 'bright lime green, turning gold late', frosty: 'pale, frost-white', purple: 'purple: calyxes and sugar leaves turn violet as it ripens (deeper with cool nights)', black: 'near-black: deep purple calyxes that go almost black in the last weeks', red: 'ruby red: calyxes blush red-pink as it ripens', ghost: 'ghostly pale cream-green, almost white' };
-  const LEAFT = { std: null, dark: 'dark blue-green leaves', lime: 'pale lime leaves', blue: 'blue-tinged leaves', purple: 'fan leaves turn purple late in flower', black: 'very dark leaves that turn purple-black late', redstem: 'red-purple stems and leaf stalks' };
+  const LEAFT = { std: null, dark: 'dark blue-green leaves', emerald: 'rich emerald leaves', lime: 'pale lime leaves', yellow: 'golden yellow-green leaves', blue: 'blue-tinged leaves', grey: 'silvery grey-green leaves', purple: 'fan leaves turn purple late in flower', black: 'very dark leaves that turn purple-black late', red: 'leaves blush red and burgundy late in flower', redstem: 'red-purple stems and leaf stalks' };
   const SHAPES3 = { tree: 'Christmas-tree', candle: 'candelabra (strong side branches racing the top)', bush: 'bushy and even', lanky: 'lanky with long gaps between nodes', spread: 'wide and open' };
   function rollForm(p, S, drift) {
     const sd = Math.floor(p.ph.seed * 4294967295) | 0, g = k => hash(sd, k * 7 + 3);
     const amt = { none: 0.4, low: 0.6, moderate: 0.85, high: 1 }[drift] || 0.7;
     const bell = (k, a, b) => { const m = (a + b) / 2, v = ((g(k) + g(k + 50) + g(k + 90)) / 3 - 0.5) * 2; return m + v * (b - a) / 2 * amt * 1.5; };
     const canna = S.category === 'Cannabis', M = S.morph || {}, lean = p.ph.lean || 'b';
-    const shape = pick([{ k: 'tree', w: 4 }, { k: 'candle', w: lean === 's' ? 3 : 1.5 }, { k: 'bush', w: lean === 'i' ? 4 : 2 }, { k: 'lanky', w: lean === 's' ? 3 : 1 }, { k: 'spread', w: 2 }], g(1)).k;
+    const shape = pick([{ k: 'tree', w: lean === 'i' ? 2.5 : 3 }, { k: 'candle', w: lean === 's' ? 3 : 1.5 }, { k: 'bush', w: lean === 'i' ? 5 : 1.5 }, { k: 'lanky', w: lean === 's' ? 4 : lean === 'i' ? 0.3 : 1.2 }, { k: 'spread', w: lean === 'i' ? 2.5 : 2 }], g(1)).k;
     const f = {
-      shape, inter: bell(2, 0.72, 1.35) * (shape === 'lanky' ? 1.15 : shape === 'bush' ? 0.9 : 1),
-      brLen: bell(3, 0.72, 1.32), brAng: bell(4, 0.72, 1.3), skip: g(5) < 0.45 ? g(6) * 0.3 * amt : 0,
+      // sativas: long gaps between nodes, tall and airy; indicas: short, tight nodes and a fat, bushy frame; hybrids in between
+      shape, inter: bell(2, 0.62, 1.5) * (shape === 'lanky' ? 1.15 : shape === 'bush' ? 0.9 : 1) * (canna ? (lean === 's' ? 1.3 : lean === 'i' ? 0.74 : 1) : 1),
+      brLen: bell(3, 0.62, 1.45) * (canna ? (lean === 's' ? 0.92 : lean === 'i' ? 1.15 : 1) : 1), brAng: bell(4, 0.62, 1.42) * (canna && lean === 'i' ? 1.1 : 1), skip: g(5) < 0.45 ? g(6) * 0.3 * amt : 0,
       tilt: Math.abs(bell(7, -0.1, 0.1)), tiltAz: g(8) * 6.283, asym: Math.abs(bell(9, -0.35, 0.35)), asymAz: g(10) * 6.283,
-      spread: bell(11, 0.8, 1.2), pet: bell(12, 0.75, 1.3), droop: bell(13, -0.18, 0.18), size: bell(14, 0.84, 1.18),
+      spread: bell(11, 0.75, 1.3) * (canna ? (lean === 'i' ? 1.15 : lean === 's' ? 0.9 : 1) : 1), pet: bell(12, 0.75, 1.3), droop: bell(13, -0.18, 0.18), size: bell(14, 0.84, 1.18),
       leafMax: canna ? pick([{ k: 5, w: lean === 'i' ? 1.5 : 0.2 }, { k: 7, w: lean === 'i' ? 5 : 2 }, { k: 9, w: lean === 's' ? 2 : 5 }, { k: 11, w: lean === 's' ? 5 : 1 }, { k: 13, w: lean === 's' ? 2 : 0.3 }], g(15)).k : 0,
       serr: bell(16, 0.6, 1.4), twist: bell(17, -0.25, 0.25),
+      leafSz: g(18) < 0.05 ? 0.6 : g(18) > 0.95 ? 1.55 : bell(19, 0.75, 1.35), // leaf size: tiny to huge
     };
     if (canna && /^cannabis/.test(S.id) && !/hops/.test(S.id)) {
       const dens = p.ph.density || 'medium';
@@ -177,9 +179,10 @@
     }
     if (canna && !/hops/.test(S.id)) {
       const c = p.ph.colour;
-      f.leafTone = pick([{ k: 'std', w: 6 }, { k: 'dark', w: lean === 'i' ? 4 : 1.5 }, { k: 'lime', w: 1 + (c === 'lime' ? 2 : 0) }, { k: 'blue', w: 0.8 }, { k: 'purple', w: 0.6 + (c === 'purple' ? 2.5 : 0) }, { k: 'black', w: 0.2 + (c === 'black' ? 2.5 : 0) }, { k: 'redstem', w: 1 + (c === 'red' ? 1.5 : 0) }], g(60)).k;
+      f.leafTone = pick([{ k: 'std', w: 5 }, { k: 'dark', w: lean === 'i' ? 3 : 1.2 }, { k: 'emerald', w: 1.2 }, { k: 'lime', w: 1 + (c === 'lime' ? 2 : 0) }, { k: 'yellow', w: 0.5 }, { k: 'blue', w: 0.8 }, { k: 'grey', w: 0.4 }, { k: 'purple', w: 0.8 + (c === 'purple' ? 2.5 : 0) }, { k: 'black', w: 0.4 + (c === 'black' ? 2.5 : 0) }, { k: 'red', w: 0.5 + (c === 'red' ? 2 : 0) }, { k: 'redstem', w: 1 + (c === 'red' ? 1.5 : 0) }], g(60)).k;
+      f.toneK = bell(64, 0.6, 1.4); // how strongly the tone shows on this plant
       // leaflet width by type: sativa thin and long, indica broad and short, hybrids in between (a rare needle-leaf on top)
-      f.lw = g(61) < 0.04 ? 0.48 : lean === 's' ? bell(62, 0.55, 0.85) : lean === 'i' ? bell(62, 1.08, 1.45) : bell(62, 0.8, 1.15);
+      f.lw = g(61) < 0.05 ? 0.36 : g(61) > 0.96 ? 1.9 : lean === 's' ? bell(62, 0.42, 0.82) : lean === 'i' ? bell(62, 1.1, 1.7) : bell(62, 0.7, 1.25);
     }
     if (S.lifecycle === 'fruiting' && M.fruit) f.fruit = { spread: bell(40, 0.12, 0.42), irreg: clamp(bell(41, 0, 1), 0, 1), truss: bell(42, 0.75, 1.3), curl: bell(43, 0, 1), lean: bell(44, -0.4, 0.4), ripen: bell(45, 0.6, 1.4) };
     if (M.leaf === 'rosette') f.leafy = { frill: clamp(bell(50, 0.2, 1) + (/lollo|frill|oak|curl|frisee|endive|salad_bowl/i.test(S.id) ? 0.6 : 0), 0, 1.4), tight: bell(51, 0.6, 1.3), red: bell(52, 0.7, 1.3) };
@@ -332,11 +335,11 @@
     if (canna) {
       const [a, b] = ph.aroma.map(k => TERP.find(x => x.k === k)), bud = f && f.bud;
       gate(1, `Type: ${ph.lean === 's' ? 'sativa-leaning: thin, long leaflets, tall and stretchy' : ph.lean === 'i' ? 'indica-leaning: broad, short leaflets, squat frame' : 'hybrid: medium leaflets, balanced frame'}`, 'type');
-      if (f && f.leafTone) gate(1, `Leaves: ${f.lw < 0.55 ? 'needle-thin leaflets' : f.lw < 0.8 ? 'narrow leaflets' : f.lw > 1.2 ? 'broad, paddle leaflets' : 'medium leaflets'}${f.leafMax ? `, up to ${f.leafMax} fingers` : ''}${f.leafTone !== 'std' && f.leafTone !== 'purple' && f.leafTone !== 'black' ? ', ' + LEAFT[f.leafTone] : ''}`, 'leaves');
+      if (f && f.leafTone) gate(1, `Leaves: ${f.lw < 0.55 ? 'needle-thin leaflets' : f.lw < 0.8 ? 'narrow leaflets' : f.lw > 1.2 ? 'broad, paddle leaflets' : 'medium leaflets'}${f.leafMax ? `, up to ${f.leafMax} fingers` : ''}${f.leafSz > 1.25 ? ', huge fans' : f.leafSz < 0.8 ? ', small fans' : ''}${f.leafTone !== 'std' && f.leafTone !== 'purple' && f.leafTone !== 'black' && f.leafTone !== 'red' ? ', ' + LEAFT[f.leafTone] : ''}`, 'leaves');
       gate(2, `Aroma: ${a.note}, with a background of ${b.note}`, 'aroma');
       if (bud) gate(3, `Bud structure: ${bud.typeTxt}, ${bud.calyx > 1.12 ? 'big swollen calyxes' : bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${bud.l2c > 1.2 ? 'leafy (more trimming)' : bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}${bud.fox > 0.4 ? ', foxtails by nature' : ''}`, 'bud structure');
       if (bud) gate(3, `Pistils: ${bud.pistCol}`, 'pistil colour');
-      gate(4, `Bud colour: ${BUDCOL[ph.colour] || BUDCOL.green}${f && (f.leafTone === 'purple' || f.leafTone === 'black') ? '; ' + LEAFT[f.leafTone] : ''}`, 'bud colour');
+      gate(4, `Bud colour: ${BUDCOL[ph.colour] || BUDCOL.green}${f && (f.leafTone === 'purple' || f.leafTone === 'black' || f.leafTone === 'red') ? '; ' + LEAFT[f.leafTone] : ''}`, 'bud colour');
       const fr = bud ? bud.frost * [0.8, 1, 1.18, 1.36][hidden(p, S).resin == null ? 1 : hidden(p, S).resin] : 0;
       if (bud) gate(4, `Frost: ${fr > 1.75 ? 'diamond-level, buds look sugared' : fr > 1.3 ? 'heavy white frost' : fr > 0.9 ? 'good frost' : 'light frost'}`, 'frost');
       gate(2, `Buds: ${ph.densTxt}`, 'density');
@@ -364,10 +367,12 @@
      terpene loudness (flower crops), potency (cannabis). Rolled from the plant's own seed, so old saves get them too. */
   const AMP = { none: 0, low: 0.35, moderate: 0.65, high: 1 };
   function hidden(p, S) {
-    const ph = ensure(p, S); if (ph.hid) return ph.hid;
+    const ph = ensure(p, S); if (ph.hid && ph.hid.size != null) return ph.hid;
     const pr = profile(S), canna = !!pr.canna, a = canna ? 1 : AMP[pr.drift] || 0;
     const r = k => hash(Math.floor((p.seed || 0.5) * 4294967295) | 0, 900 + k * 13);
-    const vig = +(1 + (r(1) - 0.5) * 0.26 * a).toFixed(3);
+    const R0 = ph.rare && rareOf(ph.rare), big = R0 && (R0.k === 'champion' || R0.k === 'monster');
+    const vig = +((1 + (r(1) - 0.5) * 0.6 * a) * (big ? 1.12 : 1)).toFixed(3); // growth speed: some sisters race ahead, some crawl
+    const size = +((1 + (r(8) - 0.5) * 0.7 * a) * (big ? 1.15 : 1) * (S.category === 'Cannabis' && r(9) < 0.06 ? 1.3 : 1)).toFixed(3); // how big it wants to get (height and node count)
     const root = +(1 + (r(2) - 0.5) * 0.7 * Math.max(a, 0.4)).toFixed(3);
     const mould = +(1 + (r(3) - 0.5) * 0.9 * Math.max(a, 0.3)).toFixed(3);
     const flower = S.yield && S.yield.part === 'flower';
@@ -379,7 +384,7 @@
       terp = Math.max(fx.terp || 0, r(5) < 0.25 ? 0 : r(5) < 0.75 ? 1 : 2);
       if (canna && S.traits && S.traits.thc != null) { const m = (0.88 + resin * 0.05 + (r(6) - 0.5) * 0.08) * (fx.pot || 1); pot = { thc: +(S.traits.thc * m).toFixed(1), cbd: S.traits.cbd != null ? +(S.traits.cbd * (0.9 + r(7) * 0.2)).toFixed(1) : null }; }
     }
-    return (ph.hid = { vig, root, mould, resin, terp, pot, qMul: resin == null ? 1 : [0.95, 1, 1.04, 1.08][resin] * (terp == null ? 1 : [0.98, 1, 1.03][terp]) });
+    return (ph.hid = { vig, size, root, mould, resin, terp, pot, qMul: resin == null ? 1 : [0.95, 1, 1.04, 1.08][resin] * (terp == null ? 1 : [0.98, 1, 1.03][terp]) });
   }
   const RESIN = ['Light resin: thin frost, sugar leaves stay green', 'Average resin', 'Heavy resin: frosted sugar leaves, sticky to the touch', 'Greasy resin: buds look wet with trichomes, scissors gum up fast'];
   const TERPW = ['Mild nose: quiet, easy to keep discreet', 'Typical nose', 'Loud nose: fills the room, needs a good carbon filter'];
@@ -390,6 +395,7 @@
     const lvl = (v, lo, hi, a, b, c) => v < lo ? a : v > hi ? c : b;
     if (pr.drift !== 'none' || pr.canna) {
       out.push({ k: 'Vigour', v: lvl(h.vig, 0.96, 1.04, 'slower than its siblings', 'average growth rate', 'fast grower, outpaces its siblings'), seen: !early, when: 'shows from the first true leaves', tone: h.vig > 1.04 ? 'good' : h.vig < 0.96 ? 'warn' : '' });
+      out.push({ k: 'Size', v: lvl(h.size, 0.88, 1.12, 'compact: stays small and tight', 'average size', h.size > 1.3 ? 'giant: keeps stacking nodes and gets huge' : 'big: grows tall with lots of nodes'), seen: rv >= 1 && p.ageH > 24 * 21, when: 'shows after a few weeks of veg', tone: h.size > 1.12 ? 'good' : '' });
       out.push({ k: 'Roots', v: lvl(h.root, 0.88, 1.12, 'sensitive roots: potting up sets it back longer', 'average roots', 'strong roots: shrugs off potting up'), seen: !!p.potUps, when: 'shows when you pot it up', tone: h.root > 1.12 ? 'good' : h.root < 0.88 ? 'warn' : '' });
       out.push({ k: 'Mould resistance', v: lvl(h.mould, 0.9, 1.1, 'tough: resists bud rot and mildew', 'average', 'prone to mould: keep humidity low late in flower'), seen: late || (p.mold || 0) > 0.5, when: 'shows late in flower or in a humid spell', tone: h.mould < 0.9 ? 'good' : h.mould > 1.1 ? 'warn' : '' });
     }
