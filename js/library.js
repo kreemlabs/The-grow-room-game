@@ -513,5 +513,5 @@
     else if (p.category === 'Cannabis' && p.lifecycle === 'shortday') addT(p, ['top', 'fim', 'mainline', 'lst', 'supercrop', 'scrog', 'defoliate', 'lollipop', 'stake']);
     else if (p.category === 'Cannabis') addT(p, ['lst', 'supercrop', 'defoliate', 'stake']);
   });
-  window.PLANT_CATEGORIES = ['Cannabis', 'Peppers', 'Tomatoes', 'Fruiting veg', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Medicinal & ethnobotanical'];
+  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Medicinal & ethnobotanical', 'Cannabis'];
 })();

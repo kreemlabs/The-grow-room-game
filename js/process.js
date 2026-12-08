@@ -277,7 +277,7 @@
     const ks = new Set((G.stock || []).map(marketKey));
     for (const o of G.orders || []) { const S = window.SIM && SIM.species(o.sp); if (S) ks.add(keyOfSp(S)); }
     for (const w of [G].concat(G.garden ? [G.garden] : [])) for (const p of w.plants || []) ks.add(keyOfSp(SIM.species(p.sp)));
-    for (const k of ['tomato', 'chili', 'herb', 'greens', 'fruit', 'cannabis']) if (ks.size < 8) ks.add(k);
+    for (const k of ['tomato', 'chili', 'herb', 'greens', 'fruit', 'pepper']) if (ks.size < 8) ks.add(k);
     ks.delete('nopro'); return [...ks];
   }
   function unitValue(G, it) {
@@ -285,9 +285,11 @@
     return it.price * (0.4 + 0.9 * it.q) * fresh(G, it) * market(G, it) * seal;
   }
   function value(G, it, amt) { return unitValue(G, it) * (amt == null ? it.g : amt); }
+  // no legal buyers: street products, precursors and anything made from cannabis (hemp stays legal)
+  const backOnly = it => !!(it && (it.street || it.pre || (it.sp && window.SIM && /cannabis/i.test((SIM.species(it.sp) || {}).category || ''))));
   function sell(G, u, amt) {
     const it = (G.stock || []).find(x => x.u === u); if (!it) return 0;
-    if (it.street || it.pre) return 0; // back-room goods only move through contacts
+    if (backOnly(it)) return 0; // back-room goods (and cannabis) only move through contacts
     amt = amt == null ? it.g : Math.min(it.g, amt);
     const v = value(G, it, amt);
     { const k = marketKey(it), d = G.hour / H; G.press = G.press || {}; G.press[k] = [press(G, k, d) + v / 900, d]; } // selling a lot at once pushes the price down for a while
@@ -395,5 +397,5 @@
     G.money -= e.cost; G.spent = (G.spent || 0) + e.cost; (G.procEq = G.procEq || {})[id] = true; return true;
   }
 
-  window.PROC = { keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, tick, buyEq, owned, txt, yieldOf, rawShelf };
+  window.PROC = { backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, tick, buyEq, owned, txt, yieldOf, rawShelf };
 })();
