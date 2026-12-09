@@ -754,9 +754,9 @@
   }
 
   const cache = new Map();
-  function lookKey(p, S) { return [Math.floor(p.ageH / 4), p.stage, Math.round(p.health / 8), Math.round(p.height), JSON.stringify(p.train), p.prune, p.flopped, Math.floor((G_hour - (p.train.defolH || -9999)) / 24 / 14), p.colas, Object.keys(p.stress).join(), symSig(p, S), p.harvests].join('|'); }
+  function lookKey(p, S) { return [Math.floor(p.ageH / 4), p.stage, Math.round(p.health / 8), Math.round(p.height), JSON.stringify(p.train), p.prune, p.flopped, Math.floor((G_hour - (p.train.defolH || -9999)) / 24 / 14), p.colas, Object.keys(p.stress).join(), symSig(p, S), p.harvests, (p.sexShown ? p.sex : '') + (p.reversed ? 'r' : '') + Math.round((p.seeded || 0) * 10)].join('|'); }
   function plantSprite(p, S, s, dpr) {
-    const key = [Math.floor(p.ageH / 4), p.stage, Math.round(p.health / 8), Math.round(p.height), JSON.stringify(p.train), p.prune, p.flopped, Math.floor((G_hour - (p.train.defolH || -9999)) / 24 / 14), p.colas, Math.round(s * 100), dpr, Object.keys(p.stress).join(), symSig(p, S), p.harvests].join('|');
+    const key = [Math.floor(p.ageH / 4), p.stage, Math.round(p.health / 8), Math.round(p.height), JSON.stringify(p.train), p.prune, p.flopped, Math.floor((G_hour - (p.train.defolH || -9999)) / 24 / 14), p.colas, Math.round(s * 100), dpr, Object.keys(p.stress).join(), symSig(p, S), p.harvests, (p.sexShown ? p.sex : '') + (p.reversed ? 'r' : '') + Math.round((p.seeded || 0) * 10)].join('|');
     const c = cache.get(p.id);
     if (c && c.key === key) return c;
     const P3 = window.PLANT3D && PLANT3D.ok && !render.flat;

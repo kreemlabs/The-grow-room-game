@@ -132,14 +132,16 @@
     const k = L / p.rz.cap; p.potL = L; p.pot = null; p.tray = false;
     for (const x of ['water', 'cap', 'n', 'p', 'k', 'ca']) p.rz[x] *= k;
   }
-  function sow(MAIN, spId) {
+  function sow(MAIN, spId, seed) {
     const N = get(MAIN), slot = freeSlot(N, cap(N));
     if (slot < 0) return 'The tray is full. Transplant some starts or get a bigger tray.';
     const S = SIM.species(spId); if (!S) return 'Unknown plant';
     const before = MAIN.money;
-    const p = SIM.plant(N, spId, N.tray === 'tray24' || N.tray === 'cloner' ? 'rockwool' : 'peat', slot, 'plastic_nursery_pot_3_gal');
+    const sc = window.BREED ? BREED.seedCost(MAIN, S, seed) : S.seedCost;
+    if (before < sc + 0.5) return 'Not enough money';
+    const p = SIM.plant(N, spId, N.tray === 'tray24' || N.tray === 'cloner' ? 'rockwool' : 'peat', slot, 'plastic_nursery_pot_3_gal', seed);
     if (typeof p === 'string') return p;
-    MAIN.money = before - S.seedCost - 0.5; // seed plus one plug
+    MAIN.money = before - sc - 0.5; // seed plus one plug
     plug(p, 0.3); p.nurs = 1; N.log[0].text = `Nursery: sowed ${S.name} (cell ${slot + 1}).`;
     N.sel = p.id;
     return p;
@@ -162,6 +164,8 @@
     plug(p, 0.3); p.nurs = 1;
     // a clone carries the mother's genetics; small differences in how it grows still come from its own history
     if (parent.ph) p.ph = JSON.parse(JSON.stringify(parent.ph));
+    for (const k of ['sex', 'sexShown', 'seedType', 'reversed']) if (parent[k] != null) p[k] = parent[k]; // a cutting is the same sex as its parent
+    if (p.sex) p.sexAt = 0;
     p.mutHidden = parent.mutHidden; p.motherId = parent.id; p.gen = (parent.gen || 0) + 1;
     delete p.germ; delete p.germH; p.cut = true; p.root = 0; p.cutDays = cloneDays(S); p.stage = 'veg'; p.stageH = 0;
     p.biomass = 0.5; p.leaf = 0.3; p.height = Math.min(14, 6 + parent.height * 0.1); p.baseH = p.height; p.natH = p.height; p.nodes = 3; p.nodeProg = 3;
@@ -179,10 +183,10 @@
     const n = SIM.slots(toW), slot = want != null && want < n && !toW.plants.some(q => q.slot === want) ? want : freeSlot(toW, n); if (slot < 0) return toW.outdoor ? 'All garden spots are taken.' : 'Every tent site is taken. Harvest or remove a plant first.';
     let M = SIM.byId(EQUIPMENT.media, medium); if (!M || M.kind === 'hydro') { medium = 'coco'; M = SIM.byId(EQUIPMENT.media, medium); }
     if (!potId || !SIM.byId(EQUIPMENT.pots, potId)) potId = (EQUIPMENT.pots.find(x => /5_gal/.test(x.id)) || EQUIPMENT.pots[0]).id;
-    const before = MAIN.money, tmp = SIM.plant(toW, p.sp, medium, slot, potId);
+    const before = MAIN.money, tmp = SIM.plant(toW, p.sp, medium, slot, potId, 'reg');
     if (typeof tmp === 'string') return tmp;
     const S = SIM.species(p.sp);
-    MAIN.money = Math.min(before, MAIN.money + S.seedCost); // no new seed: pay only for the pot and mix
+    MAIN.money = Math.min(before, MAIN.money + (window.BREED ? BREED.seedCost(MAIN, S, 'reg') : S.seedCost)); // no new seed: pay only for the pot and mix
     toW.plants = toW.plants.filter(q => q !== tmp); toW.log.shift();
     for (const k of ['medium', 'mk', 'potL', 'tray', 'pot', 'rz']) p[k] = tmp[k];
     p.lastFeed = tmp.lastFeed; p.slot = slot; delete p.nurs; delete p.readyLog; delete p.damp; delete p.dampLog;

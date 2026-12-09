@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v51 = v0.51).
-  const APP_VERSION = 'v0.53';
+  const APP_VERSION = 'v0.55';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -32,7 +32,7 @@
   const SW = () => world === 'garden' && place !== 'lab' ? GW() : MAIN;
   function syncWorld() { G = world === 'garden' && (tab === 'plant' || tab === 'garden') ? GW() : MAIN; if (!G.plants.some(p => p.id === G.sel)) { const q = G.plants.find(x => x.slot === focus) || G.plants[0]; G.sel = q ? q.id : null; if (q) focus = q.slot; } }
   function setMain(g) { MAIN = G = g; world = 'room'; if (g.garden) GARDEN.link(g); }
-  let G, speed = 0.25, tab = 'plant', ptab = 'care', plantingSlot = null, pickSp = null, pickMed = 'coco', pickPot = 'fabric_pot_5_gal_19_l', acc = 0, last = performance.now(), toastT = 0;
+  let G, speed = 0.25, tab = 'plant', ptab = 'care', plantingSlot = null, pickSp = null, pickSeed = 'reg', pickMed = 'coco', pickPot = 'fabric_pot_5_gal_19_l', acc = 0, last = performance.now(), toastT = 0;
   // hourly sensor history for the instrument readouts (kept in memory, last 48 h)
   const TRD = new WeakMap(), TN = 48;
   const push = (o, k, v) => { if (!isFinite(v)) return; const a = o[k] || (o[k] = []); a.push(Math.round(v * 100) / 100); if (a.length > TN) a.shift(); };
@@ -371,7 +371,7 @@
     if (!c.drip && p.mk !== 'hydro' && wf < 0.38 && !d.some(x => x.title === 'Wilting')) out.push(['warn', 'Water soon', `The ${p.mk === 'coco' ? 'coco' : 'pot'} is down to ${fmt(wf * 100)}%. Open Feed and water. A drip timer in the shop automates this.`]);
     if (p.mk === 'hydro' && wf < 0.5) out.push(['warn', 'Top up the reservoir', `Reservoir is at ${fmt(wf * 100)}%.`]);
     const h = SIM.harvestInfo(G, p);
-    if (h.can && !h.dead) out.push(['good', 'Ready to harvest', h.trich ? 'Check the trichomes in the Harvest tab. Peak is mostly cloudy with some amber.' : 'Open the Harvest tab.']);
+    if (h.can && !h.dead && !h.male) out.push(['good', 'Ready to harvest', h.trich ? 'Check the trichomes in the Harvest tab. Peak is mostly cloudy with some amber.' : 'Open the Harvest tab.']);
     if (p.stage === 'seedling' && !guided()) out.push(['info', 'Seedling care', 'Seedlings are delicate. Long, thin stems mean too little light; pale, curled or crispy leaves mean too much light, heat or food. Your notebook fills in as you learn what this one likes.']);
     else if (p.stage === 'seedling' && G.outdoor) out.push(['info', 'Seedling care', 'Young seedlings scorch in full sun and get flattened by heavy rain. Give them shade cloth or a cloche for the first couple of weeks, or raise them in the Nursery and plant them out once they have a few true leaves.']);
     else if (p.stage === 'seedling') out.push(['info', 'Seedling care', `Keep light gentle (${env.ppfd[0]}–${env.ppfd[1]} PPFD: dim the light or hang it high), humidity ${env.rh[0]}–${env.rh[1]}%, and a light feed. Don't drown it.`]);
@@ -444,14 +444,21 @@
     return PLANTS.filter(s => q ? (s.name + ' ' + s.latin + ' ' + (s.category || '') + ' ' + traitLine(s)).toLowerCase().includes(q) : cat === 'all' || s.category === cat).sort((a, b) => ci(a) - ci(b));
   }
   function catBar(cur, attr) { return `<div class="chipbar">${PLANT_CATEGORIES.filter(c => PLANTS.some(p => p.category === c)).map(c => `<button data-${attr}="${esc(c)}" class="${cur === c ? 'on' : ''}">${esc(c)} <small>${PLANTS.filter(p => p.category === c).length}</small></button>`).join('')}</div>`; }
+  function vaultRows(ok, attr) {
+    const B = BREED.bank(MAIN); if (!B.length) return '';
+    return `<h4 class="lh">Your seed vault</h4><div class="list tight">${B.slice(0, 8).map(e => row({ icon: 'sprout', title: esc(e.name), sub: `F${e.gen} · ${e.fem ? "♀ feminized" : "regular, male or female"}`, right: pill(`${e.n} seed${e.n > 1 ? 's' : ''}`, 'good'), data: ok ? { [attr]: e.id } : {} })).join('')}</div>`;
+  }
   function plantChooser() {
     const M = byId(EQUIPMENT.media, pickMed), S = pickSp ? SIM.species(pickSp) : null;
     const P = M.kind === 'hydro' ? null : byId(EQUIPMENT.pots, pickPot);
-    const cost = S ? S.seedCost + M.cost + (P ? P.cost : 0) : 0;
+    if (/^bank:/.test(pickSeed) && (!S || (BREED.bankEntry(G, pickSeed) || {}).sp !== S.id)) pickSeed = 'reg';
+    const sc = S ? BREED.seedCost(G, S, pickSeed) : 0, sOpts = S ? BREED.seedOpts(S) : null, vEnt = BREED.bankEntry(G, pickSeed);
+    const cost = S ? sc + M.cost + (P ? P.cost : 0) : 0;
     const list = filterPlants(pickCat, pickQ);
     return `<div class="vhead"><h2>What to grow in site ${plantingSlot + 1}?</h2>${G.plants.length ? '<button class="btn ghost sm" data-act="cancelplant">Cancel</button>' : ''}</div>
       <input id="pickq" class="search" type="search" placeholder="Search ${PLANTS.length} plants: habanero, durian, lavender, basil…" value="${esc(pickQ)}" autocomplete="off">
       ${!G.outdoor && !pickQ && MAIN.nursery && MAIN.nursery.plants.some(q => q.health > 0 && !q.cut) ? `<h4 class="lh">From your nursery</h4><div class="list tight">${MAIN.nursery.plants.filter(q => q.health > 0 && !q.cut).map(q => row({ icon: 'tray', title: esc(shortName(SIM.species(q.sp))), sub: `${fmt(q.height, 1)} cm · ${q.nodes} node${q.nodes > 1 ? 's' : ''} · ${esc(NURSERY.status(NW(), q).txt)}`, right: pill('Move here', 'good'), data: { ntpslot: q.id } })).join('')}</div>` : ''}
+      ${pickQ ? '' : vaultRows(true, 'vault')}
       ${pickQ ? '' : catBar(pickCat, 'pcat')}
       <div class="list plist">${list.map(s => { const [dl, dt] = G.outdoor ? (sz => [sz.tag, sz.lvl])(GARDEN.season(G, s)) : difficulty(s); return `<button class="lrow ${pickSp === s.id ? 'on' : ''}" data-pick="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin)} · ${esc(timeToHarvest(s))}</small></span><span class="lrt">${pill(dl, dt)}<em>$${s.seedCost}</em></span></button>`; }).join('') || '<p class="sub">No match.</p>'}</div>
       ${S ? `<div class="pickbar">
@@ -461,7 +468,8 @@
           ${row({ icon: 'box', title: 'Medium', sub: esc(M.name), right: '$' + M.cost, data: { info: 'pickmed' } })}
           ${M.kind === 'hydro' ? row({ icon: 'drop', title: 'Reservoir', sub: `${M.res} L, included`, data: { info: 'pickmed' } }) : row({ icon: 'box', title: 'Container', sub: esc(P.name), right: '$' + P.cost, data: { info: 'pickpot' } })}
         </div>`}
-        <button class="btn pri wide" data-act="doplant" ${G.money >= cost ? '' : 'disabled'}>Plant for ${money(G.outdoor && GARDEN.layoutOf(G).L ? S.seedCost : cost)}</button>
+        ${vEnt ? `<div class="list tight">${row({ icon: 'sprout', tone: 'good', title: esc(vEnt.name), sub: `from your seed vault · ${vEnt.fem ? 'feminized' : 'regular: male or female'} · F${vEnt.gen} · ${vEnt.n} left`, right: 'free' })}</div>` : sOpts ? `<div class="seg seedseg">${sOpts.map(o => `<button data-seedk="${o.k}" class="${pickSeed === o.k ? 'on' : ''}">${o.k === 'fem' ? '♀ ' : ''}${esc(o.name)} <small>$${o.cost}</small></button>`).join('')}</div><p class="sub tight">${esc((sOpts.find(o => o.k === pickSeed) || sOpts[0]).txt)}</p>` : ''}
+        <button class="btn pri wide" data-act="doplant" ${G.money >= cost ? '' : 'disabled'}>Plant for ${money(G.outdoor && GARDEN.layoutOf(G).L ? sc : cost)}</button>
       </div>` : '<p class="sub">Tap a plant to choose it.</p>'}`;
   }
 
@@ -501,7 +509,7 @@
     if (ptab === 'feed') body = feedView(p);
     if (ptab === 'train') body = trainView(p);
     if (ptab === 'harvest') body = `<div id="harvest"></div>`;
-    return `<div class="phead"><button class="pname" data-info="plant:${S.id}"><small>${ic('info')} ${traitLine(S) ? esc(traitLine(S)) + ' · ' : ''}site ${p.slot + 1}</small></button><button class="pill ${p.stage}" id="stagepill" data-nodes="${p.nodes}" data-info="stage:${p.stage}">${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}</button></div>
+    return `<div class="phead"><button class="pname" data-info="plant:${S.id}"><small>${ic('info')} ${traitLine(S) ? esc(traitLine(S)) + ' · ' : ''}site ${p.slot + 1}</small></button>${(sx => sx ? `<button class="pill sexp ${sx.tone}" data-ptab="harvest" title="${esc(sx.txt)}">${sx.k} ${esc(sx.txt.split(' · ')[0])}</button>` : '')(BREED.sexLabel(p, S))}<button class="pill ${p.stage}" id="stagepill" data-nodes="${p.nodes}" data-info="stage:${p.stage}">${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}</button></div>
       <div class="pstick"><div class="qbar" id="qbar">${qbarHTML(p)}</div><div class="subtabs">${tabs.map(([k, n]) => `<button data-ptab="${k}" class="${ptab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>${body}`;
   }
   // one-tap care: the things a grower does every day, always at the top of the plant panel
@@ -517,7 +525,7 @@
       hyd ? '' : q('data-act="plain"', 'drop', 'Plain water', 'no nutrients'),
       live > 1 ? q('data-act="waterall"', 'drop', 'Water all', `${live} plants`) : '',
       G.outdoor ? '' : q('data-act="lightrec"', 'sun', 'Auto light', recFee() ? `advisor $${recFee()}` : 'best setting'),
-      hi.can ? q('data-ptab="harvest"', 'leaf', 'Harvest', 'ready', 'good') : '',
+      hi.can && !hi.male ? q('data-ptab="harvest"', 'leaf', 'Harvest', 'ready', 'good') : '',
     ].join('');
   }
   function phenoBlock(p, S) {
@@ -728,7 +736,7 @@
   function revealHarvest(S, r) {
     const xp = harvestXP(r), store = window.PROC && !MAIN.opt.autosell;
     const fill = window.ORDERS ? (MAIN.orders || []).filter(o => o.sp === S.id && ORDERS.canDeliver(MAIN, o)) : [];
-    queueFx(() => celebrate({ kind: 'harvest', grade: r.grade, title: `${fmt(r.grams, r.grams < 10 ? 2 : 0)} ${S.yield.unit} of ${shortName(S)}`, sub: `${store ? 'In your store, worth about' : 'Sold for'} ${money(r.value)} · +${xp} XP`, extra: fill.length ? `<p class="celord">${ic('box')} This fills an order from ${esc(fill[0].buyer)} for ${money(fill[0].pay)}.</p><button class="btn wide" data-celok="1" data-goorders="1">Deliver it in Market</button>` : '' }));
+    queueFx(() => celebrate({ kind: 'harvest', grade: r.grade, title: `${fmt(r.grams, r.grams < 10 ? 2 : 0)} ${S.yield.unit} of ${shortName(S)}`, sub: `${store ? 'In your store, worth about' : 'Sold for'} ${money(r.value)} · +${xp} XP${r.seeds ? ` · ${r.seeds.n} seeds saved` : ''}`, extra: fill.length ? `<p class="celord">${ic('box')} This fills an order from ${esc(fill[0].buyer)} for ${money(fill[0].pay)}.</p><button class="btn wide" data-celok="1" data-goorders="1">Deliver it in Market</button>` : '' }));
     gainXP(xp);
   }
   function nextGoal() { const gs = MAIN.goals = MAIN.goals || {}; const out = !!G.outdoor; return GOALS.find(g => !gs[g[0]] && (g[6] === 'g') === out) || GOALS.find(g => !gs[g[0]]); }
@@ -846,9 +854,35 @@
     if (h.ripe != null) extra = `<div class="sub">${fmt(Math.min(1, h.ripe) * 100)}% of fruit ripe${p.ber > 0.05 ? ` · ${fmt(p.ber * 100)}% blossom-end rot` : ''}.</div>`;
     if (h.size != null) extra = `<div class="sub">At ${fmt(Math.min(1.5, h.size) * 100)}% of market size.</div>`;
     const gr = h.grams || 0;
+    if (h.male) { el.innerHTML = `${breedBlock(p, S)}<button class="btn ghost wide" data-act="harvest">${ic('leaf')} Pull the male</button><p class="sub">Males give pollen, not buds. Collect what you need, then pull it to free the site.</p>`; return; }
     el.innerHTML = `<div class="card">${h.can || gr ? `<div class="big"><b>${fmt(gr, gr < 10 ? 2 : 0)} ${S.yield.unit}</b><span>estimated ${esc(S.yield.label.toLowerCase())}${h.q != null ? ` · quality ${fmt(h.q * 100)}%` : ''} · worth about ${money(gr * S.yield.price * (0.4 + 0.9 * (h.q || 0.7)))}</span></div>` : ''}${extra}
       <button class="btn ${h.can ? 'pri' : ''} wide" data-act="harvest" ${h.can ? '' : 'disabled'}>${esc(h.label || 'Harvest')}</button>${h.can ? '' : `<p class="sub">${esc(h.why || '')}</p>`}</div>
+      ${breedBlock(p, S)}
       <h3>Harvest guide</h3><p class="sub">${esc((S.notes || []).slice(0, 2).join(' '))}</p>`;
+  }
+  /* ----- sex and breeding, on the Harvest tab ----- */
+  function breedBlock(p, S) {
+    if (!BREED.dio(S) || !p.sex || p.health <= 0) return '';
+    const sx = BREED.sexLabel(p, S), ph = BREED.phase(p, S), P = BREED.pollen(MAIN), out = [];
+    const btn = (act, label, why, extra, cls) => `<button class="btn ${cls || ''} wide" data-act="${act}" ${extra || ''} ${why ? 'disabled' : ''}>${label}</button>${why ? `<p class="sub">${esc(why)}</p>` : ''}`;
+    if (!BREED.shows(p)) return `<h3>Sex</h3><div class="card"><p class="sub">${p.seedType === 'fem' ? 'Feminized seed: it will be female.' : `Regular seed: male or female shows at the nodes around week ${S.lifecycle === 'auto' ? 3 : 4}.`}</p></div>`;
+    out.push(`<div class="big"><b>${sx.k} ${esc(sx.txt)}</b><span>${p.sex === 'm' ? (ph === 'pre' ? 'Pollen sacs at the nodes. They open a few weeks into flower.' : ph === 'sacs' ? 'Sacs swelling in hanging clusters. Not open yet.' : ph === 'open' ? 'Sacs open: pollen is drifting onto every flowering female here.' : 'Flowers finished and dropping.') : p.reversed ? 'Reversed: male flowers grow among the buds and give feminized pollen.' : p.seeded > 0.02 ? `${fmt(p.seeded * 100)}% of flowers making seeds from ${esc(p.dad ? p.dad.strain : 'unknown')} pollen.` : 'Female: grows buds.'}</span></div>`);
+    if (p.sex === 'm' || p.reversed) out.push(btn('collpollen', `${ic('drop')} Collect pollen`, BREED.canCollect(G, p), '', 'pri'));
+    if (p.sex === 'f') {
+      const why = BREED.canPollinate(G, p);
+      if (!why) {
+        out.push(`<h4 class="lh">Pollinate with</h4>${P.length ? `<div class="list tight">${P.map(e => `<div class="lrow"><span class="ltx"><b>${esc(e.label)}</b><small>${esc(e.src.name)} · ${e.g} dose${e.g > 1 ? 's' : ''}</small></span><button class="btn sm ghost" data-act="pollinate" data-pid="${e.id}">1 branch</button><button class="btn sm pri" data-act="pollinate" data-pid="${e.id}" data-whole="1" ${e.g >= 3 ? '' : 'disabled'}>Whole · 3</button></div>`).join('')}</div>` : '<p class="sub">No pollen yet. Collect it from a male, or buy a stud vial.</p>'}`);
+      } else if (P.length) out.push(`<p class="sub">${esc(why)}</p>`);
+      out.push(`<button class="btn ghost wide" data-act="studs">${ic('box')} Buy stud pollen</button>`);
+      if (!p.reversed) { const rw = BREED.canReverse(G, p); if (!rw || !/Too late|Already/.test(rw)) out.push(btn('reverse', `Reversal spray · $${BREED.REV_COST}`, rw, '', 'ghost')); }
+    }
+    return `<h3>Sex and breeding</h3><div class="card">${out.join('')}</div>`;
+  }
+  function studSheet() {
+    const L = BREED.studs();
+    return `${sheetHead('drop', 'Stud pollen', 'Vials of 4 doses. Brush onto a female in early flower.')}
+      <div class="list">${L.map(st => row({ icon: 'drop', title: esc(st.name), sub: 'Stud male · 4 doses', right: money(st.cost), rtone: 'price', data: { buypol: st.sp } })).join('')}</div>
+      ${BREED.pollen(MAIN).length ? `<h4 class="lh">In your fridge</h4><div class="list tight">${BREED.pollen(MAIN).map(e => row({ icon: 'drop', title: esc(e.label), sub: `${e.g} dose${e.g > 1 ? 's' : ''} · collected day ${Math.floor(e.h / 24) + 1}` })).join('')}</div>` : ''}`;
   }
 
   /* ----- room ----- */
@@ -2368,7 +2402,8 @@
     return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}
       <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
-      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button><button class="btn sm pri" data-nsow="${s.id}" ${free > 0 && MAIN.money >= s.seedCost + 0.5 ? '' : 'disabled'}>$${fmt(s.seedCost + 0.5, s.seedCost % 1 ? 2 : 1)}</button></div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
+      ${vaultRows(free > 0, 'nvault')}
+      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button>${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : 'Reg ') : ''}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
   }
   const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
   function sheetCal() {
@@ -2576,7 +2611,11 @@
     if (d.logf != null) { logF = d.logf; view(); return; }
     if (d.nsheet) { sowQ = ''; info(d.nsheet); return; }
     if (d.pinfo) { sheetBack = sheetFn; info('plant:' + d.pinfo); return; }
-    if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
+    if (d.nvault) { const e = BREED.bank(MAIN).find(x => x.id === +d.nvault); if (e) { const r = NURSERY.sow(MAIN, e.sp, 'bank:' + e.id); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed a ${e.name} seed in the nursery.`, 'good'); snd('water'); } } renderSheet(true); view(); return; }
+    if (d.vault) { const e = BREED.bank(MAIN).find(x => x.id === +d.vault); if (e) { pickSp = e.sp; pickSeed = 'bank:' + e.id; } view(); return; }
+    if (d.seedk) { pickSeed = d.seedk; view(); return; }
+    if (d.buypol) { const r = BREED.buyPollen(G, d.buypol); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(`Bought ${r.label}.`, 'good'); } renderSheet(true); live(); return; }
+    if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow, d.nseed || 'reg'); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
     if (d.nsel) { const N = NW(); N.sel = N.sel === +d.nsel ? null : +d.nsel; view(); return; }
     if (d.ndome) { NW().domeMode = d.ndome; view(); return; }
     if (d.nvent) { NW().vent = +d.nvent; view(); return; }
@@ -2703,13 +2742,13 @@
       case 'startplay': closeSheet(); G.opt.welcomed = true; G.opt.mode = G.opt.mode || 'guided'; if (!G.plants.length) { plantingSlot = focus; tab = 'plant'; drawer = true; view(); } break;
       case 'plantfirst': { pickSp = null; const NS = SIM.slots(G); if (!G.plants.some(q => q.slot === focus)) { plantingSlot = focus; view(); break; } for (let i = 0; i < NS; i++) if (!G.plants.some(q => q.slot === i)) { plantingSlot = i; break; } view(); break; }
       case 'nursow': {
-        const r = NURSERY.sow(MAIN, pickSp);
+        const r = NURSERY.sow(MAIN, pickSp, pickSeed); pickSeed = 'reg';
         if (typeof r === 'string') { toast(r, 'bad'); break; }
         snd('plant'); pickSp = null; plantingSlot = null; tab = 'nurs'; drawer = true;
         toast('Sown in the nursery. Pot it into a tent site once roots fill the plug.', 'good'); view(); break;
       }
       case 'doplant': {
-        const r = SIM.plant(G, pickSp, pickMed, plantingSlot, pickPot);
+        const r = SIM.plant(G, pickSp, pickMed, plantingSlot, pickPot, pickSeed); pickSeed = 'reg';
         if (typeof r === 'string') toast(r, 'bad');
         else { snd('plant'); r.lastFeed = { ph: r.mk === 'soil' ? 6.5 : 5.9, water: 'ro', formula: 'grow' }; pickSp = null; ensureTank(r);
           if (G.outdoor) { GARDEN.ground(G, r); r.sunH = 336; /* sown outside: sun-hardy from the first leaf */ const sz = GARDEN.season(G, SIM.species(r.sp)); if (sz.lvl === 'good') (G.flags = G.flags || {}).inseason = 1; r.ppfdOut = r.ppfd = G.wx ? G.wx.ppfd : 0; if (sz.lvl !== 'good') SIM.log(G, `${SIM.species(r.sp).name}: planted out of season. ${sz.txt}`, 'warn'); }
@@ -2735,6 +2774,10 @@
       case 'flush': if (p) { snd('water'); const keep = JSON.parse(JSON.stringify(p.lastFeed)); SIM.water(G, p, { ec: 0, ph: keep.ph, formula: 'grow', flush: true }); p.lastFeed = keep; toast('Flushed with three pot volumes of plain water.'); live(); } break;
       case 'change': if (p) { snd('water'); SIM.water(G, p, recipeOf(p, { change: true })); toast('Fresh reservoir mixed.'); live(); } break;
       case 'mixall': if (p) { const f = ensureTank(p); G.plants.forEach(q => { if (q !== p) { ensureTank(q); q.lastFeed.tank = f.tank.map(t => ({ ...t })); q.lastFeed.water = f.water; } }); toast('Every plant now uses this mix. pH stays per plant.'); } break;
+      case 'collpollen': if (p) { const r = BREED.collect(G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Collected pollen: ${r.g} doses in the fridge.`, 'good'); } live(); } break;
+      case 'pollinate': if (p) { const r = BREED.pollinate(G, p, +d.pid, !!d.whole); if (r) toast(r, 'bad'); else { snd('snip'); toast(d.whole ? 'Pollinated the whole plant. Seeds ripen in about five weeks.' : 'Pollinated one branch. The rest stays seedless.', 'good'); } view(); } break;
+      case 'reverse': if (p) { const r = BREED.reverse(G, p); if (r) toast(r, 'bad'); else { snd('water'); toast('Sprayed. Male flowers will show among the buds in a couple of weeks.', 'good'); } view(); } break;
+      case 'studs': openSheet(studSheet); break;
       case 'harvest': if (p) { const S = SIM.species(p.sp), r = SIM.harvest(G, p); if (r) { snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
       case 'exportsave': exportSave(); break;
       case 'ver': checkVersion(true); break;
@@ -2754,7 +2797,7 @@
     for (const p of G.plants) {
       const S = SIM.species(p.sp);
       for (const d of SIM.diagnose(G, p)) if (d.lvl === 'bad' || ['Overwatered', 'Powdery mildew', 'Hermaphrodite', 'Cold stress'].includes(d.title)) out.push([`${p.id}:${d.title}`, `${shortName(S)}: ${d.title.toLowerCase()}`, p.id]);
-      const h = SIM.harvestInfo(G, p); if (h.can && !h.dead) out.push([`${p.id}:harvest`, `${shortName(S)} is ready to harvest`, p.id]);
+      const h = SIM.harvestInfo(G, p); if (h.can && !h.dead && !h.male) out.push([`${p.id}:harvest`, `${shortName(S)} is ready to harvest`, p.id]);
       if (!c.drip && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.3) out.push([`${p.id}:water`, `${shortName(S)} needs water`, p.id]);
     }
     return out;

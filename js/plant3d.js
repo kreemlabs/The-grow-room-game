@@ -457,6 +457,30 @@
     g.computeVertexNormals(); return g;
   }
   const calHi = [0, 1, 2, 3].map(v => mkCalyx(6, 9, v)), calLo = [0, 1, 2, 3].map(v => mkCalyx(4, 6, v));
+  // a closed male flower: five sepals folded into a ridged, slightly pointed bead (base at -y, tip at +y)
+  function mkSac(rings, sides, v) {
+    const pts = [];
+    for (let i = 0; i <= rings; i++) { const t = i / rings; pts.push(new T.Vector2(Math.max(0.001, Math.pow(Math.sqrt(Math.max(0, 1 - Math.pow(2 * t - 1, 2))), 0.85) * (1 - 0.3 * t * t) * (1 + 0.08 * Math.sin(Math.PI * t) * (v - 1))), t * 2 - 1)); }
+    const g = new T.LatheGeometry(pts, sides), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = Math.atan2(z, x) + v * 0.4, t = (y + 1) / 2;
+      const k = 1 - 0.14 * Math.sin(Math.PI * t) * (1 - Math.pow(Math.abs(Math.sin(2.5 * a)), 0.6)); // five seams where the sepals meet
+      P.setXYZ(i, x * k, y, z * k);
+    }
+    g.computeVertexNormals(); return g;
+  }
+  const sacHi = [0, 1, 2].map(v => mkSac(8, 15, v)), sacLo = [0, 1].map(v => mkSac(4, 10, v));
+  // one sepal of an open male flower: a narrow, cupped, pointed petal that curls back
+  function mkSepal(curl) {
+    const g = new T.PlaneGeometry(1, 1, 4, 7), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const y = P.getY(i) + 0.5, w = Math.pow(Math.sin(Math.PI * Math.min(1, y * 0.92 + 0.04)), 0.75) * (1 - 0.35 * y) * 0.42, x = P.getX(i) * w * 2;
+      P.setXYZ(i, x, y * (1 - curl * 0.15), Math.abs(x) * 0.9 - curl * y * y * 0.7);
+    }
+    g.computeVertexNormals(); return g;
+  }
+  const sepalG = [mkSepal(0.6), mkSepal(1.1)]; // 4x7 grid
+  const antherG = (() => { const g = new T.SphereGeometry(1, 7, 5), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 - 0.22 * Math.pow(Math.max(0, 1 - Math.abs(x) * 4), 2); P.setXYZ(i, x * k, y, z); } g.computeVertexNormals(); return g; })(); // two pollen sacs side by side with a groove between
   // trichome frost: a speckled texture (stalked resin heads) used as colour and bump on calyxes
   let budTexC = null;
   function budTex() {
@@ -686,7 +710,7 @@
       return t; };
 
     let colOver = null;
-    const leafFrost = M.flower === 'cola' && p.stage === 'flower' ? clamp(p.stageH / (S.photo.flowerDays * 24) * 0.9, 0, 1) * ((FM.bud || {}).frost || 1) : 0;
+    const leafFrost = M.flower === 'cola' && p.stage === 'flower' && p.sex !== 'm' ? clamp(p.stageH / (S.photo.flowerDays * 24) * 0.9, 0, 1) * ((FM.bud || {}).frost || 1) : 0;
     // leaf colour phenos: dark, lime, blue from the start; purple and black fan leaves colour up late in flower
     const flP = S.yield.part === 'flower' && p.stage === 'flower' ? clamp(p.stageH / (S.photo.flowerDays * 24), 0, 1.3) : 0;
     const leafTone = c => {
@@ -779,7 +803,7 @@
       }
     };
 
-    const tips = [];
+    const tips = [], nodeSites = [];
     const blooming = p.stage === 'flower' || p.stage === 'fruit' || p.stage === 'stretch' || p.stage === 'bolt';
     const tFlower = S.yield.part === 'flower' && p.stage === 'flower' ? p.stageH / (S.photo.flowerDays * 24) : 0;
 
@@ -1194,6 +1218,7 @@
           azs.forEach((az, k) => {
             const id = depth * 997 + i * 7 + k + Math.round(az * 13);
             const out = V(Math.cos(az), 0, Math.sin(az)); out.addScaledVector(tan, -out.dot(tan)).normalize();
+            if (palm) nodeSites.push({ P: P.clone().addScaledVector(out, rHere * 0.9).addScaledVector(UP, rHere * 0.6), out: out.clone(), tan: tan.clone(), fy, u, isMain, depth, r: rHere });
             // the leaf
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
             if (!dropped && !fanSkip(id)) {
@@ -1320,7 +1345,9 @@
       B.add('post', lm, null, lg, ID, [1, 1, 1]);
     }
     /* ---------- flowers and fruit ---------- */
-    if (blooming && (M.flower === 'cola' || M.flower === 'cone')) {
+    const BR = window.BREED && BREED.dio(S) && p.sex && BREED.shows(p) && M.leaf === 'palmate' ? { ph: BREED.phase(p, S), male: p.sex === 'm', mp: BREED.maleProg(p, S), rev: !!p.reversed, sd: clamp(p.seeded || 0, 0, 1) } : null;
+    const seedAge = p.seeded ? (((window.GAME && GAME.get && GAME.get().hour) || p.ageH) - (p.pollH || 0)) / 24 : 0;
+    if (blooming && (M.flower === 'cola' || M.flower === 'cone') && !(BR && BR.male)) {
       // A cola is a chain of nugs (calyx clusters) along the branch tip. How the nugs are shaped, spaced and
       // packed comes from this plant's genes (bud type, calyx size, stacking, leaf-to-calyx ratio, pistil
       // colour, frost) and from how it was grown: strong light packs them hard, weak light leaves them airy
@@ -1479,7 +1506,18 @@
               const bd = out.clone().multiplyScalar(0.5 + R(118, id) * 0.35).addScaledVector(dir, 0.72 + R(119, id) * 0.45).addScaledVector(tng, Math.sin(a) * 0.45).normalize();
               const m = basis(C, bd, out, 1, 1);
               const sw = (0.72 + R(120, id) * 0.26) * (1 - airy * 0.15), ln = 0.92 + R(121, id) * 0.38 + airy * 0.35;
-              m.scale(hop ? V(r * 1.5, r * 1.2, r * 0.45) : V(r * sw, r * ln, r * sw * (0.82 + R(122, id) * 0.28)));
+              const bract = !hop && BR && BR.sd > 0 && seedAge > 4 && R(150, id) < BR.sd * 0.4 ? 1 + clamp((seedAge - 4) / 24, 0, 1) * 0.2 : 1; // a bract swelling round a seed
+              m.scale(hop ? V(r * 1.5, r * 1.2, r * 0.45) : V(r * sw * bract, r * ln * (1 + (bract - 1) * 0.4), r * sw * (0.82 + R(122, id) * 0.28) * bract));
+              if (bract > 1.12 && seedAge > 24 && R(151, id) < 0.3) { // the seed splits its bract: grey-brown with darker tiger stripes
+                const sm = solid('seedB', () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, vertexColors: true }));
+                const sc = mix([150, 132, 104], [92, 74, 58], R(152, id)).map(x => Math.pow(x / 255, 2.2)), sg = basis(C.clone().addScaledVector(bd, r * ln * 0.55).addScaledVector(out, r * 0.32), bd.clone().addScaledVector(out, 0.5).normalize(), out, 1, 1);
+                sg.scale(V(r * 0.42, r * 0.58, r * 0.36)); B.add('seedB', sm, null, HI ? hiSphere : lowSphere, sg, sc);
+              }
+              if (!hop && BR && (p.hermie || BR.rev) && rip > 0.25 && R(153, id) < (BR.rev ? 0.05 : 0.02)) { // nanners: bare yellow anthers poking out of the buds
+                const nm = solid('nanner', () => new T.MeshStandardMaterial({ color: col3([226, 210, 112]), roughness: 0.5, vertexColors: true }));
+                const a0 = C.clone().addScaledVector(bd, r * 0.6), a1 = a0.clone().addScaledVector(out, r * 0.9).addScaledVector(bd, r * 0.5), a2 = a1.clone().addScaledVector(out, r * 0.5).addScaledVector(dir, -r * 0.3);
+                B.add('nanner', nm, null, tube([a0, a1, a2], r * 0.22, r * 0.12, 5), ID, [1, 1, 0.95]);
+              }
               // colour: every calyx a slightly different green, darker down in the crevices, purple where the plant carries it
               const v = (0.8 + R(89, id) * 0.3) * (0.86 + 0.14 * bulge) * (c === 0 ? 1.04 : 0.95), hueY = (R(92, id) - 0.5) * 0.14;
               const pur = bc ? 0 : Math.min(1, ((sym.cold || 0) * 0.4 + CARE.cold * 0.12) * (0.65 + R(123, id0) * 0.7));
@@ -1490,7 +1528,7 @@
               if (!hop && R(93, id) < (HI ? 0.68 : 0.36) * BF.pist * (1 - CARE.heat * 0.25)) {
                 const tipP = C.clone().addScaledVector(bd, r * ln * 0.9), nh = HI ? 2 + (R(138, id) < 0.4 ? 1 : 0) : 1, segs = HI ? 5 : 3;
                 for (let h = 0; h < nh; h++) {
-                  const hid = id * 3 + h, turned = R(124, hid) < clamp((rip - 0.3) * 1.6, 0, 0.98);
+                  const hid = id * 3 + h, turned = R(124, hid) < clamp((rip - 0.3) * 1.6 + (BR && seedAge > 3 ? BR.sd * 0.8 : 0), 0, 0.98); // pollinated pistils shrivel and brown within days
                   const col = turned ? mix(BF.pistRGB, [236, 196, 150], R(125, hid) * 0.3) : mix([252, 250, 240], BF.pistRGB, R(126, hid) * 0.18);
                   const curl = turned ? 0.5 + R(127, hid) * 0.6 : R(127, hid) * 0.3;
                   const L = (r * 1.7 + 0.3) * (0.55 + R(106, hid) * 0.7) * (turned ? 0.62 : 1) * (1 - CARE.heat * 0.2);
@@ -1541,6 +1579,103 @@
           }
         });
       });
+    }
+
+    /* ---------- sex: pre-flowers at the nodes, male flower clusters, a reversed female's male flowers ---------- */
+    if (BR && !dead) {
+      const lin = c => c.map(x => Math.pow(x / 255, 2.2)); // vertex colours are linear
+      const flMat = k => solid(k, () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: k === 'msac' ? 0.58 : 0.5, side: k === 'msep' ? T.DoubleSide : T.FrontSide, vertexColors: true }));
+      const sacM = flMat('msac'), sepM = flMat('msep'), antM = flMat('manther'), pedM = flMat('mped');
+      const SACG = HI ? sacHi : sacLo;
+      const sk0 = clamp(Math.pow(p.biomass, 0.12) / 1.9, 0.75, 1.15), sk = sk0; // flowers barely change size with the plant
+      const stemC = lin(stemCol.map(v => v * 1.05));
+      // pre-flowers: at the upper nodes before (or as) flowering starts
+      if (BR.ph === 'pre' || (BR.ph === 'f' && (p.stage === 'veg' || (p.stage === 'stretch' && p.stageH < 24 * 4)))) {
+        const pre = nodeSites.filter(n => n.isMain && n.fy > 0.3).sort((a, b) => b.fy - a.fy).slice(0, BR.male ? 10 : 8);
+        const sk = sk0 * 1.55, prOut = n => n.P.clone().addScaledVector(n.out, n.r * 0.55 + 0.15);
+        pre.forEach((n0, k) => {
+          const n = Object.assign({}, n0, { P: prOut(n0) }), id = 7000 + k, d = n.out.clone().multiplyScalar(0.55).addScaledVector(UP, 0.8).normalize(), side = new T.Vector3().crossVectors(d, n.out).normalize();
+          if (BR.male) { // little "balls" on short stalks: the first closed male flowers
+            const nb = 1 + Math.floor(R(400, id) * 2.6);
+            for (let q = 0; q < nb; q++) {
+              const a = (q - (nb - 1) / 2) * 0.7 + (R(401, id * 3 + q) - 0.5) * 0.4, dd = d.clone().applyAxisAngle(n.tan, a * 0.6).addScaledVector(side, a * 0.5).normalize();
+              const st = n.P.clone().addScaledVector(dd, 0.28 * sk), sz = (0.13 + R(402, id * 3 + q) * 0.05) * sk;
+              B.add('mped', pedM, null, tube([n.P, n.P.clone().addScaledVector(dd, 0.14 * sk), st], 0.035, 0.028, 4), ID, stemC);
+              const m = basis(st.clone().addScaledVector(dd, sz), dd, n.out, 1, 1); m.scale(V(sz * 0.82, sz, sz * 0.82));
+              B.add('msac', sacM, null, SACG[(id + q) % SACG.length], m, lin(mix([118, 160, 78], [140, 172, 92], R(403, id + q))));
+            }
+          } else { // a single tear-drop calyx with two white hairs: the first sign of a female
+            const cm = flMat('fpre'), c0 = n.P.clone().addScaledVector(d, 0.22 * sk), m = basis(c0, d, n.out, 1, 1); m.scale(V(0.17 * sk, 0.3 * sk, 0.15 * sk));
+            B.add('fpre', cm, null, (HI ? calHi : calLo)[k % 4], m, lin([112, 158, 72]));
+            const tip = c0.clone().addScaledVector(d, 0.27 * sk);
+            for (const sg of [-1, 1]) { const dd = d.clone().addScaledVector(side, sg * 0.6).normalize(); B.add('mped', pedM, null, tube([tip, tip.clone().addScaledVector(dd, 0.35 * sk).addScaledVector(UP, 0.08), tip.clone().addScaledVector(dd, 0.62 * sk).addScaledVector(n.out, 0.1)], 0.026, 0.012, 3), ID, lin([250, 248, 238])); }
+          }
+        });
+      }
+      // male flowers: loose, hanging panicles at every branch tip and clusters in the upper leaf axils
+      const malePanicles = BR.male && (BR.ph === 'sacs' || BR.ph === 'open' || BR.ph === 'spent');
+      const revK = BR.rev && p.stage === 'flower' ? clamp((tFlower - 0.12) / 0.15, 0, 1) : 0;
+      if (malePanicles || revK > 0) {
+        const mp = BR.male ? BR.mp : 0.3 + tFlower * 1.15, grow = clamp(mp / 0.42, 0.3, 1);
+        const sites = [];
+        if (BR.male) tips.forEach((tp, j) => { const tip = tp.c.getPoint(1); sites.push({ P: tip, d: tp.c.getTangent(1).lerp(UP, 0.5).normalize(), out: V(tip.x, 0, tip.z).normalize(), size: (tp.main ? 1 : 0.7) * (0.85 + R(410, j) * 0.3), term: true, j }); });
+        nodeSites.forEach((n, k) => { if (BR.male ? (n.isMain ? n.fy > 0.42 : n.u > 0.3) && R(411, k) < 0.85 : (n.isMain ? n.fy > 0.55 : n.u > 0.55) && R(411, k) < 0.3) sites.push({ P: n.P, d: n.out.clone().multiplyScalar(0.7).addScaledVector(UP, 0.75).normalize(), out: n.out, size: (BR.male ? 0.5 : 0.3) * (n.isMain ? 1 : 0.8) * (0.7 + R(412, k) * 0.5), term: false, j: 50 + k }); });
+        // keep the triangle count in budget: fewer flowers per cluster on big plants
+        const want = sites.reduce((a, s0) => a + (s0.term ? 110 : 34) * s0.size, 0), budget = INSP ? 3200 : HI ? (LOWMEM ? 900 : 1400) : 320, fk = Math.min(1, budget / Math.max(1, want));
+        const sacCol = [mix([120, 164, 80], [158, 176, 98], clamp((mp - 0.3) * 1.5, 0, 1)), [110, 150, 74]];
+        const sepCol = mix([214, 214, 160], [150, 126, 78], clamp((mp - 0.95) * 2.2, 0, 1)), antCol = mix([236, 214, 120], [180, 150, 90], clamp((mp - 0.95) * 2.5, 0, 1));
+        sites.forEach(s0 => {
+          const L = (s0.term ? 9 : 3.2) * s0.size * grow * sk * (s0.term ? clamp(H / 90, 0.8, 1.6) : 1), j = s0.j;
+          const side0 = new T.Vector3().crossVectors(s0.d, s0.out); if (side0.lengthSq() < 1e-4) side0.set(1, 0, 0); side0.normalize();
+          const end = s0.P.clone().addScaledVector(s0.d, L), mid = s0.P.clone().addScaledVector(s0.d, L * 0.5).addScaledVector(s0.out, L * 0.08);
+          B.add('mped', pedM, null, tube([s0.P, mid, end], s0.term ? 0.09 : 0.06, 0.035, 4), ID, stemC);
+          if (s0.term && HI) { const n0 = Math.round(2 + s0.size * 2); for (let q = 0; q < n0; q++) { const az = q * 2.39996 + j, dd = side0.clone().applyAxisAngle(s0.d, az).multiplyScalar(0.8).addScaledVector(s0.d, 0.5).normalize(); leafAt(s0.P.clone().addScaledVector(s0.d, L * (0.25 + q / n0 * 0.6)), dd, leafSz * 0.32, q % 2 ? 1 : 2, 1, true); } } // small leaves mixed into the flower spray
+          const nR = Math.max(2, Math.round((s0.term ? 11 : 4) * Math.sqrt(s0.size) * (0.8 + R(413, j) * 0.4)));
+          for (let q = 0; q < nR; q++) {
+            const rid = j * 31 + q, t = s0.term ? 0.12 + 0.88 * (q / Math.max(1, nR - 1)) : 0.3 + 0.7 * (q / Math.max(1, nR - 1));
+            const base = s0.P.clone().lerp(end, t), az = q * 2.39996 + R(414, rid) * 0.8 + j;
+            const rad = side0.clone().applyAxisAngle(s0.d, az), rl = (0.5 + R(415, rid) * 0.9) * (s0.term ? 1.1 - t * 0.5 : 0.8) * grow * sk;
+            const r1 = base.clone().addScaledVector(rad, rl * 0.7).addScaledVector(s0.d, rl * 0.35), r2 = r1.clone().addScaledVector(rad, rl * 0.4).addScaledVector(UP, -rl * 0.25);
+            B.add('mped', pedM, null, tube([base, r1, r2], 0.035, 0.022, 3), ID, stemC);
+            const nF = Math.max(2, Math.round((5 + R(416, rid) * 7) * fk * (s0.term ? 1 : 0.85)));
+            for (let f = 0; f < nF; f++) {
+              const fid = rid * 13 + f, ft = nF > 1 ? f / (nF - 1) : 1, at = r1.clone().lerp(r2, ft * 0.9);
+              const pa = az + (R(417, fid) - 0.5) * 2.4, pd = side0.clone().applyAxisAngle(s0.d, pa).multiplyScalar(0.55).addScaledVector(UP, -0.85 + R(418, fid) * 0.4).normalize(); // pedicels nod under the weight of the flower
+              const pl = (0.22 + R(419, fid) * 0.22) * sk, fp = at.clone().addScaledVector(pd, pl);
+              const fo = 0.43 + R(420, fid) * 0.42 - (1 - t) * 0.06 + ft * 0.04; // each flower opens on its own day over about three weeks, lower ones first
+              if (mp > fo + 0.55 && R(421, fid) < 0.8) { B.add('mped', pedM, null, tube([at, at.clone().addScaledVector(pd, pl * 0.5)], 0.02, 0.015, 3), ID, lin([150, 140, 90])); continue; } // dropped after shedding
+              B.add('mped', pedM, null, tube([at, at.clone().addScaledVector(pd, pl * 0.6).addScaledVector(UP, 0.03), fp], 0.022, 0.018, 3), ID, stemC);
+              const sz = (0.16 + R(422, fid) * 0.06) * sk, pdU = pd.clone(), sideF = new T.Vector3().crossVectors(pdU, UP); if (sideF.lengthSq() < 1e-4) sideF.set(1, 0, 0); sideF.normalize();
+              const open = clamp((mp - fo) / 0.07, 0, 1) * (mp > fo + 0.45 ? 0.85 : 1);
+              if (open < 0.35 || !HI && open < 0.7) { // closed bead, swelling and paling toward opening
+                const m = basis(fp.clone().addScaledVector(pd, sz * 0.95), pd, sideF, 1, 1), sw = 0.78 + open * 0.3;
+                m.scale(V(sz * sw, sz * (1 + open * 0.15), sz * sw * 0.94));
+                B.add('msac', sacM, null, SACG[fid % SACG.length], m, lin(mix(sacCol[0], sacCol[1], R(423, fid) * 0.5).map(v => v * (0.92 + R(424, fid) * 0.14))));
+                continue;
+              }
+              // open flower: five pale sepals peel back, five anthers dangle on fine filaments and shed pollen
+              const cen = fp.clone().addScaledVector(pd, sz * 0.25), back = pd.clone().negate();
+              for (let e = 0; e < 5; e++) {
+                const ea = e / 5 * TAU + R(425, fid) * 1.2, rr = sideF.clone().applyAxisAngle(pd, ea);
+                const sd = rr.clone().multiplyScalar(0.55 + open * 0.35).addScaledVector(pd, 0.65 - open * 0.75).addScaledVector(back, open * 0.25).normalize();
+                B.add('msep', sepM, null, sepalG[open > 0.8 ? 1 : 0], basis(cen, sd, rr.clone().addScaledVector(pd, -1).normalize(), sz * 2.1, 1), lin(sepCol.map(v => v * (0.92 + R(426, fid * 5 + e) * 0.12))));
+              }
+              for (let e = 0; e < 5; e++) {
+                const ea = (e + 0.5) / 5 * TAU + R(427, fid) * 0.8, rr = sideF.clone().applyAxisAngle(pd, ea);
+                const fl = sz * (0.9 + R(428, fid * 5 + e) * 0.6), hang = rr.clone().multiplyScalar(0.28).addScaledVector(UP, -1).normalize();
+                const a0 = cen.clone().addScaledVector(rr, sz * 0.15), a1 = a0.clone().addScaledVector(hang, fl);
+                B.add('mped', pedM, null, tube([a0, a0.clone().addScaledVector(pd, fl * 0.4).addScaledVector(hang, fl * 0.3), a1], 0.012, 0.01, 3), ID, lin([226, 220, 186]));
+                const am = basis(a1.clone().addScaledVector(hang, sz * 0.55), hang, rr, 1, 1); am.scale(V(sz * 0.32, sz * 0.62, sz * 0.24));
+                B.add('manther', antM, null, antherG, am, lin(antCol.map(v => v * (0.94 + R(429, fid * 5 + e) * 0.1))));
+                if (BR.ph !== 'spent' && R(430, fid * 5 + e) < 0.55 * (INSP ? 1 : 0.5)) for (let d0 = 0; d0 < (INSP ? 3 : 1); d0++) { // pollen dust on and below the anthers
+                  const dp = a1.clone().addScaledVector(hang, sz * (0.6 + R(431, fid * 9 + e + d0) * 1.8)).add(V((R(432, fid + d0 * 7 + e) - 0.5) * sz * 2, -R(433, fid + e + d0) * sz * 3, (R(434, fid * 3 + e + d0) - 0.5) * sz * 2));
+                  B.dot(dp, [1, 0.9, 0.45]);
+                }
+              }
+            }
+          }
+        });
+      }
     }
     if (blooming && S.lifecycle === 'fruiting' && M.fruit) {
       const F = GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit';
