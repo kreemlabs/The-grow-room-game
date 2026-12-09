@@ -267,6 +267,61 @@
     return [Math.cos(ph) * b + Math.cos(ph + 1.3) * h + Math.cos(ph + 2.4) * tw, Math.sin(ph) * b + Math.sin(ph + 1.3) * h + Math.sin(ph + 2.4) * tw];
   }
 
+  /* ---------- cut a pod open: a cross-section and a lengthwise cut, drawn from the genes ----------
+     Heat lives in the placenta (the pale core the seeds hang from) and the ribs: on hot pods it carries
+     glistening yellow-orange oil glands. Wall thickness, chamber count and seed load are genes too. */
+  function podColor(P, rp) {
+    const brk = /red|brown|caramel|purple/.test(P.ck) ? [104, 52, 26] : P.ck === 'orange' ? [176, 128, 34] : /yellow|olive/.test(P.ck) ? [190, 192, 70] : [220, 222, 168];
+    return rp < 0.55 ? P.un.slice() : rp < 0.8 ? mix(P.un, brk, (rp - 0.55) / 0.25) : mix(brk, P.ripe, clamp((rp - 0.8) / 0.2, 0, 1));
+  }
+  const rgb = c => `rgb(${c.map(v => Math.round(clamp(v, 0, 255))).join(',')})`;
+  function grade(P) {
+    const oil = P.shu <= 0 ? 0 : clamp((Math.log10(P.shu) - 2.6) / 3.6, 0, 1);
+    const g = P.shu === 0 ? 'Sweet' : P.shu < 2500 ? 'D' : P.shu < 30000 ? 'C' : P.shu < 150000 ? 'B' : P.shu < 600000 ? 'A' : P.shu < 1500000 ? 'S' : 'SS';
+    const seeds = Math.round(clamp(P.SD, 0.3, 1.6) * (6 + P.L * Math.max(0.2, P.W) * 9) * (P.RD > 0.6 ? 0.7 : 1));
+    return { oil, g, seeds, oilTxt: oil > 0.75 ? 'dripping: the placenta glistens with orange oil glands' : oil > 0.5 ? 'heavy: oily yellow glands along the ribs' : oil > 0.25 ? 'some oil glands on the placenta' : oil > 0 ? 'barely any oil' : 'none: no capsaicin glands',
+      wall: P.WT > 0.26 ? 'thick, juicy walls: good for stuffing and roasting' : P.WT < 0.12 ? 'paper-thin walls: dries fast, good for powder' : 'medium walls: good fresh or in sauce' };
+  }
+  function cutSVG(P, rp, v) {
+    v = v || 0;
+    const skin = podColor(P, rp == null ? 1 : rp), ripeish = (rp == null ? 1 : rp) > 0.7;
+    const flesh = mix(skin, P.ck === 'purple' && ripeish ? [150, 30, 40] : [255, 250, 230], ripeish ? 0.22 : 0.35), inner = mix(skin, [0, 0, 0], 0.18);
+    const G0 = grade(P), oilC = [244, 168, 30], pith = mix([246, 238, 210], oilC, G0.oil * 0.55);
+    const seedC = P.grp === 'pubescens' ? [34, 28, 26] : [232, 214, 160], seedE = P.grp === 'pubescens' ? [12, 10, 10] : [196, 172, 112];
+    const hsh = k => hashN(v * 977 + 13, k), uid = (cutSVG.n = (cutSVG.n || 0) + 1);
+    const out = [];
+    // --- cross-section, cut a third of the way down
+    const s0 = 0.3, n = 96, Rm = Math.max(0.05, podR(P, s0)), sc = 78 / Math.max(Rm * 1.25, 0.1), cx = 100, cy = 100;
+    const ring = (f) => { const pts = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, r = Math.max(0.01, podR(P, s0) * relief(P, s0, a, v) * f(a)); pts.push([cx + Math.cos(a) * r * sc, cy + Math.sin(a) * r * sc]); } return 'M' + pts.map(p => p.map(x => x.toFixed(1)).join(' ')).join('L') + 'Z'; };
+    const wt = clamp(P.WT, 0.05, 0.4);
+    out.push(`<g><path d="${ring(() => 1)}" fill="${rgb(skin)}"/><path d="${ring(() => 0.97)}" fill="${rgb(flesh)}"/><path d="${ring(() => 1 - wt)}" fill="${rgb(inner)}"/>`);
+    out.push(`<path d="${ring(() => 1 - wt - 0.03)}" fill="url(#cav${uid})"/>`);
+    const nl = P.LC, off = v * 0.7 + 0.4, pr = Rm * sc * (0.2 + G0.oil * 0.1 + (P.W > 0.6 ? 0.04 : 0));
+    for (let k = 0; k < nl; k++) { const a = off + k / nl * 6.2832, r1 = Rm * sc * (1 - wt) * 0.98; out.push(`<path d="M${cx} ${cy}L${(cx + Math.cos(a) * r1).toFixed(1)} ${(cy + Math.sin(a) * r1).toFixed(1)}" stroke="${rgb(pith)}" stroke-width="${(2.2 + Rm * sc * 0.035).toFixed(1)}" stroke-linecap="round"/>`); }
+    out.push(`<circle cx="${cx}" cy="${cy}" r="${pr.toFixed(1)}" fill="${rgb(pith)}"/>`);
+    // oil glands on the placenta and ribs
+    const ng = Math.round(G0.oil * 40);
+    for (let i = 0; i < ng; i++) { const k = Math.floor(hsh(i) * nl), a = off + k / nl * 6.2832 + (hsh(i + 50) - 0.5) * 0.12, d = pr * 0.6 + hsh(i + 100) * (Rm * sc * (1 - wt) - pr) * 0.85, r = 1 + hsh(i + 150) * 2.2 * (0.5 + G0.oil); out.push(`<circle cx="${(cx + Math.cos(a) * d).toFixed(1)}" cy="${(cy + Math.sin(a) * d).toFixed(1)}" r="${r.toFixed(1)}" fill="${rgb(oilC)}" opacity="0.85"/><circle cx="${(cx + Math.cos(a) * d - r * 0.3).toFixed(1)}" cy="${(cy + Math.sin(a) * d - r * 0.3).toFixed(1)}" r="${(r * 0.35).toFixed(1)}" fill="#fff6d0" opacity="0.8"/>`); }
+    // seeds clustered round the placenta
+    const ns = Math.min(26, Math.round(G0.seeds * 0.45));
+    for (let i = 0; i < ns; i++) { const a = hsh(i + 300) * 6.2832, d = pr * (0.9 + hsh(i + 330) * 0.6), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, sz = 2.2 + Math.min(4, Rm * sc * 0.06); out.push(`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(sz * 1.25).toFixed(1)}" ry="${sz.toFixed(1)}" transform="rotate(${(a * 57.3).toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})" fill="${rgb(seedC)}" stroke="${rgb(seedE)}" stroke-width="0.6"/>`); }
+    out.push('</g>');
+    // --- lengthwise cut
+    const L0 = 230, top = 14, ls = 88, m = 60, side = [];
+    for (let i = 0; i <= m; i++) { const t = i / m, r = podR(P, t) * relief(P, t, 0, v); side.push([t, r]); }
+    const wscale = Math.min(ls, 56 / Math.max(0.05, ...side.map(x => x[1]))), Lh = 2 * wscale * 0.97;
+    const path = (f) => { const L = side.map(([t, r]) => [L0 + 50 - r * f * wscale, top + t * Lh]), R = side.slice().reverse().map(([t, r]) => [L0 + 50 + r * f * wscale, top + t * Lh]); return 'M' + L.concat(R).map(p => p.map(x => x.toFixed(1)).join(' ')).join('L') + 'Z'; };
+    out.push(`<g><path d="${path(1)}" fill="${rgb(skin)}"/><path d="${path(0.95)}" fill="${rgb(flesh)}"/><path d="${path(1 - wt)}" fill="${rgb(inner)}"/><path d="${path(1 - wt - 0.04)}" fill="url(#cavL${uid})"/>`);
+    const plen = clamp(0.35 + G0.oil * 0.25 + (P.W > 0.6 ? 0.1 : 0), 0.3, 0.75), pw = Math.max(3, podR(P, 0.15) * wscale * 0.32);
+    out.push(`<path d="M${L0 + 50 - pw} ${top + 6} Q${L0 + 50 - pw * 1.1} ${top + plen * Lh * 0.6} ${L0 + 50} ${top + plen * Lh} Q${L0 + 50 + pw * 1.1} ${top + plen * Lh * 0.6} ${L0 + 50 + pw} ${top + 6}Z" fill="${rgb(pith)}"/>`);
+    for (let i = 0; i < Math.round(G0.oil * 18); i++) { const y = top + 8 + hsh(i + 500) * plen * Lh * 0.9, x = L0 + 50 + (hsh(i + 520) - 0.5) * pw * 1.6, r = 0.9 + hsh(i + 540) * 1.8; out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${rgb(oilC)}" opacity="0.85"/>`); }
+    for (let i = 0; i < Math.min(18, Math.round(G0.seeds * 0.35)); i++) { const y = top + 10 + hsh(i + 600) * plen * Lh * 0.85, sd = hsh(i + 620) < 0.5 ? -1 : 1, x = L0 + 50 + sd * (pw * 0.8 + hsh(i + 640) * 3), sz = 2.4; out.push(`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(sz * 0.8).toFixed(1)}" ry="${(sz * 1.3).toFixed(1)}" transform="rotate(${sd * 25} ${x.toFixed(1)} ${y.toFixed(1)})" fill="${rgb(seedC)}" stroke="${rgb(seedE)}" stroke-width="0.6"/>`); }
+    const cw = Math.max(5, podR(P, 0.04) * wscale * 1.3);
+    out.push(`<path d="M${L0 + 50 - cw} ${top + 4} Q${L0 + 50} ${top - 6} ${L0 + 50 + cw} ${top + 4}Z" fill="#4a7232"/><rect x="${L0 + 48}" y="${top - 12}" width="4" height="10" rx="2" fill="#5a8a3a"/></g>`);
+    const defs = `<defs><radialGradient id="cav${uid}"><stop offset="0" stop-color="${rgb(mix(inner, [0, 0, 0], 0.55))}"/><stop offset="1" stop-color="${rgb(mix(inner, [0, 0, 0], 0.25))}"/></radialGradient><linearGradient id="cavL${uid}" x1="0" x2="1"><stop offset="0" stop-color="${rgb(mix(inner, [0, 0, 0], 0.3))}"/><stop offset="0.5" stop-color="${rgb(mix(inner, [0, 0, 0], 0.6))}"/><stop offset="1" stop-color="${rgb(mix(inner, [0, 0, 0], 0.3))}"/></linearGradient></defs>`;
+    return `<svg viewBox="0 0 340 200" class="podcut" role="img" aria-label="Pod cut open">${defs}${out.join('')}<text x="100" y="196" text-anchor="middle" font-size="9" fill="#9fb">ACROSS</text><text x="280" y="196" text-anchor="middle" font-size="9" fill="#9fb">LENGTHWISE</text></svg>`;
+  }
+
   /* ---------- rare chilli phenos (added to the shared rare list in pheno.js) ---------- */
   const RARES = [
     { k: 'inferno', name: 'Inferno', w: 1.6, val: 1.45, rv: 5, txt: 'Far hotter than its line: the pods test way off the chart.', who: is },
@@ -349,6 +404,7 @@
     gate(3, `Unripe pods: ${P.pf ? 'glossy black' : P.purple ? 'deep purple' : P.un[0] > 150 ? 'pale ivory-green' : P.un[1] < 90 ? 'dark green' : 'green'}${P.varieg ? ', striped cream' : ''}`, 'unripe colour');
     gate(4, `Ripe colour: ${P.rainbow ? 'a rainbow of purple, cream, orange and ' + P.cname + ' at once' : P.cname}`, 'ripe colour');
     gate(5, `Heat: ${heatWord(P.shu)}, ${shuTxt(P.shu)}${G.ref.shu > 0 && P.shu > 0 ? ` (${P.shu > G.ref.shu * 1.25 ? 'hotter than' : P.shu < G.ref.shu * 0.75 ? 'milder than' : 'about'} the line's typical heat)` : ''}`, 'heat');
+    if (G.tested) gate(0, `Gene test: ${carriers(G).length ? 'carries hidden ' + carriers(G).join(', ') : 'no hidden traits'}`, 'genes');
     gate(5, `Flavour: ${aro(P.aroma).txt}${P.aroma2 ? `, with a hint of ${aro(P.aroma2).w}` : ''}`, 'flavour');
   }
   const stabWord = s => s > 0.93 ? 'breeds true' : s > 0.8 ? 'mostly stable' : s > 0.6 ? 'still segregating: seedlings will vary' : 'very mixed: seedlings will all differ';
@@ -526,11 +582,50 @@
     if (p.capBag && p.stage === 'fruit' && p.ripe > 0.9 && (p.capSaved || -1) !== (p.harvests || 0)) add('info', 'Bagged pods ripe', 'The pods under the bag are ripe: save their seeds before you pick.');
   }
 
+  /* ---------- breeder's tools: a gene test, a cross preview, naming your own line ---------- */
+  const CARRY = { Y: 'yellow pods', C2: 'orange pods', CL: 'chocolate (brown) pods', PUN: 'no heat (sweet)', UP: 'upright pods', FS: 'clustered pods', VAR: 'variegated leaves', RB: 'rainbow ripening', AP: 'purple-keeping pods', ST: 'striped pods' };
+  const TEST_COST = 15;
+  function carriers(G) { fill(G); return Object.keys(CARRY).filter(k => (G.g[k][0] ^ G.g[k][1]) === 1).map(k => CARRY[k]); }
+  function canTest(Gm, p) { if (!p.ph || !p.ph.cap) return 'Only peppers.'; if (p.ph.cap.tested) return 'Already tested.'; if (p.stage === 'seedling' && p.stageH < 24 * 5) return 'Too small to take a leaf punch.'; if (mainOf(Gm).money < TEST_COST) return `Costs $${TEST_COST}.`; return null; }
+  function test(Gm, p) {
+    const why = canTest(Gm, p); if (why) return why;
+    const M = mainOf(Gm); M.money -= TEST_COST; M.spent = (M.spent || 0) + TEST_COST; p.ph.cap.tested = 1;
+    const c = carriers(p.ph.cap);
+    SIM.log(Gm, `Gene test back for ${sp(p.sp).name}: ${c.length ? 'hidden copies of ' + c.join(', ') + '. They can show up in its seedlings.' : 'no hidden traits. What you see is what it passes on.'}`, 'good');
+    return c;
+  }
+  // grow 40 imaginary seedlings from a cross and sum them up
+  function preview(momG, dadG) {
+    const rnd = (() => { let x = 12345; return () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; }; })();
+    const cols = {}, shapes = {}, shus = [];
+    for (let i = 0; i < 40; i++) { const P = pheno(child(momG, dadG, rnd)); cols[P.cname] = (cols[P.cname] || 0) + 1; const sh = shortName(P).split(' ').slice(-1)[0].replace(/[()]/g, ''); shapes[sh] = (shapes[sh] || 0) + 1; shus.push(P.shu); }
+    shus.sort((a, b) => a - b);
+    const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
+    const c = top(cols), sh = top(shapes), fmt = v => v === 0 ? '0' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1000 ? Math.round(v / 1000) + 'k' : String(v);
+    const hid = carriers(momG).filter(x => carriers(dadG).includes(x));
+    return `Seeds: ${c.slice(0, 2).map(([k, n]) => `${n >= 38 ? '' : Math.round(n / 40 * 100) + '% '}${k}`).join(', ')} · ${sh[0][0]}${sh[1] ? ' or ' + sh[1][0] : ''} · ${fmt(shus[2])}–${fmt(shus[37])} SHU${hid.length ? ` · both carry ${hid.join(', ')}: watch for it in the next generation` : ''}`;
+  }
+  const NAME_A = { purple: ['Violet', 'Midnight', 'Amethyst'], red: ['Crimson', 'Ember', 'Scarlet'], orange: ['Sunset', 'Tangerine', 'Blaze'], yellow: ['Solar', 'Citrine', 'Golden'], cream: ['Ghost', 'Ivory', 'Pearl'], brown: ['Mocha', 'Cocoa', 'Bronze'], caramel: ['Copper', 'Toffee', 'Rust'], olive: ['Jade', 'Olive', 'Moss'], lime: ['Frost', 'Mint', 'Glacier'], peach: ['Peach', 'Coral', 'Apricot'] };
+  function suggestName(p, n) {
+    const P = p.ph.pod, r = hashN(p.id * 7 + (n || 0) * 131, 9), a = (NAME_A[P.ck] || NAME_A.red)[Math.floor(r * 3)];
+    const b = P.PL > 0.75 ? 'Brain' : P.TIP > 0.85 ? (P.BU > 0.5 ? 'Reaper' : 'Scorpion') : P.CR > 0.55 ? 'Crown' : P.TW > 0.7 ? 'Spiral' : P.RD > 0.6 ? 'Pearl' : P.W > 0.82 ? 'Bell' : P.W > 0.58 ? 'Lantern' : P.WR > 0.6 ? 'Ghost' : 'Fang';
+    return `${P.striped ? 'Tiger ' : ''}${a} ${b}${P.shu > 1e6 ? ' X' : ''}`;
+  }
+  function canName(p) { const P = p.ph && p.ph.pod; if (!P || !p.ph.cross) return 'Only plants you bred can found a line.'; if (p.ph.cross.named) return null; if (P.stab < 0.85) return `Not stable yet (${Math.round(P.stab * 100)}% of genes fixed). Self it a few more generations, keeping the best each time.`; return null; }
+  function nameLine(Gm, p, name) {
+    const why = canName(p); if (why) return why;
+    name = String(name || '').replace(/[<>&"]/g, '').trim().slice(0, 28); if (name.length < 2) return 'Give it a name.';
+    const M = mainOf(Gm); p.ph.cross.line = name; p.ph.cross.named = true;
+    (M.lines = M.lines || []).push({ name, sp: p.sp, h: M.hour, shu: p.ph.pod.shu, look: shortName(p.ph.pod) });
+    SIM.log(Gm, `You named a new chilli line: ${name}. Seeds you save from it carry the name.`, 'good');
+    return null;
+  }
+
   /* ---------- hook into the shared rare list ---------- */
   function install() {
     if (window.PHENO && PHENO.RARE && !PHENO.RARE.some(r => r.k === 'inferno')) PHENO.RARE.push(...RARES);
   }
   install();
   window.CAPS = { is, groupOf, compat, preset, roll, child, gamete, stability, pheno, attach, apply, cardLines, nameOf, val, shortName, shuTxt, heatWord, RARES, PEP_RARE,
-    snap, canBag, bag, unbag, BAG_COST, canCollect, collect, canCross, cross, crossState, canSave, saveSeeds, assign, swap, buyPollen, vaultSub, diag, openRate, install, COL, AROMA, stabWord, podR, relief, bend, fill };
+    snap, canBag, bag, unbag, BAG_COST, canCollect, collect, canCross, cross, crossState, canSave, saveSeeds, assign, swap, buyPollen, vaultSub, diag, openRate, install, COL, AROMA, stabWord, podR, relief, bend, fill, cutSVG, grade, podColor, carriers, canTest, test, TEST_COST, preview, suggestName, canName, nameLine };
 })();
