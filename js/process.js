@@ -266,7 +266,27 @@
   function marketAt(G, k, d) {
     const a = hash(k) * 6.28, b = hash(k + 'b') * 6.28, c = hash(k + 'c') * 6.28;
     const base = 1 + 0.12 * Math.sin(d * 6.283 / 23 + a) + 0.06 * Math.sin(d * 6.283 / 7 + b) + 0.08 * Math.sin(d * 6.283 / 61 + c) + 0.05 * noise(k, d);
-    return Math.max(0.45, base / (1 + 0.35 * press(G, k, d)));
+    return Math.max(0.4, base * evMul(G, k, d) / (1 + 0.35 * press(G, k, d)));
+  }
+  /* market news: now and then a shortage, a craze or a glut moves one product hard for a few days.
+     Events are stored with their dates, so price history stays the same when you look back. */
+  const NEWS_UP = [['Shortage: storms up north cut the {n} harvest', 1.35], ['Restaurant week: chefs are buying {n}', 1.25], ['A food video made {n} go viral', 1.4], ['Festival season: stalls want {n}', 1.3], ['A hotel chain wants local {n}', 1.22]];
+  const NEWS_DN = [['Glut: big farms flooded the market with {n}', 0.72], ['A cheap import shipment of {n} landed', 0.8], ['Slow week: {n} buyers are holding off', 0.86]];
+  function evMul(G, k, d) {
+    const L = G.mkt && G.mkt.ev; if (!L || !L.length) return 1; let m = 1;
+    for (const e of L) if (e.k === k && d > e.a - 1 && d < e.b + 1) { const f = d < e.a ? d - (e.a - 1) : d > e.b ? e.b + 1 - d : 1; m *= 1 + (e.mul - 1) * clamp(f, 0, 1); }
+    return m;
+  }
+  function news(G, d) { d = d == null ? G.hour / H : d; return ((G.mkt && G.mkt.ev) || []).filter(e => d >= e.a - 1 && d < e.b + 1); }
+  function newsTick(G) {
+    if (G.hour % H !== 7) return null; const d = Math.floor(G.hour / H), M = G.mkt || (G.mkt = { ev: [], next: d + 3, n: 0 });
+    M.ev = M.ev.filter(e => e.b > d - 120); // keep four months of history for the charts
+    if (d < M.next) return null;
+    const ks = keysInPlay(G).filter(k => k !== 'cannabis' && !M.ev.some(e => e.k === k && e.b >= d)); if (!ks.length) return null;
+    const k = ks[Math.floor(Math.random() * ks.length)], up = Math.random() < 0.62, T = (up ? NEWS_UP : NEWS_DN)[Math.floor(Math.random() * (up ? NEWS_UP : NEWS_DN).length)];
+    const len = 4 + Math.floor(Math.random() * 6), e = { id: ++M.n, k, mul: T[1] * (0.95 + Math.random() * 0.1), a: d + 1, b: d + len, txt: T[0].replace('{n}', keyInfo(k)[0].toLowerCase()) };
+    M.ev.push(e); M.next = d + 4 + Math.floor(Math.random() * 5);
+    return e;
   }
   function market(G, it) { return marketAt(G, marketKey(it), G.hour / H); }
   function hist(G, k, n, step) { const d1 = G.hour / H; step = step || 1; return Array.from({ length: n }, (_, i) => marketAt(G, k, d1 - (n - 1 - i) * step)); }
@@ -397,5 +417,5 @@
     G.money -= e.cost; G.spent = (G.spent || 0) + e.cost; (G.procEq = G.procEq || {})[id] = true; return true;
   }
 
-  window.PROC = { backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, tick, buyEq, owned, txt, yieldOf, rawShelf };
+  window.PROC = { news, newsTick, evMul, backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, tick, buyEq, owned, txt, yieldOf, rawShelf };
 })();
