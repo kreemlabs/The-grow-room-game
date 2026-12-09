@@ -5,8 +5,8 @@
   const fmt = (v, d = 0) => Number(v).toFixed(d);
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
-  // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v52 = v0.52).
-  const APP_VERSION = 'v0.52';
+  // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v53 = v0.53).
+  const APP_VERSION = 'v0.53';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
