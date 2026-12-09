@@ -29,11 +29,12 @@
   const repTier = r => r >= 80 ? 'Renowned' : r >= 55 ? 'Trusted' : r >= 30 ? 'Known' : r >= 10 ? 'Local' : 'Newcomer';
 
   function state(G) {
-    G.orders = G.orders || []; G.rep = G.rep || 0; G.ordN = G.ordN || 0; G.ordDone = G.ordDone || 0; G.ordStreak = G.ordStreak || 0;
+    G.orders = G.orders || []; G.buyers = G.buyers || {}; G.rep = G.rep || 0; G.ordN = G.ordN || 0; G.ordDone = G.ordDone || 0; G.ordStreak = G.ordStreak || 0;
     return G;
   }
   // how long a fresh sowing takes to reach harvest (rough, days)
   function cropDays(S) {
+    if (window.TIMING && TIMING[S.id]) return Math.max(12, Math.min(220, TIMING[S.id])); // measured under good care (timing.js)
     const st = S.stages || {}, ph = S.photo || {};
     let d = (st.seedling && st.seedling.days || 14) + 21;
     if (S.lifecycle === 'shortday') d = 14 + 28 + (ph.stretchDays || 14) + (S.flowerDays || 56);
@@ -61,15 +62,26 @@
     const all = window.PLANTS.filter(S => S.lifecycle !== 'micro' && S.yield && S.yield.price > 0 && !backOnly(S));
     return all[Math.floor(hash(G.seedO || 1, n + 13) * all.length)].id;
   }
+  /* ---------- buyers remember you: every delivery, its quality and every missed deadline ---------- */
+  const rec = (G, name) => (G.buyers || {})[name] || null;
+  function trust(G, name) { const b = rec(G, name); if (!b) return 0; return Math.round(Math.max(0, Math.min(100, 12 * Math.min(b.n, 6) + Math.max(0, b.q - 0.6) * 60 - 18 * (b.late || 0)))); }
+  const trustTier = t => t >= 75 ? 'Loyal' : t >= 45 ? 'Regular' : t >= 15 ? 'Returning' : 'New';
+  const qGrade = q => q > 0.9 ? 'A+' : q > 0.8 ? 'A' : q > 0.65 ? 'B' : q > 0.45 ? 'C' : 'D';
+  // a returning business buyer: they come back if they trust you, more often the more they trust you
+  function regular(G, kind, n) {
+    const known = (BUYERS[kind] || []).filter(b => b[1] <= G.rep && trust(G, b[0]) >= 15 && !G.orders.some(o => o.buyer === b[0]));
+    if (!known.length) return null; const best = known.sort((a, b) => trust(G, b[0]) - trust(G, a[0]))[0];
+    return hash(G.seedO, n + 31) < 0.3 + trust(G, best[0]) / 200 ? best : null;
+  }
   function make(G) {
     state(G); G.seedO = G.seedO || Math.floor(Math.random() * 1e9);
     const n = ++G.ordN, S = SIM.species(pickSpecies(G, n)); if (!S || backOnly(S)) return null;
     const kind = kindOf(S), list = BUYERS[kind].filter(b => b[1] <= G.rep);
     const recs = prodRecipes(S), rt = hash(G.seedO, n + 21), val = valuable(S);
     const type = val ? (recs.length && rt > 0.6 ? 'prod' : 'raw') : (recs.length && rt > 0.55 ? 'prod' : 'favour');
-    const buyer = type === 'favour' ? [FRIENDS[Math.floor(hash(G.seedO, n + 3) * FRIENDS.length)]] : list[Math.floor(hash(G.seedO, n + 3) * list.length)];
+    const buyer = type === 'favour' ? [FRIENDS[Math.floor(hash(G.seedO, n + 3) * FRIENDS.length)]] : regular(G, kind, n) || list[Math.floor(hash(G.seedO, n + 3) * list.length)];
     if (type === 'favour') return makeFavour(G, n, S, buyer[0]);
-    if (type === 'prod') return makeProd(G, n, S, buyer[0], kind, recs[Math.floor(hash(G.seedO, n + 22) * recs.length)]);
+    if (type === 'prod') return loyal(G, makeProd(G, n, S, buyer[0], kind, recs[Math.floor(hash(G.seedO, n + 22) * recs.length)]));
     const W = [G].concat(G.garden ? [G.garden] : []), growingNow = W.flatMap(w => w.plants || []).find(p => p.sp === S.id && p.health > 0);
     const repK = 1 + G.rep / 100;
     const tg = typicalGrams(G, S) * (0.3 + hash(G.seedO, n + 4) * 0.5) * repK, grams = tg > 50 ? Math.round(tg / 10) * 10 : Math.max(5, Math.round(tg));
@@ -80,7 +92,21 @@
     const pay = Math.round(grams * S.yield.price * (0.4 + 0.9 * GRADES[gi][1]) * prem + 20 + gi * 15 + G.rep * 0.6);
     const o = { id: n, buyer: buyer[0], kind, sp: S.id, name: S.name, unit: S.yield.unit || 'g', grams, grade, pay, xp: 15 + gi * 10 + Math.round(grams / 40), rep: 2 + gi, made: G.hour, due: G.hour + days * H };
     G.orders.push(o);
+    return loyal(G, o);
+  }
+  // a buyer who trusts you orders more, pays a loyalty premium, and asks for the grade you usually deliver
+  function loyal(G, o) {
+    if (!o) return o; const t = trust(G, o.buyer), b = rec(G, o.buyer); if (!t) return o;
+    const k = 1 + t / 200, step = o.grams > 50 ? 10 : 1; o.grams = Math.max(step, Math.round(o.grams * k / step) * step); o.pay = Math.round(o.pay * k * (1 + t / 400)); o.trust = t; o.loyal = Math.round(t / 4);
+    const gi = GRADES.findIndex(g => g[0] === o.grade), want = Math.max(0, GRADES.findIndex(g => g[0] === qGrade(b.q)) - 1);
+    if (want > gi) { o.grade = GRADES[Math.min(3, want)][0]; o.pay = Math.round(o.pay * (1 + 0.12 * (want - gi))); o.wants = qGrade(b.q); }
     return o;
+  }
+  function remember(G, name, q, late) {
+    G.buyers = G.buyers || {}; const b = G.buyers[name] || (G.buyers[name] = { n: 0, q: 0, late: 0, first: G.hour });
+    if (late) { b.late = (b.late || 0) + 1; return b; }
+    b.q = b.n ? b.q * 0.6 + q * 0.4 : q; b.n++; b.last = G.hour; if (b.late && b.n % 3 === 0) b.late--; // three good deliveries make up for a miss
+    return b;
   }
   function makeFavour(G, n, S, who) {
     const typ = typicalGrams(G, S), g0 = Math.min(typ * 0.35, 600) * (0.5 + hash(G.seedO, n + 4) * 0.7), grams = g0 > 50 ? Math.round(g0 / 10) * 10 : Math.max(5, Math.round(g0));
@@ -105,22 +131,25 @@
   function deliver(G, id) {
     state(G); const o = G.orders.find(x => x.id === id); if (!o) return 'That order is gone.';
     if (!canDeliver(G, o)) return `You need ${o.grams} ${o.unit} of grade ${o.grade} or better in the store.`;
-    let need = o.grams;
-    for (const it of lots(G, o).sort((a, b) => a.q - b.q)) { const take = Math.min(it.g, need); it.g -= take; need -= take; if (need <= 0.01) break; }
+    let need = o.grams, qs = 0;
+    for (const it of lots(G, o).sort((a, b) => a.q - b.q)) { const take = Math.min(it.g, need); it.g -= take; need -= take; qs += take * it.q; if (need <= 0.01) break; }
     G.stock = G.stock.filter(it => it.g > 0.01);
-    if (o.type !== 'favour') G.ordStreak++; const bonus = o.type === 'favour' ? 0 : Math.min(0.25, (G.ordStreak - 1) * 0.05), pay = Math.round(o.pay * (1 + bonus)); if (o.type === 'favour') G.favours = (G.favours || 0) + 1;
+    const qAvg = qs / Math.max(0.001, o.grams), t0 = trust(G, o.buyer), extra = o.type === 'favour' ? 0 : Math.min(0.15, Math.max(0, qAvg - gradeQ(o.grade) - 0.05)); // better than asked: they notice and tip
+    if (o.type !== 'favour') remember(G, o.buyer, qAvg);
+    if (o.type !== 'favour') G.ordStreak++; const bonus = o.type === 'favour' ? 0 : Math.min(0.25, (G.ordStreak - 1) * 0.05), pay = Math.round(o.pay * (1 + bonus + extra)); if (o.type === 'favour') G.favours = (G.favours || 0) + 1;
     G.money += pay; G.earned = (G.earned || 0) + pay; G.sold = (G.sold || 0) + pay;
     G.rep = Math.min(100, G.rep + o.rep); if (o.type !== 'favour') G.ordDone++;
     G.orders = G.orders.filter(x => x !== o);
     SIM.log(G, `${o.type === 'favour' ? 'Favour done for' : 'Order delivered to'} ${o.buyer}: ${o.grams} ${o.unit} of ${o.name}. Paid ${'$' + pay}${bonus ? ` (${Math.round(bonus * 100)}% streak bonus)` : ''}. Reputation +${o.rep}.`, 'good');
-    return { pay, xp: o.xp, bonus, o };
+    return { pay, xp: o.xp, bonus, o, extra, qAvg, grade: qGrade(qAvg), t0, t1: o.type === 'favour' ? 0 : trust(G, o.buyer) };
   }
   function decline(G, id) { state(G); const o = G.orders.find(x => x.id === id); if (!o) return; G.orders = G.orders.filter(x => x !== o); if (o.type !== 'favour') { G.rep = Math.max(0, G.rep - 1); G.ordStreak = 0; } G.nextOrderH = G.hour + 12; }
   // hourly: expire late orders, offer new ones (up to 3, one every ~2 days)
   function tick(G) {
     state(G);
+    if (window.PROC && PROC.newsTick) { const e = PROC.newsTick(G); if (e) { SIM.log(G, `Market news: ${e.txt}. ${e.mul > 1 ? 'Prices up' : 'Prices down'} about ${Math.round(Math.abs(e.mul - 1) * 100)}% for ${e.b - e.a + 1} days.`, e.mul > 1 ? 'good' : 'warn'); G.mkt.fresh = e.id; } }
     if (G.orders.some(o => backOnly(SIM.species(o.sp)))) G.orders = G.orders.filter(o => !backOnly(SIM.species(o.sp))); // older saves: legal buyers no longer ask for cannabis
-    for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); if (o.type === 'favour') { SIM.log(G, `${o.buyer} found ${o.name} somewhere else. No hard feelings.`, 'info'); continue; } G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
+    for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); if (o.type === 'favour') { SIM.log(G, `${o.buyer} found ${o.name} somewhere else. No hard feelings.`, 'info'); continue; } G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; remember(G, o.buyer, 0, true); SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
     const max = 3 + (G.rep >= 50 ? 1 : 0);
     if (G.orders.length < max && G.hour >= (G.nextOrderH || 0) && (G.hour % H) === 8) {
       const o = make(G); G.nextOrderH = G.hour + H * (1 + Math.floor(hash(G.seedO, G.ordN + 9) * 2));
@@ -164,5 +193,5 @@
     return fresh;
   }
 
-  window.ORDERS = { makeFavour, backOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
+  window.ORDERS = { trust, trustTier, qGrade, remember, makeFavour, backOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
 })();

@@ -88,8 +88,8 @@
       flowerHealth: 0, flowerHours: 0, lastFeed: { ec: M.kind === 'soil' ? 0 : 1.0, ph: M.kind === 'soil' ? 6.5 : 5.9, formula: 'grow' },
       ppfd: 0, dli: 0, dliAcc: 0, leafT: 22, vpd: 1, issues: [], harvests: 0, rev: 0
     };
-    // every plant starts as a seed (or a clove, tuber or cutting) in the soil; only nursery transplants arrive grown
-    sow(p, S);
+    // every plant starts as a seed (or a clove, tuber or cutting) in the soil; only nursery stock (trees, suckers, rooted cuttings) arrives grown
+    if (S.start) stock(p, S); else sow(p, S);
     if (window.PHENO) { PHENO.assign(p, S); if (p.ph.mut && p.ph.mut.length) p.mutHidden = true; }
     if (window.BREED) BREED.assign(G, p, S, seed); // regular seeds: male or female
     G.plants.push(p);
@@ -113,6 +113,12 @@
     p.rz.water = Math.max(0, p.rz.water - (p.mk === 'hydro' ? 0.001 : 0.004 * wf) * (G.outdoor ? 1.6 : 1));
     if (p.germH > p.germDays * 24 * 4 && p.germ < 1) { p.health -= 0.25; if (p.health <= 0) { p.health = 0; log(G, `${S.name}: the seed rotted in the ground without sprouting. Seeds need warmth and moist (not soaked) soil.`, 'bad'); } }
     if (p.germ >= 1) { const gr = S.growth, stem = Math.max(0.01, p.biomass - p.leaf); p.baseH = gr.heightA * Math.pow(stem, gr.heightB); p.hLeft = 3.7 + p.baseH; p.hRate = p.hLeft / (24 * 8); p.ageH = 0; p.stageH = 0; p.height = 0.3; p.natH = 0.3; p.nodeProg = 0.5; tlEv(G, p, 'Sprouted', 'stage'); log(G, `${S.name} has sprouted${S.look && S.look.shoot ? ': a shoot is up' : ': the first seed leaves are breaking the soil'}.`, 'good'); }
+  }
+  // nursery stock: a grafted tree, sucker, crown or rooted cutting goes straight into veg with its own roots and leaves
+  function stock(p, S) {
+    const gr = S.growth, m = gr.startMass || 6; p.biomass = m; p.leaf = m * 0.55; p.stage = 'veg'; p.stageH = 0; p.stock = S.start;
+    p.nodes = Math.min(gr.maxNodes || 20, Math.round(4 + Math.cbrt(m) * 1.6)); p.nodeProg = 0.3;
+    p.baseH = gr.heightA * Math.pow(Math.max(0.01, m - p.leaf), gr.heightB); p.height = p.natH = p.baseH; p.recoverH = 48; // settling in after the move
   }
   const sprouting = p => p.germ != null && p.germ < 1;
   // finer stage for display: Seed, Sprouting, Seedling (cotyledons), Seedling, then the sim stages
@@ -743,5 +749,5 @@
     return p;
   }
   const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  window.SIM = { sow, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
