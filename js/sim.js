@@ -89,7 +89,8 @@
       ppfd: 0, dli: 0, dliAcc: 0, leafT: 22, vpd: 1, issues: [], harvests: 0, rev: 0
     };
     // every plant starts as a seed (or a clove, tuber or cutting) in the soil; only nursery stock (trees, suckers, rooted cuttings) arrives grown
-    if (S.start) stock(p, S); else sow(p, S);
+    const raw = !S.start || (window.BREED && BREED.isRaw ? BREED.isRaw(G, S, seed) : seed === 'raw');
+    if (raw) { sow(p, S); if (S.start && S.raw) { p.raw = S.raw.kind; p.juv = S.raw.add; } } else stock(p, S);
     if (window.PHENO) { PHENO.assign(p, S); if (p.ph.mut && p.ph.mut.length) p.mutHidden = true; }
     if (window.BREED) BREED.assign(G, p, S, seed); // regular seeds: male or female
     G.plants.push(p);
@@ -497,7 +498,7 @@
     }
     if (S.lifecycle === 'fruiting') {
       const pol = S.photo.pollination || 'buzz';
-      const ready = S.photo.flowerAtDay ? age >= S.photo.flowerAtDay : p.nodes >= S.photo.flowerAtNodes;
+      const ready = S.photo.flowerAtDay ? age >= S.photo.flowerAtDay + (p.juv || 0) : p.nodes >= S.photo.flowerAtNodes;
       if (p.stage === 'veg' && ready && !p.rest) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
       if (p.stage === 'flower') {
         const fan = (G.C || cap(G)).air > 0;
@@ -626,7 +627,8 @@
     if (S.yield.part === 'leaf') {
       const take = p.leaf * 0.55;
       const q = clamp((p.stage === 'flower' ? 0.6 : 1) * p.health / 100, 0, 1);
-      return { can: p.ageH / 24 >= S.photo.harvestFromDay && p.leaf > 1.5, why: p.ageH / 24 < S.photo.harvestFromDay ? `Let it establish (day ${S.photo.harvestFromDay}+).` : (p.stage === "flower" ? "It bolted and is putting energy into flowers: pinch the spikes off and let new leaves grow." : "Not enough leaf yet: let it bush out a little more."), grams: take * S.yield.fresh, q, take, label: 'Harvest top growth' };
+      const hfd = S.photo.harvestFromDay + (p.juv || 0);
+      return { can: p.ageH / 24 >= hfd && p.leaf > 1.5, why: p.ageH / 24 < hfd ? `Let it establish (day ${hfd}+${p.juv ? ', grown from ' + (p.raw === 'seed' ? 'seed' : 'a ' + p.raw) : ''}).` : (p.stage === "flower" ? "It bolted and is putting energy into flowers: pinch the spikes off and let new leaves grow." : "Not enough leaf yet: let it bush out a little more."), grams: take * S.yield.fresh, q, take, label: 'Harvest top growth' };
     }
     if (S.lifecycle === 'micro') {
       const d = p.ageH / 24, hd = S.photo.harvestDay;
@@ -634,7 +636,8 @@
       return { can: d >= hd - 3, why: `Cotyledons still opening (harvest around day ${hd}).`, grams: p.biomass * S.yield.fresh, q, label: 'Cut the tray' };
     }
     const target = S.photo.harvestMass, size = p.yieldMass / target;
-    if (S.photo.minDays && p.ageH / 24 < S.photo.minDays) return { can: false, why: `Roots need about ${S.photo.minDays} days to size up (day ${Math.floor(p.ageH / 24)} now).`, grams: p.yieldMass * S.yield.fresh };
+    const md = (S.photo.minDays || 0) + (p.juv || 0);
+    if (md && p.ageH / 24 < md) return { can: false, why: `Roots need about ${md} days to size up (day ${Math.floor(p.ageH / 24)} now).`, grams: p.yieldMass * S.yield.fresh };
     const q = clamp((p.stage === 'bolt' ? 0.5 : 1) * (1 - p.tipburn * 0.7) * p.health / 100, 0, 1);
     return { can: size > 0.4, why: 'Head still small.', grams: p.yieldMass * S.yield.fresh, q, size, label: 'Harvest head' };
   }
