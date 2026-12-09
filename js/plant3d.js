@@ -557,6 +557,60 @@
     }
     g.computeVertexNormals(); g.computeBoundingBox(); fruitGeoCache.set(key, g); return g;
   }
+  /* ---------- chilli pods from their genes (capsicum.js): stem end at y=0, pod hangs down to y=-2 ----------
+     W radius, SH shoulder, TIP blunt/pointed/stinger, LOB lobes, WR wrinkles, BU pimples, CR crown wings, RD round, curl */
+  function podR(P, s) {
+    const sh = 0.09 + (1 - P.SH) * 0.28, rise = s < sh ? 0.2 + 0.8 * Math.pow(Math.sin(Math.PI / 2 * s / sh), 0.55 + (1 - P.SH) * 0.3) : 1;
+    const blunt = Math.pow(Math.max(0, 1 - Math.pow(s, 7)), 0.5), cone = Math.pow(Math.max(0, 1 - s), 0.75), k = P.TIP;
+    let body;
+    if (k <= 0.5) body = (blunt + (cone - blunt) * (k / 0.5)) * (1 - 0.16 * s * clamp((P.W - 0.5) * 2, 0, 1) * (1 - k * 2));
+    else { const t0 = Math.pow(1 - Math.pow(0.68 / 0.8, 2.6), 0.55), tail = s < 0.68 ? Math.pow(Math.max(0, 1 - Math.pow(s / 0.8, 2.6)), 0.55) : t0 * Math.pow(Math.max(0, 1 - (s - 0.68) / 0.32), 1.4); body = cone + (tail - cone) * Math.min(1, (k - 0.5) / 0.5); }
+    const sph = Math.sqrt(Math.max(0, 1 - Math.pow(2 * s - 1, 2)));
+    return P.W * (rise * body * (1 - P.RD) + Math.max(sph, s < 0.04 ? 0.25 : 0) * P.RD);
+  }
+  const podCache = new Map();
+  function podGeo(P, v, curl) {
+    const q = (x, d) => Math.round(clamp(x, -2, 3) / d), key = ['pod', q(P.W, 0.04), q(P.SH, 0.1), q(P.TIP, 0.05), q(P.LOB, 0.1), q(P.WR, 0.1), q(P.BU, 0.1), q(P.CR, 0.1), q(P.RD, 0.1), q(P.CU * curl, 0.12), v].join('|');
+    let g = podCache.get(key); if (g) return g;
+    const nS = HI ? 34 : 22, nA = HI ? 28 : 18, ph = v * 1.7 + 0.4, Pq = { W: q(P.W, 0.04) * 0.04, SH: q(P.SH, 0.1) * 0.1, TIP: q(P.TIP, 0.05) * 0.05, LOB: q(P.LOB, 0.1) * 0.1, WR: q(P.WR, 0.1) * 0.1, BU: q(P.BU, 0.1) * 0.1, CR: q(P.CR, 0.1) * 0.1, RD: q(P.RD, 0.1) * 0.1 }, cu = q(P.CU * curl, 0.12) * 0.12;
+    const nl = Pq.W > 0.6 ? (v % 2 ? 4 : 3) : 3, pos = [], uv = [], idx = [];
+    const bendDir = [Math.cos(ph), Math.sin(ph)], hookDir = [Math.cos(ph + 1.3), Math.sin(ph + 1.3)];
+    for (let i = 0; i <= nS; i++) {
+      const s = i / nS, r0 = podR(Pq, s);
+      const bend = cu * 0.9 * s * s + (Pq.TIP > 0.8 ? (Pq.TIP - 0.8) * 3.2 * Math.pow(Math.max(0, s - 0.66), 2) : 0) + 0.04 * Math.sin(s * 3 + v);
+      const hook = Pq.TIP > 0.8 ? (Pq.TIP - 0.8) * 2.2 * Math.pow(Math.max(0, s - 0.7), 2) : 0;
+      for (let j = 0; j <= nA; j++) {
+        const a = j / nA * TAU;
+        let k = 1 + Pq.LOB * (0.09 + 0.2 * clamp(Pq.W - 0.5, 0, 0.5)) * (Math.pow(0.5 + 0.5 * Math.cos(a * nl + ph), 1.6) * 2 - 0.8) * Math.sin(Math.PI * Math.min(1, s * 1.1)) * (0.5 + 0.9 * s);
+        if (Pq.TIP < 0.3 && Pq.W > 0.55 && s > 0.8) k += Pq.LOB * 0.12 * Math.pow(Math.max(0, Math.cos(a * nl + ph)), 3) * (s - 0.8) * 5; // a bell's lobed feet
+        k += Pq.WR * (0.06 * Math.sin(a * 6 + s * 22 + ph * 2) * Math.sin(s * 17 + a * 2.5 + ph) + 0.035 * Math.sin(a * 11 + s * 9 + ph));
+        k += Pq.BU * 0.13 * Math.pow(Math.max(0, Math.sin(a * 9 + ph) * Math.sin(s * 38 + a * 1.7)), 5);
+        if (Pq.CR > 0) k += Pq.CR * 0.95 * Math.pow(Math.max(0, Math.cos(a * 3 + ph)), 2.5) * Math.exp(-Math.pow((s - 0.42) / 0.15, 2)) - Pq.CR * 0.25 * clamp((s - 0.55) * 3, 0, 1);
+        const r = Math.max(0.0015, r0 * k);
+        pos.push(Math.cos(a) * r + bendDir[0] * bend + hookDir[0] * hook, -s * 2, Math.sin(a) * r + bendDir[1] * bend + hookDir[1] * hook);
+        uv.push(j / nA, 1 - s);
+      }
+    }
+    for (let i = 0; i < nS; i++) for (let j = 0; j < nA; j++) { const a = i * (nA + 1) + j, b = a + nA + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.computeVertexNormals(); g.computeBoundingBox();
+    if (podCache.size > 240) podCache.delete(podCache.keys().next().value);
+    podCache.set(key, g); return g;
+  }
+  let podCupG = null;
+  function podCup() { // the green calyx cup with five short teeth on the rim
+    if (podCupG) return podCupG;
+    const pts = [[0.001, 0.62], [0.2, 0.58], [0.34, 0.46], [0.55, 0.3], [0.85, 0.14], [1.0, 0.02], [1.04, -0.1], [0.98, -0.2]].map(([r, y]) => new T.Vector2(r, y));
+    const g = new T.LatheGeometry(pts, 20), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < 0.05) { const x = P.getX(i), z = P.getZ(i), a = Math.atan2(z, x), k = 1 + 0.08 * Math.cos(a * 5); P.setXYZ(i, x * k, y - Math.max(0, Math.cos(a * 5)) * 0.12, z * k); } }
+    g.computeVertexNormals(); return (podCupG = g);
+  }
+  // pod colour by ripeness: unripe, a dark or pale "breaker" stage, then the ripe colour
+  function podCol(P, rp, rainbow) {
+    if (rainbow) { const st = [[62, 30, 70], [236, 228, 186], [240, 150, 30], P.ripe]; const x = clamp(rp, 0, 1) * 3, i = Math.min(2, Math.floor(x)); return mix(st[i], st[i + 1], x - i); }
+    const brk = /red|brown|caramel/.test(P.ck) ? (P.purple ? [92, 34, 34] : [104, 62, 26]) : P.ck === 'orange' ? [176, 128, 34] : /yellow|olive/.test(P.ck) ? [190, 192, 70] : [220, 222, 168];
+    return rp < 0.55 ? P.un.slice() : rp < 0.8 ? mix(P.un, brk, (rp - 0.55) / 0.25) : mix(brk, P.ripe, clamp((rp - 0.8) / 0.2, 0, 1));
+  }
   // Fruit skins: a near-white detail map (multiplied by the fruit's colour) and a bump map, painted per kind.
   // u runs round the fruit, v from blossom end to stem.
   const skinCache = new Map();
@@ -573,6 +627,10 @@
       mottle(220, 0.25); for (let i = 0; i < 900; i++) dot(b, rnd(i, 5) * N, rnd(i, 6) * N, 0.6, 'rgba(110,110,110,0.5)');
       if (kind === 'tom') { g.strokeStyle = 'rgba(200,200,190,0.35)'; for (let i = 0; i < 26; i++) { const x = i / 26 * N; g.lineWidth = 1; g.beginPath(); g.moveTo(x, N); g.lineTo(x + (rnd(i, 7) - 0.5) * 8, N * (0.72 + rnd(i, 8) * 0.12)); g.stroke(); } }
       rough = kind === 'egg' ? 0.22 : 0.26; cc = 0.9; bs = 0.15;
+    } else if (kind === 'pepstr') { // variegated pods: cream streaks along the length (tinted brighter to make up for the darker base)
+      g.fillStyle = '#9c9c9c'; g.fillRect(0, 0, N, N); g.filter = 'blur(2px)';
+      for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(255,255,250,0.95)'; const x = (i + rnd(i, 20) * 0.6) / 9 * N, w = 3 + rnd(i, 21) * 9; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 6, N * 0.3, x - 6, N * 0.7, x + rnd(i, 22) * 8, N); g.lineTo(x + w, N); g.bezierCurveTo(x + w - 6, N * 0.7, x + w + 6, N * 0.3, x + w, 0); g.fill(); }
+      g.filter = 'none'; for (let i = 0; i < 900; i++) dot(b, rnd(i, 5) * N, rnd(i, 6) * N, 0.6, 'rgba(110,110,110,0.5)'); rough = 0.26; cc = 0.9; bs = 0.15;
     } else if (kind === 'pepw') { // habanero-type: glossy but crinkled
       mottle(200, 0.22); b.strokeStyle = 'rgba(70,70,70,0.35)'; b.filter = 'blur(3px)';
       for (let i = 0; i < 70; i++) { b.lineWidth = 1 + rnd(i, 9) * 2; b.beginPath(); const x = rnd(i, 10) * N, y = rnd(i, 11) * N; b.moveTo(x, y); b.bezierCurveTo(x + 10, y + 12, x - 8, y + 26, x + rnd(i, 12) * 10, y + 40); b.stroke(); }
@@ -702,6 +760,8 @@
     }
     const MU = new Set((GP && GP.mut) || []), young = p.stage === 'seedling' && p.stageH < 24 * 6; // mutations show once true leaves form
     if (!young) { if (MU.has('giant')) { PH.leaf *= 1.3; PH.tint = [PH.tint[0] * 0.9, PH.tint[1] * 0.92, PH.tint[2] * 0.9]; } if (MU.has('webbed')) PH.wide *= 1.9; }
+    const PD0 = /^pepper/.test(S.id) && GP && GP.pod && !young ? GP.pod : null; // chilli genes: purple foliage, purple nodes
+    if (PD0 && PD0.pf) stemCol = mix(stemCol, [46, 24, 50], 0.78); else if (PD0 && PD0.purple) stemCol = mix(stemCol, [112, 52, 102], 0.38);
     if (PH.purple && !M.tree) stemCol = mix(stemCol, [130, 60, 110], PH.purple);
     if (PH.redstem && !M.tree) stemCol = mix(stemCol, [160, 44, 56], PH.redstem);
     const stemMat = solid('stem' + stemCol.map(v => v | 0).join(','), () => new T.MeshStandardMaterial({ color: col3(stemCol), map: stemTex().t, bumpMap: stemTex().bt, bumpScale: HI ? 0.6 : 1.2, roughness: 0.62, vertexColors: true }));
@@ -726,6 +786,7 @@
     const leafMat = (k, frac, top) => {
       const fb = Math.round(clamp(frac, 0, 1) * 4) / 4;
       let c = colOver || (window.RENDER ? RENDER.leafColor(S, p, fb, top) : M.leafColor);
+      if (!colOver && PD0 && PD0.pf && k !== 'cotyl') c = mix(c, [38, 20, 44], 0.74).map(v => Math.round(v / 6) * 6);
       if (!colOver && M.flower === 'cola') { c = mix(c, [24, 50, 28], 0.58); c = mix(c, [58, 64, 54], 0.12); if (k !== 'cotyl') c = leafTone(c); } // real fan leaves are a deep, matte green
       const fr = !colOver && leafFrost > 0 && (top || frac > 0.7) ? Math.round(leafFrost * clamp((frac - 0.55) * 2.5, 0, 1) * 4) / 4 : 0;
       return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join(''), burn * (top ? 0.6 : 1), gloss, k === 'cotyl' ? null : LKT);
@@ -1680,11 +1741,12 @@
       }
     }
     if (blooming && S.lifecycle === 'fruiting' && M.fruit) {
-      const F = GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit';
-      const unitG = clamp(0.35 * Math.pow(F.size, 2.3), 0.4, 2500);
-      const count = fruiting ? clamp(Math.round(p.yieldMass * S.yield.fresh / unitG), 1, F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
+      const PD = /^pepper/.test(S.id) && GP && GP.pod ? GP.pod : null; // this chilli's own pod genes
+      const F = PD ? Object.assign({}, M.fruit, { shape: 'pod', size: PD.L, color: PD.ripe, unripe: PD.un }) : GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit';
+      const unitG = PD ? clamp(0.3 * Math.pow(PD.L, 3) * PD.W * PD.W * (1 - PD.RD * 0.3), 0.25, 400) : clamp(0.35 * Math.pow(F.size, 2.3), 0.4, 2500);
+      const count = fruiting ? clamp(Math.round(p.yieldMass * S.yield.fresh / unitG), 1, PD ? Math.round((unitG > 100 ? 6 : unitG > 25 ? 14 : 30) * (PD.cluster ? 1.6 : 1)) : F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
       const hangs = !/daisy|spikelet|capsule/.test(F.shape);
-      const flowerCol = S.id.includes('tomato') ? [242, 212, 60] : S.family === 'Cucurbitaceae' ? [244, 196, 48] : S.id.includes('eggplant') ? [169, 139, 214] : [244, 242, 234];
+      const flowerCol = PD ? PD.flw : S.id.includes('tomato') ? [242, 212, 60] : S.family === 'Cucurbitaceae' ? [244, 196, 48] : S.id.includes('eggplant') ? [169, 139, 214] : [244, 242, 234];
       const branches = tips.filter(t => !t.trunk), pool = branches.length ? branches : tips;
       // fruiting sites: nodes along branches (or the stem on a single-stem plant)
       const site = (i, minY) => {
@@ -1702,6 +1764,33 @@
       const FF = FM.fruit || { spread: 0.2, irreg: 0.3, truss: 1, curl: 0.3, lean: 0, ripen: 1 };
       const tom = S.id.includes('tomato'), pep = /^pepper/.test(S.id), beef = tom && F.size > 5, SK = skinKind(S, F), straw = F.shape === 'berry', cuc = S.family === 'Cucurbitaceae';
       const scarMat = (k, c) => solid(k, () => new T.MeshStandardMaterial({ color: col3(c), roughness: 0.95, vertexColors: true }));
+      const podAt = (Ctop, i, size, rip, up) => {
+        size *= 1 + (R(260, i) - 0.5) * 2 * FF.spread * 0.6; // no two pods the same size
+        const rbw = PD.rainbow && fruiting ? R(288, i) : -1, rp = rbw >= 0 ? clamp(rbw * 1.15 * Math.min(1, rip + 0.3), 0, 1) : fruiting ? rip : 0.04;
+        let c = podCol(PD, rp, rbw >= 0);
+        if (MU.has('striped') && fruiting && rp > 0.6 && i % 2) c = mix(c, [250, 190, 50], 0.45);
+        const sk = PD.varieg && rp < 0.78 ? 'pepstr' : PD.WR > 0.4 || PD.BU > 0.4 ? 'pepw' : 'pep';
+        const key = 'fruitpod' + sk + c.map(v => (v / 8) | 0).join();
+        const fmat = solid(key, () => { const t = skinTex(sk); return new T.MeshPhysicalMaterial({ color: col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: t.t, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true }); });
+        const g = podGeo(PD, i % 4, FF.curl * (0.4 + R(262, i) * 0.9) * 1.6);
+        const rot = new T.Matrix4().makeRotationFromEuler(new T.Euler((up ? Math.PI : 0) + (R(20, i) - 0.5) * (up ? 0.5 : 0.35), R(21, i) * TAU, (R(22, i) - 0.5) * 0.35));
+        const lift = MU.has('fasciated') && i < 2 ? 1.5 : 1, m = rot.clone().scale(V(size * lift, size, size * lift)); m.setPosition(Ctop);
+        const br = sk === 'pepstr' ? 1.5 : 1;
+        B.add(key, fmat, null, g, m, [br * (0.96 + R(264, i) * 0.08), br * (0.96 + R(265, i) * 0.08), br * (0.96 + R(266, i) * 0.06)]);
+        if (MU.has('conjoined') && i % 5 === 1) { const m2 = m.clone(); m2.setPosition(Ctop.clone().add(V(size * PD.W * 1.3, -size * 0.1, 0))); B.add(key, fmat, null, g, m2, [0.95, 0.95, 0.95]); }
+        // the calyx cup over the shoulder
+        const rT = Math.max(0.12, Math.min(podR(PD, 0.05), PD.W * 0.42 + 0.04) * size * 1.1), cm = solid('pcalyx', () => new T.MeshStandardMaterial({ color: col3([58, 92, 40]), roughness: 0.55, side: T.DoubleSide, vertexColors: true }));
+        const cmx = rot.clone().scale(V(rT, Math.max(0.18, rT * 0.5), rT)); cmx.setPosition(Ctop.clone().add(V(0, up ? -0.05 : 0.05, 0)));
+        B.add('pcalyx', cm, null, podCup(), cmx, fruiting && rip > 0.95 ? [0.9, 0.86, 0.72] : [0.95, 1, 0.9]);
+        if (!fruiting || up) return;
+        const bot = Ctop.clone().add(V(0, -size * 1.96, 0)), mid = Ctop.clone().add(V(0, -size * 0.9, 0));
+        if ((p.ber || 0) > 0.05 && PD.TIP < 0.4 && R(267, i) < p.ber * 1.6) { const sev = 0.6 + R(287, i) * 0.6, rr = podR(PD, 0.9) * size, bm = new T.Matrix4().makeScale(rr * 1.05 * sev, size * 0.08, rr * 1.05 * sev); bm.setPosition(bot.clone().add(V(0, size * 0.12, 0))); B.add('ber', scarMat('ber', [44, 30, 20]), null, sphere, bm, [1, 1, 1]); }
+        if (PD.W > 0.3 && PD.TIP < 0.35 && PD.W < 0.6 && CARE.swing > 0.3 && R(281, i) < CARE.swing * 0.8) { // corking: fine tan stretch marks on jalapeño-type pods
+          const ckm = scarMat('cork', [170, 140, 96]), w = podR(PD, 0.4) * size * 1.02;
+          for (let k = 0; k < 4 + Math.floor(R(282, i) * 5); k++) { const y = -size * (0.3 + R(283, i * 7 + k) * 1.3), a = R(284, i * 7 + k) * TAU; const a0 = Ctop.clone().add(V(Math.cos(a) * w, y, Math.sin(a) * w)); B.add('cork', ckm, null, tube([a0, a0.clone().add(V(Math.cos(a + 1.4) * size * 0.14, size * 0.06, Math.sin(a + 1.4) * size * 0.14)), a0.clone().add(V(Math.cos(a + 1.6) * size * 0.24, size * 0.03, Math.sin(a + 1.6) * size * 0.24))], size * 0.012, size * 0.006, 3), ID, [1, 1, 1]); }
+        }
+        if (CARE.burn > 0.45 && R(272, i) < (CARE.burn - 0.4) * 0.6) { const rr = podR(PD, 0.45) * size, sm = new T.Matrix4().makeScale(rr * 0.45, size * 0.25, rr * 0.05); sm.premultiply(new T.Matrix4().makeRotationY(R(273, i) * TAU)); sm.setPosition(mid.clone().add(V(0, 0, rr * 0.85))); B.add('scald', scarMat('pscald', [214, 196, 150]), null, sphere, sm, [1, 1, 1]); }
+      };
       const fruitAt = (Ctop, i, size, rip) => {
         size *= 1 + (R(260, i) - 0.5) * 2 * FF.spread; // no two fruits the same size
         let c = fruitColor(F, fruiting ? rip : 0.05);
@@ -1797,12 +1886,13 @@
         if (F.shape === 'cuke') size *= 0.72; // the cuke mesh is 2.8 long: keep fruit at its real length
         const longF = /long|cuke|bean|banana|cacao/.test(F.shape) ? 2.6 : 2;
         const st = site(i, size * longF + 2);
-        if (hangs && st.P.y < size * longF + 2) size = Math.max(0.4, (st.P.y - 2) / longF);
+        if (hangs && !(PD && PD.erect) && st.P.y < size * longF + 2) size = Math.max(0.4, (st.P.y - 2) / longF);
         if (!fruiting && hangs) { // open flowers nodding on short stalks
           const fm = solid('flw' + flowerCol.join(), () => new T.MeshStandardMaterial({ color: col3(flowerCol), roughness: 0.5, side: T.DoubleSide, vertexColors: true }));
           const O = st.P.clone().addScaledVector(st.out, 1.5).add(V(0, -0.8, 0));
           B.add('stem', stemMat, null, tube([st.P, st.P.clone().addScaledVector(st.out, 1).add(V(0, 0.2, 0)), O], 0.06, 0.04, 3), ID, [1, 1, 1]);
           for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + i, m = basis(O, V(Math.cos(a), -0.55, Math.sin(a)), UP, 1.0, 1); B.add('flw' + flowerCol.join(), fm, null, leafGeo(0.55, 0.1, -0.15, 0), m, [1, 1, 1]); }
+          if (PD) { const am = solid('anth' + PD.anth.join(), () => new T.MeshStandardMaterial({ color: col3(PD.anth), roughness: 0.6, vertexColors: true })); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + i + 0.6, mm = new T.Matrix4().makeScale(0.07, 0.2, 0.07); mm.setPosition(O.clone().add(V(Math.cos(a) * 0.12, -0.28, Math.sin(a) * 0.12))); B.add('anth' + PD.anth.join(), am, null, sphere, mm, [1, 1, 1]); } }
           made++; continue;
         }
         if (truss) { // a zig-zag truss arching out and down, fruit on short pedicels
@@ -1816,6 +1906,16 @@
             const ped = q.clone().add(off).add(V(0, -0.8, 0));
             B.add('stem', stemMat, null, tube([q, q.clone().add(off.clone().multiplyScalar(0.6)), ped], 0.06, 0.05, 3), ID, [1, 1, 1]);
             fruitAt(ped, made * 7 + k, size * (0.85 + R(27, made + k) * 0.3), clamp(rip + (n - k) * 0.06 - 0.15, 0, 1.2)); // the truss ripens from its base
+          }
+          made += n; continue;
+        }
+        if (PD) { // pods hang from short stalks, or stand up above the leaves; clustered types carry two or three per node
+          const n = PD.cluster ? 2 + (R(289, i) < 0.5 ? 1 : 0) : 1;
+          for (let k = 0; k < n && made < count + 2; k++) {
+            const off = st.out.clone().applyAxisAngle(UP, (k - (n - 1) / 2) * 0.7), reach = 0.6 + size * 0.15 + k * 0.3;
+            const ped = st.P.clone().addScaledVector(off, reach).add(V(0, PD.erect ? 0.9 + size * 0.1 : -1.0 - size * 0.12, 0));
+            B.add('stem', stemMat, null, tube([st.P, st.P.clone().addScaledVector(off, reach * 0.75).add(V(0, PD.erect ? 0.2 : 0.35, 0)), ped], Math.max(0.08, size * 0.05), Math.max(0.06, size * 0.04), 4), ID, [1, 1, 1]);
+            podAt(ped, i * 5 + k, size * (1 - k * 0.08), clamp(rip + (k ? (R(290, i + k) - 0.5) * 0.2 : 0), 0, 1.2), PD.erect);
           }
           made += n; continue;
         }
@@ -1844,6 +1944,23 @@
       const sg = new T.CylinderGeometry(0.45, 0.55, sh + 6, 10); sg.translate(sx, sh / 2 - 6, -sx * 0.4); B.add('post', bam, null, sg, ID, [1, 1, 1]);
       const tie = solid('tie', () => new T.MeshStandardMaterial({ color: col3([60, 140, 70]), roughness: 0.6 }));
       for (const f of [0.35, 0.6, 0.85]) { const tg = new T.TorusGeometry(sx * 0.7, 0.18, 6, 16); tg.rotateX(Math.PI / 2); tg.translate(sx * 0.45, sh * f, -sx * 0.2); B.add('post', tie, null, tg, ID, [1, 1, 1]); }
+    }
+    if ((p.capBag || p.capX) && /^pepper/.test(S.id) && tips.length) { // an organza isolation bag over one branch, a paper tag on a hand-crossed flower
+      const bt = tips.filter(t => !t.trunk), pick = k => (bt.length ? bt : tips)[k % (bt.length || tips.length)];
+      if (p.capBag) {
+        const tp = pick(1), P0 = tp.c.getPoint(0.82), r = clamp(H * 0.07, 2.2, 5);
+        const bm = solid('organza', () => new T.MeshStandardMaterial({ color: 0xf6f3ea, roughness: 0.95, transparent: true, opacity: 0.42, side: T.DoubleSide, depthWrite: false }));
+        const g = new T.SphereGeometry(1, 16, 12), Pp = g.attributes.position;
+        for (let i = 0; i < Pp.count; i++) { const y = Pp.getY(i), k = y > 0.6 ? 0.35 + (1 - y) * 1.6 : 1 + 0.06 * Math.sin(Math.atan2(Pp.getZ(i), Pp.getX(i)) * 7 + y * 5); Pp.setX(i, Pp.getX(i) * k); Pp.setZ(i, Pp.getZ(i) * k); }
+        g.computeVertexNormals();
+        const m = new T.Matrix4().makeScale(r, r * 1.35, r); m.setPosition(P0.clone().add(V(0, -r * 0.35, 0))); B.add('organza', bm, null, g, m, [1, 1, 1]);
+        const tie = solid('bagtie', () => new T.MeshStandardMaterial({ color: col3([236, 230, 214]), roughness: 0.8 })), tg = new T.TorusGeometry(r * 0.3, 0.09, 5, 14); tg.rotateX(Math.PI / 2); tg.translate(P0.x, P0.y + r * 0.95, P0.z); B.add('bagtie', tie, null, tg, ID, [1, 1, 1]);
+      }
+      if (p.capX && !p.capX.done) {
+        const tp = pick(2), P0 = tp.c.getPoint(0.7), tm = solid('ptag', () => new T.MeshStandardMaterial({ color: col3([238, 232, 210]), roughness: 0.9, side: T.DoubleSide })), th = solid('pthread', () => new T.MeshStandardMaterial({ color: col3([200, 40, 36]), roughness: 0.8 }));
+        const T0 = P0.clone().add(V(0.6, -2.2, 0.3)); B.add('pthread', th, null, tube([P0, P0.clone().add(V(0.4, -1, 0.2)), T0], 0.04, 0.04, 3), ID, [1, 1, 1]);
+        const pg = new T.BoxGeometry(1.1, 1.6, 0.05); pg.translate(T0.x, T0.y - 0.8, T0.z); B.add('ptag', tm, null, pg, ID, [1, 1, 1]);
+      }
     }
     const grp = B.toGroup();
     if (p.health <= 0) grp.traverse(o => { if (o.isPoints) o.visible = false; }); // dead resin is dull, no glints
@@ -3415,5 +3532,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _pod: { podGeo, podCol, podCup, skinTex, podR }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();

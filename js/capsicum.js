@@ -48,7 +48,7 @@
     const shu = S.traits && S.traits.shu != null ? S.traits.shu : BASE_SHU[grp];
     const q = { L: F.size, W: 0.18, SH: 0.45, TIP: 0.55, LOB: 0, WR: 0.1, BU: 0, CR: 0, RD: 0, CU: 0.3, HT: shu > 0 ? Math.log10(shu) : 2, HB: 1, BR: 1, PODS: 1, DAYS: 1, HUE: 0 };
     if (F.shape === 'bell') Object.assign(q, { W: 0.95, SH: 0.92, TIP: 0, LOB: 0.75, WR: 0.04, CU: 0, BR: 0.9 });
-    else if (F.shape === 'lantern') Object.assign(q, { W: 0.72, SH: 0.6, TIP: 0.42, LOB: 0.4, WR: 0.3, CU: 0.1 });
+    else if (F.shape === 'lantern') Object.assign(q, { W: 0.74, SH: 0.7, TIP: 0.3, LOB: 0.55, WR: 0.4, CU: 0.1 });
     else if (F.shape === 'round') Object.assign(q, { W: 0.95, SH: 0.35, TIP: 0.15, LOB: 0.08, RD: 0.85, CU: 0, WR: 0.05 });
     else if (F.size <= 4) Object.assign(q, { W: 0.2, TIP: 0.6, CU: 0.15 }); // bird's eye and tabasco types
     else if (F.size >= 12) Object.assign(q, { W: 0.17, SH: 0.55, TIP: 0.45, CU: 0.45 });
@@ -77,7 +77,7 @@
     if (c[0] < 120 && c[2] > 55) { g.A = 1; } // purple bells: purple unripe, red ripe
     if (warm && c[1] > 150 && c[2] < 90) g.Y = 0; // yellow
     if (warm && c[1] > 95 && c[1] <= 150 && c[2] < 60) g.C2 = 0; // orange
-    if (warm && c[1] > 150 && c[2] >= 90) { g.Y = 0; g.C2 = 0; } // peach / cream
+    if (warm && c[1] > 150 && c[2] >= 90) { g.Y = 0; g.C2 = 0; if (c[1] < 200) q.HUE = 0.7; } // peach / cream
     if (c[1] > c[0]) { g.Y = 0; g.CL = 0; } // ripe green-gold (shishito-type picked green)
     if (/frutescens|chiltepin|charapita|thai|tabasco|piri/.test(S.id)) g.UP = 0; // pods held upright
     if (/tabasco/.test(n)) g.FS = 0;
@@ -95,7 +95,7 @@
     const P = preset(S), sd = Math.floor((p.seed || Math.random()) * 4294967295) | 0, r = k => hashN(sd, 5000 + k);
     const d = DRIFT[drift] != null ? DRIFT[drift] : 0.06, sdv = d * 0.8 + 0.03;
     const gs = (k) => { const u = Math.max(1e-6, r(k)), v = r(k + 1); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.2832 * v); };
-    const G = { q: {}, g: {}, ar: [P.ar, P.ar], grp: P.grp, ref: { L: P.q.L, HT: P.q.HT, shu: P.shu, W: P.q.W }, v: 1 };
+    const G = { q: {}, g: {}, ar: [P.ar, P.ar], grp: P.grp, ref: { L: P.q.L, HT: P.q.HT, shu: P.shu, W: P.q.W, up: P.g.UP ? 0 : 1, fs: P.g.FS ? 0 : 1, pf: 0, var: 0 }, v: 1 };
     QN.forEach((k, i) => {
       const base = P.q[k], R0 = QRANGE[k], span = R0[1] - R0[0];
       const a1 = k === 'L' ? base * (1 + gs(i * 7) * sdv) : k === 'HT' ? base + gs(i * 7) * sdv * 0.6 : base + gs(i * 7) * sdv * span * 0.18;
@@ -103,7 +103,7 @@
       G.q[k] = [+clamp(a1, R0[0], R0[1]).toFixed(3), +clamp(a2, R0[0], R0[1]).toFixed(3)];
     });
     QL.forEach((k, i) => {
-      const v = P.g[k], het = r(300 + i) < d * (k === 'PF' || k === 'VAR' || k === 'RB' ? 0.25 : k === 'PUN' ? 0.2 : 1);
+      const v = P.g[k], het = r(300 + i) < d * (k === 'PF' || k === 'VAR' || k === 'RB' ? 0.25 : k === 'PUN' ? 0.2 : k === 'Y' || k === 'C2' || k === 'CL' ? 0.5 : 1);
       G.g[k] = het ? [v, 1 - v] : [v, v];
     });
     if (r(400) < d) G.ar[1] = AROMA[Math.floor(r(401) * AROMA.length)].k;
@@ -212,7 +212,7 @@
     if (P.rainbow) return 'rainbowpods';
     if (P.varieg) return 'tiger';
     if (P.L >= G.ref.L * 1.45) return 'giantpod';
-    if (P.erect && P.cluster && G.ref.W > 0) return 'bouquet';
+    if (P.erect && P.cluster && !(G.ref.up && G.ref.fs)) return 'bouquet';
     return null;
   }
   const PEP_RARE = new Set(RARES.map(r => r.k));
@@ -224,7 +224,7 @@
       ph.cap = roll(p, S, ph.drift);
       const r = hashN(Math.floor((p.seed || 0.5) * 4294967295) | 0, 7777);
       // a few store seeds carry a jackpot: bump the odds a little over the generic rares
-      if (!ph.rare && r < (ph.drift === 'high' ? 0.06 : 0.04)) ph.rare = RARES[Math.floor(hashN(r * 1e9 | 0, 7778) * RARES.length)].k;
+      if (!ph.rare && r < (ph.drift === 'high' ? 0.04 : 0.03)) ph.rare = RARES[Math.floor(hashN(r * 1e9 | 0, 7778) * RARES.length)].k;
       if (ph.rare && PEP_RARE.has(ph.rare)) rareGenes(ph.cap, ph.rare);
     }
     apply(p, S);
