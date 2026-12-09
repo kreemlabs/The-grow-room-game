@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.60';
+  const APP_VERSION = 'v0.61';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1794,7 +1794,7 @@
   function hcall(who, lines, onEnd) { if (!window.CINE || window.__noCel) { if (onEnd) onEnd(); return; } const go = (n) => { if ((sheetFn || titleOn || CINE.busy()) && n < 400) { setTimeout(() => go(n + 1), 700); return; } CINE.call(who, lines, onEnd); }; go(0); }
   /* acts, choices, endings, home upgrades and favours live in js/saga.js; this part plays them */
   const ACTS = SAGA.ACTS;
-  const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.60 used sell/stay
+  const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.61 used sell/stay
   const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA) };
   const campF = () => { const c = MAIN.camp || {}; return c.f || {}; };
   const introOf = (A, f) => typeof A.intro === 'function' ? A.intro(f, SA) : A.intro;
