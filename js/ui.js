@@ -983,7 +983,7 @@
         ${row({ icon: 'box', title: `${P.LC} chambers`, sub: Gd.wall })}
         ${row({ icon: 'leaf', title: 'Flesh and smell', sub: `${P.cname} skin${ripe ? '' : ' (when ripe)'} · ${esc(p.ph.smell || '')}` })}
       </div>
-      <p class="sub">The heat sits in the pale placenta and ribs, not the seeds. Hot lines carry yellow-orange oil glands there: the more glands, the higher the spice grade.</p>`;
+      <p class="sub">The heat sits in the white placenta and ribs, not the seeds. Hot lines carry yellow-orange oil glands there; on superhots they crowd the core and spill onto the inner walls. The more glands, the higher the spice grade.</p>`;
   }
   function capNameSheet() {
     const p = sel(); if (!p || !p.ph || !p.ph.pod) return sheetHead('star', 'Name a line', '');
