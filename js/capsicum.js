@@ -1,0 +1,453 @@
+/* Chilli and pepper genetics (Capsicum).
+ * Every pepper plant carries two copies of each gene, one from each parent, like a real diploid plant.
+ *  - Colour comes from real colour genes: y (red over yellow), c2 (orange), cl (chlorophyll kept on: brown and
+ *    olive pods), A (purple unripe pods and flowers). Heat needs Pun1 (two broken copies = a sweet pepper), then
+ *    many small genes decide how hot. Erect pods (up) and clustered pods (fs) are recessive.
+ *  - Pod shape, size, shoulders, tail, lobes, wrinkles, pimples, crown wings, plant height and branching are
+ *    many small additive genes: a cross lands in between, and its children (F2) scatter widely.
+ * Peppers have perfect flowers and mostly pollinate themselves. Bees, wind and fans move some pollen between
+ * plants, so open-pollinated seed is a lottery. Bag a branch (organza bag) for pure seed, or collect pollen and
+ * cross two plants by hand. Saved seeds go to the seed vault; selfing a line for several generations fixes it.
+ * Game mechanics only: real plant genetics, simplified. */
+(function () {
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const DAY = 24;
+  const mainOf = G => (G && G.main) || G;
+  const is = S => !!S && S.category === 'Peppers' && /^pepper_/.test(S.id);
+  const groupOf = S => { const m = /^pepper_(cayenne|chinense|baccatum|pubescens|frutescens)/.exec(S.id); return m ? m[1] : 'cayenne'; };
+  const LATIN = { cayenne: 'C. annuum', chinense: 'C. chinense', baccatum: 'C. baccatum', pubescens: 'C. pubescens', frutescens: 'C. frutescens' };
+  const BASE_SHU = { cayenne: 30000, chinense: 300000, baccatum: 30000, pubescens: 50000, frutescens: 60000 };
+  // how readily two species cross (seed set). Rocoto (pubescens) is cut off from the rest.
+  const COMPAT = { 'chinense|frutescens': 0.95, 'cayenne|chinense': 0.45, 'cayenne|frutescens': 0.6, 'baccatum|cayenne': 0.2, 'baccatum|chinense': 0.25, 'baccatum|frutescens': 0.2 };
+  function compat(a, b) { if (a === b) return 1; if (a === 'pubescens' || b === 'pubescens') return 0; return COMPAT[[a, b].sort().join('|')] || 0.15; }
+  function hashN(a, b) { let h = Math.imul((a | 0) ^ 0x9e3779b9, 2654435761) ^ Math.imul((b | 0) + 0x7f4a7c15, 2246822519); h ^= h >>> 15; h = Math.imul(h, 3266489917); h ^= h >>> 13; h = Math.imul(h, 668265263); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+  const sp = id => window.SIM ? SIM.species(id) : (window.PLANTS || []).find(s => s.id === id);
+
+  /* ---------- the genes ---------- */
+  // qualitative loci: 1 = dominant allele, 0 = recessive
+  const QL = ['Y', 'C2', 'CL', 'A', 'PUN', 'UP', 'FS', 'PF', 'VAR', 'RB'];
+  // quantitative: L pod length (cm), W width/length, SH shoulder, TIP 0 blunt .5 pointed 1 stinger, LOB lobes, WR wrinkle,
+  // BU pimples, CR crown wings, RD roundness, CU curl, HT log10 heat, HB height, BR branching, PODS pod set, DAYS ripening, HUE shade
+  const QN = ['L', 'W', 'SH', 'TIP', 'LOB', 'WR', 'BU', 'CR', 'RD', 'CU', 'HT', 'HB', 'BR', 'PODS', 'DAYS', 'HUE'];
+  const QRANGE = { L: [0.5, 30], W: [0.08, 1.4], SH: [0, 1], TIP: [0, 1.1], LOB: [0, 1], WR: [0, 1], BU: [0, 1], CR: [0, 1.2], RD: [0, 1], CU: [0, 1], HT: [0, 6.6], HB: [0.45, 1.8], BR: [0.55, 1.5], PODS: [0.5, 1.8], DAYS: [0.7, 1.4], HUE: [-1, 1] };
+  const AROMA = [ // first in the list wins when a plant carries two
+    { k: 'smoky', txt: 'smoky, earthy and dark-fruited', w: 'smoky' },
+    { k: 'apricot', txt: 'tropical apricot and passion fruit', w: 'tropical' },
+    { k: 'citrus', txt: 'bright lemon and lime zest', w: 'citrus' },
+    { k: 'floral', txt: 'floral and perfumed, like hibiscus', w: 'floral' },
+    { k: 'apple', txt: 'crisp apple and melon', w: 'crisp' },
+    { k: 'sweet', txt: 'sweet, mellow and fruity', w: 'sweet' },
+    { k: 'grassy', txt: 'green and grassy, a classic chilli bite', w: 'grassy' },
+  ];
+  const aro = k => AROMA.find(a => a.k === k) || AROMA[AROMA.length - 1];
+
+  /* ---------- what a variety looks like: its gene values, read from the plant list ---------- */
+  function preset(S) {
+    const F = (S.morph && S.morph.fruit) || { shape: 'long', size: 8, color: [196, 24, 18] }, n = (S.name || '').toLowerCase(), grp = groupOf(S);
+    const shu = S.traits && S.traits.shu != null ? S.traits.shu : BASE_SHU[grp];
+    const q = { L: F.size, W: 0.18, SH: 0.45, TIP: 0.55, LOB: 0, WR: 0.1, BU: 0, CR: 0, RD: 0, CU: 0.3, HT: shu > 0 ? Math.log10(shu) : 2, HB: 1, BR: 1, PODS: 1, DAYS: 1, HUE: 0 };
+    if (F.shape === 'bell') Object.assign(q, { W: 0.95, SH: 0.92, TIP: 0, LOB: 0.75, WR: 0.04, CU: 0, BR: 0.9 });
+    else if (F.shape === 'lantern') Object.assign(q, { W: 0.72, SH: 0.6, TIP: 0.42, LOB: 0.4, WR: 0.3, CU: 0.1 });
+    else if (F.shape === 'round') Object.assign(q, { W: 0.95, SH: 0.35, TIP: 0.15, LOB: 0.08, RD: 0.85, CU: 0, WR: 0.05 });
+    else if (F.size <= 4) Object.assign(q, { W: 0.2, TIP: 0.6, CU: 0.15 }); // bird's eye and tabasco types
+    else if (F.size >= 12) Object.assign(q, { W: 0.17, SH: 0.55, TIP: 0.45, CU: 0.45 });
+    const set = o => Object.assign(q, o);
+    if (/jalape/.test(n)) set({ W: 0.38, SH: 0.6, TIP: 0.12, CU: 0.08, WR: 0.02 });
+    if (/serrano/.test(n)) set({ W: 0.25, TIP: 0.3, CU: 0.08 });
+    if (/poblano/.test(n)) set({ W: 0.55, SH: 0.85, TIP: 0.45, LOB: 0.35, CU: 0.1 });
+    if (/anaheim|cubanelle|banana|hungarian|pasilla|guajillo|kashmiri|espelette/.test(n)) set({ W: /banana|hungarian|cubanelle/.test(n) ? 0.24 : 0.18, TIP: 0.5, CU: 0.35, WR: /pasilla|guajillo/.test(n) ? 0.35 : 0.12 });
+    if (/shishito|padr/.test(n)) set({ W: /padr/.test(n) ? 0.42 : 0.2, WR: 0.6, TIP: 0.3, CU: 0.4 });
+    if (/scotch|bonnet/.test(n)) set({ W: 1.15, SH: 0.75, TIP: 0.06, LOB: 0.6, WR: 0.35 });
+    if (/jeanette/.test(n)) set({ W: 0.62, LOB: 0.55, WR: 0.5, TIP: 0.25 });
+    if (/fatalii|datil/.test(n)) set({ W: 0.32, SH: 0.65, TIP: 0.6, WR: 0.3, CU: 0.25 });
+    if (/jolokia|naga|ghost/.test(n)) set({ W: 0.3, SH: 0.7, TIP: 0.6, WR: 0.85, BU: 0.25, CU: 0.35 });
+    if (/douglah|7 pot/.test(n)) set({ W: 0.75, TIP: 0.25, BU: 0.75, WR: 0.5, LOB: 0.5 });
+    if (/scorpion/.test(n)) set({ W: 0.78, TIP: 0.95, BU: 0.6, WR: 0.45, LOB: 0.45 });
+    if (/reaper/.test(n)) set({ W: 0.8, TIP: 1.05, BU: 0.85, WR: 0.5, LOB: 0.5, CU: 0.15 });
+    if (/bishop/.test(n)) set({ W: 0.85, CR: 1, TIP: 0.3, LOB: 0.3, SH: 0.6 });
+    if (/lemon drop|amarillo|sugar rush/.test(n)) set({ W: /lemon/.test(n) ? 0.24 : 0.2, WR: 0.35, TIP: 0.5 });
+    if (/chiltepin|charapita/.test(n)) set({ RD: 0.95, W: 1, TIP: 0.1, L: Math.max(0.7, F.size), HB: 1.15, BR: 1.3, PODS: 1.6 });
+    if (grp === 'pubescens') set({ RD: Math.max(q.RD, 0.7), HB: 1.2 });
+    if (grp === 'frutescens' && F.size <= 4) set({ BR: 1.15, PODS: 1.35 });
+    const rd = S.photo && S.photo.ripenDays || 70;
+    // qualitative: from the ripe colour
+    const c = F.color, warm = c[0] > 150, g = { Y: 1, C2: 1, CL: 1, A: 0, PUN: shu > 0 ? 1 : 0, UP: 1, FS: 1, PF: 0, VAR: 1, RB: 1 };
+    if (c[0] < 120 && c[1] < 70 && c[2] < 50) g.CL = 0; // chocolate / brown
+    if (c[0] < 120 && c[2] > 55) { g.A = 1; } // purple bells: purple unripe, red ripe
+    if (warm && c[1] > 150 && c[2] < 90) g.Y = 0; // yellow
+    if (warm && c[1] > 95 && c[1] <= 150 && c[2] < 60) g.C2 = 0; // orange
+    if (warm && c[1] > 150 && c[2] >= 90) { g.Y = 0; g.C2 = 0; } // peach / cream
+    if (c[1] > c[0]) { g.Y = 0; g.CL = 0; } // ripe green-gold (shishito-type picked green)
+    if (/frutescens|chiltepin|charapita|thai|tabasco|piri/.test(S.id)) g.UP = 0; // pods held upright
+    if (/tabasco/.test(n)) g.FS = 0;
+    let ar = grp === 'chinense' ? 'apricot' : grp === 'baccatum' ? 'citrus' : grp === 'pubescens' ? 'apple' : 'grassy';
+    if (/chocolate|douglah|guajillo|pasilla|ancho/.test(n)) ar = 'smoky';
+    if (/datil|scotch|jeanette|sugar|bell|cubanelle|banana/.test(n)) ar = 'sweet';
+    if (/fatalii|lemon/.test(n)) ar = 'citrus';
+    if (/bishop|espelette|kashmiri/.test(n)) ar = 'floral';
+    return { q, g, ar, shu, rd, grp };
+  }
+
+  /* ---------- rolling a store-bought seed: mostly true to type, with some carried variation ---------- */
+  const DRIFT = { none: 0.02, low: 0.05, moderate: 0.1, high: 0.18 };
+  function roll(p, S, drift) {
+    const P = preset(S), sd = Math.floor((p.seed || Math.random()) * 4294967295) | 0, r = k => hashN(sd, 5000 + k);
+    const d = DRIFT[drift] != null ? DRIFT[drift] : 0.06, sdv = d * 0.8 + 0.03;
+    const gs = (k) => { const u = Math.max(1e-6, r(k)), v = r(k + 1); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.2832 * v); };
+    const G = { q: {}, g: {}, ar: [P.ar, P.ar], grp: P.grp, ref: { L: P.q.L, HT: P.q.HT, shu: P.shu, W: P.q.W }, v: 1 };
+    QN.forEach((k, i) => {
+      const base = P.q[k], R0 = QRANGE[k], span = R0[1] - R0[0];
+      const a1 = k === 'L' ? base * (1 + gs(i * 7) * sdv) : k === 'HT' ? base + gs(i * 7) * sdv * 0.6 : base + gs(i * 7) * sdv * span * 0.18;
+      const a2 = r(i * 7 + 3) < 0.5 + d ? (k === 'L' ? base * (1 + gs(i * 7 + 4) * sdv) : k === 'HT' ? base + gs(i * 7 + 4) * sdv * 0.6 : base + gs(i * 7 + 4) * sdv * span * 0.18) : a1;
+      G.q[k] = [+clamp(a1, R0[0], R0[1]).toFixed(3), +clamp(a2, R0[0], R0[1]).toFixed(3)];
+    });
+    QL.forEach((k, i) => {
+      const v = P.g[k], het = r(300 + i) < d * (k === 'PF' || k === 'VAR' || k === 'RB' ? 0.25 : k === 'PUN' ? 0.2 : 1);
+      G.g[k] = het ? [v, 1 - v] : [v, v];
+    });
+    if (r(400) < d) G.ar[1] = AROMA[Math.floor(r(401) * AROMA.length)].k;
+    return G;
+  }
+  /* ---------- breeding: each parent passes one copy of every gene ---------- */
+  function gamete(G, rnd) {
+    const o = { q: {}, g: {} };
+    for (const k of QN) { const a = G.q[k] || [0, 0]; o.q[k] = a[rnd() < 0.5 ? 0 : 1]; }
+    for (const k of QL) { const a = G.g[k] || [1, 1]; o.g[k] = a[rnd() < 0.5 ? 0 : 1]; }
+    o.ar = G.ar[rnd() < 0.5 ? 0 : 1];
+    return o;
+  }
+  function child(mom, dad, rnd) {
+    const a = gamete(mom, rnd), b = gamete(dad, rnd), G = { q: {}, g: {}, ar: [a.ar, b.ar], grp: mom.grp, ref: Object.assign({}, mom.ref), v: 1 };
+    for (const k of QN) {
+      const R0 = QRANGE[k], n = () => k === 'L' ? 1 + (rnd() - 0.5) * 0.06 : 1;
+      let x = a.q[k] * n(), y = b.q[k] * n();
+      if (k !== 'L') { x += (rnd() - 0.5) * (R0[1] - R0[0]) * 0.012; y += (rnd() - 0.5) * (R0[1] - R0[0]) * 0.012; } // a little new variation every generation
+      G.q[k] = [+clamp(x, R0[0], R0[1]).toFixed(3), +clamp(y, R0[0], R0[1]).toFixed(3)];
+    }
+    for (const k of QL) { G.g[k] = [a.g[k], b.g[k]]; if (rnd() < 0.0015) G.g[k][rnd() < 0.5 ? 0 : 1] ^= 1; } // a rare spontaneous mutation
+    if (mom.grp !== dad.grp) G.ref = { L: (mom.ref.L + dad.ref.L) / 2, HT: Math.max(mom.ref.HT, dad.ref.HT) - 0.15, shu: Math.max(mom.ref.shu, dad.ref.shu), W: (mom.ref.W + dad.ref.W) / 2 };
+    return G;
+  }
+  // share of genes where both copies match: how true the plant will breed if you self it
+  function stability(G) {
+    let n = 0, s = 0;
+    for (const k of QL) { n++; if (G.g[k][0] === G.g[k][1]) s++; }
+    for (const k of QN) { const R0 = QRANGE[k], a = G.q[k], tol = k === 'L' ? Math.max(a[0], a[1]) * 0.08 : k === 'HT' ? 0.08 : (R0[1] - R0[0]) * 0.035; n++; if (Math.abs(a[0] - a[1]) <= tol) s++; }
+    n++; if (G.ar[0] === G.ar[1]) s++;
+    return s / n;
+  }
+
+  /* ---------- from genes to the plant you see ---------- */
+  const COL = {
+    red: { rgb: [182, 20, 16], name: 'red' }, orange: { rgb: [236, 112, 18], name: 'orange' }, yellow: { rgb: [240, 196, 34], name: 'yellow' }, cream: { rgb: [238, 226, 178], name: 'cream-white' },
+    brown: { rgb: [88, 44, 28], name: 'chocolate brown' }, caramel: { rgb: [152, 74, 30], name: 'caramel' }, olive: { rgb: [128, 128, 44], name: 'olive gold' }, lime: { rgb: [192, 204, 116], name: 'pale lime' },
+    peach: { rgb: [244, 168, 118], name: 'peach' },
+  };
+  const dom = a => a[0] || a[1] ? 1 : 0, avg = a => (a[0] + a[1]) / 2;
+  function pheno(G) {
+    const g = k => dom(G.g[k]), q = k => avg(G.q[k]);
+    let ck = g('Y') ? (g('C2') ? 'red' : 'orange') : (g('C2') ? 'yellow' : 'cream');
+    if (!g('CL')) ck = { red: 'brown', orange: 'caramel', yellow: 'olive', cream: 'lime' }[ck];
+    if (ck === 'cream' && q('HUE') > 0.35) ck = 'peach';
+    const hue = q('HUE');
+    let ripe = COL[ck].rgb.slice();
+    ripe = hue > 0 ? mix(ripe, ck === 'red' ? [214, 30, 24] : ripe.map(v => Math.min(255, v + 18)), hue * 0.6) : mix(ripe, ripe.map(v => v * 0.72), -hue * 0.6);
+    const purp = g('A'), pf = g('PF');
+    const un = purp ? (pf ? [30, 18, 34] : [62, 30, 70]) : !g('CL') ? [44, 82, 34] : ck === 'cream' || ck === 'lime' || ck === 'peach' ? [196, 204, 132] : [62, 122, 44];
+    const ht = q('HT'), shu = g('PUN') ? Math.round(Math.pow(10, ht) / 100) * 100 : 0;
+    const P = {
+      L: q('L'), W: q('W'), SH: q('SH'), TIP: q('TIP'), LOB: q('LOB'), WR: q('WR'), BU: q('BU'), CR: q('CR'), RD: q('RD'), CU: q('CU'),
+      hb: q('HB'), br: q('BR'), pods: q('PODS'), days: q('DAYS'),
+      ck, cname: COL[ck].name, ripe, un, purple: !!purp, pf: !!pf, erect: !G.g.UP[0] && !G.g.UP[1], cluster: !G.g.FS[0] && !G.g.FS[1], varieg: !G.g.VAR[0] && !G.g.VAR[1], rainbow: !G.g.RB[0] && !G.g.RB[1],
+      shu, aroma: AROMA.findIndex(a => a.k === G.ar[0]) <= AROMA.findIndex(a => a.k === G.ar[1]) ? G.ar[0] : G.ar[1], aroma2: G.ar[0] === G.ar[1] ? null : (AROMA.findIndex(a => a.k === G.ar[0]) <= AROMA.findIndex(a => a.k === G.ar[1]) ? G.ar[1] : G.ar[0]),
+      flw: G.grp === 'pubescens' ? [150, 92, 196] : purp ? [214, 186, 236] : G.grp === 'chinense' ? [236, 240, 214] : G.grp === 'baccatum' ? [246, 244, 230] : [248, 248, 244],
+      flwSpot: G.grp === 'baccatum' ? [196, 190, 70] : null, anth: purp || G.grp === 'chinense' || G.grp === 'pubescens' ? [96, 76, 150] : [214, 196, 90],
+      stab: stability(G),
+    };
+    P.shape = shapeName(P); P.size = sizeName(P);
+    return P;
+  }
+  function shapeName(P) {
+    if (P.CR > 0.55) return 'bishop\'s crown, three flared wings';
+    if (P.TIP > 0.85 && P.BU > 0.5) return 'pimpled pod with a hooked stinger tail';
+    if (P.TIP > 0.85) return 'scorpion pod with a pointed tail';
+    if (P.RD > 0.6) return P.L < 1.6 ? 'tiny round berry' : 'round, apple-like';
+    if (P.W > 1.02 && P.TIP < 0.3) return 'squat, flattened bonnet';
+    if (P.W > 0.82 && P.TIP < 0.2 && P.SH > 0.7) return P.LOB > 0.5 ? 'blocky bell with four lobes' : 'blocky bell';
+    if (P.W > 0.58) return P.BU > 0.55 ? 'lumpy, pimpled lantern' : P.WR > 0.45 ? 'crinkled lantern' : 'lantern';
+    if (P.WR > 0.6 && P.W < 0.45) return 'long, deeply wrinkled pod';
+    if (P.W > 0.32 && P.TIP < 0.25) return 'thick, blunt bullet';
+    if (P.W < 0.22 && P.L > 9) return P.CU > 0.4 ? 'long, thin and curled' : 'long and thin';
+    if (P.W < 0.26 && P.L < 4.5) return 'small slender spike';
+    return P.CU > 0.45 ? 'tapered, curling pod' : 'tapered pod';
+  }
+  const sizeName = P => `${P.L < 1.5 ? P.L.toFixed(1) : Math.round(P.L)} cm`;
+  const shuTxt = s => s === 0 ? 'no heat: a sweet pepper' : s >= 1e6 ? `about ${(s / 1e6).toFixed(1)} million SHU` : `about ${s >= 10000 ? Math.round(s / 1000) + ',000' : s.toLocaleString('en')} SHU`;
+  const heatWord = s => s === 0 ? 'Sweet' : s < 2500 ? 'Mild' : s < 30000 ? 'Medium' : s < 100000 ? 'Hot' : s < 600000 ? 'Very hot' : 'Superhot';
+
+  /* ---------- rare chilli phenos (added to the shared rare list in pheno.js) ---------- */
+  const RARES = [
+    { k: 'inferno', name: 'Inferno', w: 1.6, val: 1.45, rv: 5, txt: 'Far hotter than its line: the pods test way off the chart.', who: is },
+    { k: 'blackpearl', name: 'Black Pearl', w: 1.3, val: 1.3, rv: 1, txt: 'Near-black leaves and stems, glossy black pods that ripen red.', who: is },
+    { k: 'rainbowpods', name: 'Rainbow Bush', w: 1.3, val: 1.3, rv: 4, txt: 'Pods ripen through purple, cream, orange and red, all on the plant at once.', who: is },
+    { k: 'giantpod', name: 'Giant Pods', w: 1.6, val: 1.2, rv: 3, txt: 'Pods half again as long as the rest of its line.', who: is },
+    { k: 'tiger', name: 'Tiger Stripe', w: 1.2, val: 1.3, rv: 1, txt: 'Cream-marbled leaves and pods striped green and cream until they colour.', who: is },
+    { k: 'bouquet', name: 'Bouquet', w: 1.2, val: 1.15, rv: 3, txt: 'Clusters of upright pods held above the leaves like a bunch of flowers.', who: is },
+  ];
+  // force a rare's genes in (both copies), so the trait breeds on
+  function rareGenes(G, k) {
+    const both = (key, v) => { G.g[key] = [v, v]; };
+    if (k === 'inferno') G.q.HT = G.q.HT.map(v => +(v + 0.45).toFixed(3)), both('PUN', 1);
+    if (k === 'blackpearl') { both('PF', 1); both('A', 1); }
+    if (k === 'rainbowpods') both('RB', 0);
+    if (k === 'giantpod') G.q.L = G.q.L.map(v => +(v * 1.55).toFixed(3));
+    if (k === 'tiger') both('VAR', 0);
+    if (k === 'bouquet') { both('UP', 0); both('FS', 0); }
+  }
+  // which rare the genes now show (bred plants earn the label from their genes)
+  function rareFromGenes(G, P) {
+    if (P.shu > 0 && G.ref.shu > 0 && Math.log10(P.shu) >= G.ref.HT + 0.4) return 'inferno';
+    if (P.pf && P.purple) return 'blackpearl';
+    if (P.rainbow) return 'rainbowpods';
+    if (P.varieg) return 'tiger';
+    if (P.L >= G.ref.L * 1.45) return 'giantpod';
+    if (P.erect && P.cluster && G.ref.W > 0) return 'bouquet';
+    return null;
+  }
+  const PEP_RARE = new Set(RARES.map(r => r.k));
+
+  /* ---------- attach genes to a plant and show them ---------- */
+  function attach(p, S) {
+    const ph = p.ph; if (!ph) return;
+    if (!ph.cap) {
+      ph.cap = roll(p, S, ph.drift);
+      const r = hashN(Math.floor((p.seed || 0.5) * 4294967295) | 0, 7777);
+      // a few store seeds carry a jackpot: bump the odds a little over the generic rares
+      if (!ph.rare && r < (ph.drift === 'high' ? 0.06 : 0.04)) ph.rare = RARES[Math.floor(hashN(r * 1e9 | 0, 7778) * RARES.length)].k;
+      if (ph.rare && PEP_RARE.has(ph.rare)) rareGenes(ph.cap, ph.rare);
+    }
+    apply(p, S);
+  }
+  function apply(p, S) {
+    const ph = p.ph, G = ph.cap, P = pheno(G);
+    ph.pod = P;
+    const gen = rareFromGenes(G, P);
+    if (gen) ph.rare = gen; else if (ph.rare && PEP_RARE.has(ph.rare)) ph.rare = null;
+    const ref = G.ref.shu || 0;
+    ph.heat = ref > 0 ? +(P.shu / ref).toFixed(2) : P.shu > 0 ? 2 : 1;
+    ph.fruitCol = P.ripe;
+    ph.smell = `${aro(P.aroma).txt}${P.aroma2 ? `, with a hint of ${aro(P.aroma2).w}` : ''}`;
+    ph.name = shortName(P);
+    ph.yieldMul = +((ph.yieldMul0 || (ph.yieldMul0 = ph.yieldMul || 1)) * clamp(0.75 + P.pods * 0.25, 0.7, 1.4)).toFixed(3);
+    // plant habit: height and branching
+    if (window.PHENO) { const h = PHENO.hidden(p, S); h.size = +clamp(P.hb, 0.5, 1.7).toFixed(3); }
+    if (ph.form) { ph.form.brLen = +(ph.form.brLen0 || (ph.form.brLen0 = ph.form.brLen)) * clamp(0.6 + P.br * 0.4, 0.7, 1.25); ph.form.spread = +(ph.form.spread0 || (ph.form.spread0 = ph.form.spread)) * clamp(0.5 + P.br * 0.5, 0.75, 1.3); }
+    // variegation is a gene here, so it shows in the leaves (pheno.js mutation look)
+    ph.mut = (ph.mut || []).filter(k => k !== 'variegated' || !ph.cap.vm);
+    if (P.varieg && !ph.mut.includes('variegated')) { ph.mut.push('variegated'); G.vm = 1; } else if (!P.varieg) delete G.vm;
+    return P;
+  }
+  function shortName(P) {
+    const c = P.cname.replace('chocolate brown', 'chocolate').replace('cream-white', 'white');
+    const s = P.CR > 0.55 ? 'crown' : P.TIP > 0.85 ? (P.BU > 0.5 ? 'stinger' : 'scorpion') : P.RD > 0.6 ? (P.L < 1.6 ? 'berry' : 'apple') : P.W > 1.02 && P.TIP < 0.3 ? 'bonnet' : P.W > 0.82 && P.TIP < 0.2 ? 'bell' : P.W > 0.58 ? 'lantern' : P.WR > 0.6 && P.W < 0.45 ? 'wrinkle' : P.W > 0.32 && P.TIP < 0.25 ? 'bullet' : P.L < 4.5 ? 'spike' : 'cayenne';
+    return `${c[0].toUpperCase() + c.slice(1)} ${s}${P.erect ? ' (upright)' : ''}`;
+  }
+
+  /* ---------- pheno card lines, revealed by age (pheno.js gate levels) ---------- */
+  function cardLines(p, S, gate) {
+    const ph = p.ph, P = ph.pod || apply(p, S), G = ph.cap;
+    const cross = ph.cross;
+    gate(0, `Seed line: ${cross ? `${cross.mom} × ${cross.dad}${cross.self ? ' (own seed)' : ''}, ${cross.gen ? 'F' + cross.gen : 'first cross'}` : 'store seed, true to type'} · ${stabWord(P.stab)}`, 'seed line');
+    gate(1, `Habit: ${P.hb > 1.25 ? 'tall' : P.hb < 0.8 ? 'compact, dwarf' : 'medium height'}, ${P.br > 1.15 ? 'very bushy' : P.br < 0.85 ? 'few branches, open' : 'well branched'}${P.purple && !P.pf ? ', purple nodes' : ''}`, 'habit');
+    gate(1, `Leaves: ${P.pf ? 'near-black purple foliage' : P.varieg ? 'marbled green and cream (variegated)' : S.id.includes('pubescens') ? 'hairy, matte green' : 'green'}`, 'leaf colour');
+    gate(2, `Flowers: ${P.flw[0] < 200 ? 'purple' : P.purple ? 'white flushed lilac' : P.flwSpot ? 'cream with gold-green spots' : P.flw[2] < 220 ? 'greenish white' : 'white'}, ${P.anth[2] > 120 ? 'blue-purple' : 'yellow'} anthers`, 'flowers');
+    gate(3, `Pods: ${P.shape}, ${P.size}, held ${P.erect ? 'upright above the leaves' : 'hanging'}${P.cluster ? ', in clusters' : ''}`, 'pod shape');
+    gate(3, `Unripe pods: ${P.pf ? 'glossy black' : P.purple ? 'deep purple' : P.un[0] > 150 ? 'pale ivory-green' : P.un[1] < 90 ? 'dark green' : 'green'}${P.varieg ? ', striped cream' : ''}`, 'unripe colour');
+    gate(4, `Ripe colour: ${P.rainbow ? 'a rainbow of purple, cream, orange and ' + P.cname + ' at once' : P.cname}`, 'ripe colour');
+    gate(5, `Heat: ${heatWord(P.shu)}, ${shuTxt(P.shu)}${G.ref.shu > 0 && P.shu > 0 ? ` (${P.shu > G.ref.shu * 1.25 ? 'hotter than' : P.shu < G.ref.shu * 0.75 ? 'milder than' : 'about'} the line's typical heat)` : ''}`, 'heat');
+    gate(5, `Flavour: ${aro(P.aroma).txt}${P.aroma2 ? `, with a hint of ${aro(P.aroma2).w}` : ''}`, 'flavour');
+  }
+  const stabWord = s => s > 0.93 ? 'breeds true' : s > 0.8 ? 'mostly stable' : s > 0.6 ? 'still segregating: seedlings will vary' : 'very mixed: seedlings will all differ';
+  // the name in the plant header
+  function nameOf(p, S, rv) {
+    const P = p.ph.pod || apply(p, S);
+    if (rv < 3) return null;
+    return rv >= 4 ? shortName(P) : `${P.shape[0].toUpperCase() + P.shape.slice(1)}`;
+  }
+  // sale value: hotter than the line, rare colours, show-sized pods
+  function val(p) {
+    const P = p.ph && p.ph.pod, G = p.ph && p.ph.cap; if (!P || !G) return 1;
+    let v = 1;
+    if (G.ref.shu > 0 && P.shu > G.ref.shu) v *= clamp(1 + Math.log10(P.shu / G.ref.shu) * 0.4, 1, 1.35);
+    if (/brown|caramel|cream|peach|lime|olive/.test(P.ck)) v *= 1.08;
+    if (P.rainbow || P.pf) v *= 1.05;
+    return +v.toFixed(3);
+  }
+
+  /* ---------- pollen, bags and crosses ---------- */
+  const inFlower = p => p.health > 0 && (p.stage === 'flower' || p.stage === 'fruit');
+  function snap(p, S) {
+    const ph = p.ph || {}; if (!ph.cap) attach(p, S);
+    return { sp: p.sp, strain: (ph.cross && ph.cross.line) || S.name, name: (window.PHENO ? PHENO.nameOf(p, S) : S.name), cap: JSON.parse(JSON.stringify(ph.cap)), grp: groupOf(S), gen: (ph.cross && ph.cross.gen) || 0, id: p.id, caps: true };
+  }
+  const BAG_COST = 2;
+  function canBag(G, p) {
+    const S = sp(p.sp); if (!is(S) || p.health <= 0) return 'Only peppers.';
+    if (p.capBag) return 'Already bagged.';
+    if (p.stage === 'seedling' || p.stage === 'veg' && p.nodes < 6) return 'Too small: bag a branch once flower buds form.';
+    if (mainOf(G).money < BAG_COST) return `Costs $${BAG_COST}.`;
+    return null;
+  }
+  function bag(G, p) {
+    const why = canBag(G, p); if (why) return why;
+    const M = mainOf(G); M.money -= BAG_COST; M.spent = (M.spent || 0) + BAG_COST;
+    p.capBag = { h: M.hour, set: p.stage === 'fruit' ? 0 : 1 };
+    SIM.log(G, `${sp(p.sp).name}: tied an organza bag over a flowering branch. Bees and drifting pollen can't reach those flowers, so their pods give pure seed of this plant.`, 'good');
+    if (SIM.tlEv) SIM.tlEv(G, p, 'Bagged a branch', 'act');
+    return null;
+  }
+  function unbag(G, p) { if (!p.capBag) return 'No bag on.'; delete p.capBag; SIM.log(G, `${sp(p.sp).name}: took the isolation bag off.`); return null; }
+  function canCollect(G, p) {
+    const S = sp(p.sp); if (!is(S)) return 'Only peppers.';
+    if (!inFlower(p)) return 'No open flowers yet.';
+    if ((mainOf(G).hour || 0) - (p.capPollH || -999) < DAY) return 'Collected today: new flowers open tomorrow.';
+    return null;
+  }
+  function collect(G, p) {
+    const why = canCollect(G, p); if (why) return why;
+    const S = sp(p.sp), M = mainOf(G), P = window.BREED ? BREED.pollen(G) : (M.pollen = M.pollen || []);
+    const g = 2 + Math.min(3, Math.round(p.biomass / 40));
+    const sn = snap(p, S); sn.fem = true;
+    let e = P.find(x => x.seed === p.id);
+    if (e) { e.g += g; e.h = M.hour; e.src = sn; }
+    else { M.pollenUid = (M.pollenUid || 0) + 1; e = { id: M.pollenUid, seed: p.id, g, h: M.hour, src: sn, caps: true, label: `✿ Pepper pollen · ${sn.name}` }; P.push(e); }
+    p.capPollH = M.hour;
+    SIM.log(G, `Tapped ${g} doses of pollen off ${S.name}'s open flowers into a vial. Kept cool and dry it lasts for months.`, 'good');
+    if (SIM.tlEv) SIM.tlEv(G, p, 'Pollen collected', 'act');
+    return e;
+  }
+  function canCross(G, p) {
+    const S = sp(p.sp); if (!is(S)) return 'Only peppers.';
+    if (p.health <= 0) return 'Dead plant.';
+    if (p.stage !== 'flower' && p.stage !== 'fruit') return 'Wait for flower buds: cross a bud just before it opens.';
+    if (p.capX && !p.capX.done) return 'A cross is already ripening on this plant.';
+    return null;
+  }
+  // hand cross: open a bud before its own pollen is ripe, pull the anthers, brush on the other pollen, tag it
+  function cross(G, p, pid) {
+    const why = canCross(G, p); if (why) return why;
+    const P = window.BREED ? BREED.pollen(G) : mainOf(G).pollen || [], e = P.find(x => x.id === pid && x.caps);
+    if (!e) return 'Choose pepper pollen.';
+    if (e.src.id === p.id) return 'That is this plant\'s own pollen: bag a branch to self it instead.';
+    if (e.g < 1) return 'That vial is empty.';
+    const S = sp(p.sp), M = mainOf(G), k = compat(groupOf(S), e.src.grp);
+    e.g -= 1;
+    const ok = Math.random() < (k === 0 ? 0 : 0.35 + 0.6 * k);
+    p.capX = { h: M.hour, dad: e.src, ok, k, done: false, n: ok ? Math.round(6 + 16 * k + Math.random() * 10) : 0 };
+    SIM.log(G, `${S.name}: opened a bud, pulled its anthers and brushed on pollen from ${e.src.name}, then tied on a tag. ${k === 0 ? 'Rocotos don\'t cross with other peppers: this one will almost surely drop.' : k < 0.5 ? 'Different species: the cross may not take.' : 'If it takes, the tagged pod swells in a week or two.'}`, 'good');
+    if (SIM.tlEv) SIM.tlEv(G, p, `Hand-crossed with ${e.src.name}`, 'act');
+    return null;
+  }
+  // what the cross is doing now
+  function crossState(G, p) {
+    const X = p.capX; if (!X) return null;
+    const d = ((mainOf(G).hour || 0) - X.h) / DAY, S = sp(p.sp), need = Math.round(((S.photo && S.photo.ripenDays) || 70) * 0.75 + 12);
+    if (d < 8) return { k: 'wait', txt: `Tagged ${Math.floor(d)} day${Math.floor(d) === 1 ? '' : 's'} ago: waiting to see if it sets.` };
+    if (!X.ok) return { k: 'fail', txt: 'The tagged flower dropped: the cross did not take. Try again on a fresh bud.' };
+    if (d < need) return { k: 'grow', txt: `The tagged pod is swelling: about ${Math.ceil(need - d)} days until it is ripe enough for seed.` };
+    return { k: 'ripe', txt: 'The tagged pod is ripe: save its seeds.' };
+  }
+
+  /* ---------- saving seed ---------- */
+  function openRate(W) { return W && W.outdoor ? 0.25 : W && W.room && W.room.fan > 0.2 ? 0.08 : 0.04; } // share of flowers fertilised by a neighbour
+  function canSave(G, p, W) {
+    const S = sp(p.sp); if (!is(S)) return 'Only peppers.';
+    const cs = crossState(G, p);
+    if (cs && cs.k === 'ripe') return null;
+    if (p.stage !== 'fruit') return cs && cs.k !== 'fail' ? cs.txt : 'No ripe pods yet.';
+    if ((p.ripe || 0) < 0.9) return 'Seeds need fully ripe pods: wait for full colour.';
+    if ((p.capSaved || -1) === (p.harvests || 0)) return 'Seed already saved from this flush.';
+    return null;
+  }
+  function saveSeeds(G, p, W) {
+    const why = canSave(G, p, W); if (why) return why;
+    const S = sp(p.sp), M = mainOf(G), B = window.BREED ? BREED.bank(G) : (M.seeds = M.seeds || []), mom = snap(p, S);
+    const out = [];
+    const cs = crossState(G, p);
+    const put = (e) => { M.seedUid = (M.seedUid || 0) + 1; e.id = M.seedUid; e.h = M.hour; e.caps = true; e.fem = true; B.unshift(e); out.push(e); };
+    if (cs && cs.k === 'ripe') {
+      const dad = p.capX.dad, gen = Math.max(mom.gen, dad.gen || 0) + 1, same = dad.strain === mom.strain;
+      put({ sp: p.sp, name: same ? `${mom.strain} (sib cross)` : `${mom.strain} × ${dad.strain}`, mom, dad, n: p.capX.n, gen, kind: 'cross' });
+      p.capX.done = true; delete p.capX;
+    } else {
+      const flush = p.harvests || 0; p.capSaved = flush;
+      p.yieldMass *= 0.94; // a few pods go to seed
+      const n = Math.round(14 + Math.min(26, (p.yieldMass || 10) * 0.4));
+      const nbrs = (W && W.plants || []).filter(q => q !== p && inFlower(q) && is(sp(q.sp)));
+      const bagged = !!p.capBag;
+      const op = bagged || !nbrs.length ? [] : nbrs.slice(0, 4).map(q => ({ src: snap(q, sp(q.sp)), w: openRate(W) / Math.min(4, nbrs.length) }));
+      const gen = mom.gen + 1;
+      put({ sp: p.sp, name: `${mom.strain}${bagged ? ' · bagged' : ' · open-pollinated'}`, mom, dad: mom, op, n, gen, kind: bagged ? 'self' : 'op' });
+    }
+    const e = out[0];
+    SIM.log(G, e.kind === 'cross' ? `Seeds: ${e.n} seeds of ${e.name} (F${e.gen}) from the tagged pod went into your seed vault. First-cross plants look alike; grow their seeds on (F2) to see every mix.` : e.kind === 'self' ? `Seeds: ${e.n} seeds from the bagged pods. Pure ${mom.strain}: only this plant's own pollen.` : `Seeds: ${e.n} seeds saved. Open-pollinated${e.op.length ? `: about ${Math.round(openRate(W) * 100)}% may be crossed with your other flowering peppers` : ''}. Bag a branch next time for pure seed.`, 'good');
+    if (SIM.tlEv) SIM.tlEv(G, p, 'Seeds saved', 'act');
+    return e;
+  }
+  // planting a vault seed: build its genes from the parents (and maybe a stray neighbour)
+  function assign(G, p, S, seed) {
+    if (!is(S) || typeof seed !== 'string' || !/^bank:/.test(seed)) return;
+    const M = mainOf(G), id = +seed.slice(5), B = M.seeds || [], e = B.find(x => x.id === id && x.n > 0 && x.caps);
+    if (!e) return;
+    if (!p.ph && window.PHENO) PHENO.assign(p, S);
+    const rnd = Math.random;
+    let dad = e.dad;
+    if (e.op && e.op.length) { let r = rnd(); for (const o of e.op) { if (r < o.w) { dad = o.src; break; } r -= o.w; } }
+    const momG = e.mom.cap, dadG = dad.cap || momG;
+    const Gk = child(momG, dadG, rnd);
+    p.ph.cap = Gk; p.ph.rare = null;
+    const strayed = dad !== e.dad;
+    const self = dad.id === e.mom.id && !strayed;
+    p.ph.cross = { mom: e.mom.strain, dad: strayed ? dad.strain + ' (stray pollen)' : dad.strain, self, gen: e.gen, line: e.kind === 'cross' ? `${e.mom.strain} × ${dad.strain}` : self ? e.mom.strain : `${e.mom.strain} × ${dad.strain}` };
+    p.ph.drift = 'high'; p.bred = e.id; p.seedType = 'bred';
+    apply(p, S);
+    e.n--; if (e.n <= 0) B.splice(B.indexOf(e), 1);
+  }
+  // buyable pollen: a seed swap of named varieties
+  function swap() {
+    const want = /reaper|scorpion|chocolate habanero|bishop|lemon drop|purple beauty|jolokia|tabasco|rocoto \(red\)|jalape|scotch|sugar rush|charapita|7 pot/i;
+    return (window.PLANTS || []).filter(s => is(s) && want.test(s.name)).map(s => ({ sp: s.id, name: s.name, cost: 8 + Math.round(s.seedCost * 3) }));
+  }
+  function buyPollen(G, spId) {
+    const st = swap().find(x => x.sp === spId); if (!st) return 'Not sold.';
+    const M = mainOf(G); if (M.money < st.cost) return 'Not enough money';
+    const S = sp(spId), tmp = { id: -1 - Math.floor(Math.random() * 1e6), sp: spId, seed: Math.random(), stage: 'veg', ageH: 0, stageH: 0, health: 100, biomass: 10 };
+    if (window.PHENO) PHENO.assign(tmp, S); else tmp.ph = { drift: 'low' };
+    attach(tmp, S);
+    const sn = snap(tmp, S); sn.name = S.name; sn.fem = true;
+    M.money -= st.cost; M.spent = (M.spent || 0) + st.cost;
+    M.pollenUid = (M.pollenUid || 0) + 1;
+    const e = { id: M.pollenUid, seed: 'swap' + M.pollenUid, g: 3, h: M.hour, src: sn, caps: true, label: `✿ Pepper pollen · ${S.name}` };
+    (window.BREED ? BREED.pollen(G) : (M.pollen = M.pollen || [])).push(e);
+    SIM.log(G, `Bought a vial of ${S.name} pollen from a seed swap (3 doses).`, 'good');
+    return e;
+  }
+  // vault row text for pepper seed
+  function vaultSub(e) {
+    return `${e.kind === 'cross' ? 'F' + e.gen + ' hand cross' : e.kind === 'self' ? 'pure, bagged' : 'open-pollinated'} · ${LATIN[e.mom.grp] || 'pepper'}`;
+  }
+  function diag(G, p, S, add) {
+    if (!is(S)) return;
+    const cs = crossState(G, p); if (cs) add(cs.k === 'fail' ? 'warn' : 'info', 'Hand cross', cs.txt);
+    if (p.capBag && p.stage === 'fruit' && p.ripe > 0.9 && (p.capSaved || -1) !== (p.harvests || 0)) add('info', 'Bagged pods ripe', 'The pods under the bag are ripe: save their seeds before you pick.');
+  }
+
+  /* ---------- hook into the shared rare list ---------- */
+  function install() {
+    if (window.PHENO && PHENO.RARE && !PHENO.RARE.some(r => r.k === 'inferno')) PHENO.RARE.push(...RARES);
+  }
+  install();
+  window.CAPS = { is, groupOf, compat, preset, roll, child, gamete, stability, pheno, attach, apply, cardLines, nameOf, val, shortName, shuTxt, heatWord, RARES, PEP_RARE,
+    snap, canBag, bag, unbag, BAG_COST, canCollect, collect, canCross, cross, crossState, canSave, saveSeeds, assign, swap, buyPollen, vaultSub, diag, openRate, install, COL, AROMA };
+})();
