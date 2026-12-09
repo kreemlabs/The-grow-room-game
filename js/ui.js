@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.57';
+  const APP_VERSION = 'v0.59';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -625,6 +625,7 @@
       <div class="lrow"><span class="lic">${ic(G.outdoor ? 'thermo' : 'leaf')}</span><span class="ltx"><b>${G.outdoor ? 'Bring it indoors' : 'Move it outside'}</b><small>${p.mk === 'hydro' ? 'Water-culture plants are plumbed into the tent.' : free ? (G.outdoor ? 'Into a free tent site, under your lamps and climate control.' : 'Into a free garden spot. Lamp-grown plants harden off for about two weeks.') : G.outdoor ? 'Every tent site is taken.' : 'All 4 garden spots are taken.'}</small></span><button class="btn sm pri" data-act="moveplant" ${free && p.mk !== 'hydro' ? '' : 'disabled'}>Move</button></div>
       ${G.outdoor ? `<div class="lrow"><span class="lic ${p.harden ? 'good' : ''}">${ic('sun')}</span><span class="ltx"><b>Hardening off</b><small>${p.harden ? `Out by day in part shade, in at night. ${fmt(Math.min(100, (p.sunH || 0) / 3.36))}% hardened.` : (p.sunH || 0) >= 336 ? 'Fully used to the sun and open air.' : 'Not hardening: full sun day and night.'}</small></span><button class="btn sm ${p.harden ? 'pri' : 'ghost'}" data-act="harden">${p.harden ? 'On' : 'Off'}</button></div>` : ''}
       <div class="lrow"><span class="lic">${ic('scissors')}</span><span class="ltx"><b>Take a cutting</b><small>${cutWhy ? esc(cutWhy) : 'A clone of this plant goes into the nursery tray to root.'}</small></span><button class="btn sm ${cutWhy ? 'ghost' : 'pri'}" data-act="takecut" ${cutWhy ? 'disabled' : ''}>Cut</button></div>
+      ${window.MROOM && MROOM.tier(MAIN) ? (() => { const kw = MROOM.canKeep(MAIN, p), r = p.sex === 'm' ? 'father' : 'mother'; return `<div class="lrow"><span class="lic">${ic('sprout')}</span><span class="ltx"><b>Keep as a ${r}</b><small>${kw ? esc(kw) : `A cutting lives on in the mother room${r === 'father' ? ' and gives pollen when you ask' : ''}.`}</small></span><button class="btn sm ${kw ? 'ghost' : 'pri'}" data-act="keepmom" ${kw ? 'disabled' : ''}>Keep</button></div>`; })() : ''}
     </div>`;
   }
   function feedView(p) {
@@ -2480,7 +2481,41 @@
     const cutFrom = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p])).filter(([, p]) => p.health > 0);
     const cuts = `<h3>Take cuttings <small>clones keep the mother's genetics</small></h3><div class="list">${cutFrom.length ? cutFrom.map(([W, p]) => { const S = SIM.species(p.sp), why = NURSERY.canCut(W, p); return `<div class="lrow"><span class="lic">${ic(W.outdoor ? 'leaf' : 'thermo')}</span><span class="ltx"><b>${esc(shortName(S))}</b><small>${W.outdoor ? 'garden spot' : 'tent site'} ${p.slot + 1} · ${why ? esc(why) : `roots in about ${NURSERY.cloneDays(S)} days${N.gel > 0 ? ' · rooting gel ready' : ''}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-ncut="${W.outdoor ? 'g' : 'r'}:${p.id}" ${why ? 'disabled' : ''}>${ic('scissors')} Cut</button></div>`; }).join('') : '<p class="sub">Grow a plant in the tent or garden first. Take cuttings while it is in veg.</p>'}</div>`;
     const gear = nursGear(true);
-    return head + tips + cells + detail + ctl + cuts + gear;
+    return head + tips + cells + detail + ctl + mroomCard() + cuts + gear;
+  }
+  /* ----- mother and father room ----- */
+  let mrSel = 0;
+  function mroomCard() {
+    if (!window.MROOM) return '';
+    const R = MROOM.get(MAIN), T = MROOM.tier(MAIN);
+    if (!T) return `<h3>Mother room <small>keep your best plants forever</small></h3><div class="list">${row({ icon: 'sprout', title: 'Set up a mother room', sub: 'Keeps mothers and fathers in veg on its own. Cuttings and pollen on tap.', right: 'from ' + money(MROOM.TIERS[0].cost), rtone: 'price', data: { mrsheet: 1 } })}</div>`;
+    const cells = Array.from({ length: T.n }, (_, i) => {
+      const s = R.slots[i]; if (!s) return `<button class="ncell empty" data-mrsheet="1">${ic('plus')}<small>Keep a plant</small></button>`;
+      const st = MROOM.status(MAIN, s);
+      return `<button class="ncell ${st.lvl}" data-mrsel="${i}">${nThumb(s.pl)}<b>${s.role === 'father' ? '♂' : '♀'} ${esc(shortName(SIM.species(s.sp)))}</b><small>${esc(st.txt)}</small></button>`;
+    }).join('');
+    return `<h3>${esc(T.name)} <small>${R.slots.length}/${T.n} · ${money(R.slots.length * MROOM.UPKEEP * 7)}/wk upkeep</small></h3><div class="ncells">${cells}</div>`;
+  }
+  function mroomSheet() {
+    const R = MROOM.get(MAIN), T = MROOM.tier(MAIN), nx = MROOM.nextTier(MAIN), up = MROOM.upgradeCost(MAIN);
+    const upBtn = nx ? `<div class="lrow"><span class="lic">${ic('sprout')}</span><span class="ltx"><b>${T ? 'Upgrade to ' : ''}${esc(nx.name)}</b><small>${nx.n} sites · ${esc(nx.desc)}</small></span><button class="btn sm pri" data-mrbuy="1" ${MAIN.money >= up ? '' : 'disabled'}>${money(up)}</button></div>` : '';
+    if (!T) return `${sheetHead('sprout', 'Mother room', 'Keeps plants in veg on its own: light, water, feed and trims are automatic.')}
+      <div class="list">${upBtn}</div><p class="sub">Keep a mother to take cuttings any time. Keep a father to make pollen when you want it: he never pollinates anything on his own.</p>`;
+    const slot = (s, i) => {
+      const st = MROOM.status(MAIN, s), S = SIM.species(s.sp), act = [];
+      const b = (attr, label, why, cls) => `<button class="btn sm ${why ? 'ghost' : cls || 'pri'}" data-${attr}="${i}" ${why ? 'disabled' : ''}>${label}</button>`;
+      if (s.role === 'mother') act.push(b('mrcut', `${ic('scissors')} Cutting`, MROOM.canCut(MAIN, s)));
+      if (s.role === 'mother' && BREED.kind(S) === 'canna') act.push(b('mrfem', `♀ Pollen · $${BREED.REV_COST}`, MROOM.canFem(MAIN, s), 'ghost'));
+      if (s.role === 'father') act.push(b('mrpol', `${ic('drop')} Collect pollen`, MROOM.canPoll(MAIN, s)));
+      return `<div class="card mrs ${mrSel === i ? 'on' : ''}"><div class="mrh">${nThumb(s.pl)}<div><b>${s.role === 'father' ? '♂ Father' : '♀ Mother'} · ${esc(s.name)}</b><small>${esc(S.name)} · ${esc(st.txt)}</small></div></div>
+        <div class="row wrap">${act.join('')}<button class="btn sm ghost" data-mrrm="${i}">Remove</button></div></div>`;
+    };
+    const cand = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p]), NW().plants.map(p => [NW(), p])).filter(([, p]) => p.health > 0 && !p.cut);
+    const free = R.slots.length < T.n;
+    return `${sheetHead('sprout', esc(T.name), `${R.slots.length}/${T.n} sites · ${money(MROOM.UPKEEP * 7)} a week per plant`)}
+      ${R.slots.map(slot).join('') || '<p class="sub">Empty. Keep one of your plants below.</p>'}
+      ${free ? `<h4 class="lh">Keep a plant <small>a cutting goes into the room</small></h4><div class="list tight">${cand.length ? cand.map(([W, p]) => { const S = SIM.species(p.sp), why = MROOM.canKeep(MAIN, p), r = p.sex === 'm' ? 'father' : 'mother'; return `<div class="lrow"><span class="lic">${ic(W === MAIN ? 'thermo' : W.outdoor ? 'leaf' : 'tray')}</span><span class="ltx"><b>${esc(shortName(S))}</b><small>${why ? esc(why) : `as a ${r}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-mrkeep="${W === MAIN ? 't' : W.outdoor ? 'g' : 'n'}:${p.id}" ${why ? 'disabled' : ''}>Keep</button></div>`; }).join('') : '<p class="sub">Grow something first.</p>'}</div>` : ''}
+      ${nx ? `<div class="list">${upBtn}</div>` : ''}`;
   }
   // nursery gear: in the nursery you see what you own (to switch on and off); the shop lists everything to buy
   function nursGear(ownedOnly) {
@@ -2501,7 +2536,7 @@
       <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
       ${vaultRows(free > 0, 'nvault')}
-      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button>${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : 'Reg ') : ''}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
+      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button>${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : o.k === 'reg' ? (BREED.kind(s) === 'canna' ? 'Reg ' : o.name + ' ') : o.name.split(' ').pop() + ' ') : ''}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
   }
   const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
   function sheetCal() {
@@ -2714,8 +2749,16 @@
     if (d.nvault) { const e = BREED.bank(MAIN).find(x => x.id === +d.nvault); if (e) { const r = NURSERY.sow(MAIN, e.sp, 'bank:' + e.id); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed a ${e.name} seed in the nursery.`, 'good'); snd('water'); } } renderSheet(true); view(); return; }
     if (d.vault) { const e = BREED.bank(MAIN).find(x => x.id === +d.vault); if (e) { pickSp = e.sp; pickSeed = 'bank:' + e.id; } view(); return; }
     if (d.seedk) { pickSeed = d.seedk; view(); return; }
+    if (d.mrsheet) { openSheet(mroomSheet); return; }
+    if (d.mrsel != null) { mrSel = +d.mrsel; openSheet(mroomSheet); return; }
+    if (d.mrbuy) { const r = MROOM.buy(MAIN); if (r) toast(r, 'bad'); else { snd('buy'); toast('Mother room set up.', 'good'); } renderSheet(true); live(); return; }
+    if (d.mrkeep) { const [w, id] = d.mrkeep.split(':'), W = w === 'g' ? GW() : w === 'n' ? NW() : MAIN, q = W.plants.find(x => x.id === +id); const r = q ? MROOM.keep(MAIN, W, q) : 'Plant not found'; if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Cutting rooting in the mother room as a ${r.role}.`, 'good'); } renderSheet(true); live(); return; }
+    if (d.mrcut != null) { const r = MROOM.cut(MAIN, +d.mrcut); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast('Cutting set in the nursery tray.', 'good'); } renderSheet(true); live(); return; }
+    if (d.mrfem != null) { const r = MROOM.fem(MAIN, +d.mrfem); if (r) toast(r, 'bad'); else { snd('water'); toast(`Feminized pollen ready in ${MROOM.FEM_DAYS} days.`, 'good'); } renderSheet(true); live(); return; }
+    if (d.mrpol != null) { const r = MROOM.poll(MAIN, +d.mrpol); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Collected pollen: ${r.g} doses in the fridge.`, 'good'); } renderSheet(true); live(); return; }
+    if (d.mrrm != null) { if (b.dataset.confirm) { MROOM.remove(MAIN, +d.mrrm); renderSheet(true); live(); } else { b.dataset.confirm = 1; b.textContent = 'Tap again'; } return; }
     if (d.buypol) { const r = BREED.buyPollen(G, d.buypol); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(`Bought ${r.label}.`, 'good'); } renderSheet(true); live(); return; }
-    if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow, d.nseed || 'reg'); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
+    if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow, d.nseed || undefined); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
     if (d.nsel) { const N = NW(); N.sel = N.sel === +d.nsel ? null : +d.nsel; view(); return; }
     if (d.ndome) { NW().domeMode = d.ndome; view(); return; }
     if (d.nvent) { NW().vent = +d.nvent; view(); return; }
@@ -2749,7 +2792,7 @@
     if (d.act === 'insphome') { PLANT3D.inspectHome(); $('#inspect .icard').hidden = true; return; }
     if (d.fix) { doFix(d.fix); return; }
     if (d.ctl) { if (d.ctl === 'rh') sflag('rh'); openCtl(d.ctl); return; }
-    if (d.pick) { pickSp = d.pick; const S = SIM.species(pickSp); if (S.lifecycle === 'micro') pickPot = 'microgreen_tray_10_20'; else if (pickPot === 'microgreen_tray_10_20') pickPot = 'fabric_pot_5_gal_19_l'; if (S.lifecycle === 'micro' && byId(EQUIPMENT.media, pickMed).kind === 'hydro') pickMed = 'coco'; view(); return; }
+    if (d.pick) { pickSp = d.pick; const S = SIM.species(pickSp); pickSeed = (BREED.seedOpts(S) || [{ k: 'reg' }])[0].k; if (S.lifecycle === 'micro') pickPot = 'microgreen_tray_10_20'; else if (pickPot === 'microgreen_tray_10_20') pickPot = 'fabric_pot_5_gal_19_l'; if (S.lifecycle === 'micro' && byId(EQUIPMENT.media, pickMed).kind === 'hydro') pickMed = 'coco'; view(); return; }
     if (d.pickclose) { pickSp = d.pickclose; closeSheet(); view(); return; }
     if (d.setmed) { pickMed = d.setmed; closeSheet(); view(); return; }
     if (d.setpot) { pickPot = d.setpot; closeSheet(); view(); return; }
@@ -2887,6 +2930,8 @@
       case 'pollinate': if (p) { const r = BREED.pollinate(G, p, +d.pid, !!d.whole); if (r) toast(r, 'bad'); else { snd('snip'); toast(d.whole ? 'Pollinated the whole plant. Seeds ripen in about five weeks.' : 'Pollinated one branch. The rest stays seedless.', 'good'); } view(); } break;
       case 'reverse': if (p) { const r = BREED.reverse(G, p); if (r) toast(r, 'bad'); else { snd('water'); toast('Sprayed. Male flowers will show among the buds in a couple of weeks.', 'good'); } view(); } break;
       case 'studs': openSheet(studSheet); break;
+      case 'keepmom': if (p) { const r = MROOM.keep(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Kept as a ${r.role}. It roots in the mother room (Nursery).`, 'good'); } view(); } break;
+      case 'mroom': openSheet(mroomSheet); break;
       case 'harvest': if (p) { const S = SIM.species(p.sp), r = SIM.harvest(G, p); if (r) { snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
       case 'exportsave': exportSave(); break;
       case 'ver': checkVersion(true); break;

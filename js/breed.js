@@ -10,16 +10,41 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const DAY = 24;
   const mainOf = G => (G && G.main) || G;
-  const dio = S => !!S && S.category === 'Cannabis' && !/hops/.test(S.id);
   const sp = id => window.SIM ? SIM.species(id) : null;
+  /* plants that have separate male and female individuals in real life:
+     cannabis and hemp; hops (bought as female rhizomes, or grown from seed); spinach (males bolt first);
+     papaya (female, male or hermaphrodite trees: the pheno roll decides); rambutan (seedlings are male or
+     hermaphrodite; fruiting trees are grafted). Melons, cucumbers and squash carry male and female flowers on
+     one plant, so they are not here. */
+  function kind(S) {
+    if (!S) return null;
+    if (/hops/.test(S.id)) return 'hops';
+    if (S.category === 'Cannabis') return 'canna';
+    if (/spinach/.test(S.id)) return 'spinach';
+    if (/papaya/.test(S.id)) return 'papaya';
+    if (/rambutan/.test(S.id)) return 'rambutan';
+    return null;
+  }
+  const dio = S => !!kind(S);
+  const budKind = k => k === 'canna' || k === 'hops'; // flowers are the crop: pollen means seeded buds
+  const fruitKind = k => k === 'papaya' || k === 'rambutan'; // fruit trees: males never fruit
 
   /* ---------- seeds you can buy or plant ---------- */
   function seedOpts(S) {
-    if (!dio(S)) return null;
-    return [
+    const k = kind(S);
+    if (k === 'canna') return [
       { k: 'reg', name: 'Regular', cost: S.seedCost, txt: 'About half grow into males. Needed for breeding.' },
       { k: 'fem', name: 'Feminized', cost: Math.ceil(S.seedCost * 1.5), txt: 'All female: every plant makes buds.' }
     ];
+    if (k === 'hops') return [
+      { k: 'rhizome', name: 'Female rhizome', cost: S.seedCost, txt: 'A cutting of a named female: true to type, always cones.', sex: 'f' },
+      { k: 'reg', name: 'Seed', cost: Math.max(2, Math.round(S.seedCost * 0.4)), txt: 'Half grow into males. For breeding new hops.' }
+    ];
+    if (k === 'rambutan') return [
+      { k: 'graft', name: 'Grafted tree', cost: S.seedCost, txt: 'A clone of a fruiting hermaphrodite tree.', sex: 'h' },
+      { k: 'reg', name: 'Seedling', cost: Math.max(3, Math.round(S.seedCost * 0.3)), txt: 'About half grow into male trees that never fruit.' }
+    ];
+    return null;
   }
   function bank(G) { const M = mainOf(G); return (M.seeds = M.seeds || []); }
   function pollen(G) { const M = mainOf(G); const now = M.hour || 0; M.pollen = (M.pollen || []).filter(x => x.g > 0 && now - x.h < DAY * 120); return M.pollen; }
@@ -32,19 +57,25 @@
 
   /* ---------- sex at planting ---------- */
   function assign(G, p, S, seed) {
-    if (!dio(S)) return;
-    const e = bankEntry(G, seed);
+    const k = kind(S); if (!k) return;
+    const e = bankEntry(G, seed), o = (seedOpts(S) || []).find(x => x.k === seed) || (k === 'hops' || k === 'rambutan' ? seedOpts(S)[0] : null);
     const fem = e ? e.fem : seed === 'fem';
-    p.sex = fem ? 'f' : (Math.random() < 0.5 ? 'm' : 'f');
-    p.seedType = e ? 'bred' : fem ? 'fem' : 'reg';
-    // pre-flowers show at the node axils: autos early, photoperiods from about week 4
-    p.sexAt = Math.round(DAY * (S.lifecycle === 'auto' ? 16 + Math.random() * 7 : 25 + Math.random() * 12));
+    if (k === 'papaya') { const n = (p.ph && p.ph.name) || ''; p.sex = /^Male/.test(n) ? 'm' : /^Female/.test(n) ? 'f' : 'h'; }
+    else if (k === 'rambutan') p.sex = o && o.sex ? o.sex : Math.random() < 0.5 ? 'm' : 'h';
+    else p.sex = fem ? 'f' : o && o.sex ? o.sex : (Math.random() < 0.5 ? 'm' : 'f');
+    p.seedType = e ? 'bred' : fem ? 'fem' : o && o.sex ? o.k : 'reg';
+    // canna pre-flowers show at the node axils: autos early, photoperiods from about week 4; the others show when they flower
+    p.sexAt = k === 'canna' ? Math.round(DAY * (S.lifecycle === 'auto' ? 16 + Math.random() * 7 : 25 + Math.random() * 12)) : 1e9;
+    if (o && o.sex && k !== 'canna') p.sexShown = true; // a named rhizome or a grafted tree: you know what you bought
     if (e) { inherit(p, S, e); e.n--; if (e.n <= 0) { const B = bank(G); B.splice(B.indexOf(e), 1); } }
   }
-  const shows = p => !!p.sex && (p.sexShown || p.ageH >= (p.sexAt || 0) || p.stage === 'stretch' || p.stage === 'flower');
+  const shows = p => !!p.sex && (p.sexShown || p.ageH >= (p.sexAt || 0) || p.stage === 'stretch' || p.stage === 'flower' || p.stage === 'fruit' || p.stage === 'bolt');
 
   /* ---------- male flower timeline: 0 pre-flowers .. 0.45 sacs open .. 1 spent ---------- */
   function maleProg(p, S) {
+    const k = kind(S);
+    if (k === 'spinach') return p.stage === 'bolt' ? clamp(0.3 + p.stageH / (DAY * 18), 0.3, 1.3) : 0;
+    if (fruitKind(k)) return p.stage === 'flower' || p.stage === 'fruit' ? 0.62 + 0.18 * Math.sin(p.stageH / (DAY * 9)) : 0; // tree males flower in flushes, on and on
     if (p.stage === 'stretch') return clamp(p.stageH / (DAY * (S.photo.stretchDays || 14)), 0, 1) * 0.3;
     if (p.stage === 'flower') return 0.3 + p.stageH / (DAY * (S.photo.flowerDays || 60)) * 1.15;
     return 0;
@@ -52,6 +83,8 @@
   // how much pollen a plant is shedding right now, 0..1
   function shedding(p, S) {
     if (p.health <= 0 || !dio(S)) return 0;
+    const k = kind(S);
+    if (!budKind(k)) { const fl = p.stage === 'flower' || p.stage === 'fruit' || p.stage === 'bolt'; return !fl ? 0 : p.sex === 'm' ? (k === 'spinach' ? clamp((maleProg(p, S) - 0.4) / 0.15, 0, 1) : 1) : p.sex === 'h' ? 0.5 : 0; }
     if (p.sex === 'm') { const m = maleProg(p, S); return m < 0.42 ? 0 : m < 0.55 ? (m - 0.42) / 0.13 : m < 0.95 ? 1 : m < 1.15 ? (1.15 - m) / 0.2 : 0; }
     if (p.stage !== 'flower') return 0;
     const t = p.stageH / (DAY * (S.photo.flowerDays || 60));
@@ -63,6 +96,9 @@
   // a female that can still take pollen: from late stretch to late flower
   function receptive(p, S) {
     if (p.health <= 0 || !dio(S) || p.sex === 'm') return false;
+    const k = kind(S);
+    if (fruitKind(k)) return p.sex === 'f' && p.stage === 'flower';
+    if (k === 'spinach') return p.sex === 'f' && p.stage === 'bolt';
     if (p.stage === 'stretch') return p.stageH > DAY * 5;
     if (p.stage === 'flower') return p.stageH / (DAY * (S.photo.flowerDays || 60)) < 0.8;
     return false;
@@ -70,6 +106,8 @@
   function phase(p, S) {
     if (!p.sex || !shows(p)) return null;
     if (p.sex === 'f') return p.reversed && p.stage === 'flower' ? 'rev' : 'f';
+    if (p.sex === 'h') return 'h';
+    if (!budKind(kind(S))) return maleProg(p, S) > 0 ? 'open' : 'pre';
     const m = maleProg(p, S);
     return m === 0 ? 'pre' : m < 0.42 ? 'sacs' : m < 1.05 ? 'open' : 'spent';
   }
@@ -127,10 +165,12 @@
     let src = null, amt = 0;
     for (const p of W.plants) {
       const S = sp(p.sp); if (!dio(S)) continue;
+      if (p.sex === 'h' || (p.sex && !budKind(kind(S)) && p.sexShown)) { const s0 = shedding(p, S); if (s0 > amt) { amt = s0; src = p; } if (p.sexShown) continue; }
       if (p.sex && !p.sexShown && shows(p)) {
         p.sexShown = true;
         const where = W.outdoor ? `garden spot ${p.slot + 1}` : W.nurs ? `nursery cell ${p.slot + 1}` : `site ${p.slot + 1}`;
-        if (p.sex === 'm') { SIM.log(W, `${S.name} in ${where} is a MALE: pollen sacs at the nodes. Cull it, move it away, or keep it for pollen. Once its sacs open (about ${S.lifecycle === 'auto' ? 2 : 3} weeks after flowering starts) it seeds every flowering female nearby.`, 'warn'); if (window.SIM && SIM.tlEv) SIM.tlEv(W, p, 'Showed male', 'bad'); }
+        if (!budKind(kind(S))) SIM.log(W, `${S.name} in ${where} is ${p.sex === 'm' ? `a MALE: ${fruitKind(kind(S)) ? 'it will flower but never fruit' : 'tassels of pollen flowers, and it bolts early'}` : p.sex === 'h' ? 'a hermaphrodite: it pollinates itself' : `female${fruitKind(kind(S)) ? ': it needs pollen from a male or hermaphrodite to set a full crop' : ''}`}.`, p.sex === 'm' ? 'warn' : 'good');
+        else if (p.sex === 'm') { SIM.log(W, `${S.name} in ${where} is a MALE: pollen sacs at the nodes. Cull it, move it away, or keep it for pollen. Once its sacs open (about ${S.lifecycle === 'auto' ? 2 : 3} weeks after flowering starts) it seeds every flowering female nearby.`, 'warn'); if (window.SIM && SIM.tlEv) SIM.tlEv(W, p, 'Showed male', 'bad'); }
         else { SIM.log(W, `${S.name} in ${where} is female: white pistils at the nodes.`, 'good'); if (window.SIM && SIM.tlEv) SIM.tlEv(W, p, 'Showed female', 'good'); }
       }
       const s = shedding(p, S); if (s > amt) { amt = s; src = p; }
@@ -140,8 +180,9 @@
     const air = W.outdoor ? 1.3 : (W.room && W.room.fan > 0.2 ? 1.25 : 1);
     const S0 = sp(src.sp);
     for (const p of W.plants) {
-      const S = sp(p.sp); if (!receptive(p, S)) continue;
+      const S = sp(p.sp); if (!receptive(p, S) || kind(S) !== kind(S0)) continue;
       const self = p === src;
+      if (!budKind(kind(S))) { if (fruitKind(kind(S))) p.pollen = clamp((p.pollen || 0) + 0.006 * amt, 0, 1); else p.seeded = clamp((p.seeded || 0) + 0.004 * amt, 0, 1); continue; } // fruit trees: pollen sets fruit
       const k = 0.0045 * amt * air * (self ? 0.6 : 1);
       if (k <= 0) continue;
       if (!p.seeded) {
@@ -180,7 +221,8 @@
     const S = sp(p.sp);
     if (!dio(S)) return 'This plant is not grown for seed.';
     if (p.sex === 'm') return 'Males give pollen; pollinate a female.';
-    if (!receptive(p, S)) return p.stage === 'flower' ? 'Too late: the pistils have closed up.' : 'Wait for the white pistils: from the end of the stretch to mid flower.';
+    if (!receptive(p, S)) return fruitKind(kind(S)) ? (p.sex === 'h' ? 'Hermaphrodite flowers pollinate themselves.' : 'Wait for open female flowers.') : p.stage === 'flower' ? 'Too late: the pistils have closed up.' : 'Wait for the white pistils: from the end of the stretch to mid flower.';
+    if (kind(S) === 'spinach') return 'Spinach is grown for leaves; let it go to seed on its own.';
     return null;
   }
   function pollinate(G, p, pid, whole) {
@@ -188,7 +230,9 @@
     const e = pollen(G).find(x => x.id === pid); if (!e) return 'No pollen.';
     const need = whole ? 3 : 1; if (e.g < need) return `Need ${need} doses.`;
     const S = sp(p.sp), M = mainOf(G);
+    if (kind(sp(e.src.sp)) !== kind(S)) return `${e.src.strain} pollen can't pollinate ${S.name}.`;
     e.g -= need;
+    if (fruitKind(kind(S))) { p.pollen = clamp((p.pollen || 0) + (whole ? 0.8 : 0.3), 0, 1); SIM.log(G, `${S.name}: hand-pollinated ${whole ? 'every open flower' : 'a few flowers'} with a brush.`, 'good'); return null; }
     if (!p.seeded || !p.dad) { p.pollH = M.hour; p.dad = e.src; p.dadFem = e.src.fem; }
     else if (whole) { p.dad = e.src; p.dadFem = e.src.fem; }
     p.seeded = clamp(Math.max(p.seeded || 0, whole ? 0.9 : 0.12) + (whole ? 0 : 0.05), 0, 1);
@@ -200,7 +244,7 @@
   const REV_COST = 28;
   function canReverse(G, p) {
     const S = sp(p.sp);
-    if (!dio(S) || p.sex === 'm') return 'Only a female can be reversed.';
+    if (kind(S) !== 'canna' || p.sex === 'm') return 'Only a cannabis female can be reversed.';
     if (!shows(p)) return 'Wait until it shows female pre-flowers.';
     if (p.reversed) return 'Already sprayed.';
     if (p.stage === 'flower' && p.stageH > DAY * 10) return 'Too late: spray before buds set, from late veg to the first days of flower.';
@@ -262,11 +306,19 @@
     if (!dio(S) || !p.sex) return null;
     if (!shows(p)) return { k: '?', txt: p.seedType === 'fem' ? 'Female (feminized)' : 'Sex not showing yet', tone: '' };
     const ph = phase(p, S);
+    if (p.sex === 'h') return { k: '⚥', txt: 'Hermaphrodite', tone: 'good' };
+    if (p.sex === 'm' && !budKind(kind(S))) return { k: '♂', txt: fruitKind(kind(S)) ? 'Male · no fruit' : 'Male · bolts early', tone: 'bad' };
     if (p.sex === 'm') return { k: '♂', txt: ph === 'open' ? 'Male · shedding pollen' : ph === 'spent' ? 'Male · spent' : ph === 'sacs' ? 'Male · sacs forming' : 'Male', tone: 'bad' };
     return { k: '♀', txt: p.reversed ? 'Female · reversed' : p.seeded > 0.02 ? `Female · ${p.seeded > 0.6 ? 'seeded' : 'some seeds'}` : 'Female', tone: p.seeded > 0.02 ? 'warn' : 'good' };
   }
   function diag(G, p, S, add) {
     if (!dio(S) || !p.sex) return;
+    if (!budKind(kind(S))) {
+      if (!shows(p)) return;
+      if (p.sex === 'm') add(fruitKind(kind(S)) ? 'warn' : 'info', fruitKind(kind(S)) ? 'Male tree' : 'Male spinach', fruitKind(kind(S)) ? 'Long sprays of male flowers and no fruit, ever. Keep it as a pollen source for female trees, or replace it.' : 'Males bolt first and make fewer leaves. Pick it now.');
+      if (p.sex === 'f' && fruitKind(kind(S)) && p.stage === 'flower') add('info', 'Female tree', 'Fruit sets well only with pollen from a male or hermaphrodite nearby, or by hand.');
+      return;
+    }
     if (!shows(p)) { if (p.seedType !== 'fem' && p.stage !== 'seedling') add('info', 'Sex not showing yet', `Regular seed: it could be male or female. Check the nodes for pre-flowers from about week ${S.lifecycle === 'auto' ? 3 : 4}.`); return; }
     const ph = phase(p, S);
     if (p.sex === 'm') {
@@ -279,5 +331,5 @@
     if (p.seeded > 0.02) { const y = seedYield(G, p, p.yieldMass || 10), d = Math.max(0, Math.ceil(35 - y.age)); add(p.handPoll ? 'info' : 'warn', p.handPoll ? 'Pollinated' : 'Seeded by stray pollen', `${Math.round(p.seeded * 100)}% of flowers are making seeds.${d > 0 ? ` Seeds need about ${d} more days to ripen.` : ' Seeds are ripe.'} Seeded buds yield and sell less.`); }
   }
 
-  window.BREED = { dio, seedOpts, seedCost, bank, pollen, bankEntry, assign, shows, maleProg, shedding, receptive, phase, snap, inherit, tick, canCollect, collect, canPollinate, pollinate, canReverse, reverse, REV_COST, studs, buyPollen, seedYield, harvestSeeds, sexLabel, diag };
+  window.BREED = { kind, budKind, fruitKind, dio, seedOpts, seedCost, bank, pollen, bankEntry, assign, shows, maleProg, shedding, receptive, phase, snap, inherit, tick, canCollect, collect, canPollinate, pollinate, canReverse, reverse, REV_COST, studs, buyPollen, seedYield, harvestSeeds, sexLabel, diag };
 })();
