@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.62';
+  const APP_VERSION = 'v0.64';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -327,8 +327,10 @@
     if (S.lifecycle === 'auto') return ['Beginner', 'good'];
     return ['Intermediate', 'info'];
   }
-  function timeToHarvest(S) {
-    const P = S.photo || {};
+  function timeToHarvest(S) { const t = harvestTime(S); return S.start ? `${S.start} · ${t}` : t; }
+  function harvestTime(S) {
+    const P = S.photo || {}, d = window.TIMING && TIMING[S.id];
+    if (d) { const t = d > 150 ? `~${Math.round(d / 30.4)} months` : `~${d} days`; return S.lifecycle === 'leafy' ? `first cut ${t}` : S.lifecycle === 'shortday' ? `${t} with 4 wk veg` : t; }
     if (S.lifecycle === 'micro') return `${P.harvestDay} days`;
     if (S.lifecycle === 'leafy') return `first cut ~day ${P.harvestFromDay || 30}`;
     if (S.lifecycle === 'head') return `~${P.minDays || 60} days`;
@@ -364,6 +366,7 @@
     $('#clock').innerHTML = `Day ${day(G.hour)} · ${hhmm(G.hour)}<small>${speed === 0 ? 'paused · ' : ''}${G.outdoor ? `garden · ${R.on ? 'sun up' : 'night'} · ${fmt((focusCell() || {}).hours || 12, 1)} h day` : `site ${focus + 1}: ${focusCell() ? `${SIM.cellOn(G, focus) ? 'light on' : 'light off'} · ${focusCell().hours}/${24 - focusCell().hours}` : 'no light'}`}</small>`;
     $('#money').textContent = money(G.money);
     { const L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((G.xp || 0) - lo) / (hi - lo) * 100); const lh = `<span class="lv">${L}</span><span class="xp"><i style="width:${pct.toFixed(0)}%"></i></span>`; const le = $('#lvl'); if (le.dataset.h !== lh) { le.dataset.h = lh; le.innerHTML = lh; le.title = `Grower level ${L} · ${G.xp || 0} / ${hi} XP`; } }
+    dailyChip();
     if (!sheetHold) { const st = $('#strip'), sh = potCards(); if (st.dataset.h !== sh) { st.dataset.h = sh; st.innerHTML = sh; } }
     areaBadges();
     if (window.ORDERS) { const n = (MAIN.orders || []).filter(o => ORDERS.canDeliver(MAIN, o)).length, gb = $('#tabs [data-t=proc]'); let bd = gb && gb.querySelector('.badge'); if (gb) { if (!n && bd) bd.remove(); else if (n) { if (!bd) { bd = document.createElement('i'); bd.className = 'badge good'; gb.appendChild(bd); } bd.textContent = n; } } }
@@ -461,7 +464,7 @@
   }
   function live() {
     inspLive();
-    storyTick(); campTick(); objLine(); meetTick(); consultTick(); streetTick(); reqTick(); evTick();
+    storyTick(); campTick(); objLine(); meetTick(); consultTick(); streetTick(); reqTick(); evTick(); favTick();
     hud();
     if (tab === 'plant' && plantingSlot == null && sel()) { const sp = $('#stagepill'), p = sel(); if (sp) { if (sp.dataset.info !== 'stage:' + p.stage || (ptab === 'train' && +sp.dataset.nodes !== p.nodes)) { view(); return; } sp.textContent = `${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}`; } }
     if (tab === 'plant' && plantingSlot == null && sel()) { const qb = $('#qbar'); if (qb) { const h = qbarHTML(sel()); if (qb._h !== h) { qb.innerHTML = h; qb._h = h; } } }
@@ -625,6 +628,7 @@
       <div class="lrow"><span class="lic">${ic(G.outdoor ? 'thermo' : 'leaf')}</span><span class="ltx"><b>${G.outdoor ? 'Bring it indoors' : 'Move it outside'}</b><small>${p.mk === 'hydro' ? 'Water-culture plants are plumbed into the tent.' : free ? (G.outdoor ? 'Into a free tent site, under your lamps and climate control.' : 'Into a free garden spot. Lamp-grown plants harden off for about two weeks.') : G.outdoor ? 'Every tent site is taken.' : 'All 4 garden spots are taken.'}</small></span><button class="btn sm pri" data-act="moveplant" ${free && p.mk !== 'hydro' ? '' : 'disabled'}>Move</button></div>
       ${G.outdoor ? `<div class="lrow"><span class="lic ${p.harden ? 'good' : ''}">${ic('sun')}</span><span class="ltx"><b>Hardening off</b><small>${p.harden ? `Out by day in part shade, in at night. ${fmt(Math.min(100, (p.sunH || 0) / 3.36))}% hardened.` : (p.sunH || 0) >= 336 ? 'Fully used to the sun and open air.' : 'Not hardening: full sun day and night.'}</small></span><button class="btn sm ${p.harden ? 'pri' : 'ghost'}" data-act="harden">${p.harden ? 'On' : 'Off'}</button></div>` : ''}
       <div class="lrow"><span class="lic">${ic('scissors')}</span><span class="ltx"><b>Take a cutting</b><small>${cutWhy ? esc(cutWhy) : 'A clone of this plant goes into the nursery tray to root.'}</small></span><button class="btn sm ${cutWhy ? 'ghost' : 'pri'}" data-act="takecut" ${cutWhy ? 'disabled' : ''}>Cut</button></div>
+      ${window.MROOM && MROOM.tier(MAIN) ? (() => { const kw = MROOM.canKeep(MAIN, p), r = p.sex === 'm' ? 'father' : 'mother'; return `<div class="lrow"><span class="lic">${ic('sprout')}</span><span class="ltx"><b>Keep as a ${r}</b><small>${kw ? esc(kw) : `A cutting lives on in the mother room${r === 'father' ? ' and gives pollen when you ask' : ''}.`}</small></span><button class="btn sm ${kw ? 'ghost' : 'pri'}" data-act="keepmom" ${kw ? 'disabled' : ''}>Keep</button></div>`; })() : ''}
     </div>`;
   }
   function feedView(p) {
@@ -724,6 +728,48 @@
     return 1;
   }
   const locked = (kind, x) => (G.opt.sandbox ? 0 : reqLevel(kind, x) > level()) ? reqLevel(kind, x) : 0;
+  /* ---------- daily goals (js/daily.js): three jobs a day, a chip in the top bar, a sheet with Go buttons ---------- */
+  const dailyOn = () => !!(window.DAILY && MAIN && MAIN.opt && MAIN.opt.welcomed && !(MAIN.story && MAIN.story.ch === 'lab') && !MAIN.opt.nodaily);
+  function dailyTick() {
+    if (MAIN && MAIN.mkt && MAIN.mkt.fresh && MAIN.mkt.fresh !== MAIN.mkt.seen && !story()) { const e = MAIN.mkt.ev.find(x => x.id === MAIN.mkt.fresh); MAIN.mkt.seen = MAIN.mkt.fresh; if (e) toast(`Market news: ${e.txt}. ${e.mul > 1 ? '▲' : '▼'} ${Math.round(Math.abs(e.mul - 1) * 100)}% from tomorrow.`, e.mul > 1 ? 'good' : 'warn'); }
+    if (!dailyOn()) return; const got = DAILY.check(MAIN); if (!got) return;
+    for (const g of got) {
+      MAIN.money += g.cash; MAIN.earned = (MAIN.earned || 0) + 0;
+      if (g.bonus) { SIM.log(MAIN, `All of today's goals done. Bonus ${money(g.cash)}${g.streak > 1 ? `, ${g.streak}-day streak` : ''}.`, 'good'); queueFx(() => celebrate({ kind: 'daily', title: g.streak > 1 ? `${g.streak} full days in a row` : 'Day complete', sub: `+${money(g.cash)} · +${g.xp} XP. New goals at 06:00.${g.streak < 6 ? ' Keep the streak for a bigger bonus.' : ''}`, btn: 'Collect' })); gainXP(g.xp); }
+      else { SIM.log(MAIN, `Daily goal: ${g.t}. +${money(g.cash)}.`, 'good'); toast(`Daily goal done: ${g.t}. +${money(g.cash)}`, 'good'); gainXP(g.xp); buzz(15); }
+    }
+    save(); dailyChip();
+  }
+  function dailyChip() {
+    const el = $('#daychip'); if (!el) return; const d = dailyOn() ? DAILY.today(MAIN) : null;
+    if (!d || !d.list.length) { if (!el.hidden) el.hidden = true; return; }
+    const n = d.list.filter(g => g.done).length, N = d.list.length, a = n / N, C = 2 * Math.PI * 9;
+    const h = `<svg viewBox="0 0 24 24" class="dring"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9" class="on" stroke-dasharray="${(a * C).toFixed(1)} ${C.toFixed(1)}"/></svg><span><small>Today</small><b>${n}/${N}</b></span>`;
+    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.classList.toggle('all', d.all); }
+    el.hidden = false;
+  }
+  function dailySheet() {
+    openSheet(Object.assign(() => {
+      const d = DAILY.today(MAIN); if (!d) return `${sheetHead('star', 'Today')}<p class="sub">Plant something first: goals follow what you are growing.</p>`;
+      const st = MAIN.dstreak || { n: 0 }, mul = 1 + Math.min(0.5, st.n * 0.1), left = 24 - (((MAIN.hour - 6) % 24) + 24) % 24;
+      const rows = d.list.map(g => { const x = DAILY.byK(g.k) || {}, pv = Math.min(g.n, DAILY.prog(MAIN, g)), f = g.done ? 1 : pv / g.n;
+        return `<div class="dgoal ${g.done ? 'done' : ''}"><span class="lic">${ic(g.done ? 'check' : x.icon || 'star')}</span><span class="ltx"><b>${esc(g.t)}</b><small>${g.done ? 'Done' : g.n > 1 ? (x.money ? `${money(pv)} of ${money(g.n)}` : `${Math.floor(pv)} of ${g.n}`) : 'Not yet'} · +${money(g.cash)} · +${g.xp} XP</small><i class="dbar"><u style="width:${(f * 100).toFixed(0)}%"></u></i></span>${g.done ? '' : `<span class="dact"><button class="btn sm pri" data-dgo="${g.k}">Go</button>${d.swaps > 0 ? `<button class="btn sm ghost" data-dswap="${g.k}" title="Swap for another goal (once a day)">Swap</button>` : ''}</span>`}</div>`; }).join('');
+      return `${sheetHead('star', 'Today', `New goals in ${left} h · at 06:00`)}<div class="dlist">${rows}</div>
+        <div class="dbonus ${d.all ? 'done' : ''}"><b>${d.all ? 'Bonus collected' : 'Finish all three'}</b><span>${d.all ? 'Come back after 06:00 for new goals.' : `+${money(Math.round(100 * mul / 5) * 5)} · +${Math.round(40 * mul)} XP`}</span><small>Streak ${st.n} day${st.n === 1 ? '' : 's'}${st.best > st.n ? ` · best ${st.best}` : ''} · each full day in a row adds 10%, up to 50%</small></div>`;
+    }, { live: true }));
+  }
+  function dailyGo(k) {
+    const x = DAILY.byK(k); if (!x) return; closeSheet();
+    const find = f => { for (const [ak, W] of [['tent', MAIN], ['garden', MAIN.garden ? GW() : null]]) { if (!W) continue; const p = W.plants.find(q => q.health > 0 && f(W, q)); if (p) return [ak, p]; } return null; };
+    if (x.go === 'store' || x.go === 'orders' || x.go === 'make') { tab = 'proc'; procTab = x.go; drawer = true; plantingSlot = null; view(); return; }
+    if (x.go === 'nurs' || x.go === 'garden') { goArea(x.go, null); return; }
+    if (x.go === 'harvest') { const f = find((W, p) => { const h = SIM.harvestInfo(W, p); return h.can && !h.dead && !h.male; }); if (f) { goArea(f[0], f[1].id, 'harvest'); return; } }
+    if (x.go === 'train') { const f = find((W, p) => Object.keys(SIM.TRAIN).some(a => (k === 'pollinate') === (a === 'pollinate') && SIM.TRAIN[a].ok(p, W))); if (f) { goArea(f[0], f[1].id, 'care'); ptab = 'train'; view(); return; } }
+    if (x.go === 'plant') { goArea('tent', null); const n = SIM.slots(MAIN), free = [...Array(n).keys()].find(i => !MAIN.plants.some(q => q.slot === i)); if (free != null) { focus = free; MAIN.sel = null; view(); } return; }
+    if (k === 'inspect') { const f = find(() => true); if (f) { goArea(f[0], f[1].id, 'care'); setTimeout(() => { const W = f[0] === 'garden' ? GW() : MAIN, p = W.plants.find(q => q.id === f[1].id); if (p) openInspect(p); }, 250); return; } }
+    if (k === 'water') { const f = find((W, p) => p.mk !== 'hydro' && p.rz && p.rz.water / p.rz.cap < 0.7) || find((W, p) => p.mk !== 'hydro'); if (f) { goArea(f[0], f[1].id, 'water'); return; } }
+    goArea('tent', null);
+  }
   function checkGoals() {
     MAIN.goals = MAIN.goals || {};
     const g0 = G; G = MAIN; // tent goals read the tent, never the garden
@@ -1590,7 +1636,8 @@
   const chg = (a, b) => (b / a - 1) * 100;
   const chgTxt = c => `<span class="dl ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(1)}%</span>`;
   function ticker() {
-    return `<div class="ticker">${PROC.keysInPlay(G).map(k => { const [, sym] = PROC.keyInfo(k), h = PROC.hist(G, k, 8), c = chg(h[h.length - 2], h[h.length - 1]); return `<span class="tk"><b>${sym}</b><i class="num">${(h[h.length - 1] * 100).toFixed(1)}</i>${chgTxt(c)}</span>`; }).join('')}</div>`;
+    const nw = PROC.news ? PROC.news(G).filter(e => e.a <= G.hour / 24 + 0.01) : [];
+    return `${nw.length ? `<div class="mnews">${nw.map(e => { const left = Math.max(0, Math.ceil(e.b + 1 - G.hour / 24)); return `<span class="${e.mul > 1 ? 'up' : 'dn'}"><b>${e.mul > 1 ? '▲' : '▼'} ${PROC.keyInfo(e.k)[1]}</b>${esc(e.txt)}<em>${left} d</em></span>`; }).join('')}</div>` : ''}<div class="ticker">${PROC.keysInPlay(G).map(k => { const [, sym] = PROC.keyInfo(k), h = PROC.hist(G, k, 8), c = chg(h[h.length - 2], h[h.length - 1]); return `<span class="tk"><b>${sym}</b><i class="num">${(h[h.length - 1] * 100).toFixed(1)}</i>${chgTxt(c)}</span>`; }).join('')}</div>`;
   }
   function priceChart(k, days) {
     const v = PROC.hist(G, k, days * 2, 0.5), W = 320, H = 120, lo = Math.min(...v), hi = Math.max(...v), r = Math.max(1e-6, hi - lo), avg = v.reduce((a, b) => a + b, 0) / v.length;
@@ -1614,11 +1661,17 @@
     const auto = MAIN.opt.autosell ? `<div class="step warn"><b>Harvests are being sold straight away</b><p>Orders are filled from your store. Turn off instant selling to keep crops for buyers.</p><button class="btn sm" data-opt="autosell">Keep harvests in the store</button></div>` : '';
     const oc = o => { const have = ORDERS.have(M, o), ok = have >= o.grams - 0.01, left = (o.due - M.hour) / 24, f = Math.min(1, have / o.grams);
       const S = SIM.species(o.sp), mk = PROC.keyOfSp(S), fav = o.type === 'favour', pr = o.type === 'prod', spot = o.grams * (pr ? o.unitP : S.yield.price) * (0.4 + 0.9 * ORDERS.gradeQ(o.grade)) * PROC.marketAt(M, mk, M.hour / 24), prem = chg(Math.max(1, spot), o.pay);
-      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''} ${o.type || 'raw'}"><span class="otype">${o.friend ? 'FRIEND REQUEST' : fav ? 'FRIEND FAVOUR' : pr ? 'PRODUCT ORDER' : 'RAW ORDER'}</span><div class="ohd">${o.friend ? `<span class="vpt ofr" style="--ck:${CINE.CAST[o.friend].col}">${CINE.portrait(o.friend)}</span>` : ''}<span><small>${esc(o.buyer)}${o.friend ? ` ${hearts(o.friend)} · friendship +2` : ''}</small><b>${o.grams} ${esc(o.unit)} ${pr ? esc(o.prodName) + ' · ' : ''}${esc(shortName(SIM.species(o.sp)))}</b></span><em class="num">${money(o.pay)}<small>${fav ? 'a favour' : prem > 250 ? 'well above spot' : (prem >= 0 ? '+' : '') + prem.toFixed(0) + '% vs spot'}</small></em></div>
+      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''} ${o.type || 'raw'}"><span class="otype">${o.friend ? 'FRIEND REQUEST' : fav ? 'FRIEND FAVOUR' : pr ? 'PRODUCT ORDER' : 'RAW ORDER'}</span><div class="ohd">${o.friend ? `<span class="vpt ofr" style="--ck:${CINE.CAST[o.friend].col}">${CINE.portrait(o.friend)}</span>` : ''}<span><small>${esc(o.buyer)}${o.friend ? ` ${hearts(o.friend)} · friendship +2` : ''}${o.trust ? ` · <i class="otrust">${ORDERS.trustTier(o.trust)}</i>` : ''}</small><b>${o.grams} ${esc(o.unit)} ${pr ? esc(o.prodName) + ' · ' : ''}${esc(shortName(SIM.species(o.sp)))}</b></span><em class="num">${money(o.pay)}<small>${fav ? 'a favour' : prem > 250 ? 'well above spot' : (prem >= 0 ? '+' : '') + prem.toFixed(0) + '% vs spot'}</small></em></div>
         <div class="otags">${fav ? '<span>any grade</span>' : `<span class="grade g${o.grade.replace('+', 'p')}">${o.grade}</span><span>or better</span>`}<span>${ic('clock')} ${left < 1 ? Math.max(0, Math.round(left * 24)) + ' h left' : Math.round(left) + ' days left'}</span><span>+${o.xp} XP · +${o.rep} rep${fav ? ' · no penalty' : ''}</span></div>
-        <div class="obar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to deliver from your store.' : `In store: ${fmt(have)} of ${o.grams} ${esc(o.unit)} at grade ${o.grade} or better.`}</small>
+        ${o.trust ? `<small class="sub oloy">${ic('heart')} Remembers you: +${o.loyal}% loyalty${o.wants ? `, expects your usual grade ${o.wants}` : ''}</small>` : ''}<div class="obar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to deliver from your store.' : `In store: ${fmt(have)} of ${o.grams} ${esc(o.unit)} at grade ${o.grade} or better.`}</small>
         <div class="oact">${ok ? `<button class="btn pri" data-odeliver="${o.id}">Deliver · ${money(o.pay)}</button>` : (pr && have < 1 && (G.stock || []).some(it => !it.prod && it.sp === o.sp) ? `<button class="btn" data-proctab="make">Make it</button>` : `<button class="btn" data-oplant="${o.sp}">Grow it</button>`)}<button class="btn ghost sm" data-odecline="${o.id}">Decline</button></div></div>`; };
-    return card + auto + (os.length ? os.map(oc).join('') : `<div class="empty">${ic('box', 'huge')}<h2>No orders yet</h2><p class="sub">Businesses order made products and high-value raw crops. Friends ask small favours for everyday produce.</p></div>`) + `<p class="sub" style="margin-top:10px">New orders arrive around 08:00 every day or two, up to ${3 + (rep >= 50 ? 1 : 0)} at a time. Late orders cost reputation.</p>`;
+    return card + auto + (os.length ? os.map(oc).join('') : `<div class="empty">${ic('box', 'huge')}<h2>No orders yet</h2><p class="sub">Businesses order made products and high-value raw crops. Friends ask small favours for everyday produce.</p></div>`) + `<p class="sub" style="margin-top:10px">New orders arrive around 08:00 every day or two, up to ${3 + (rep >= 50 ? 1 : 0)} at a time. Late orders cost reputation.</p>` + buyersList(M);
+  }
+  // the businesses you supply, and how much each trusts you (orders.js remembers deliveries, quality and misses)
+  function buyersList(M) {
+    const bs = Object.entries(M.buyers || {}).map(([n, b]) => [n, b, ORDERS.trust(M, n)]).sort((a, b) => b[2] - a[2]).slice(0, 8);
+    if (!bs.length) return '';
+    return `<h3>Your buyers</h3><div class="list tight">${bs.map(([n, b, t]) => row({ icon: 'heart', tone: t >= 45 ? 'good' : b.late ? 'warn' : '', title: `${esc(n)} <small>${ORDERS.trustTier(t)}</small>`, sub: `${b.n} deliver${b.n === 1 ? 'y' : 'ies'} · usually grade ${ORDERS.qGrade(b.q)}${b.late ? ` · ${b.late} missed` : ''}${t ? ` · orders ${Math.round(t / 2)}% bigger, pays +${Math.round(t / 4)}%` : ''}`, right: `<span class="tbar"><i style="width:${t}%"></i></span>` })).join('')}</div><p class="sub">Buyers remember. Deliver on time and above the grade they ask for, and they come back with bigger, better-paid orders. A missed deadline sets them back.</p>`;
   }
   function backBody() {
     const M = MAIN, s = STREET.S(M), L = STREET.LADDER, ht = Math.round(s.heat), hc = ht >= 50 ? 'dn' : ht >= 25 ? 'warn' : 'up';
@@ -1692,7 +1745,8 @@
     const S = SIM.species(it.sp), r = it.prod ? PROC.recipe(it.prod) : null, uv = PROC.unitValue(G, it);
     const uses = PROC.R.filter(x => x.in(it) && !hidR(x));
     const k = PROC.marketKey(it), h30 = PROC.hist(G, k, 30), now = h30[29], avg = h30.reduce((a, b) => a + b, 0) / 30, [kn, sym] = PROC.keyInfo(k), vs = chg(avg, now);
-    const tip = vs > 6 ? `Price is ${vs.toFixed(0)}% above its 30-day average: a good day to sell.` : vs < -6 ? `Price is ${(-vs).toFixed(0)}% below its 30-day average. If it keeps, waiting may pay${daysLeft(it) < 5 ? ', but it spoils soon' : ''}.` : 'Price is close to its 30-day average.';
+    const nwk = (PROC.news ? PROC.news(G) : []).find(e => e.k === k), tip0 = nwk ? `${nwk.txt} (${nwk.mul > 1 ? 'up' : 'down'} about ${Math.round(Math.abs(nwk.mul - 1) * 100)}% until day ${nwk.b + 1}). ` : '';
+    const tip = tip0 + (vs > 6 ? `Price is ${vs.toFixed(0)}% above its 30-day average: a good day to sell.` : vs < -6 ? `Price is ${(-vs).toFixed(0)}% below its 30-day average. If it keeps, waiting may pay${daysLeft(it) < 5 ? ', but it spoils soon' : ''}.` : 'Price is close to its 30-day average.');
     return `${sheetHead(it.prod ? 'star' : 'sprout', esc(it.name), esc(S.name))}
       <div class="mkhead"><span class="sym">${sym}</span><b>${esc(kn)}</b><span class="num big">${(now * 100).toFixed(1)}</span>${chgTxt(chg(h30[28], now))}<small>index · 100 = normal price</small></div>${priceChart(k, 30)}
       <div class="mkstats"><span><small>30 d high</small><b class="num">${(Math.max(...h30) * 100).toFixed(1)}</b></span><span><small>30 d low</small><b class="num">${(Math.min(...h30) * 100).toFixed(1)}</b></span><span><small>vs avg</small>${chgTxt(vs)}</span></div><p class="sub">${tip} Selling a lot at once pushes the price down for a few days.</p>
@@ -1828,52 +1882,6 @@
     { scene: { bg: 'tent', chars: [['mara', 290, 'smile', { s: .85 }]] }, who: 'mara', line: 'Grow one basil plant with me. Get it right and I\'ll vouch for you.' },
     { scene: { bg: 'tent', chars: [['you', 105, 'smile', { s: .72 }], ['mara', 290, 'smile', { s: .85 }]] }, who: 'mara', line: 'I\'ll be right here. Follow my notes at the bottom of the screen.' },
   ];
-  const ACTS = [
-    { kick: 'ACT II', title: 'Going solo', sub: 'One tent. $500. No safety net.',
-      intro: [
-        { scene: { bg: 'city', fx: 'rain', seed: 5 }, line: 'Three weeks later.', fx: 'rain', cam: { tent: true, zoom: 1.15, x: 2, y: 1 } },
-        { scene: { bg: 'screen', head: 'SYSTEM', lines: ['OWNERSHIP TRANSFER COMPLETE', 'New owner: VERDANT CORP', 'All Halcyon staff report to HR'], fx: 'glitch' }, who: 'sys', line: 'OWNERSHIP TRANSFER COMPLETE. NEW OWNER: VERDANT CORP.', fx: 'glitch' },
-        { scene: { bg: 'office', chars: [['verdant', 200, 'smirk', { s: .95 }]] }, who: 'verdant', line: 'Halcyon belongs to Verdant now. Thank you for your service.' },
-        { scene: { bg: 'city', chars: [['mara', 210, 'sad', { s: .9 }]], fx: 'rain', seed: 9 }, who: 'mara', line: 'They bought the lab. Every room, every strain. I\'m out.', cam: { focus: 0, zoom: 1.12, x: -2, y: 0 } },
-        { scene: { bg: 'door', seed: 2, chars: [['you', 290, 'surprised', { s: .7 }]] }, line: 'Next morning, someone is at your door.' },
-        { scene: { bg: 'door', seed: 2, chars: [['you', 300, 'neutral', { s: .66 }], ['mara', 140, 'smile', { s: .9 }]] }, who: 'mara', line: 'Don\'t look so worried. I brought you something.' },
-        { scene: { bg: 'hangout', chars: [['mara', 300, 'smile', { s: .85 }]] }, who: 'mara', line: 'But I kept one thing for you. A 4×4 tent, four lights, $500.' },
-        { scene: { bg: 'hangout', chars: [['you', 110, 'serious', { s: .75 }], ['mara', 300, 'serious', { s: .85 }]] }, who: 'mara', line: 'Grow anything. Sell it well. Build something they can\'t buy.' },
-      ],
-      obj: [['Plant your first crop', () => MAIN.plants.length > 0 || hvs().length > 0], ['Bring in a harvest', () => hvs().length >= 1], ['Deliver a buyer order', () => (MAIN.ordDone || 0) >= 1]],
-      outro: ['ines', ['Ines Halloran, produce broker. I heard about your first delivery.', 'Reliable growers are rare. I can send better buyers your way.', 'Build a name. The big ones will come to you.']] },
-    { kick: 'ACT III', title: 'Reputation', sub: 'Every delivery is a promise.',
-      intro: [
-        { scene: { bg: 'cafe', chars: [['dex', 270, 'smirk', { s: .95 }]], fx: 'glitch' }, who: 'dex', line: 'So you\'re the one taking my café orders.', fx: 'glitch', cam: { focus: 1, zoom: 1.14, x: 2, y: -1 } },
-        { scene: { bg: 'cafe', chars: [['dex', 230, 'angry', { s: .98 }]] }, who: 'dex', line: 'Enjoy it while it lasts. Buyers forget fast.' },
-        { scene: { bg: 'cafe', chars: [['dex', 310, 'smirk', { s: .7 }], ['ines', 130, 'smile', { s: .92 }]] }, who: 'ines', line: 'Ignore Dex. Hit your deadlines and the buyers stay with you.' },
-        { scene: { bg: 'room', chars: [['mara', 220, 'serious', { s: .9 }]], seed: 3 }, who: 'mara', line: 'One more thing. Blight is moving through the city gardens.', cam: { tent: true, zoom: 1.08, x: 0, y: 2 } },
-        { scene: { bg: 'room', chars: [['mara', 220, 'neutral', { s: .9 }]], seed: 3 }, who: 'mara', line: 'Try the garden, but keep it clean. Clones from the nursery help.' },
-      ],
-      obj: [['Reach Known reputation (30)', () => (MAIN.rep || 0) >= 30], ['Harvest from the garden', () => hvs().some(h => h.w === 'g')], ['Deliver 3 orders in a row on time', () => !!(MAIN.badges || {}).streak3], ['Earn $5,000 in sales', () => (MAIN.earned || 0) >= 5000]],
-      outro: ['ines', ['Your name keeps coming up. A hotel chain asked about you.', 'They want a steady supplier. Top grades only.', 'I\'ll set up a meeting. Don\'t make me look bad.']] },
-    { kick: 'ACT IV', title: 'Expansion', sub: 'The big buyers are watching.',
-      intro: [
-        { scene: { bg: 'lobby', chars: [['ines', 200, 'smile', { s: .95 }]] }, who: 'ines', line: 'The hotel group wants grade A and up, every week.', cam: { focus: 0, zoom: 1.12, x: -2, y: -2 } },
-        { scene: { bg: 'lobby', chars: [['ines', 200, 'serious', { s: .95 }]] }, who: 'ines', line: 'Reach Trusted and ten deliveries, and the contract is yours.' },
-        { scene: { bg: 'cafe', chars: [['dex', 220, 'smirk', { s: .95 }]], fx: 'glitch', seed: 4 }, who: 'dex', line: 'A hotel contract? You\'ll need more than luck.', fx: 'glitch' },
-        { scene: { bg: 'tent', chars: [['mara', 280, 'serious', { s: .88 }]], seed: 8 }, who: 'mara', line: 'Push for quality. One A+ harvest will get you noticed.' },
-      ],
-      obj: [['Harvest an A+ crop', () => hvs().some(h => h.grade === 'A+')], ['Reach Trusted reputation (55)', () => (MAIN.rep || 0) >= 55], ['Deliver 10 orders', () => (MAIN.ordDone || 0) >= 10], ['Earn $25,000 in sales', () => (MAIN.earned || 0) >= 25000]],
-      outro: ['ines', ['Contract signed. You supply the hotels now.', 'Someone else noticed too. Verdant wants a meeting.']] },
-    { kick: 'FINALE', title: 'The offer', sub: 'Everything has a price. Or does it?', finale: true,
-      intro: [
-        { scene: { bg: 'boardroom', chars: [['verdant', 200, 'smile', { s: .95 }]], fx: 'glitch' }, who: 'verdant', line: 'We\'ve watched you grow. Impressive numbers.', fx: 'glitch', cam: { tent: true, zoom: 1.2, x: 0, y: 0 } },
-        { scene: { bg: 'boardroom', chars: [['verdant', 200, 'smirk', { s: .98 }]] }, who: 'verdant', line: 'Verdant offers $250,000 for your operation. Buyers, brand, everything.' },
-        { scene: { bg: 'boardroom', chars: [['verdant', 300, 'smirk', { s: .72 }], ['dex', 110, 'smirk', { s: .9 }]] }, who: 'dex', line: 'Take it. That\'s more than this tent will ever make.' },
-        { scene: { bg: 'room', chars: [['mara', 200, 'neutral', { s: .92 }]], seed: 6 }, who: 'mara', line: 'Your call. It always was.', cam: { focus: 0, zoom: 1.14, x: 2, y: -2 } },
-        { scene: { bg: 'boardroom', chars: [['you', 200, 'serious', { s: .95 }]] }, who: 'you', line: 'My decision:', choice: [['Sell to Verdant', 'sell'], ['Stay independent', 'stay']] },
-      ], obj: [] },
-  ];
-  const ENDINGS = {
-    sell: [{ scene: { bg: 'office', chars: [['verdant', 200, 'smile', { s: .95 }]] }, who: 'verdant', line: 'A wise decision. Your buyers are ours now.' }, { scene: { bg: 'city', fx: 'rain', seed: 21 }, line: 'The money is real. The tent stays yours. The name does not.', fx: 'rain' }, { scene: { bg: 'room', chars: [['mara', 200, 'sad', { s: .9 }]] }, who: 'mara', line: 'Start again if you want. You know how now.' }],
-    stay: [{ scene: { bg: 'office', chars: [['verdant', 200, 'angry', { s: .95 }]] }, who: 'verdant', line: 'Your loss. The offer won\'t come twice.', fx: 'glitch' }, { scene: { bg: 'tent', chars: [['you', 110, 'smile', { s: .75 }], ['mara', 290, 'smile', { s: .88 }]] }, who: 'mara', line: 'Then we build it together. I\'m in.' }, { scene: { bg: 'lobby', chars: [['ines', 200, 'smile', { s: .95 }]] }, who: 'ines', line: 'Independent and in demand. My favourite kind of grower.' }],
-  };
   let cinePlace = null;
   function camCine(o) {
     const sc = $('#scene'); if (!sc) return;
@@ -1888,44 +1896,128 @@
     CINE.play(beats, { cam: camCine, onEnd: r => { speed = sp; markSpeed(); if (dr) setDrawer(true); if (onEnd) onEnd(r); } });
   }
   function hcall(who, lines, onEnd) { if (!window.CINE || window.__noCel) { if (onEnd) onEnd(); return; } const go = (n) => { if ((sheetFn || titleOn || CINE.busy()) && n < 400) { setTimeout(() => go(n + 1), 700); return; } CINE.call(who, lines, onEnd); }; go(0); }
+  /* acts, choices, endings, home upgrades and favours live in js/saga.js; this part plays them */
+  const ACTS = SAGA.ACTS;
+  const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.63 used sell/stay
+  const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA) };
+  const campF = () => { const c = MAIN.camp || {}; return c.f || {}; };
+  const introOf = (A, f) => typeof A.intro === 'function' ? A.intro(f, SA) : A.intro;
+  const lastChoice = () => { const f = campF(), k = ['stand', 'mara', 'dex', 'ally'].find(q => f[q]); return k ? 'Last time: ' + SAGA.CHOICE_TXT[k][f[k]] + '.' : ''; };
+  function homeUp(t) { // the story moves you into a bigger space; it's yours, the lights are up to you
+    const H = SAGA.HOME[t]; if (!H) return; MAIN.home = Math.max(MAIN.home || 0, t); if (!H.space) return;
+    const item = EQUIPMENT.tents.find(x => x.id === H.space); if (!item) return;
+    MAIN.ownedTents = MAIN.ownedTents || []; if (!MAIN.ownedTents.includes(item.id)) MAIN.ownedTents.push(item.id);
+    const cur = EQUIPMENT.tents.find(x => x.id === MAIN.tent), moved = (!cur || cur.slots < item.slots) && !MAIN.plants.some(q => q.slot >= item.slots);
+    if (moved) { MAIN.tent = item.id; SIM.syncCells(MAIN); MAIN.C = SIM.cap(MAIN); }
+    MAIN.log.unshift({ h: MAIN.hour, text: `New home: ${H.name}. ${item.name} is yours${moved ? ' and you moved in. New sites need their own light (Shop › Lights)' : '. Switch to it in Tent › Climate'}.`, level: 'good' });
+  }
+  function applyChoices(beats, r) { // what you picked: remembered for later scenes and the ending, plus an effect right away
+    const f = MAIN.camp.f = MAIN.camp.f || {}, got = (r && r.choices) || {}, msgs = [];
+    beats.forEach(b => { if (!b.choice || !b.key || f[b.key]) return; const v = got[b.key] || (b.key === 'end' ? 'stay' : b.choice[0][1]); f[b.key] = v;
+      const E = SAGA.EFFECTS[b.key] && SAGA.EFFECTS[b.key][v]; if (E) { try { E.fn(MAIN, SA); } catch (e) { console.error(e); } msgs.push(E.txt); MAIN.log.unshift({ h: MAIN.hour, text: 'Story choice: ' + E.txt, level: 'info' }); } });
+    if (msgs.length) toast(msgs.join(' '), 'good');
+  }
   function campStart(i) {
-    const A = ACTS[i]; if (!A) return; MAIN.camp = { act: i, done: false, seen: false }; save(); campBusy = true;
-    const go = () => cut(A.intro, r => { MAIN.camp.seen = true; campBusy = false;
-      if (A.finale) { const e = r && r.choice || 'stay'; cut(ENDINGS[e], () => campEnd(e)); return; }
-      save(); hud(); });
-    if (window.CINE && !window.__noCel) CINE.card(A.kick, A.title, A.sub, go); else go();
+    const A = ACTS[i]; if (!A) return; const f = campF();
+    MAIN.camp = Object.assign({}, MAIN.camp, { act: i, done: false, seen: false, f }); save(); campBusy = true;
+    const t = A.home || 0, moving = t > (MAIN.home || 0); let beats = introOf(A, f);
+    if (moving) { homeUp(t); beats = SAGA.moveBeats(t).concat(beats); }
+    const go = () => cut(beats, r => { MAIN.camp.seen = true; campBusy = false; applyChoices(beats, r);
+      if (A.finale) { const e = SAGA.endingOf(MAIN.camp.f, SA); cut(SAGA.ENDINGS[e].beats(MAIN.camp.f), () => campEnd(e)); return; }
+      save(); hud(); view(); });
+    if (window.CINE && !window.__noCel) CINE.card(A.kick, A.title, A.sub, go, { n: ACTS.length, i, place: moving ? 'Moving to: ' + SAGA.HOME[t].name : '', recap: lastChoice() }); else go();
   }
   function campEnd(e) {
-    MAIN.camp = { act: ACTS.length, done: true, ending: e };
-    if (e === 'sell') { MAIN.money += 250000; MAIN.earned = (MAIN.earned || 0); MAIN.rep = Math.max(0, (MAIN.rep || 0) - 25); }
-    else { MAIN.rep = Math.min(100, (MAIN.rep || 0) + 15); MAIN.xp = (MAIN.xp || 0) + 500; }
-    MAIN.log.unshift({ h: MAIN.hour, text: e === 'sell' ? 'Ending: you sold to Verdant for $250,000.' : 'Ending: you stayed independent. Mara joined you.', level: 'good' });
-    if (window.CINE && !window.__noCel) CINE.card('THE END', e === 'sell' ? 'Sold' : 'Independent', 'Free play continues.');
-    save(); hud();
+    const D = SAGA.ENDINGS[e]; MAIN.camp = Object.assign({}, MAIN.camp, { act: ACTS.length, done: true, ending: e });
+    try { D.reward(MAIN); } catch (x) { }
+    MAIN.log.unshift({ h: MAIN.hour, text: `Ending: ${D.title}. ${D.sub}`, level: 'good' });
+    try { const k = 'growroom.endings', s = JSON.parse(localStorage.getItem(k) || '[]'); if (!s.includes(e)) { s.push(e); localStorage.setItem(k, JSON.stringify(s)); } } catch (x) { }
+    if (window.CINE && !window.__noCel) CINE.card('THE END', D.title, D.sub + ' Free play continues.', null, { recap: `Endings found: ${endingsFound().length} of ${Object.keys(SAGA.ENDINGS).length}` });
+    save(); hud(); view();
   }
-  function campObj() { const c = MAIN.camp; if (!c || c.done) return null; const A = ACTS[c.act]; if (!A) return null; const st = A.obj.map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return [t, ok]; }); return { A, st, n: st.filter(x => x[1]).length, cur: st.find(x => !x[1]) }; }
+  const endingsFound = () => { let s = []; try { s = JSON.parse(localStorage.getItem('growroom.endings') || '[]'); } catch (x) { } const c = MAIN.camp; if (c && c.done && c.ending && !s.includes(ENDN(c.ending))) s.push(ENDN(c.ending)); return s; };
+  function campObj() { const c = MAIN.camp; if (!c || c.done) return null; const A = ACTS[c.act]; if (!A) return null; const st = A.obj(SA).map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return [t, ok]; }); return { A, st, n: st.filter(x => x[1]).length, cur: st.find(x => !x[1]) }; }
   let campBusy = false;
   function campTick() {
     if (campBusy || (window.CINE && CINE.busy()) || !MAIN.story || MAIN.story.ch !== 'own' || !(MAIN.opt || {}).welcomed || sheetFn) return;
     const c = MAIN.camp;
     if (!c && !(MAIN.harvests || []).length && MAIN.hour < 24 * 3) { campStart(0); return; }
-    if (!c) { campBusy = true; hcall('mara', ['It\'s Mara. Halcyon is gone, Verdant bought it.', 'Your tent is all you need. I\'ll check in.'], () => { campBusy = false; }); MAIN.camp = { act: 0, done: false, seen: true }; save(); return; }
+    if (!c) { campBusy = true; hcall('mara', ['It\'s Mara. Halcyon is gone, Verdant bought it.', 'Your tent is all you need. I\'ll check in.'], () => { campBusy = false; }); MAIN.camp = { act: 0, done: false, seen: true, f: {} }; save(); return; }
     if (c.done || !c.seen) { if (!c.done && !c.seen) campStart(c.act); return; }
     const o = campObj(); if (!o || o.A.finale) return;
-    if (o.n === o.st.length) { campBusy = true; const A = o.A; const nx = () => { campBusy = false; campStart(c.act + 1); };
-      if (A.outro) hcall(A.outro[0], A.outro[1], nx); else nx(); }
+    if (o.n === o.st.length) { campBusy = true; const A = o.A, ou = A.outro && A.outro(campF()); const nx = () => { campBusy = false; campStart(c.act + 1); };
+      if (ou) hcall(ou[0], ou[1], nx); else nx(); }
   }
   function objLine() {
     const el = $('#obj'); if (!el) return; const o = campObj();
-    const ev = MAIN.ev && !MAIN.ev.done ? evInfo() : null;
-    const h = (o && !o.A.finale ? `<b>${o.A.kick}</b><i>${esc(o.A.title)}</i><span>${o.cur ? esc(o.cur[0]) : 'Complete'}</span><em>${o.n}/${o.st.length}</em>` : '') + (ev ? `<u class="evx">${ev.D.icon} ${esc(ev.D.name)} · ${ev.D.need ? `${ev.v}/${ev.D.need} · ` : ''}${ev.left} d</u>` : '');
+    const ev = MAIN.ev && !MAIN.ev.done ? evInfo() : null, fv = favInfo();
+    const h = (o && !o.A.finale ? `<b>${o.A.kick}</b><i>${esc(o.A.title)}</i><span>${o.cur ? esc(o.cur[0]) : 'Complete'}</span><em>${o.n}/${o.st.length}</em>` : '') + (fv ? `<u class="fvx" style="--ck:${CINE.CAST[fv.who].col}">♥ ${esc(fv.F.t)} · ${esc(fv.prog)}</u>` : '') + (ev ? `<u class="evx">${ev.D.icon} ${esc(ev.D.name)} · ${ev.D.need ? `${ev.v}/${ev.D.need} · ` : ''}${ev.left} d</u>` : '');
     if (el._h !== h) { el._h = h; el.innerHTML = h; el.hidden = !h; }
   }
+
+  /* ---------- favours: small side quests from friends, one per friendship level ---------- */
+  const GR = { D: 0, C: 1, B: 2, A: 3, 'A+': 4 };
+  const livePlants = () => MAIN.plants.concat((MAIN.garden && MAIN.garden.plants) || []).filter(p => p.health > 0);
+  const spHit = (id, ks) => !ks || ks.some(k => String(id).includes(k));
+  function favInfo() {
+    const V = MAIN.fav; if (!V) return null; const F = (SAGA.FAV[V.who] || [])[V.i]; if (!F) return null; const k = F.k, M = MAIN, b = V.b || {};
+    let ok = false, prog = '';
+    if (k.kind === 'grow') { const all = livePlants().concat((M.nursery && M.nursery.plants) || []); const best = all.filter(p => spHit(p.sp, k.sp)).reduce((m, p) => Math.max(m, (p.ageH || 0) / 24), -1); ok = best >= (k.age || 0); prog = best < 0 ? 'not started' : k.age ? `${Math.min(k.age, Math.floor(best))}/${k.age} d` : 'growing'; }
+    else if (k.kind === 'harvest') { const n = hvs().filter(h => h.h >= V.h0 && spHit(h.id, k.sp) && (GR[h.grade] || 0) >= (GR[k.g] || 0)).length; ok = n >= k.n; prog = `${Math.min(n, k.n)}/${k.n}`; }
+    else if (k.kind === 'visit') { ok = ((M.visBy || {})[k.who] || 0) > (b.vis || 0); prog = ok ? 'visited' : 'not yet'; }
+    else if (k.kind === 'lend') { ok = !!V.paid; prog = ok ? 'paid' : money(k.amt); }
+    else if (k.kind === 'keep') { const d = V.ks != null ? (M.hour - V.ks) / 24 : 0; ok = d >= k.d; prog = `${Math.min(k.d, Math.floor(d))}/${k.d} d`; }
+    else if (k.kind === 'champ') { const P = livePlants(), best = P.filter(p => p.ageH >= k.days * 24).reduce((m, p) => Math.max(m, p.health), 0); ok = best >= k.hp; prog = `${Math.round(best)}%/${k.hp}%`; }
+    else if (k.kind === 'orders') { const n = (M.ordDone || 0) + (M.favours || 0) - (b.ord || 0); ok = n >= k.n; prog = `${Math.min(n, k.n)}/${k.n}`; }
+    else if (k.kind === 'earn') { const n = (M.earned || 0) - (b.earn || 0); ok = n >= k.amt; prog = `${money(Math.min(n, k.amt))}/${money(k.amt)}`; }
+    else if (k.kind === 'clone') { ok = hvs().some(h => h.h >= V.h0 && h.clone); prog = ok ? 'done' : '0/1'; }
+    else if (k.kind === 'garden') { ok = hvs().some(h => h.h >= V.h0 && h.w === 'g'); prog = ok ? 'done' : '0/1'; }
+    return { V, F, who: V.who, ok, prog, left: Math.max(0, Math.ceil((V.due - M.hour) / 24)) };
+  }
+  const favNext = w => (MAIN.favDone || {})[w] || 0;
+  function favStart(who) {
+    const i = favNext(who), F = SAGA.FAV[who] && SAGA.FAV[who][i]; if (!F) return null;
+    MAIN.fav = { who, i, h0: MAIN.hour, due: MAIN.hour + F.days * 24, b: { vis: (MAIN.visBy || {})[who] || 0, ord: (MAIN.ordDone || 0) + (MAIN.favours || 0), earn: MAIN.earned || 0 } };
+    MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `Favour for ${CINE.CAST[who].name}: ${F.goal.toLowerCase()} within ${F.days} days. See Story.`, level: 'info' });
+    hcall(who, F.ask.concat([`Favour: ${F.goal}. ${F.days} days.`])); save(); return MAIN.fav;
+  }
+  function favDone() {
+    const I = favInfo(); if (!I) return; const { who, F } = I, c = CINE.CAST[who];
+    MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.favDone = MAIN.favDone || {}; MAIN.favDone[who] = I.V.i + 1;
+    const beats = [{ scene: { bg: 'door', seed: 6, chars: [['you', 290, 'smile', { s: .7 }], [who, 130, 'smile', { s: .9 }]] }, who, line: F.thx, show: { who, kicker: 'FAVOUR DONE', title: F.t, rows: [['Reward', money(F.cash)], ['Friendship', '+3'], ['Favours', `${I.V.i + 1} of 3`]] } }];
+    const gift = befriend(who, 3, beats, null);
+    cut(beats, () => { MAIN.money += F.cash; gainXP(50); if (gift) gift(); MAIN.log.unshift({ h: MAIN.hour, text: `Favour done for ${c.name}: ${F.t}. +${money(F.cash)}.`, level: 'good' }); toast(`${F.t} done · ${money(F.cash)}`, 'good'); save(); view(); });
+  }
+  function favTick() {
+    if (!MAIN.camp || !MAIN.camp.seen || (window.CINE && CINE.busy()) || campBusy || sheetFn) return;
+    const V = MAIN.fav;
+    if (V) { const F = (SAGA.FAV[V.who] || [])[V.i]; if (!F) { MAIN.fav = null; return; }
+      if (F.k.kind === 'keep') { const P = livePlants(), good = P.length >= (F.k.min || 1) && P.every(p => p.health >= F.k.hp); if (good) { if (V.ks == null) V.ks = MAIN.hour; } else V.ks = null; }
+      const I = favInfo(); if (I && I.ok) { favDone(); return; }
+      if (MAIN.hour >= V.due) { MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `${CINE.CAST[V.who].name}'s favour ran out of time. They'll ask again.`, level: 'warn' }); toast(`${CINE.CAST[V.who].name}'s favour ran out of time`, 'warn'); save(); }
+      return; }
+    if (window.__noCel || MAIN.hour % 24 !== 13 || MAIN.hour - (MAIN.favH || 0) < 24 * 3) return;
+    const pool = Object.keys(SAGA.FAV).filter(w => visitUnlocked(w) && favNext(w) < 3 && flv(w) >= favNext(w)).sort(() => Math.random() - 0.5);
+    if (pool[0]) favStart(pool[0]);
+  }
+  function favBox() {
+    const I = favInfo();
+    if (!I) { const n = Object.keys(SAGA.FAV).reduce((s, w) => s + favNext(w), 0); return `<div class="fvbox idle"><small>FAVOURS · ${n} OF ${Object.keys(SAGA.FAV).length * 3} DONE</small><span>Friends call with a favour every few days. Each one lifts your friendship.</span></div>`; }
+    const c = CINE.CAST[I.who], k = I.F.k;
+    return `<div class="fvbox" style="--ck:${c.col}"><span class="vpt">${CINE.portrait(I.who)}</span><div><small>FAVOUR FOR ${esc(c.name.split(' ')[0].toUpperCase())} · ${I.left} DAYS LEFT</small><b>${esc(I.F.t)}</b><span>${esc(I.F.goal)} · ${esc(I.prog)}</span><em>Reward ${money(I.F.cash)} · friendship +3</em><div class="row">${k.kind === 'lend' && !I.V.paid ? `<button class="btn sm pri" data-act="favlend" ${MAIN.money < k.amt ? 'disabled' : ''}>Lend ${money(k.amt)}</button>` : ''}${k.kind === 'visit' ? `<button class="btn sm" data-act="visits">Visit</button>` : ''}<button class="btn sm ghost" data-act="favdrop">Drop</button></div></div></div>`;
+  }
   function campSheet() {
-    openSheet(Object.assign(() => { const c = MAIN.camp || { act: 0 };
-      return `<div class="shd"><b>Story</b><small>Halcyon and after</small></div><div class="acts">${ACTS.map((A, i) => { const st = i < c.act || c.done ? 'done' : i === c.act ? 'on' : 'lock';
-        return `<div class="actr ${st}"><div class="ak"><b>${A.kick}</b><i>${esc(A.title)}</i><em>${st === 'done' ? 'COMPLETE' : st === 'on' ? 'ACTIVE' : 'LOCKED'}</em></div>${st === 'on' ? `<ul>${A.obj.map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return `<li class="${ok ? 'ok' : ''}">${esc(t)}</li>`; }).join('')}</ul>` : ''}</div>`; }).join('')}</div>
-        ${c.done ? `<p class="sub">Ending: ${c.ending === 'sell' ? 'sold to Verdant' : 'stayed independent'}.</p>` : ''}${(() => { const ev = evInfo(); return ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : ''; })()}<div class="frl">${Object.keys(HOMES).map(k => { const C = CINE.CAST[k], l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1], ng = ARC[k] && ARC[k][l + 1]; return `<div class="frr" style="--ck:${C.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(C.name.split(' ')[0])}${hearts(k)}</b><small>${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}</small>${ng ? `<small class="ng">Next gift: ${ng[1] === 'seed' ? 'a start of their plant' : money(150 * (l + 1))}</small>` : ''}</span></div>`; }).join('')}</div><button class="btn pri wide" data-act="meetup" ${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? 'disabled' : ''}>Invite friends over${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button>${expertOn() ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : `<p class="sub">Expert calls unlock at Known reputation (30): people ask you over to fix sick plants and judge harvests.</p>`}<button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button><button class="btn wide" data-act="replayact">Replay the last cut scene</button>`; }, { live: true }));
+    openSheet(Object.assign(() => { const c = MAIN.camp || { act: 0 }, f = c.f || {}, cur = Math.min(c.act, ACTS.length - 1), A = ACTS[cur], o = campObj(), ht = MAIN.home || 0, found = endingsFound();
+      const track = `<div class="sgtrack">${ACTS.map((B, i) => { const s = c.done || i < c.act ? 'd' : i === c.act ? 'on' : ''; return `<span class="${s}"><i></i><small>${esc(B.kick.replace('ACT ', ''))}</small></span>`; }).join('')}</div>`;
+      const now = c.done ? `<div class="actr done"><div class="ak"><b>THE END</b><i>${esc((SAGA.ENDINGS[ENDN(c.ending)] || {}).title || '')}</i><em>FREE PLAY</em></div><p class="sub">${esc((SAGA.ENDINGS[ENDN(c.ending)] || {}).sub || '')}</p></div>`
+        : `<div class="actr on"><div class="ak"><b>${A.kick}</b><i>${esc(A.title)}</i><em>${o ? `${o.n}/${o.st.length}` : ''}</em></div><p class="sub">${esc(A.sub)}</p>${o && o.st.length ? `<ul>${o.st.map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}</div>`;
+      const home = `<h3>Home</h3><div class="sghome">${SAGA.HOME.map((H, i) => `<span class="${i < ht ? 'd' : i === ht ? 'on' : ''}"><b>${esc(H.name)}</b><small>${esc(H.sub)}</small></span>`).join('')}</div>`;
+      const ch = Object.keys(SAGA.CHOICE_TXT).filter(k => f[k]);
+      const choices = ch.length ? `<h3>Your choices</h3><div class="sgch">${ch.map(k => `<span>◆ ${esc(SAGA.CHOICE_TXT[k][f[k]])}</span>`).join('')}</div>` : '';
+      const ends = `<h3>Endings · ${found.length} of ${Object.keys(SAGA.ENDINGS).length}</h3><div class="sgend">${Object.entries(SAGA.ENDINGS).map(([k, E]) => `<span class="${found.includes(k) ? 'on' : ''}">${found.includes(k) ? esc(E.title) : '? ? ?'}</span>`).join('')}</div>`;
+      const ev = evInfo(), evb = ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : '';
+      const fr = `<h3>Friends</h3><div class="frl">${Object.keys(HOMES).map(k => { const C = CINE.CAST[k], l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1]; return `<div class="frr" style="--ck:${C.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(C.name.split(' ')[0])}${hearts(k)}</b><small>${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}</small><small class="ng">Favours ${favNext(k)}/3${!visitUnlocked(k) ? ' · later in the story' : ''}</small></span></div>`; }).join('')}</div>`;
+      return `<div class="shd"><b>Story</b><small>${esc(SAGA.HOME[ht].name)} · ${c.done ? 'free play' : esc(A.kick.toLowerCase())}</small></div>${track}${now}${favBox()}${evb}${home}${choices}${ends}${fr}<button class="btn pri wide" data-act="meetup" ${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? 'disabled' : ''}>Invite friends over${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button>${expertOn() ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : `<p class="sub">Expert calls unlock at Known reputation (30).</p>`}<button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button><button class="btn wide" data-act="replayact">Replay the last cut scene</button>`; }, { live: true }));
   }
 
   /* ---------- grow nights: friends drop by, everyone shows their plant, you compare (offline, cut scene) ---------- */
@@ -1944,6 +2036,27 @@
     if (trace) return { who, S, p, days };
     let img = ''; try { if (window.PLANT3D && PLANT3D.ok) { const sc = Math.max(1.2, Math.min(7, 380 / (p.height + 25))); const cv = PLANT3D.sprite(p, S, sc, 1, 360, 420, 16); img = cv.toDataURL('image/png'); } } catch (e) { }
     return { who, S, p, img, days };
+  }
+  // dev/balance harness: grow one plant with daily good care and report when it is ready (GAME.growTest)
+  function growTest(spId, maxDays, o) {
+    o = o || {}; const S = SIM.species(spId), W = newRoom(), p = SIM.plant(W, S.id, o.med || 'coco', 0); if (!p || typeof p === 'string') return { err: p };
+    if (p.sex) p.sex = 'f'; p.lastFeed = { ec: 1.4, ph: 6, formula: 'grow' };
+    W.gear = Object.assign({}, W.gear, { humidifier: true, heater_m: true, controller_pro: true }, o.gear || {}); const ev = (S.stages && (S.stages.veg || S.stages.seedling)) || {}; W.set = Object.assign({}, W.set, { day: ev.temp ? ev.temp[1] : 25, night: ev.night || 21, rh: ev.rh ? Math.round((ev.rh[0] + ev.rh[1]) / 2) : 62 }); if (ev.temp && ev.temp[1] < 22) W.gear.ac_s = true; W.C = SIM.cap(W);
+    const r = { id: S.id, lc: S.lifecycle, cat: S.category }, g0 = G; G = W;
+    try { for (let h = 0; h < maxDays * 24; h++) {
+      if (!W.plants.includes(p)) break;
+      if (h % 6 === 0 && p.rz && p.rz.water / p.rz.cap < 0.45) SIM.water(W, p, recipeOf(p));
+      if (h % 24 === 0) { const L = lightRec(p), c = L.c; if (c) { c.height = L.recHeight; c.dim = L.recDim; c.hours = S.lifecycle === 'shortday' && p.stage === 'veg' && p.ageH >= 24 * (o.veg || 28) ? 12 : L.hours; } }
+      if (h % 24 === 10 && p.stage === 'flower' && S.lifecycle === 'fruiting' && p.pollen < 1) SIM.train(W, p, 'pollinate'); // a good grower hand-pollinates
+      SIM.step(W); const d = +(h / 24).toFixed(1);
+      if (r.sprout == null && p.germ >= 1) r.sprout = d;
+      if (r.flower == null && /flower|stretch|bolt/.test(p.stage)) r.flower = d;
+      if (h % 6 === 0) { const hi = SIM.harvestInfo(W, p); if (hi.can && r.can == null) r.can = d;
+        const ideal = hi.can && (hi.t != null ? hi.t >= 0.95 : hi.ripe != null ? hi.ripe >= 0.95 : hi.size != null ? hi.size >= 1 : S.lifecycle === 'micro' ? p.ageH / 24 >= S.photo.harvestDay : true);
+        if (ideal && r.ideal == null) { r.ideal = d; r.g = Math.round(hi.grams); r.q = +(hi.q || 0).toFixed(2); r.hp = Math.round(p.health); r.cm = Math.round(p.height); if (!o.full) break; } }
+    } } finally { G = g0; }
+    r.stage = p.stage; r.hpEnd = Math.round(p.health); r.cmEnd = Math.round(p.height); r.nodes = p.nodes;
+    return r;
   }
   const nm = S => shortName(S);
   /* ---------- friendship: every grow night and visit brings you closer; each new level has a scene and a gift ---------- */
@@ -2127,7 +2240,7 @@
         return `<button class="lrow vrow" style="--ck:${c.col}" data-visit="${k}" ${!ok || w ? 'disabled' : ''}><span class="vpt">${CINE.portrait(k)}</span><span class="ltx"><b>${esc(HOMES[k][1])}${hearts(k)}</b><small>${ok ? esc(c.role) : k === 'dex' ? 'Unlocks in Act IV' : 'Unlocks in Act III'}</small></span></button>`; }).join('')}</div><p class="sub">Give good advice for reputation and XP.</p>`; }, { live: true }));
   }
   function friendVisit(who) {
-    MAIN.visH = MAIN.hour; MAIN.visN = (MAIN.visN || 0) + 1;
+    MAIN.visH = MAIN.hour; MAIN.visN = (MAIN.visN || 0) + 1; MAIN.visBy = MAIN.visBy || {}; MAIN.visBy[who] = (MAIN.visBy[who] || 0) + 1;
     toast(`Heading to ${HOMES[who][1]}…`);
     setTimeout(() => {
       const f = friendPlant(who, Math.random()); if (!f) return;
@@ -2250,7 +2363,7 @@
     if (k === 'next') { if (st && st.end) storyEnd(); else storyAdvance(); }
     if (k === 'show' && st && st.show) st.show();
     if (k === 'skip') { if (b.dataset.confirm) storyEnd(); else { b.dataset.confirm = 1; b.textContent = 'Tap again to skip'; } } });
-  $('#lvl').addEventListener('click', onClick);
+  $('#lvl').addEventListener('click', onClick); $('#daychip').addEventListener('click', onClick);
   /* ---------- photo mode: hide the interface, pick a look, save or share a picture of the grow ---------- */
   const PF = ['', 'warm', 'cool', 'vivid', 'noir'], PFN = { '': 'Natural', warm: 'Warm', cool: 'Cool', vivid: 'Vivid', noir: 'Noir' }, PFC = { '': 'none', warm: 'sepia(.25) saturate(1.25) contrast(1.05)', cool: 'hue-rotate(-12deg) saturate(1.1) brightness(1.04)', vivid: 'saturate(1.6) contrast(1.1)', noir: 'grayscale(1) contrast(1.25)' };
   let photo = null;
@@ -2531,7 +2644,41 @@
     const cutFrom = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p])).filter(([, p]) => p.health > 0);
     const cuts = `<h3>Take cuttings <small>clones keep the mother's genetics</small></h3><div class="list">${cutFrom.length ? cutFrom.map(([W, p]) => { const S = SIM.species(p.sp), why = NURSERY.canCut(W, p); return `<div class="lrow"><span class="lic">${ic(W.outdoor ? 'leaf' : 'thermo')}</span><span class="ltx"><b>${esc(shortName(S))}</b><small>${W.outdoor ? 'garden spot' : 'tent site'} ${p.slot + 1} · ${why ? esc(why) : `roots in about ${NURSERY.cloneDays(S)} days${N.gel > 0 ? ' · rooting gel ready' : ''}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-ncut="${W.outdoor ? 'g' : 'r'}:${p.id}" ${why ? 'disabled' : ''}>${ic('scissors')} Cut</button></div>`; }).join('') : '<p class="sub">Grow a plant in the tent or garden first. Take cuttings while it is in veg.</p>'}</div>`;
     const gear = nursGear(true);
-    return head + tips + cells + detail + ctl + cuts + gear;
+    return head + tips + cells + detail + ctl + mroomCard() + cuts + gear;
+  }
+  /* ----- mother and father room ----- */
+  let mrSel = 0;
+  function mroomCard() {
+    if (!window.MROOM) return '';
+    const R = MROOM.get(MAIN), T = MROOM.tier(MAIN);
+    if (!T) return `<h3>Mother room <small>keep your best plants forever</small></h3><div class="list">${row({ icon: 'sprout', title: 'Set up a mother room', sub: 'Keeps mothers and fathers in veg on its own. Cuttings and pollen on tap.', right: 'from ' + money(MROOM.TIERS[0].cost), rtone: 'price', data: { mrsheet: 1 } })}</div>`;
+    const cells = Array.from({ length: T.n }, (_, i) => {
+      const s = R.slots[i]; if (!s) return `<button class="ncell empty" data-mrsheet="1">${ic('plus')}<small>Keep a plant</small></button>`;
+      const st = MROOM.status(MAIN, s);
+      return `<button class="ncell ${st.lvl}" data-mrsel="${i}">${nThumb(s.pl)}<b>${s.role === 'father' ? '♂' : '♀'} ${esc(shortName(SIM.species(s.sp)))}</b><small>${esc(st.txt)}</small></button>`;
+    }).join('');
+    return `<h3>${esc(T.name)} <small>${R.slots.length}/${T.n} · ${money(R.slots.length * MROOM.UPKEEP * 7)}/wk upkeep</small></h3><div class="ncells">${cells}</div>`;
+  }
+  function mroomSheet() {
+    const R = MROOM.get(MAIN), T = MROOM.tier(MAIN), nx = MROOM.nextTier(MAIN), up = MROOM.upgradeCost(MAIN);
+    const upBtn = nx ? `<div class="lrow"><span class="lic">${ic('sprout')}</span><span class="ltx"><b>${T ? 'Upgrade to ' : ''}${esc(nx.name)}</b><small>${nx.n} sites · ${esc(nx.desc)}</small></span><button class="btn sm pri" data-mrbuy="1" ${MAIN.money >= up ? '' : 'disabled'}>${money(up)}</button></div>` : '';
+    if (!T) return `${sheetHead('sprout', 'Mother room', 'Keeps plants in veg on its own: light, water, feed and trims are automatic.')}
+      <div class="list">${upBtn}</div><p class="sub">Keep a mother to take cuttings any time. Keep a father to make pollen when you want it: he never pollinates anything on his own.</p>`;
+    const slot = (s, i) => {
+      const st = MROOM.status(MAIN, s), S = SIM.species(s.sp), act = [];
+      const b = (attr, label, why, cls) => `<button class="btn sm ${why ? 'ghost' : cls || 'pri'}" data-${attr}="${i}" ${why ? 'disabled' : ''}>${label}</button>`;
+      if (s.role === 'mother') act.push(b('mrcut', `${ic('scissors')} Cutting`, MROOM.canCut(MAIN, s)));
+      if (s.role === 'mother' && BREED.kind(S) === 'canna') act.push(b('mrfem', `♀ Pollen · $${BREED.REV_COST}`, MROOM.canFem(MAIN, s), 'ghost'));
+      if (s.role === 'father') act.push(b('mrpol', `${ic('drop')} Collect pollen`, MROOM.canPoll(MAIN, s)));
+      return `<div class="card mrs ${mrSel === i ? 'on' : ''}"><div class="mrh">${nThumb(s.pl)}<div><b>${s.role === 'father' ? '♂ Father' : '♀ Mother'} · ${esc(s.name)}</b><small>${esc(S.name)} · ${esc(st.txt)}</small></div></div>
+        <div class="row wrap">${act.join('')}<button class="btn sm ghost" data-mrrm="${i}">Remove</button></div></div>`;
+    };
+    const cand = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p]), NW().plants.map(p => [NW(), p])).filter(([, p]) => p.health > 0 && !p.cut);
+    const free = R.slots.length < T.n;
+    return `${sheetHead('sprout', esc(T.name), `${R.slots.length}/${T.n} sites · ${money(MROOM.UPKEEP * 7)} a week per plant`)}
+      ${R.slots.map(slot).join('') || '<p class="sub">Empty. Keep one of your plants below.</p>'}
+      ${free ? `<h4 class="lh">Keep a plant <small>a cutting goes into the room</small></h4><div class="list tight">${cand.length ? cand.map(([W, p]) => { const S = SIM.species(p.sp), why = MROOM.canKeep(MAIN, p), r = p.sex === 'm' ? 'father' : 'mother'; return `<div class="lrow"><span class="lic">${ic(W === MAIN ? 'thermo' : W.outdoor ? 'leaf' : 'tray')}</span><span class="ltx"><b>${esc(shortName(S))}</b><small>${why ? esc(why) : `as a ${r}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-mrkeep="${W === MAIN ? 't' : W.outdoor ? 'g' : 'n'}:${p.id}" ${why ? 'disabled' : ''}>Keep</button></div>`; }).join('') : '<p class="sub">Grow something first.</p>'}</div>` : ''}
+      ${nx ? `<div class="list">${upBtn}</div>` : ''}`;
   }
   // nursery gear: in the nursery you see what you own (to switch on and off); the shop lists everything to buy
   function nursGear(ownedOnly) {
@@ -2547,12 +2694,12 @@
   const nMed = () => { const m = byId(EQUIPMENT.media, pickMed); return m && m.kind !== 'hydro' ? pickMed : 'coco'; };
   let sowQ = '';
   function sheetSow() {
-    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).slice(0, 60);
+    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).filter(s => !s.start).slice(0, 60); // nursery stock (trees, suckers, cuttings) is planted straight out
     return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}
       <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
       ${vaultRows(free > 0, 'nvault')}
-      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button>${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : 'Reg ') : ''}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
+      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button>${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : o.k === 'reg' ? (BREED.kind(s) === 'canna' ? 'Reg ' : o.name + ' ') : o.name.split(' ').pop() + ' ') : ''}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
   }
   const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
   function sheetCal() {
@@ -2630,7 +2777,7 @@
   let insp = null;
   function inspKey(p) { return [Math.floor(p.ageH / 12), p.stage, Math.round(p.health / 10), JSON.stringify(p.train), p.prune, p.harvests, Object.keys(p.stress).join()].join('|'); }
   function openInspect(p) {
-    sflag('inspected');
+    sflag('inspected'); if (window.DAILY) DAILY.bump('inspect');
     if (!window.PLANT3D || !PLANT3D.ok) { toast('Inspect needs WebGL, which this browser has turned off.', 'warn'); return; }
     const el = $('#inspect'), S = SIM.species(p.sp);
     el.hidden = false; insp = { id: p.id, key: inspKey(p) };
@@ -2743,7 +2890,7 @@
     if (d.sexp) { const a = $('#sx1'), b = $('#sx2'); const r = STREET.experiment(MAIN, +(a && a.value), +(b && b.value)); toast(r.msg, r.fresh ? 'good' : r.ok ? '' : 'bad'); if (r.fresh) { SFX && SFX.fx && SFX.fx('level'); gainXP(15); } save(); view(); return; }
     if (d.slace) { const sel = $('#sl' + d.slace); const e = STREET.lace(MAIN, +d.slace, +(sel && sel.value)); toast(e || 'Laced. Higher grade, higher price, more heat.', e ? 'bad' : 'good'); view(); return; }
     if (d.scut) { const e = STREET.cut(MAIN, +d.scut); toast(e || 'Cut with filler: 30% more, lower grade.', e ? 'bad' : ''); view(); return; }
-    if (d.odeliver) { const r = ORDERS.deliver(MAIN, +d.odeliver); if (typeof r === 'string') { toast(r, 'bad'); return; } if (r.o.friend) setTimeout(() => reqDone(r.o), 1800); queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} from ${r.o.buyer}`, sub: `${r.o.grams} ${r.o.unit} of ${shortName(SIM.species(r.o.sp))} delivered · +${r.o.rep} reputation${r.bonus ? ` · ${Math.round(r.bonus * 100)}% streak bonus` : ''}` })); gainXP(r.xp); checkGoals(); view(); return; }
+    if (d.odeliver) { const r = ORDERS.deliver(MAIN, +d.odeliver); if (typeof r === 'string') { toast(r, 'bad'); return; } if (r.o.friend) setTimeout(() => reqDone(r.o), 1800); queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} from ${r.o.buyer}`, sub: `${r.o.grams} ${r.o.unit} of ${shortName(SIM.species(r.o.sp))} delivered · +${r.o.rep} reputation${r.bonus ? ` · ${Math.round(r.bonus * 100)}% streak bonus` : ''}${r.extra ? ` · +${Math.round(r.extra * 100)}% for grade ${r.grade}` : ''}${r.t1 > r.t0 ? `<br>${esc(r.o.buyer)} trusts you more: ${ORDERS.trustTier(r.t1)}` : ''}` })); gainXP(r.xp); checkGoals(); view(); return; }
     if (d.odecline) { ORDERS.decline(MAIN, +d.odecline); toast('Order declined.'); view(); return; }
     if (d.oplant) { tab = 'plant'; world = 'room'; place = 'grow'; syncWorld(); const free = Array.from({ length: SIM.slots(G) }, (_, i) => i).find(i => !G.plants.some(q => q.slot === i)); if (free == null) { toast('Every tent site is busy. Harvest or move a plant first.'); view(); return; } plantingSlot = free; focus = free; pickSp = d.oplant; setDrawer(true); view(); return; }
     if (d.goorders) { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); return; }
@@ -2766,8 +2913,16 @@
     if (d.vault) { const e = BREED.bank(MAIN).find(x => x.id === +d.vault); if (e) { pickSp = e.sp; pickSeed = 'bank:' + e.id; } view(); return; }
     if (d.seedk) { pickSeed = d.seedk; view(); return; }
     if (d.buycpol) { const r = CAPS.buyPollen(G, d.buycpol); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(`Bought ${r.label}.`, 'good'); } renderSheet(true); live(); return; }
+    if (d.mrsheet) { openSheet(mroomSheet); return; }
+    if (d.mrsel != null) { mrSel = +d.mrsel; openSheet(mroomSheet); return; }
+    if (d.mrbuy) { const r = MROOM.buy(MAIN); if (r) toast(r, 'bad'); else { snd('buy'); toast('Mother room set up.', 'good'); } renderSheet(true); live(); return; }
+    if (d.mrkeep) { const [w, id] = d.mrkeep.split(':'), W = w === 'g' ? GW() : w === 'n' ? NW() : MAIN, q = W.plants.find(x => x.id === +id); const r = q ? MROOM.keep(MAIN, W, q) : 'Plant not found'; if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Cutting rooting in the mother room as a ${r.role}.`, 'good'); } renderSheet(true); live(); return; }
+    if (d.mrcut != null) { const r = MROOM.cut(MAIN, +d.mrcut); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast('Cutting set in the nursery tray.', 'good'); } renderSheet(true); live(); return; }
+    if (d.mrfem != null) { const r = MROOM.fem(MAIN, +d.mrfem); if (r) toast(r, 'bad'); else { snd('water'); toast(`Feminized pollen ready in ${MROOM.FEM_DAYS} days.`, 'good'); } renderSheet(true); live(); return; }
+    if (d.mrpol != null) { const r = MROOM.poll(MAIN, +d.mrpol); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Collected pollen: ${r.g} doses in the fridge.`, 'good'); } renderSheet(true); live(); return; }
+    if (d.mrrm != null) { if (b.dataset.confirm) { MROOM.remove(MAIN, +d.mrrm); renderSheet(true); live(); } else { b.dataset.confirm = 1; b.textContent = 'Tap again'; } return; }
     if (d.buypol) { const r = BREED.buyPollen(G, d.buypol); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(`Bought ${r.label}.`, 'good'); } renderSheet(true); live(); return; }
-    if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow, d.nseed || 'reg'); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
+    if (d.nsow) { const r = NURSERY.sow(MAIN, d.nsow, d.nseed || undefined); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed ${shortName(SIM.species(d.nsow))} in the nursery.`, 'good'); snd('water'); } renderSheet(true); view(); return; }
     if (d.nsel) { const N = NW(); N.sel = N.sel === +d.nsel ? null : +d.nsel; view(); return; }
     if (d.ndome) { NW().domeMode = d.ndome; view(); return; }
     if (d.nvent) { NW().vent = +d.nvent; view(); return; }
@@ -2801,7 +2956,7 @@
     if (d.act === 'insphome') { PLANT3D.inspectHome(); $('#inspect .icard').hidden = true; return; }
     if (d.fix) { doFix(d.fix); return; }
     if (d.ctl) { if (d.ctl === 'rh') sflag('rh'); openCtl(d.ctl); return; }
-    if (d.pick) { pickSp = d.pick; const S = SIM.species(pickSp); if (S.lifecycle === 'micro') pickPot = 'microgreen_tray_10_20'; else if (pickPot === 'microgreen_tray_10_20') pickPot = 'fabric_pot_5_gal_19_l'; if (S.lifecycle === 'micro' && byId(EQUIPMENT.media, pickMed).kind === 'hydro') pickMed = 'coco'; view(); return; }
+    if (d.pick) { pickSp = d.pick; const S = SIM.species(pickSp); pickSeed = (BREED.seedOpts(S) || [{ k: 'reg' }])[0].k; if (S.lifecycle === 'micro') pickPot = 'microgreen_tray_10_20'; else if (pickPot === 'microgreen_tray_10_20') pickPot = 'fabric_pot_5_gal_19_l'; if (S.lifecycle === 'micro' && byId(EQUIPMENT.media, pickMed).kind === 'hydro') pickMed = 'coco'; view(); return; }
     if (d.pickclose) { pickSp = d.pickclose; closeSheet(); view(); return; }
     if (d.setmed) { pickMed = d.setmed; closeSheet(); view(); return; }
     if (d.setpot) { pickPot = d.setpot; closeSheet(); view(); return; }
@@ -2814,6 +2969,9 @@
     if (d.tier) { shopTier = d.tier; view(); return; }
     if (d.ptab) { ptab = d.ptab; view(); return; }
     if (d.notes) { notesTab = d.notes; view(); return; }
+    if (d.daychip) { dailySheet(); return; }
+    if (d.dgo) { dailyGo(d.dgo); return; }
+    if (d.dswap) { if (DAILY.swap(MAIN, d.dswap)) { save(); renderSheet(true); dailyChip(); toast('Goal swapped. One swap a day.'); } else toast('No other goal fits right now.', 'bad'); return; }
     if (d.gotonotes) { tab = 'notes'; notesTab = 'journal'; drawer = true; view(); return; }
     if (d.sitesel != null) {
       const i = +d.sitesel, has = G.plants.some(q => q.slot === i), fromStrip = !!e.target.closest('#strip');
@@ -2895,7 +3053,9 @@
       case 'campsheet': campSheet(); break;
       case 'consult': closeSheet(); consult(true); break;
       case 'visits': visitSheet(); break;
-      case 'replayact': { const c = MAIN.camp; const A = c && ACTS[Math.min(c.act, ACTS.length - 1)]; if (A) { closeSheet(); cut(A.finale ? A.intro.slice(0, -1) : A.intro); } break; }
+      case 'replayact': { const c = MAIN.camp; const A = c && ACTS[Math.min(c.act, ACTS.length - 1)]; if (A) { closeSheet(); const bs = introOf(A, campF()).map(b => b.choice ? Object.assign({}, b, { choice: null, branch: null, line: b.line }) : b); cut(A.finale ? bs.slice(0, -1) : bs); } break; }
+      case 'favlend': { const I = favInfo(); if (I && I.F.k.kind === 'lend' && MAIN.money >= I.F.k.amt) { MAIN.money -= I.F.k.amt; I.V.paid = 1; toast(`Lent ${CINE.CAST[I.who].name} ${money(I.F.k.amt)}.`, 'good'); save(); renderSheet(true); } break; }
+      case 'favdrop': { const I = favInfo(); if (I) { MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `You told ${CINE.CAST[I.who].name} you can't help this time.`, level: 'info' }); save(); renderSheet(true); objLine(); } break; }
       case 'startplay': closeSheet(); G.opt.welcomed = true; G.opt.mode = G.opt.mode || 'guided'; if (!G.plants.length) { plantingSlot = focus; tab = 'plant'; drawer = true; view(); } break;
       case 'plantfirst': { pickSp = null; const NS = SIM.slots(G); if (!G.plants.some(q => q.slot === focus)) { plantingSlot = focus; view(); break; } for (let i = 0; i < NS; i++) if (!G.plants.some(q => q.slot === i)) { plantingSlot = i; break; } view(); break; }
       case 'nursow': {
@@ -2951,6 +3111,8 @@
       case 'capunbag': if (p) { CAPS.unbag(G, p); live(); } break;
       case 'capcoll': if (p) { const r = CAPS.collect(G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Collected pollen: ${r.g} doses in the fridge.`, 'good'); } live(); } break;
       case 'capcross': if (p) { const r = CAPS.cross(G, p, +d.pid); if (r) toast(r, 'bad'); else { snd('snip'); toast('Crossed and tagged. Watch for the pod to swell.', 'good'); } live(); } break;
+      case 'keepmom': if (p) { const r = MROOM.keep(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Kept as a ${r.role}. It roots in the mother room (Nursery).`, 'good'); } view(); } break;
+      case 'mroom': openSheet(mroomSheet); break;
       case 'harvest': if (p) { const S = SIM.species(p.sp), r = SIM.harvest(G, p); if (r) { snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
       case 'exportsave': exportSave(); break;
       case 'ver': checkVersion(true); break;
@@ -3248,7 +3410,7 @@
     }
     if (!visitOn) { const g0 = G; G = SW(); try { RENDER.render($('#scene'), G, now, { animate: true, focus: cam === 'pot' ? focus : null, place: place === 'garden' ? 'grow' : place }); } finally { G = g0; } }
     if (!visitOn) { const g0 = G; G = SW(); try { reticle(); } catch (e) { } finally { G = g0; } }
-    if (now - lastUi > 300) { lastUi = now; if (window.SFX) { const w = SW(), wx = w.wx || {}; SFX.update({ place: place === 'lab' ? 'lab' : 'grow', outdoor: !!w.outdoor, fan: (MAIN.room && MAIN.room.fan) || 0.4, air: (MAIN.C && MAIN.C.air) ? 1 : 0, wind: wx.wind || 0, rain: wx.mm || 0, storm: !!wx.storm, day: w.outdoor ? (wx.el || 0) > 0 : true, batches: (MAIN.batches || []).length }); } live(); if (!(G._gc = (G._gc || 0) + 1) || G._gc % 3 === 0) checkGoals(); }
+    if (now - lastUi > 300) { lastUi = now; if (window.SFX) { const w = SW(), wx = w.wx || {}; SFX.update({ place: place === 'lab' ? 'lab' : 'grow', outdoor: !!w.outdoor, fan: (MAIN.room && MAIN.room.fan) || 0.4, air: (MAIN.C && MAIN.C.air) ? 1 : 0, wind: wx.wind || 0, rain: wx.mm || 0, storm: !!wx.storm, day: w.outdoor ? (wx.el || 0) > 0 : true, batches: (MAIN.batches || []).length }); } live(); try { dailyTick(); } catch (e) { } if (!(G._gc = (G._gc || 0) + 1) || G._gc % 3 === 0) checkGoals(); }
     if (now - lastSave > 5000) { lastSave = now; save(); }
     if (toastT && now > toastT) { $('#toast').hidden = true; toastT = 0; }
     requestAnimationFrame(frame);
@@ -3285,5 +3447,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, visit: friendVisit, meetup, campStart, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
+  window.GAME = { get: () => MAIN, info, growTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }

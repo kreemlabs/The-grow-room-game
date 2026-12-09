@@ -482,24 +482,24 @@
   const sepalG = [mkSepal(0.6), mkSepal(1.1)]; // 4x7 grid
   const antherG = (() => { const g = new T.SphereGeometry(1, 7, 5), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 - 0.22 * Math.pow(Math.max(0, 1 - Math.abs(x) * 4), 2); P.setXYZ(i, x * k, y, z); } g.computeVertexNormals(); return g; })(); // two pollen sacs side by side with a groove between
   // trichome frost: a speckled texture (stalked resin heads) used as colour and bump on calyxes
-  let budTexC = null;
-  function budTex() {
-    if (budTexC) return budTexC;
+  const budTexM = {};
+  function budTex(lv) { // lv 0 normal .. 3 diamond: denser, bigger, whiter resin heads
+    lv = lv | 0; if (budTexM[lv]) return budTexM[lv]; let budTexC;
     // stalked capitate trichomes: a carpet of tiny glassy heads, each with a shadow ring (bump) and a bright cap
     const N = LOWMEM ? 256 : 512, k = N / 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
     const bv = document.createElement('canvas'); bv.width = bv.height = N; const b = bv.getContext('2d');
-    x.fillStyle = '#8e9a86'; x.fillRect(0, 0, N, N); b.fillStyle = '#5a5a5a'; b.fillRect(0, 0, N, N);
-    for (let i = 0; i < 4200 * k * k; i++) { // resin heads scattered over the calyx: the bud colour shows between them
-      const px = Math.random() * N, py = Math.random() * N, r = (0.45 + Math.random() * 0.75) * k, w = 214 + Math.random() * 55;
+    x.fillStyle = ['#8e9a86', '#9aa592', '#aab3a2', '#bcc3b4'][lv]; x.fillRect(0, 0, N, N); b.fillStyle = '#5a5a5a'; b.fillRect(0, 0, N, N);
+    for (let i = 0; i < [4200, 7000, 10500, 15000][lv] * k * k; i++) { // resin heads scattered over the calyx: the bud colour shows between them
+      const px = Math.random() * N, py = Math.random() * N, r = (0.45 + Math.random() * (0.75 + lv * 0.15)) * k, w = 214 + Math.random() * 55;
       b.fillStyle = 'rgba(30,30,30,0.5)'; b.beginPath(); b.arc(px + r * 0.4, py + r * 0.5, r * 1.2, 0, TAU); b.fill();
       const bw = 215 + Math.random() * 40 | 0; b.fillStyle = `rgb(${bw},${bw},${bw})`; b.beginPath(); b.arc(px, py, r, 0, TAU); b.fill();
       x.fillStyle = `rgba(${w},${w},${w - 3},${0.7 + Math.random() * 0.3})`; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
-      if (Math.random() < 0.3) { x.fillStyle = 'rgba(255,255,255,0.95)'; x.beginPath(); x.arc(px - r * 0.3, py - r * 0.3, r * 0.35, 0, TAU); x.fill(); }
+      if (Math.random() < 0.3 + lv * 0.15) { x.fillStyle = 'rgba(255,255,255,0.95)'; x.beginPath(); x.arc(px - r * 0.3, py - r * 0.3, r * 0.35, 0, TAU); x.fill(); }
     }
     const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.repeat.set(3, 2);
     const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(3, 2);
     const tc = t.clone(), btc = bt.clone(); tc.repeat.set(11, 8); btc.repeat.set(11, 8); tc.needsUpdate = btc.needsUpdate = true; // same resin scale on the big bud body as on a calyx
-    budTexC = { t, bt, tc, btc }; return budTexC;
+    budTexC = { t, bt, tc, btc }; budTexM[lv] = budTexC; return budTexC;
   }
   function mkCore(v) {
     const g = new T.SphereGeometry(1, 16, 12), P = g.attributes.position;
@@ -1289,7 +1289,7 @@
           azs.forEach((az, k) => {
             const id = depth * 997 + i * 7 + k + Math.round(az * 13);
             const out = V(Math.cos(az), 0, Math.sin(az)); out.addScaledVector(tan, -out.dot(tan)).normalize();
-            if (palm) nodeSites.push({ P: P.clone().addScaledVector(out, rHere * 0.9).addScaledVector(UP, rHere * 0.6), out: out.clone(), tan: tan.clone(), fy, u, isMain, depth, r: rHere });
+            nodeSites.push({ P: P.clone().addScaledVector(out, rHere * 0.9).addScaledVector(UP, rHere * 0.6), out: out.clone(), tan: tan.clone(), fy, u, isMain, depth, r: rHere });
             // the leaf
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
             if (!dropped && !fanSkip(id)) {
@@ -1416,7 +1416,7 @@
       B.add('post', lm, null, lg, ID, [1, 1, 1]);
     }
     /* ---------- flowers and fruit ---------- */
-    const BR = window.BREED && BREED.dio(S) && p.sex && BREED.shows(p) && M.leaf === 'palmate' ? { ph: BREED.phase(p, S), male: p.sex === 'm', mp: BREED.maleProg(p, S), rev: !!p.reversed, sd: clamp(p.seeded || 0, 0, 1) } : null;
+    const BR = window.BREED && BREED.dio(S) && p.sex && BREED.shows(p) ? { kind: BREED.kind(S), ph: BREED.phase(p, S), male: p.sex === 'm', mp: BREED.maleProg(p, S), rev: !!p.reversed, sd: clamp(p.seeded || 0, 0, 1) } : null;
     const seedAge = p.seeded ? (((window.GAME && GAME.get && GAME.get().hour) || p.ageH) - (p.pollH || 0)) / 24 : 0;
     if (blooming && (M.flower === 'cola' || M.flower === 'cone') && !(BR && BR.male)) {
       // A cola is a chain of nugs (calyx clusters) along the branch tip. How the nugs are shaped, spaced and
@@ -1433,6 +1433,8 @@
       let calyx = hop ? mix([150, 200, 110], [196, 190, 110], clamp(rip - 0.8, 0, 1)) : mix([132, 178, 78], [170, 168, 104], clamp(rip - 0.65, 0, 1));
       if (!hop) calyx = mix(calyx, [214, 222, 200], clamp(rip * 0.2 * BF.frost, 0, 0.26)); // trichome frost whitens the buds week by week
       const frostAmt = hop ? 0 : clamp((0.25 + rip * 0.8) * BF.frost, 0, 1.2);
+      const frostK = BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600));
+      const hvF = hop ? 0 : clamp((frostK - 0.95) / 0.95, 0, 1) * clamp((rip - 0.35) / 0.5, 0, 1), fLv = hvF > 0.75 ? 3 : hvF > 0.45 ? 2 : hvF > 0.15 ? 1 : 0; // heavy-frost phenos: sugared white buds
       let calBase = hop ? calyx : mix([84, 124, 58], [150, 160, 96], clamp(rip - 0.75, 0, 0.5)).map((v, i) => Math.min(255, v * 1.18));
       // bud colour phenos: purple, black and red come in from mid flower (deeper with cool nights), lime turns gold late,
       // ghost and frosty are pale from the start. Each calyx takes the colour a little differently, so colas look mottled.
@@ -1441,11 +1443,11 @@
       const ccAmt = !bc ? 0 : gcol === 'ghost' || gcol === 'frosty' ? clamp(0.25 + rip * 0.6, 0, 0.8) * (gcol === 'frosty' ? 0.45 : 1) : gcol === 'lime' ? clamp(0.3 + rip * 0.4, 0, 0.7)
         : clamp((rip - 0.32) * 1.9, 0, 1) * clamp(0.72 + CARE.cold * 0.45 + (sym.cold || 0) * 0.3, 0, 1.15);
       if (bc) { calBase = mix(calBase, bc, ccAmt * (gcol === 'purple' || gcol === 'black' || gcol === 'red' ? 0.78 : 0.62)); if (gcol === 'lime') calBase = mix(calBase, [206, 184, 84], clamp((rip - 0.75) * 1.6, 0, 0.45)); calBase = calBase.map(v => Math.round(v / 4) * 4); }
-      if (!hop) calBase = mix(calBase, [228, 232, 222], clamp(rip * 0.12 * BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600)), 0, 0.24)).map(v => Math.round(v / 4) * 4); // the resin coat greys the buds toward white
+      if (!hop) calBase = mix(calBase, [228, 232, 222], clamp(rip * 0.12 * BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600)), 0, 0.24) + hvF * 0.3).map(v => Math.round(v / 4) * 4); // the resin coat greys the buds toward white
       const bcR = bc ? [0, 1, 2].map(i => clamp(bc[i] / Math.max(8, calBase[i]), 0.3, 2.4)) : null;
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
-        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62, map: budTex().t, bumpMap: budTex().bt, bumpScale: HI ? 0.35 : 0.6, sheen: Math.min(0.7, frostAmt * 0.6) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
-      const bodyMat = hop ? calMat : solid('bbody' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex().tc, bumpMap: coreTex().bt, bumpScale: HI ? 1.1 : 1.4, vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
+        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62 - hvF * 0.18, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: (HI ? 0.35 : 0.6) * (1 + hvF * 0.6), sheen: Math.min(0.7 + hvF * 0.3, frostAmt * 0.6 + hvF * 0.4) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
+      const bodyMat = hop ? calMat : solid('bbody' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex(fLv).tc, bumpMap: coreTex().bt, bumpScale: (HI ? 0.75 : 1) * (1 - hvF * 0.4), vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
       const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: HI ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
       const CALG = HI ? calHi : calLo;
       const pist = mix([248, 244, 230], BF.pistRGB, clamp((rip - 0.45) * 1.7, 0, 1));
@@ -1453,8 +1455,7 @@
       const pistNew = mix([250, 248, 236], BF.pistRGB, 0.15); // foxtail spires keep pushing fresh white hairs
       const pistNewMat = solid('pist' + pistNew.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(pistNew), roughness: 0.6, vertexColors: true }));
       const leafBase = window.RENDER ? RENDER.leafColor(S, p, 1, true) : M.leafColor;
-      const frostK = BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600));
-      let sugarCol = mix(mix(leafBase, [34, 64, 32], 0.65), [214, 222, 208], clamp((0.06 + rip * 0.3) * frostK, 0, 0.5)); // dark sugar leaves, frosted white with resin
+      let sugarCol = mix(mix(leafBase, [34, 64, 32], 0.65), [214, 222, 208], clamp((0.06 + rip * 0.3) * frostK, 0, 0.5 + hvF * 0.32)); // dark sugar leaves, frosted white with resin
       let sugarTip = mix(leafBase, [200, 186, 90], clamp(rip - 0.7, 0, 0.5)); // tips yellow as harvest nears
       if (bc && gcol !== 'frosty' && gcol !== 'lime') { const dk = gcol === 'ghost' ? bc : bc.map(v => v * 0.7); sugarCol = mix(sugarCol, dk, ccAmt * 0.6).map(v => Math.round(v / 6) * 6); sugarTip = mix(sugarTip, dk, ccAmt * 0.45).map(v => Math.round(v / 6) * 6); }
       const bract = HI ? calHi[0] : calLo[0];
@@ -1553,7 +1554,7 @@
           const dir = ng.d;
           const ck = (hop ? 0.8 : 0.68 - airy * 0.34) * (0.94 + R(131, j * 19 + k) * 0.12); // kept inside the calyx shell
           const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * ck, ng.r * ng.e * ck, ng.r * ck * (0.9 + R(132, j + k) * 0.2)));
-          B.add(hop ? 'core' : 'bbody', hop ? coreMat : bodyMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : [0.64 + R(133, k) * 0.05, 0.68, 0.6].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x)); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
+          B.add(hop ? 'core' : 'bbody', hop ? coreMat : bodyMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : [0.64 + hvF * 0.22 + R(133, k) * 0.05, 0.68 + hvF * 0.22, 0.6 + hvF * 0.24].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x)); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
           const prev = ng.pv, next = ng.nx;
           const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / (1.25 * cal * cal) * (1 - airy * 0.35))), ph = R(91, j * 17 + k) * TAU;
           for (let q = 0; q < nCl; q++) {
@@ -1610,7 +1611,7 @@
                   B.add('pist', pistMat, null, tube(pts, 0.048, 0.016, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // vertex colours are linear
                 }
               }
-              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 6 : HI ? 4 : 1.4) * frostK * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
+              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 6 : HI ? 4 : 1.4) * frostK * (1 + hvF * 2.2) * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
                 const fz = C.clone().addScaledVector(bd, r * (R(94, id * 9 + fq) * 1.4 - 0.2)).addScaledVector(out, r * (0.45 + R(57, id * 9 + fq) * 0.2)).addScaledVector(tng, (R(54, id * 9 + fq) - 0.5) * r);
                 B.dot(fz, mix([1, 1, 1], [1, 0.78, 0.45], clamp((rip - 0.85) * 2, 0, 0.6) * R(59, id * 9 + fq)));
               }
@@ -1662,7 +1663,7 @@
       const sk0 = clamp(Math.pow(p.biomass, 0.12) / 1.9, 0.75, 1.15), sk = sk0; // flowers barely change size with the plant
       const stemC = lin(stemCol.map(v => v * 1.05));
       // pre-flowers: at the upper nodes before (or as) flowering starts
-      if (BR.ph === 'pre' || (BR.ph === 'f' && (p.stage === 'veg' || (p.stage === 'stretch' && p.stageH < 24 * 4)))) {
+      if (BR.kind === 'canna' && M.leaf === 'palmate') if (BR.ph === 'pre' || (BR.ph === 'f' && (p.stage === 'veg' || (p.stage === 'stretch' && p.stageH < 24 * 4)))) {
         const pre = nodeSites.filter(n => n.isMain && n.fy > 0.3).sort((a, b) => b.fy - a.fy).slice(0, BR.male ? 10 : 8);
         const sk = sk0 * 1.55, prOut = n => n.P.clone().addScaledVector(n.out, n.r * 0.55 + 0.15);
         pre.forEach((n0, k) => {
@@ -1685,7 +1686,7 @@
         });
       }
       // male flowers: loose, hanging panicles at every branch tip and clusters in the upper leaf axils
-      const malePanicles = BR.male && (BR.ph === 'sacs' || BR.ph === 'open' || BR.ph === 'spent');
+      const malePanicles = BR.male && (BR.kind === 'canna' || BR.kind === 'hops') && (BR.ph === 'sacs' || BR.ph === 'open' || BR.ph === 'spent' || (BR.kind === 'hops' && p.stage === 'flower'));
       const revK = BR.rev && p.stage === 'flower' ? clamp((tFlower - 0.12) / 0.15, 0, 1) : 0;
       if (malePanicles || revK > 0) {
         const mp = BR.male ? BR.mp : 0.3 + tFlower * 1.15, grow = clamp(mp / 0.42, 0.3, 1);
@@ -1749,11 +1750,62 @@
         });
       }
     }
+    if (BR && !dead) {
+      const lin = c => c.map(x => Math.pow(x / 255, 2.2));
+      const flMat = k => solid(k, () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: k === 'msac' ? 0.58 : 0.5, side: k === 'msep' ? T.DoubleSide : T.FrontSide, vertexColors: true }));
+      const sacM = flMat('msac'), sepM = flMat('msep'), antM = flMat('manther'), pedM = flMat('mped'), SACG = HI ? sacHi : sacLo, stemC = lin(stemCol.map(v => v * 1.05));
+      /* ---------- the other separate-sex plants ---------- */
+      // one spray of small flowers along a stalk: closed beads and open five-petal flowers, pendant or upright
+      const spray = (P0, d, L, o) => {
+        const side0 = new T.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? V(1, 0, 0) : UP).normalize();
+        const pts = o.pendant ? [P0, P0.clone().addScaledVector(d, L * 0.25).addScaledVector(UP, L * 0.05), P0.clone().addScaledVector(d, L * 0.45).addScaledVector(UP, -L * 0.35), P0.clone().addScaledVector(d, L * 0.5).addScaledVector(UP, -L * 0.95)]
+          : [P0, P0.clone().addScaledVector(d, L * 0.5), P0.clone().addScaledVector(d, L)];
+        const cv = new T.CatmullRomCurve3(pts);
+        B.add('mped', pedM, null, tube(cv.getPoints(o.pendant ? 14 : 6), o.r || 0.08, (o.r || 0.08) * 0.5, 5), ID, stemC);
+        for (let c = 0; c < o.n; c++) {
+          const cid = o.id * 97 + c, t = o.from + (1 - o.from) * (o.n > 1 ? c / (o.n - 1) : 1), C = cv.getPointAt(Math.min(1, t)), tg = cv.getTangentAt(Math.min(1, t));
+          const nf = Math.max(1, Math.round(o.per * (0.7 + R(450, cid) * 0.6)));
+          for (let q = 0; q < nf; q++) {
+            const fid = cid * 11 + q, az = q * 2.39996 + R(451, fid), rad = side0.clone().applyAxisAngle(tg, az);
+            const pd = rad.clone().multiplyScalar(0.8).addScaledVector(o.pendant ? UP : tg, o.pendant ? -0.5 : 0.4).normalize(), sz = o.sz * (0.8 + R(452, fid) * 0.4);
+            const at = C.clone().addScaledVector(rad, sz * 0.4), fp = at.clone().addScaledVector(pd, sz * o.ped);
+            if (o.ped > 0.3) B.add('mped', pedM, null, tube([at, fp], 0.02 * o.sz / 0.2, 0.015 * o.sz / 0.2, 3), ID, stemC);
+            const open = o.open > 0 && R(453, fid) < o.open;
+            if (!open) { const m = basis(fp.clone().addScaledVector(pd, sz * o.el * 0.9), pd, rad, 1, 1); m.scale(V(sz * 0.8, sz * o.el, sz * 0.8)); B.add('msac', sacM, null, SACG[fid % SACG.length], m, lin(mix(o.bud, o.bud2 || o.bud, R(454, fid)))); continue; }
+            const tubeL = sz * o.el * 1.2, cen = fp.clone().addScaledVector(pd, tubeL); // a short corolla tube, then five petals opening flat
+            const tm = basis(fp.clone().addScaledVector(pd, tubeL * 0.5), pd, rad, 1, 1); tm.scale(V(sz * 0.45, tubeL * 0.55, sz * 0.45)); B.add('msac', sacM, null, SACG[fid % SACG.length], tm, lin(o.petal));
+            for (let e = 0; e < 5; e++) { const rr = rad.clone().applyAxisAngle(pd, e / 5 * TAU + R(455, fid)), sd = rr.clone().multiplyScalar(0.9).addScaledVector(pd, 0.35).normalize(); B.add('msep', sepM, null, sepalG[0], basis(cen, sd, pd.clone().negate(), sz * o.pet, 1.3), lin(o.petal.map(v => v * (0.93 + R(456, fid * 5 + e) * 0.1)))); }
+            if (o.anther) for (let e = 0; e < (HI ? 4 : 2); e++) { const am = basis(cen.clone().addScaledVector(pd, sz * 0.25), pd, rad, 1, 1); am.scale(V(sz * 0.12, sz * 0.3, sz * 0.12)); B.add('manther', antM, null, antherG, am, lin(o.anther)); if (R(457, fid + e) < 0.4) B.dot(cen.clone().add(V((R(458, fid + e) - 0.5) * sz, -sz * (0.5 + R(459, fid + e)), (R(460, fid + e) - 0.5) * sz)), [1, 0.9, 0.5]); }
+          }
+        }
+      };
+      if (BR.kind === 'papaya' && (p.stage === 'flower' || p.stage === 'fruit') && BR.male) {
+        // male papaya: long, dangling flower stalks from the leaf bases under the crown, clusters of creamy trumpets at the ends
+        const crownY = H * 0.55, n = 5 + Math.floor(R(470, 1) * 4), L = clamp(H * 0.38, 14, 80);
+        for (let k = 0; k < n; k++) { const az = k * 2.39996 + R(471, k), d = V(Math.cos(az), 0, Math.sin(az)), P0 = V(d.x * 1.4, crownY - 1.5 - k * 0.9, d.z * 1.4); spray(P0, d, L * (0.7 + R(472, k) * 0.5), { id: k, pendant: true, n: 5 + Math.floor(R(473, k) * 4), from: 0.55, per: 4, sz: 0.55, el: 1.6, ped: 0.4, open: 0.55, bud: [214, 222, 170], bud2: [180, 204, 140], petal: [246, 242, 220], pet: 2.2, anther: [236, 200, 90], r: 0.18 }); }
+      }
+      if (BR.kind === 'rambutan' && BR.male && (p.stage === 'flower' || p.stage === 'fruit')) {
+        // male rambutan: upright panicles of tiny greenish-yellow flowers at the branch ends
+        tips.filter(tp => tp.c.getPoint(1).y > H * 0.35).slice(0, 40).forEach((tp, j) => { const tip = tp.c.getPoint(1); spray(tip, tp.c.getTangent(1).lerp(UP, 0.6).normalize(), 6 + R(474, j) * 5, { id: j, n: 7, from: 0.15, per: 6, sz: 0.14, el: 1, ped: 0.5, open: 0.6, bud: [170, 186, 110], petal: [214, 210, 140], pet: 1.4, anther: [232, 214, 120], r: 0.07 }); });
+      }
+      if (BR.kind === 'spinach' && p.stage === 'bolt') {
+        // spinach: males carry tassels of tiny yellow-green pollen flowers up the stalk tops; females hold tight green clusters in the leaf axils
+        const base = H * 0.55, top = base + clamp(p.stageH / 24 * 2.2, 8, 46), steps = 6 + Math.round(R(475, 1) * 3); // the seed stalk climbs out of the head
+        B.add('mped', pedM, null, tube([V(0, base * 0.4, 0), V(0.3, (base + top) / 2, -0.2), V(0, top, 0)], 0.5, 0.2, 6), ID, lin(stemCol));
+        for (let k = 0; k < steps; k++) {
+          const y = base + (top - base) * (0.12 + 0.88 * k / (steps - 1)), az = k * 2.39996, d = V(Math.cos(az), 0.4, Math.sin(az)).normalize(), P0 = V(Math.cos(az) * 0.3, y, Math.sin(az) * 0.3);
+          if (HI) { const lm = basis(P0, d.clone().lerp(UP, 0.2).normalize(), UP, 6 - 3 * k / steps, 2.6 - 1.2 * k / steps); B.add('mped', pedM, null, sepalG[1], lm, lin([58, 112, 52])); } // small stalk leaves
+          if (BR.male) spray(P0, d.clone().lerp(UP, 0.55).normalize(), 3 + (k / steps) * 3, { id: k, n: 5, from: 0.2, per: 8, sz: 0.18, el: 1, ped: 0.25, open: clamp((BR.mp - 0.35) * 1.4, 0, 0.8), bud: [150, 180, 92], petal: [200, 204, 120], pet: 1.1, anther: [232, 214, 110], r: 0.06 });
+          else spray(P0, d, 0.8, { id: k, n: 2, from: 0.5, per: 9, sz: 0.24, el: 0.9, ped: 0.1, open: 0, bud: [86, 140, 64], bud2: [110, 156, 76], r: 0.05 });
+        }
+        if (BR.male) spray(V(0, top, 0), UP, 6, { id: 99, n: 7, from: 0.1, per: 9, sz: 0.18, el: 1, ped: 0.25, open: clamp((BR.mp - 0.35) * 1.4, 0, 0.8), bud: [150, 180, 92], petal: [200, 204, 120], pet: 1.1, anther: [232, 214, 110], r: 0.08 });
+      }
+    }
     if (blooming && S.lifecycle === 'fruiting' && M.fruit) {
       const PD = /^pepper/.test(S.id) && GP && GP.pod ? GP.pod : null; // this chilli's own pod genes
       const F = PD ? Object.assign({}, M.fruit, { shape: 'pod', size: PD.L, color: PD.ripe, unripe: PD.un }) : GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit';
       const unitG = PD ? clamp(0.3 * Math.pow(PD.L, 3) * PD.W * PD.W * (1 - PD.RD * 0.3), 0.25, 400) : clamp(0.35 * Math.pow(F.size, 2.3), 0.4, 2500);
-      const count = fruiting ? clamp(Math.round(p.yieldMass * S.yield.fresh / unitG), 1, PD ? Math.round((unitG > 100 ? 6 : unitG > 25 ? 14 : 30) * (PD.cluster ? 1.6 : 1)) : F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
+      const count = BR && BR.male ? 0 : fruiting ? clamp(Math.round(p.yieldMass * S.yield.fresh / unitG), 1, PD ? Math.round((unitG > 100 ? 6 : unitG > 25 ? 14 : 30) * (PD.cluster ? 1.6 : 1)) : F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
       const hangs = !/daisy|spikelet|capsule/.test(F.shape);
       const flowerCol = PD ? PD.flw : S.id.includes('tomato') ? [242, 212, 60] : S.family === 'Cucurbitaceae' ? [244, 196, 48] : S.id.includes('eggplant') ? [169, 139, 214] : [244, 242, 234];
       const branches = tips.filter(t => !t.trunk), pool = branches.length ? branches : tips;
