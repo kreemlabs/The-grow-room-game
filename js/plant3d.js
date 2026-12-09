@@ -980,15 +980,15 @@
         }
       } else {
         const n = Math.min(22, 3 + nodes * 1.3), paddle = M.leaf === 'paddle';
-        const palmTrunk = paddle || /papaya/.test(S.id), crownY = palmTrunk ? H * 0.55 : 0;
+        const palmTrunk = paddle || /papaya/.test(S.id), crownY = palmTrunk ? H * (paddle ? 0.62 : 0.7) : 0;
         const Trr = p.train || {}, hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, defolR = hr - (Trr.defolH == null ? -9999 : Trr.defolH) < 24 * 14;
-        const trR = Math.max(1.5, Math.pow(p.biomass, 0.33) * (paddle ? 0.8 : 0.45));
+        const trR = Math.max(1.5, Math.pow(p.biomass, 0.33) * (paddle ? 0.8 : 0.62), palmTrunk ? H * (paddle ? 0.055 : 0.05) : 0);
         const crowns = /papaya/.test(S.id) && Trr.topped ? Math.min(3, 1 + Trr.topped) : 1, cro = [];
         if (palmTrunk && crowns > 1) { // topped papaya: the trunk is cut and two or three new trunks grow from below the cut
           const cy0 = crownY * 0.55; stemTube(bez(V(0, 0, 0), V(0, cy0 * 0.4, 0), V(0, cy0 * 0.8, 0), V(0, cy0, 0)), trR, trR * 0.85, 10, 10);
           const cp = new T.Matrix4().makeScale(trR * 0.8, trR * 0.25, trR * 0.8); cp.setPosition(0, cy0 + 0.3, 0); B.add('stem', stemMat, null, lowSphere, cp, [0.7, 0.6, 0.45]);
           for (let k = 0; k < crowns; k++) { const az = R(132, k) * 0.6 + k * TAU / crowns, o = V(Math.cos(az), 0, Math.sin(az)), E = o.clone().multiplyScalar(H * 0.16).add(V(0, crownY * 1.05, 0)); stemTube(bez(V(o.x * trR * 0.6, cy0 - 1, o.z * trR * 0.6), o.clone().multiplyScalar(trR * 2.5).add(V(0, cy0 + 3, 0)), E.clone().add(V(0, -crownY * 0.2, 0)), E), trR * 0.55, trR * 0.45, 10, 9); cro.push(E); }
-        } else { if (palmTrunk) stemTube(bez(V(0, 0, 0), V(0, crownY * 0.4, 0), V(0, crownY * 0.8, 0), V(0, crownY, 0)), trR, paddle ? 1.2 : 0.8, 10, 10); cro.push(V(0, crownY, 0)); }
+        } else { if (palmTrunk) stemTube(bez(V(0, 0, 0), V(0, crownY * 0.4, 0), V(0, crownY * 0.8, 0), V(0, crownY, 0)), trR, trR * (paddle ? 0.62 : 0.45), 10, 12); cro.push(V(0, crownY, 0)); }
         if (paddle && p.ageH > 24 * 100) { // banana pups (suckers) come up around the mother: sword suckers with narrow leaves
           const since = (hr - (Trr.suckerH || -9999)) / 24, np = Math.min(3, Math.floor(Math.min(p.ageH / 24 - 100, since) / 25));
           for (let k = 0; k < np; k++) { const az = R(133, k) * TAU, o = V(Math.cos(az), 0, Math.sin(az)), base = o.clone().multiplyScalar(trR * 2.2 + 3), ph2 = 6 + Math.min(30, since - k * 25) * 0.6;
@@ -998,9 +998,10 @@
         for (const C0 of cro) for (let i = 0; i < n; i++) {
           if (defolR && i / n < 0.35 && !(M.leaf === 'strap')) continue; // old lower leaves cut off
           const frac = i / n, az = i * 2.39996;
-          const el = M.leaf === 'strap' ? lerp(0.5, 1.35, frac) : paddle ? lerp(0.2, 1.2, frac) : lerp(0.15, 1.0, frac);
+          const el = M.leaf === 'strap' ? lerp(0.5, 1.35, frac) : paddle ? lerp(0.55, 1.42, frac) : palmTrunk ? lerp(-0.25, 0.95, frac) : lerp(0.15, 1.0, frac); // papaya: old leaves hang, young ones stand up
           const d = V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
-          const sz = leafSz * (0.6 + Math.min(1, p.biomass / 20) * 0.6) * (0.75 + R(2, i) * 0.4) * (paddle ? 2.2 : 1.1);
+          let sz = leafSz * (0.6 + Math.min(1, p.biomass / 20) * 0.6) * (0.75 + R(2, i) * 0.4) * (paddle ? 2.2 : 1.1);
+          if (palmTrunk) sz = Math.min(sz, H * (paddle ? 0.5 : 0.3) * (0.8 + R(3, i) * 0.3)); // crown in proportion to the trunk
           const k = kindOf === 'cotyl' ? 'ovate' : kindOf;
           if (M.leaf === 'ovate' || M.leaf === 'pinnate' || M.leaf === 'lobed') leafAt(C0, d, sz * (crowns > 1 ? 0.75 : 1), 6, frac, frac > 0.7);
           else blade(k, C0, d, UP, sz, frac, frac > 0.7, M.leaf === 'strap' ? 0.6 : 0.2, M.leaf === 'strap' ? 0.4 + droop * 0.4 : 0.35 + droop * 0.4, 0, { frac, kind: frac > 0.7 ? 'top' : 'fan' });

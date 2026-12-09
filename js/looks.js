@@ -101,6 +101,10 @@
       S.look = lk;
     }
   }
+  // real leaf sizes (cm, the whole leaf at full size) where the generic size for the leaf shape was far too small
+  const CM = [[/^cucumber/, 19], [/^squash/, 34], [/watermelon/, 16], [/^melon/, 15], [/^okra/, 24], [/^tomato_dwarf/, 15], [/^tomato_cherry/, 26], [/^tomato_/, 32],
+    [/papaya/, 42], [/banana_super_dwarf/, 48], [/banana/, 60], [/moringa/, 42], [/^bean_/, 16], [/^pea_/, 9], [/passionflower|wild_dagga/, 11], [/kale|collard/, 30], [/chard/, 26]];
   apply(window.PLANTS || []);
+  for (const S of window.PLANTS || []) { const m = CM.find(([re]) => re.test(S.id)); if (m && S.look && !S.look.cmSet) { S.look.cm = m[1]; S.look.cmSet = 1; } }
   window.LOOKS = { lookOf, apply };
 })();

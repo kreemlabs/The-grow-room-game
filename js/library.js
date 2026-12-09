@@ -619,6 +619,27 @@
     const base = p.lifecycle === 'fruiting' ? ph.flowerAtDay : p.lifecycle === 'leafy' ? ph.harvestFromDay : ph.minDays;
     p.raw = { kind, days, add: Math.max(0, days - (base || 0)), cost: Math.max(2, Math.round((p.seedCost || 10) * (kind === 'seed' ? 0.12 : 0.3))), note: note || null };
   });
+  /* Real size. Measured under good care in a 5-gallon pot, most plants came out far smaller than the real thing
+     (a papaya fruiting at 60 cm, cucumbers and pole beans at 20-35 cm). These multiply the height curve so each one
+     reaches about its real container height by harvest: indeterminate tomatoes ~1.8 m, cucumbers and pole beans
+     ~2 m on a stake, papaya ~1.7 m, dwarf banana ~1.8 m. Fruit trees reach 1-1.5 m by first fruit and keep growing. */
+  const HMUL = [
+    [/^cannabis_photo_hops/, 2.4], [/^cannabis_photo|^hemp/, 1.3], [/^cannabis_auto/, 1.3],
+    [/^tomato_dwarf/, 1.45], [/^tomato_det/, 1.7], [/^tomato_/, 1.55],
+    [/^pepper_pubescens/, 1.25], [/^pepper_baccatum/, 1.15], [/^pepper_/, 1.2],
+    [/^eggplant/, 1.6], [/^cucumber/, 3.6], [/^squash/, 3.2], [/^melon/, 2.8], [/^okra/, 3],
+    [/bean_provider/, 2.5], [/^bean_/, 5], [/pea_sugar_snap/, 5], [/^pea_/, 3.8],
+    [/thyme/, 1.2], [/chives/, 1.3], [/lemongrass/, 4], [/stevia/, 2.8], [/rosemary/, 2.6], [/lemon_balm/, 2.3], [/dill/, 3.5],
+    [/^basil_genovese_(kale|collard)/, 2.3], [/^basil_genovese_swiss_chard/, 1.9], [/^basil_genovese_(arugula|mizuna)/, 1.25], [/watercress/, 1],
+    [/^basil_genovese_cilantro/, 1.9], [/^basil_genovese/, 1.8], [/^leafy_herb/, 1.9],
+    [/papaya/, 2.2], [/banana_super_dwarf/, 1.6], [/banana_dwarf_red/, 2.8], [/banana/, 2.4], [/pineapple/, 1.15], [/dragon/, 2.1],
+    [/passionfruit/, 3.6], [/vanilla/, 3], [/blueberry/, 1.25], [/miracle/, 1.9],
+    [/meyer_lemon|calamansi|kumquat|key_lime|yuzu/, 1.9], [/fig_/, 2.5], [/coffee/, 2.3], [/cacao|avocado|durian|mangosteen|rambutan|mango/, 2.6],
+    [/kratom/, 2.4], [/moringa/, 3.5], [/tobacco/, 3.2], [/damiana/, 1.6], [/coca|tea_|yerba/, 1.4], [/gotu|kanna/, 0.5],
+    [/chamomile|calendula|lavender|feverfew/, 2.3], [/echinacea|yarrow|st_john/, 3.2], [/cornflower/, 3.3], [/passionflower/, 6], [/wild_dagga/, 6], [/poppy/, 2.8]
+  ];
+  PLANTS.forEach(p => { if (/^bean_bean_(blue_lake|yardlong)|pea_sugar_snap/.test(p.id) && p.growth) p.growth.maxNodes = Math.max(p.growth.maxNodes || 0, 32); });
+  PLANTS.forEach(p => { const m = HMUL.find(([re]) => re.test(p.id)); if (m && p.growth && p.growth.heightA) { p.growth.heightA *= m[1]; p.growth.hMul = m[1]; } });
   // training that fits the plant: no topping a banana or a pineapple
   PLANTS.forEach(p => {
     if (/^herb_tropical_(banana|pineapple)/.test(p.id)) p.training = (p.training || []).filter(t => !['top', 'lst'].includes(t));
