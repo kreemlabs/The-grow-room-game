@@ -98,7 +98,7 @@
 
   function sow(p, S) {
     const lk = S.look || {}, big = S.growth.startMass > 3;
-    p.germ = 0; p.germH = 0; p.height = 0; p.baseH = 0; p.nodes = 0; p.nodeProg = 0.2;
+    p.germ = 0; p.germH = 0; p.height = 0; p.natH = 0; p.baseH = 0; p.nodes = 0; p.nodeProg = 0.2;
     p.biomass = big ? 0.6 : 0.06; p.leaf = p.biomass * 0.55; // the seed's own reserve
     p.germDays = (lk.germ || 7) * (0.85 + Math.random() * 0.3);
   }
@@ -111,7 +111,7 @@
     p.germ = Math.min(1, p.germ + fT * fW / (p.germDays * 24));
     p.rz.water = Math.max(0, p.rz.water - (p.mk === 'hydro' ? 0.001 : 0.004 * wf) * (G.outdoor ? 1.6 : 1));
     if (p.germH > p.germDays * 24 * 4 && p.germ < 1) { p.health -= 0.25; if (p.health <= 0) { p.health = 0; log(G, `${S.name}: the seed rotted in the ground without sprouting. Seeds need warmth and moist (not soaked) soil.`, 'bad'); } }
-    if (p.germ >= 1) { const gr = S.growth, stem = Math.max(0.01, p.biomass - p.leaf); p.baseH = gr.heightA * Math.pow(stem, gr.heightB); p.hLeft = 3.7 + p.baseH; p.hRate = p.hLeft / (24 * 8); p.ageH = 0; p.stageH = 0; p.height = 0.3; p.nodeProg = 0.5; tlEv(G, p, 'Sprouted', 'stage'); log(G, `${S.name} has sprouted${S.look && S.look.shoot ? ': a shoot is up' : ': the first seed leaves are breaking the soil'}.`, 'good'); }
+    if (p.germ >= 1) { const gr = S.growth, stem = Math.max(0.01, p.biomass - p.leaf); p.baseH = gr.heightA * Math.pow(stem, gr.heightB); p.hLeft = 3.7 + p.baseH; p.hRate = p.hLeft / (24 * 8); p.ageH = 0; p.stageH = 0; p.height = 0.3; p.natH = 0.3; p.nodeProg = 0.5; tlEv(G, p, 'Sprouted', 'stage'); log(G, `${S.name} has sprouted${S.look && S.look.shoot ? ': a shoot is up' : ': the first seed leaves are breaking the soil'}.`, 'good'); }
   }
   const sprouting = p => p.germ != null && p.germ < 1;
   // finer stage for display: Seed, Sprouting, Seedling (cotyledons), Seedling, then the sim stages
@@ -222,7 +222,7 @@
     if (p.rest && !p.dormant && ++p.restH > 24 * 150) { p.rest = false; } // frost-free climates: no winter, so it rests a while then grows on
     if (!p.dormant && p.ageH > 24 * 30 && p.tEma < 7 && hours < 11.5) {
       p.dormant = true; p.dormH = 0; p.leafPre = p.leaf; p.leaf *= pe.kind === 'woody' ? (/thyme|sage|rosemary|lavender/.test(S.id) ? 0.6 : 0.05) : 0.03;
-      if (pe.kind === 'herb') { p.height *= 0.15; p.baseH = p.height; }
+      if (pe.kind === 'herb') { p.height *= 0.15; p.natH = p.height; p.baseH = p.height; }
       const lost = p.yieldMass > 1; p.yieldMass = 0; p.ripe = 0; p.stage = 'veg'; p.stageH = 0; p.rest = false;
       tlEv(G, p, 'Went dormant for winter', 'stage');
       log(G, `${S.name} is going dormant: ${pe.kind === 'herb' ? 'the top dies back and the roots rest underground' : 'leaves drop and the frame rests'}. It can take about −${pe.hard} °C like this and will regrow in spring.${lost ? ' Unpicked crop was lost.' : ''}`, 'info');
@@ -329,15 +329,19 @@
     if (p.stage === 'flower') coef = S.lifecycle === 'fruiting' ? 1 : 0.25;
     if (p.stage === 'bolt') coef = gr.stretch * 1.6;
     if (on && ppfd < env.ppfd[0]) coef *= 1 + 0.6 * (1 - ppfd / env.ppfd[0]); // shade avoidance
-    if (p.train.lst) coef *= 0.6;
-    if (p.train.scrog) coef *= 0.5;
+    // training spreads the plant sideways instead of up: track how tall it would have grown untrained (natH),
+    // so the canopy keeps the plant's real size as width
+    let tKeep = 1;
+    if (p.train.lst) tKeep *= 0.85;
+    if (p.train.scrog) tKeep *= 0.8;
     if (S.lifecycle === 'head') coef *= p.stage === 'bolt' ? 1 : 0.35;
     if (p.ph && p.ph.mut && p.ph.mut.length && window.PHENO) coef *= PHENO.mulOf(p, 'height');
     const gSize = window.PHENO && p.ph ? PHENO.hidden(p, S).size || 1 : 1;
     if (p.stage !== 'flower') coef *= gSize;
     if (p.stage === 'veg' && p.ph && p.ph.lean) coef *= p.ph.lean === 's' ? 1.2 : p.ph.lean === 'i' ? 0.84 : 1; // sativas shoot up, indicas stay squat
-    p.height += dBase * coef;
-    if (p.hLeft > 0) { const dh = Math.min(p.hLeft, p.hRate * fT * fH); p.height += dh; p.hLeft -= dh; } // a new sprout stretches up over its first week
+    if (p.natH == null) p.natH = p.height * (p.train.lst ? 1.5 : 1) * (p.train.scrog ? 1.4 : 1) / Math.pow(0.85, p.train.topped || 0);
+    p.height += dBase * coef * tKeep; p.natH += dBase * coef;
+    if (p.hLeft > 0) { const dh = Math.min(p.hLeft, p.hRate * fT * fH); p.height += dh; p.natH += dh; p.hLeft -= dh; } // a new sprout stretches up over its first week
     if (p.stage !== 'flower' || S.lifecycle === 'fruiting') {
       p.nodeProg += fT * fH * clamp(ppfd / env.ppfd[0], 0, 1) * (on ? 1 : 0) / gr.internodeHours * 1.4;
       p.nodes = Math.min(Math.round(gr.maxNodes * gSize), Math.floor(p.nodeProg));
@@ -567,12 +571,12 @@
     tlEv(G, p, T.label, 'act');
     const snip = cap(G).snips ? 0.75 : 1;
     if (act === 'top') { t.topped++; p.colas *= 2; p.recoverH = Math.round((S.lifecycle === 'auto' ? 120 : 72) * snip); p.height *= 0.85; p.nodeProg -= 1; }
-    if (act === 'lst') { t.lst = true; p.height *= 0.8; }
-    if (act === 'scrog') { t.scrog = true; p.height *= 0.85; }
+    if (act === 'lst') { t.lst = true; p.height *= 0.88; }
+    if (act === 'scrog') { t.scrog = true; p.height *= 0.9; }
     if (act === 'defoliate') { p.leaf *= 0.8; p.biomass -= p.leaf * 0.05; t.defolH = G.hour; p.recoverH = Math.max(p.recoverH, 24); }
     if (act === 'fim') { t.fim = true; p.colas = Math.min(16, p.colas * 3); p.recoverH = Math.round(48 * snip); p.height *= 0.92; }
     if (act === 'mainline') { t.mainline = true; t.topped = 3; p.colas = 8; p.recoverH = Math.round(168 * snip); p.height *= 0.6; p.leaf *= 0.75; p.biomass *= 0.85; }
-    if (act === 'supercrop') { t.supercrop = true; t.superH = G.hour; p.height *= 0.82; p.recoverH = Math.max(p.recoverH, Math.round(48 * snip)); p.health -= 2; }
+    if (act === 'supercrop') { t.supercrop = true; t.superH = G.hour; p.height *= 0.9; p.recoverH = Math.max(p.recoverH, Math.round(48 * snip)); p.health -= 2; }
     if (act === 'stake') { t.staked = true; }
     if (act === 'lollipop') { t.lollipop = true; p.biomass *= 0.95; p.leaf *= 0.92; p.recoverH = Math.max(p.recoverH, 24); }
     if (act === 'sucker') { t.suckerH = G.hour; p.leaf *= 0.95; }
