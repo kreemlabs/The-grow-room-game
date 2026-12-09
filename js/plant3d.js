@@ -149,7 +149,7 @@
     };
     g.filter = 'blur(' + (0.6 * sc).toFixed(1) + 'px)';
     if (lk.vein) vein(g, css(lk.vein, 0.95 * (lk.vk || 0.8)), css(lk.vein, 0.55 * (lk.vk || 0.8)), Math.max(2, Wd * 0.05), Math.max(1, Wd * 0.02)); // coloured veins (kratom's red, green and white vein)
-    else vein(g, css(shade(col, 0.26), 0.7), css(shade(col, 0.1), lk.prom ? 0.4 : 0.22), Math.max(1.6, Wd * 0.045), Math.max(0.7, Wd * 0.014));
+    else vein(g, css(shade(col, 0.18), 0.55), css(shade(col, 0.1), lk.prom ? 0.4 : 0.22), Math.max(1.6, Wd * 0.045), Math.max(0.7, Wd * 0.014));
     g.filter = 'none';
     g.strokeStyle = css(shade(col, 0.12), 0.18); g.lineWidth = 0.8;
     for (let i = 0; i < 70; i++) { const x = (hash(i, 21) - 0.5) * Wd * 1.6, y = -hash(i, 23) * L; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (hash(i, 25) - 0.5) * 16, y - 6 - hash(i, 27) * 10); g.stroke(); }
@@ -276,7 +276,7 @@
   function glintTex() {
     if (glintC) return glintC;
     const N = 32, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
-    const gr = x.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.55, 'rgba(240,244,236,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    const gr = x.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2); gr.addColorStop(0, 'rgba(255,255,252,1)'); gr.addColorStop(0.2, 'rgba(248,250,244,0.85)'); gr.addColorStop(0.45, 'rgba(236,240,230,0.5)'); gr.addColorStop(0.75, 'rgba(230,234,224,0.15)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = gr; x.fillRect(0, 0, N, N); glintC = new T.CanvasTexture(cv); return glintC;
   }
   Batches.prototype.dot = function (v, c) { (this.pts || (this.pts = [])).push(v.x, v.y, v.z); (this.pc || (this.pc = [])).push(c[0], c[1], c[2]); };
@@ -284,14 +284,14 @@
     const grp = new T.Group(); grp.userData.picks = [];
     if (this.pts && this.pts.length) { // trichome frost as tiny glints
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.pts, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.pc, 3));
-      const pm = new T.Points(g, new T.PointsMaterial({ size: 0.24, map: glintTex(), vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.95, depthWrite: false, alphaTest: 0.05 }));
+      const pm = new T.Points(g, new T.PointsMaterial({ size: 0.14, map: glintTex(), vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.88, depthWrite: false, alphaTest: 0.03 }));
       pm.userData.frost = true; grp.add(pm);
     }
     for (const [key, b] of this.m) {
       if (!b.items.length) continue;
       const geo = merge(b.items);
       const mesh = new T.Mesh(geo, b.mat); mesh.castShadow = true; mesh.receiveShadow = true;
-      if (key !== 'post' && key !== 'root') windify(b.mat, !!b.depth);
+      if (key !== 'post' && key !== 'root' && key !== 'net') windify(b.mat, !!b.depth);
       if (b.depth) mesh.customDepthMaterial = b.depth;
       if (/^fruit/.test(key)) mesh.userData.fruit = true;
       mesh.userData.items = b.items.filter(it => it.info).map(it => ({ t0: it.t0, t1: it.t1, info: it.info }));
@@ -465,8 +465,8 @@
     const N = LOWMEM ? 256 : 512, k = N / 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
     const bv = document.createElement('canvas'); bv.width = bv.height = N; const b = bv.getContext('2d');
     x.fillStyle = '#a6aa9e'; x.fillRect(0, 0, N, N); b.fillStyle = '#5a5a5a'; b.fillRect(0, 0, N, N);
-    for (let i = 0; i < 9000 * k * k; i++) {
-      const px = Math.random() * N, py = Math.random() * N, r = (0.35 + Math.random() * 0.75) * k, w = 200 + Math.random() * 55;
+    for (let i = 0; i < 15000 * k * k; i++) { // a dense coat of resin heads: fine sugar, not glitter
+      const px = Math.random() * N, py = Math.random() * N, r = (0.3 + Math.random() * 0.55) * k, w = 200 + Math.random() * 55;
       b.fillStyle = 'rgba(30,30,30,0.5)'; b.beginPath(); b.arc(px + r * 0.4, py + r * 0.5, r * 1.2, 0, TAU); b.fill();
       const bw = 215 + Math.random() * 40 | 0; b.fillStyle = `rgb(${bw},${bw},${bw})`; b.beginPath(); b.arc(px, py, r, 0, TAU); b.fill();
       x.fillStyle = `rgba(${w},${w},${w - 3},${0.7 + Math.random() * 0.3})`; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
@@ -701,7 +701,7 @@
     const leafMat = (k, frac, top) => {
       const fb = Math.round(clamp(frac, 0, 1) * 4) / 4;
       let c = colOver || (window.RENDER ? RENDER.leafColor(S, p, fb, top) : M.leafColor);
-      if (!colOver && M.flower === 'cola') { c = mix(c, [30, 72, 36], 0.32); if (k !== 'cotyl') c = leafTone(c); }
+      if (!colOver && M.flower === 'cola') { c = mix(c, [24, 50, 28], 0.58); c = mix(c, [58, 64, 54], 0.12); if (k !== 'cotyl') c = leafTone(c); } // real fan leaves are a deep, matte green
       const fr = !colOver && leafFrost > 0 && (top || frac > 0.7) ? Math.round(leafFrost * clamp((frac - 0.55) * 2.5, 0, 1) * 4) / 4 : 0;
       return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join(''), burn * (top ? 0.6 : 1), gloss, k === 'cotyl' ? null : LKT);
     };
@@ -1163,7 +1163,7 @@
       let mains = 1;
       if (m8) mains = 8;
       else { mains = Math.pow(2, Math.min(3, Tr.topped || 0)); if (Tr.fim) mains = Math.min(8, mains * 3); if (!palm) mains = Math.max(mains, Math.min(8, Math.round(p.colas || 1))); }
-      if (scrog) mains = Math.min(12, Math.max(mains * 2, 6));
+      if (scrog) mains = Math.min(18, Math.max(mains * 2, 10));
       // trained plants trade height for width: the canopy spreads to the size the plant would have reached untrained
       // (natH), held inside its own tent site so neighbours don't grow into each other
       const NH = Math.max(H, p.natH || H);
@@ -1176,7 +1176,8 @@
       const flowering = p.stage === 'flower' || p.stage === 'fruit';
       const brScale = (M.branchiness || 0.5) * (S.id === 'tomato_cherry' && Tr.suckerH > 0 && p.ageH - Tr.suckerH < 24 * 8 ? 0.2 : 1) * (M.tree ? 1.2 : 1);
       const fanSkip = (k) => (defolRecent && R(31, k) < 0.4) || (pruneL === 3 && R(32, k) < 0.5) || (pruneL === 2 && R(33, k) < 0.2);
-      const knot = (P, r) => { const m = new T.Matrix4().makeScale(r * 1.07, r * 0.62, r * 1.07); m.setPosition(P); B.add('stem', stemMat, null, HI ? hiSphere : lowSphere, m, [0.97, 0.98, 0.95]); };
+      const knot = (P, r, dir, el) => { // a node is only a slight, smooth swelling along the stem, never a ring
+        const q = new T.Quaternion().setFromUnitVectors(UP, (dir || UP).clone().normalize()), m = new T.Matrix4().compose(P, q, V(r * 1.04, r * (el || 2.4), r * 1.04)); B.add('stem', stemMat, null, HI ? hiSphere : lowSphere, m, [0.98, 0.99, 0.96]); };
 
       function axis(curve, n, r0, r1, sizeMul, isMain, depth, az0, cut) {
         stemTube(curve, r0, r1, 12, isMain ? 10 : 7, depth === 0 && isMain && p.ageH > 24 * 40 ? [1.06, 0.95, 0.78] : [1, 1, 1]);
@@ -1184,7 +1185,7 @@
           const u = Math.min(0.97, Math.max(0.02, Math.pow((i + 1) / (n + 0.7), (isMain ? 0.9 : 1) / Math.sqrt(FM.inter)) + (R(300, depth * 131 + i) - 0.5) * 0.05 * FM.inter));
           const P = curve.getPointAt(u), tan = curve.getTangentAt(u), fy = clamp(P.y / H, 0, 1), rHere = lerp(r0, r1, u);
           if (isMain && fy < bareBelow) continue; // lollipopped / stripped: bare lower stems
-          if (isMain) knot(P, rHere);
+          if (isMain) knot(P, rHere, tan);
           // opposite pairs rotate roughly a quarter turn per node, but never exactly: the stem twists, each pair is
           // a little off true opposite, and cannabis drifts to alternate (spiral) nodes higher up, as real plants do
           const jz = (R(303, depth * 131 + i) - 0.5) * 0.7 + i * (FM.twist || 0) * 0.3, alt = palm && opp && (isMain ? fy > 0.45 : i > 1) && R(304, depth * 17 + i) < 0.75;
@@ -1235,7 +1236,7 @@
         // the growing tip: a tight crown of young leaves, or a healed cut where it was topped
         const tip = curve.getPoint(1), tt = curve.getTangent(1);
         if (cut) {
-          knot(tip, r1 * 1.25);
+          knot(tip, r1 * 1.1, tt, 0.9);
           const stub = tip.clone().addScaledVector(tt, r1 * 1.6);
           B.add('stem', stemMat, null, tube([tip, stub], r1 * 0.85, r1 * 0.7, 7), ID, [0.82, 0.72, 0.52]);
           const cap = new T.Matrix4().makeScale(r1 * 0.72, r1 * 0.25, r1 * 0.72); cap.setPosition(stub); B.add('stem', stemMat, null, lowSphere, cap, [0.7, 0.58, 0.4]);
@@ -1256,25 +1257,34 @@
       const az0 = R(1, 1) * TAU;
       if (single) {
         let tc = trunk;
-        if (Tr.supercrop) { const k0 = trunk.getPoint(0.62), kd = V(Math.cos(az0), 0, Math.sin(az0)), k1 = k0.clone().addScaledVector(kd, H * 0.14).add(V(0, H * 0.02, 0)); tc = new T.CatmullRomCurve3([trunk.getPoint(0), trunk.getPoint(0.35), k0, k1, k1.clone().add(V(0, H * 0.24, 0)).addScaledVector(kd, H * 0.03)]); knot(k0, stemR * 0.7); }
+        if (Tr.supercrop) { const k0 = trunk.getPoint(0.62), kd = V(Math.cos(az0), 0, Math.sin(az0)), k1 = k0.clone().addScaledVector(kd, H * 0.14).add(V(0, H * 0.02, 0)); tc = new T.CatmullRomCurve3([trunk.getPoint(0), trunk.getPoint(0.35), k0, k1, k1.clone().add(V(0, H * 0.24, 0)).addScaledVector(kd, H * 0.03)]); knot(k0, stemR * 0.6, kd, 1.8); }
         axis(tc, nodes, stemR, stemR * 0.2, 1, true, 0, az0); tips.push({ c: tc, main: true, frac: 0, trunk: true });
       }
       else {
         axis(trunk, Math.max(1, Math.round(nodes * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true);
         const sp = trunk.getPoint(1).addScaledVector(trunk.getTangent(1), -stemR * 0.6), mn = Math.max(2, Math.round(nodes * (1 - splitH / H) * 0.8));
-        knot(sp, stemR * 0.95);
+        knot(sp, stemR * 0.82, UP, 2);
         // training layouts vary from plant to plant: a star, a flat fan along one line, or a spiral
         const lay = Math.floor(R(220, 1) * 3);
+        if (scrog) { // the trellis screen the tops are woven through: white mesh squares at canopy height
+          const netM = solid('scrognet', () => new T.MeshStandardMaterial({ color: 0xcfd2c8, roughness: 0.8 })), half = width * 0.56, cell = 6, y = H * 0.7;
+          for (let a = -half; a <= half + 0.01; a += cell) {
+            B.add('net', netM, null, tube([V(a, y, -half), V(a, y, 0), V(a, y, half)], 0.05, 0.05, 3), ID, [1, 1, 1]);
+            B.add('net', netM, null, tube([V(-half, y, a), V(0, y, a), V(half, y, a)], 0.05, 0.05, 3), ID, [1, 1, 1]);
+          }
+        }
         for (let m = 0; m < mains; m++) {
           let az = m / mains * TAU + R(7, m) * 0.4 + az0, rr = width * 0.5 * (0.75 + R(8, m) * 0.25);
           if ((lst || scrog) && lay === 1) { az = az0 + (m % 2) * Math.PI + (R(7, m) - 0.5) * 0.7; rr = width * 0.5 * (0.35 + 0.65 * (Math.floor(m / 2) + 1) / Math.ceil(mains / 2)); }
           if ((lst || scrog) && lay === 2) { az = az0 + m * 2.39996; rr = width * 0.5 * (0.4 + 0.6 * Math.sqrt((m + 1) / mains)); }
           if (scrog) { az = az0 + m * 2.39996 + (R(7, m) - 0.5) * 0.25; rr = width * 0.5 * (0.22 + 0.78 * Math.sqrt((m + 0.5) / mains)); } // woven through the net: tops spread evenly over the whole screen
           if (!lst && !scrog && !m8) az += PH.br;
-          const ty = H * (scrog || lst || m8 ? 0.95 + (R(17, m) - 0.5) * 0.06 * (2 - Math.min(1.5, CARE.light)) : 0.88 + R(18, m) * 0.12 * FM.brLen);
+          const ty = H * (scrog ? 0.86 + (R(17, m) - 0.5) * 0.04 : lst || m8 ? 0.95 + (R(17, m) - 0.5) * 0.06 * (2 - Math.min(1.5, CARE.light)) : 0.88 + R(18, m) * 0.12 * FM.brLen);
           rr *= 1 + FM.asym * 0.6 * Math.cos(az - FM.asymAz);
           const tip = V(Math.cos(az) * rr, ty, Math.sin(az) * rr), oo = V(Math.cos(az), 0, Math.sin(az));
-          const c = lst || scrog ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.9).add(V(0, 1.5, 0)), V(tip.x, sp.y + (ty - sp.y) * 0.2, tip.z), tip)
+          const netY = H * 0.7;
+          const c = scrog ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.55).add(V(0, (netY - sp.y) * 0.55, 0)), V(tip.x * 0.96, netY * 0.97, tip.z * 0.96), tip) // runs out under the screen, then turns straight up through it
+            : lst ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.9).add(V(0, 1.5, 0)), V(tip.x, sp.y + (ty - sp.y) * 0.2, tip.z), tip)
             : m8 ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.7).add(V(0, 1, 0)), V(tip.x, sp.y + (ty - sp.y) * 0.3, tip.z), tip)
               : bez(sp, sp.clone().addScaledVector(oo, rr * 0.35).add(V(0, (ty - sp.y) * 0.3, 0)), V(tip.x, ty - (ty - sp.y) * 0.45, tip.z), tip);
           let cc = c;
@@ -1282,7 +1292,7 @@
             const k0 = c.getPoint(0.55), kd = V(Math.cos(az), 0, Math.sin(az));
             const k1 = k0.clone().addScaledVector(kd, H * 0.12).add(V(0, H * 0.02, 0));
             cc = new T.CatmullRomCurve3([c.getPoint(0), c.getPoint(0.3), k0, k1, k1.clone().add(V(0, H * 0.18, 0)).addScaledVector(kd, H * 0.03)]);
-            knot(k0, stemR * 0.62);
+            knot(k0, stemR * 0.5, c.getTangent(0.55), 1.8);
           }
           axis(cc, mn, stemR * 0.6, stemR * 0.16, 0.92, true, 1, az + Math.PI / 2);
           tips.push({ c: cc, main: true, frac: 0 });
@@ -1370,7 +1380,7 @@
         const tip = tp.c.getPoint(1), low = clamp(tip.y / H, 0, 1);
         const larf = tp.main || hop ? 0 : clamp((0.62 - low) * 1.8, 0, 1) * (tr.lollipop ? 0.25 : 1) * (CARE.light < 0.85 ? 1.3 : 0.85);
         const dens = clamp(dens0 * (1 - larf * 0.5), 0.25, 1.2);
-        const len = clamp(Math.pow(share / tips.length, 0.42) * 7.5 * w * (tp.main ? (mainsN >= 6 ? 1.2 : 1.5) : 1) * (p.stage === 'stretch' ? 0.4 : 1), 1.5, H * (mainsN >= 6 ? 0.34 : 0.45)) * (hop ? 0.5 : BF.len * (1 + fox * 0.12));
+        const len = clamp(Math.pow(share / tips.length, 0.42) * 7.5 * w * (tp.main ? (mainsN >= 6 ? 1.0 : 1.5) : 1) * (p.stage === 'stretch' ? 0.4 : 1), 1.5, H * (mainsN >= 6 ? 0.26 : 0.45)) * (hop ? 0.5 : BF.len * (1 + fox * 0.12));
         const wid = clamp(len * 0.5, 1.8, 11) * (tp.main && !hop ? 1.1 : 1) * (hop ? 1.2 : BF.wid * (0.72 + 0.28 * dens) * (1 - larf * 0.25));
         const cal = clamp(wid * 0.085, 0.24, 0.5) * BF.calyx * (0.92 + 0.3 * clamp(rip - 0.55, 0, 0.6) * BF.swell);
         const gap = hop ? 2 : BF.gap * (1.25 - dens * 0.3) * (1 + larf * 0.6);
@@ -1442,9 +1452,9 @@
         if (last) { const main = nugs.filter(n => !n.site && !n.sat), sp = [cl.tp.c.getPointAt(clamp(1 - cl.len / Math.max(1, cl.tp.c.getLength()), 0, 0.9)), ...main.map(n => n.c)]; B.add('stem', stemMat, null, tube(sp, Math.max(0.12, cal * 0.55), Math.max(0.06, cal * 0.25), 5), ID, [0.95, 1, 0.92]); }
         nugs.forEach((ng, k) => {
           const dir = ng.d;
-          const ck = (hop ? 0.8 : 0.78 - airy * 0.42) * (0.94 + R(131, j * 19 + k) * 0.12);
+          const ck = (hop ? 0.8 : 0.66 - airy * 0.36) * (0.94 + R(131, j * 19 + k) * 0.12); // kept inside the calyx shell
           const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * ck, ng.r * ng.e * ck, ng.r * ck * (0.9 + R(132, j + k) * 0.2)));
-          B.add('core', coreMat, null, hop ? sphere : coreG[(j + k) % 3], core, [0.44 + R(133, k) * 0.06, 0.47, 0.42]);
+          B.add(hop ? 'core' : 'calyx', hop ? coreMat : calMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : [0.66 + R(133, k) * 0.06, 0.68, 0.62]); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
           const prev = ng.pv, next = ng.nx;
           const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / (2.0 * cal * cal) * (1 - airy * 0.35))), ph = R(91, j * 17 + k) * TAU;
           for (let q = 0; q < nCl; q++) {
@@ -1490,8 +1500,8 @@
                   B.add('pist', pistMat, null, tube(pts, 0.048, 0.016, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // vertex colours are linear
                 }
               }
-              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 7 : HI ? 4.5 : 1.4) * frostK * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
-                const fz = C.clone().addScaledVector(bd, r * (R(94, id * 9 + fq) * 1.4 - 0.2)).addScaledVector(out, r * 0.55).addScaledVector(tng, (R(54, id * 9 + fq) - 0.5) * r);
+              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 11 : HI ? 6 : 1.8) * frostK * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
+                const fz = C.clone().addScaledVector(bd, r * (R(94, id * 9 + fq) * 1.4 - 0.2)).addScaledVector(out, r * (0.45 + R(57, id * 9 + fq) * 0.2)).addScaledVector(tng, (R(54, id * 9 + fq) - 0.5) * r);
                 B.dot(fz, mix([1, 1, 1], [1, 0.78, 0.45], clamp((rip - 0.85) * 2, 0, 0.6) * R(59, id * 9 + fq)));
               }
             }
