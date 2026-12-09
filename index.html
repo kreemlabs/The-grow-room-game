@@ -1583,6 +1583,45 @@ body.photo-on .bar,body.photo-on #slots,body.photo-on .slotbtn,body.photo-on .la
 #photo .pprev img{max-width:100%;max-height:62vh;display:block}
 #photo .pprev div{display:flex;gap:8px}#photo .pprev button,#photo .pprev a{flex:1;text-align:center;font:600 13px 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:10px;border:1px solid #3ff3ff;color:#eaffff;background:rgba(63,243,255,.1);text-decoration:none;cursor:pointer}
 #scene.f-warm{filter:sepia(.25) saturate(1.25) contrast(1.05)}#scene.f-cool{filter:hue-rotate(-12deg) saturate(1.1) brightness(1.04)}#scene.f-noir{filter:grayscale(1) contrast(1.25)}#scene.f-vivid{filter:saturate(1.6) contrast(1.1)}
+/* v0.58 story UI: decision cards, auto play, chapter pips, story sheet */
+#cine .cbtns{position:absolute;right:16px;top:calc(13vh + 12px);z-index:4;display:flex;gap:6px}
+#cine .cbtns .cskip{position:static}
+#cine .cauto{font:600 12px 'Chakra Petch',sans-serif!important;letter-spacing:.14em;text-transform:uppercase;color:#7fa3b3;background:rgba(0,10,15,.6);border:1px solid rgba(63,243,255,.3);padding:7px 12px;cursor:pointer;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+#cine.auto .cauto{color:#03080a;background:#38ffb0;border-color:#38ffb0}
+#cine .cch{flex-direction:column;gap:8px}
+#cine .cdk{font:10px 'Share Tech Mono',monospace!important;letter-spacing:.3em;color:var(--ck);opacity:.85}
+#cine .cch button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;width:100%;padding:11px 16px;text-transform:none;letter-spacing:.04em;border:1px solid color-mix(in srgb,var(--ck) 60%,transparent)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--ck) 16%,rgba(0,10,15,.9)),rgba(0,10,15,.7))!important;animation:chIn2 .45s var(--d,0ms) cubic-bezier(.2,.8,.2,1) both}
+#cine .cch button b{font:700 16px 'Chakra Petch',sans-serif!important;letter-spacing:.06em;text-transform:uppercase;color:#eaffff}
+#cine .cch button small{font:12px 'Share Tech Mono',monospace!important;color:#9fd8e6;letter-spacing:.04em}
+#cine .cch button:active{transform:scale(.98)}
+@keyframes chIn2{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+#cine.choosing .cart .cl{filter:brightness(.7)}
+.ccard .ccp{display:flex;gap:6px;justify-content:center;margin-top:18px}
+.ccard .ccp i{width:22px;height:3px;background:rgba(63,243,255,.18)}.ccard .ccp i.d{background:rgba(56,255,176,.6)}.ccard .ccp i.on{background:#3ff3ff;box-shadow:0 0 8px #3ff3ff}
+.ccard .cch2{margin-top:16px;font:600 15px 'Chakra Petch',sans-serif!important;letter-spacing:.1em;color:#38ffb0;text-transform:uppercase}
+.ccard .cch2 small{display:block;font:10px 'Share Tech Mono',monospace!important;letter-spacing:.3em;color:#7fa3b3;margin-bottom:4px}
+.ccard .ccr{margin:14px auto 0;max-width:min(420px,86vw);font:13px 'Share Tech Mono',monospace!important;color:#9fb8c4;letter-spacing:.06em}
+@media(max-width:600px),(orientation:portrait){#cine .cbar{height:8vh}#cine .csub{bottom:calc(8vh + 12px)}#cine .cbtns,#cine .cshow{top:calc(8vh + 10px)}#cine .ctap{bottom:calc(4vh - 6px)}#cine .ctx{padding:9px 12px 10px}#cine .cline{font-size:17px!important;line-height:1.32}#cine .csub{gap:10px}#cine .cpt{width:58px;height:58px}}
+.obj .fvx{text-decoration:none;font:600 11px 'Chakra Petch',sans-serif!important;letter-spacing:.06em;color:var(--ck,#ff8a3d);white-space:nowrap;padding-left:8px;border-left:1px solid rgba(255,255,255,.2);overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.sgtrack{display:flex;gap:4px;margin:10px 0 8px}
+.sgtrack span{flex:1;text-align:center}.sgtrack i{display:block;height:4px;background:rgba(63,243,255,.15);margin-bottom:4px}
+.sgtrack span.d i{background:#38ffb0}.sgtrack span.on i{background:#3ff3ff;box-shadow:0 0 8px #3ff3ff}
+.sgtrack small{font:9.5px 'Share Tech Mono',monospace!important;color:#7fa3b3;letter-spacing:.06em}.sgtrack span.on small{color:#3ff3ff}
+.fvbox{display:flex;gap:10px;margin:10px 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ck,#3ff3ff) 50%,transparent);background:color-mix(in srgb,var(--ck,#3ff3ff) 7%,transparent);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.fvbox .vpt{flex:0 0 52px;height:52px}.fvbox>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fvbox small{font:10px 'Share Tech Mono',monospace!important;letter-spacing:.12em;color:var(--ck,#7fa3b3)}
+.fvbox b{font:700 15px 'Chakra Petch',sans-serif!important;letter-spacing:.05em;text-transform:uppercase}
+.fvbox span{font-size:13px;color:#cde}.fvbox em{font-style:normal;font-size:12px;color:#7fa3b3}.fvbox .row{display:flex;gap:6px;margin-top:6px}
+.fvbox.idle{display:block}.fvbox.idle span{display:block;margin-top:4px}
+.sghome{display:flex;flex-direction:column;gap:0;margin:6px 0 10px;border-left:2px solid rgba(63,243,255,.15);padding-left:12px}
+.sghome span{position:relative;padding:4px 0;opacity:.45}.sghome span::before{content:'';position:absolute;left:-18px;top:9px;width:9px;height:9px;transform:rotate(45deg);background:#0a1418;border:1px solid #7fa3b3}
+.sghome span.d{opacity:.75}.sghome span.d::before{background:#38ffb0;border-color:#38ffb0}
+.sghome span.on{opacity:1}.sghome span.on::before{background:#3ff3ff;border-color:#3ff3ff;box-shadow:0 0 8px #3ff3ff}
+.sghome b{display:block;font:700 13px 'Chakra Petch',sans-serif!important;letter-spacing:.06em;text-transform:uppercase}.sghome small{font-size:12px;color:#7fa3b3}
+.sgch{display:flex;flex-direction:column;gap:4px;margin:6px 0 10px}.sgch span{font-size:13px;color:#cde}
+.sgend{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 12px}
+.sgend span{padding:8px;text-align:center;font:600 12px 'Chakra Petch',sans-serif!important;letter-spacing:.08em;text-transform:uppercase;border:1px dashed rgba(127,163,179,.35);color:#48636f}
+.sgend span.on{border:1px solid #ffc23d;color:#ffc23d;background:rgba(255,194,61,.06)}
 </style>
 </head>
 <body>
@@ -1656,6 +1695,7 @@ body.photo-on .bar,body.photo-on #slots,body.photo-on .slotbtn,body.photo-on .la
 <script src="js/comic.js"></script>
 <script src="js/cine.js"></script>
 <script src="js/street.js"></script>
+<script src="js/saga.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

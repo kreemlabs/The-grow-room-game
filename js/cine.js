@@ -30,11 +30,12 @@
   function root() {
     if (el) return el;
     el = document.createElement('div'); el.id = 'cine'; el.hidden = true;
-    el.innerHTML = `<div class="cart"></div><div class="cbar top"></div><div class="cbar bot"></div><div class="cfx"></div><div class="cshow" hidden></div><div class="csub"><div class="cpt"></div><div class="ctx"><div class="cpips"></div><b class="cwho"></b><p class="cline"></p><div class="cch"></div></div></div><button class="cskip">Skip ▸▸</button><div class="ctap">tap to continue</div>`;
+    el.innerHTML = `<div class="cart"></div><div class="cbar top"></div><div class="cbar bot"></div><div class="cfx"></div><div class="cshow" hidden></div><div class="csub"><div class="cpt"></div><div class="ctx"><div class="cpips"></div><b class="cwho"></b><p class="cline"></p><div class="cch"></div></div></div><div class="cbtns"><button class="cauto" title="Play lines by themselves">Auto</button><button class="cskip">Skip ▸▸</button></div><div class="ctap">tap to continue</div>`;
     document.body.appendChild(el);
     el.addEventListener('click', e => {
-      if (e.target.closest('.cskip')) { end(true); return; }
-      const ch = e.target.closest('[data-cc]'); if (ch) { const v = ch.dataset.cc; st.choice = v; next(); return; }
+      if (e.target.closest('.cskip')) { skip(); return; }
+      if (e.target.closest('.cauto')) { auto = !auto; try { localStorage.setItem('growroom.cauto', auto ? '1' : ''); } catch (x) { } el.classList.toggle('auto', auto); if (auto && st && !st.typing) arm(); return; }
+      const ch = e.target.closest('[data-cc]'); if (ch) { pick(ch.dataset.cc); return; }
       if (st && st.beats[st.i] && st.beats[st.i].choice) return;
       if (st && st.typing) { st.typing = false; return; }
       next();
@@ -43,7 +44,7 @@
   }
   function type(p, txt) {
     st.typing = true; el.classList.add('talk'); let n = 0; p.textContent = ''; const tok = st.tok = (st.tok || 0) + 1, me = st;
-    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { p.textContent = txt; el.classList.remove('talk'); return; } n += 2; p.textContent = txt.slice(0, n); if (n < txt.length) setTimeout(tick, 22); else { st.typing = false; setTimeout(() => { if (st === me && !st.typing) el.classList.remove('talk'); }, 260); } };
+    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { p.textContent = txt; el.classList.remove('talk'); arm(); return; } n += 2; p.textContent = txt.slice(0, n); if (n < txt.length) setTimeout(tick, 22); else { st.typing = false; arm(); setTimeout(() => { if (st === me && !st.typing) el.classList.remove('talk'); }, 260); } };
     tick();
   }
   // illustrated scene behind the subtitles: crossfades when the set changes; when only the people change,
@@ -107,7 +108,8 @@
     if (b.show) { sh.hidden = false; sh.style.setProperty('--sk', (CAST[b.show.who] || c).col); sh.classList.toggle('noimg', !b.show.img); sh.classList.toggle('vs', !!b.show.vs); sh.classList.remove('in'); sh.innerHTML = showCard(b.show); requestAnimationFrame(() => sh.classList.add('in')); }
     else if (!b.keepShow) { sh.hidden = true; sh.innerHTML = ''; sh.classList.remove('in'); }
     const fx = el.querySelector('.cfx'); fx.className = 'cfx ' + (b.fx || st.opts.fx || '');
-    el.querySelector('.cch').innerHTML = b.choice ? b.choice.map(([l, v]) => `<button data-cc="${esc(v)}">${esc(l)}</button>`).join('') : '';
+    el.querySelector('.cch').innerHTML = b.choice ? `<small class="cdk">DECISION</small>` + b.choice.map(([l, v, h], j) => `<button data-cc="${esc(v)}" style="--d:${j * 90}ms"><b>${esc(l)}</b>${h ? `<small>${esc(h)}</small>` : ''}</button>`).join('') : '';
+    el.classList.toggle('choosing', !!b.choice);
     el.querySelector('.ctap').hidden = !!b.choice;
     type(el.querySelector('.cline'), b.line || '');
     if (window.SFX) try { SFX.play('tick'); } catch (e) { }
@@ -117,16 +119,22 @@
     const one = (q, cls) => `<div class="shc ${cls || ''}" style="--sk:${(CAST[q.who] || CAST.sys).col}">${q.img ? `<div class="shimg"><img src="${q.img}" alt=""><i class="shscan"></i><i class="shbase"></i></div>` : ''}<div class="shtx"><small>${esc(q.kicker || '')}</small><b>${esc(q.title || '')}</b>${(q.rows || []).map(row).join('')}</div></div>`;
     return o.vs ? `<div class="shvs">${one(o, 'a')}<em class="vsx">VS</em>${one(o.vs, 'b')}</div>` : one(o);
   }
-  function next() { if (!st) return; st.i++; if (st.i >= st.beats.length) end(false); else show(); }
+  // auto mode: once a line has finished typing, move on after a pause that scales with its length
+  let auto = false; try { auto = localStorage.getItem('growroom.cauto') === '1'; } catch (x) { }
+  function arm() { if (!st) return; clearTimeout(st.at); const b = st.beats[st.i]; if (!auto || !b || b.choice) return; const me = st, i = st.i; st.at = setTimeout(() => { if (st === me && st.i === i && !st.typing) next(); }, 1300 + (b.line || '').length * 32 + (b.show ? 1500 : 0)); }
+  function pick(v) { const b = st.beats[st.i]; st.choice = v; st.choices[b.key || 'choice'] = v; if (b.branch && b.branch[v]) st.beats.splice(st.i + 1, 0, ...b.branch[v]); if (window.SFX) try { SFX.play('buy'); } catch (e) { } next(); }
+  // skip jumps to the next decision, so a choice is never skipped by accident
+  function skip() { if (!st) return; const j = st.beats.findIndex((b, k) => k > st.i && b.choice); if (j < 0) { end(true); return; } let sc; for (let k = st.i + 1; k <= j; k++) if (st.beats[k].scene !== undefined) sc = st.beats[k].scene; for (let k = j; k >= 0 && sc === undefined; k--) if (st.beats[k].scene !== undefined) sc = st.beats[k].scene; st.i = j; if (sc !== undefined && !st.beats[j].scene) st.beats[j] = Object.assign({}, st.beats[j], { scene: sc }); st.typing = false; show(); }
+  function next() { if (!st) return; clearTimeout(st.at); st.i++; if (st.i >= st.beats.length) end(false); else show(); }
   function end(skipped) {
-    if (!st) return; const s = st; st = null; el.classList.remove('on');
+    if (!st) return; const s = st; clearTimeout(s.at); st = null; el.classList.remove('on', 'choosing');
     setTimeout(() => { if (!st) el.hidden = true; }, 450);
     document.body.classList.remove('cine-on');
     if (s.opts.cam) s.opts.cam(null);
-    if (s.opts.onEnd) s.opts.onEnd({ skipped, choice: s.choice });
+    if (s.opts.onEnd) s.opts.onEnd({ skipped, choice: s.choice, choices: s.choices });
   }
   function play(beats, opts) {
-    root(); st = { beats, opts: opts || {}, i: 0, typing: false, choice: null, scene: null, sKey: '' }; el.querySelector('.cart').innerHTML = '';
+    root(); st = { beats: beats.slice(), opts: opts || {}, i: 0, typing: false, choice: null, choices: {}, scene: null, sKey: '' }; el.querySelector('.cart').innerHTML = ''; el.classList.toggle('auto', auto);
     el.hidden = false; document.body.classList.add('cine-on'); requestAnimationFrame(() => el.classList.add('on'));
     show();
   }
@@ -140,12 +148,12 @@
     draw(); cl.hidden = false; requestAnimationFrame(() => cl.classList.add('on')); cl.onclick = adv; clearTimeout(clT); clT = setTimeout(adv, 6500);
     if (window.SFX) try { SFX.play('open'); } catch (e) { }
   }
-  function card(kicker, title, sub, onEnd) {
-    const c = document.createElement('div'); c.className = 'ccard';
-    c.innerHTML = `<div class="cck">${esc(kicker)}</div><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}<i class="ccl"></i>`;
+  function card(kicker, title, sub, onEnd, x) { // x: { n, i } chapter pips, place: where you live now, recap: last choice
+    const c = document.createElement('div'); c.className = 'ccard'; x = x || {};
+    c.innerHTML = `<div class="cck">${esc(kicker)}</div><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}<i class="ccl"></i>${x.n ? `<div class="ccp">${Array.from({ length: x.n }, (_, j) => `<i class="${j < x.i ? 'd' : j === x.i ? 'on' : ''}"></i>`).join('')}</div>` : ''}${x.place ? `<div class="cch2"><small>HOME</small>${esc(x.place)}</div>` : ''}${x.recap ? `<div class="ccr">${esc(x.recap)}</div>` : ''}`;
     document.body.appendChild(c); requestAnimationFrame(() => c.classList.add('on'));
     let done = false; const fin = () => { if (done) return; done = true; c.classList.remove('on'); setTimeout(() => c.remove(), 500); if (onEnd) onEnd(); };
-    c.addEventListener('click', fin); setTimeout(fin, 3200);
+    c.addEventListener('click', fin); setTimeout(fin, x.recap || x.place ? 4200 : 3200);
   }
   window.CINE = { CAST, portrait, play, call, card, busy: () => !!st };
 })();

@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.57';
+  const APP_VERSION = 'v0.58';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -461,7 +461,7 @@
   }
   function live() {
     inspLive();
-    storyTick(); campTick(); objLine(); meetTick(); consultTick(); streetTick(); reqTick(); evTick();
+    storyTick(); campTick(); objLine(); meetTick(); consultTick(); streetTick(); reqTick(); evTick(); favTick();
     hud();
     if (tab === 'plant' && plantingSlot == null && sel()) { const sp = $('#stagepill'), p = sel(); if (sp) { if (sp.dataset.info !== 'stage:' + p.stage || (ptab === 'train' && +sp.dataset.nodes !== p.nodes)) { view(); return; } sp.textContent = `${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}`; } }
     if (tab === 'plant' && plantingSlot == null && sel()) { const qb = $('#qbar'); if (qb) { const h = qbarHTML(sel()); if (qb._h !== h) { qb.innerHTML = h; qb._h = h; } } }
@@ -1777,52 +1777,6 @@
     { scene: { bg: 'tent', chars: [['mara', 290, 'smile', { s: .85 }]] }, who: 'mara', line: 'Grow one basil plant with me. Get it right and I\'ll vouch for you.' },
     { scene: { bg: 'tent', chars: [['you', 105, 'smile', { s: .72 }], ['mara', 290, 'smile', { s: .85 }]] }, who: 'mara', line: 'I\'ll be right here. Follow my notes at the bottom of the screen.' },
   ];
-  const ACTS = [
-    { kick: 'ACT II', title: 'Going solo', sub: 'One tent. $500. No safety net.',
-      intro: [
-        { scene: { bg: 'city', fx: 'rain', seed: 5 }, line: 'Three weeks later.', fx: 'rain', cam: { tent: true, zoom: 1.15, x: 2, y: 1 } },
-        { scene: { bg: 'screen', head: 'SYSTEM', lines: ['OWNERSHIP TRANSFER COMPLETE', 'New owner: VERDANT CORP', 'All Halcyon staff report to HR'], fx: 'glitch' }, who: 'sys', line: 'OWNERSHIP TRANSFER COMPLETE. NEW OWNER: VERDANT CORP.', fx: 'glitch' },
-        { scene: { bg: 'office', chars: [['verdant', 200, 'smirk', { s: .95 }]] }, who: 'verdant', line: 'Halcyon belongs to Verdant now. Thank you for your service.' },
-        { scene: { bg: 'city', chars: [['mara', 210, 'sad', { s: .9 }]], fx: 'rain', seed: 9 }, who: 'mara', line: 'They bought the lab. Every room, every strain. I\'m out.', cam: { focus: 0, zoom: 1.12, x: -2, y: 0 } },
-        { scene: { bg: 'door', seed: 2, chars: [['you', 290, 'surprised', { s: .7 }]] }, line: 'Next morning, someone is at your door.' },
-        { scene: { bg: 'door', seed: 2, chars: [['you', 300, 'neutral', { s: .66 }], ['mara', 140, 'smile', { s: .9 }]] }, who: 'mara', line: 'Don\'t look so worried. I brought you something.' },
-        { scene: { bg: 'hangout', chars: [['mara', 300, 'smile', { s: .85 }]] }, who: 'mara', line: 'But I kept one thing for you. A 4×4 tent, four lights, $500.' },
-        { scene: { bg: 'hangout', chars: [['you', 110, 'serious', { s: .75 }], ['mara', 300, 'serious', { s: .85 }]] }, who: 'mara', line: 'Grow anything. Sell it well. Build something they can\'t buy.' },
-      ],
-      obj: [['Plant your first crop', () => MAIN.plants.length > 0 || hvs().length > 0], ['Bring in a harvest', () => hvs().length >= 1], ['Deliver a buyer order', () => (MAIN.ordDone || 0) >= 1]],
-      outro: ['ines', ['Ines Halloran, produce broker. I heard about your first delivery.', 'Reliable growers are rare. I can send better buyers your way.', 'Build a name. The big ones will come to you.']] },
-    { kick: 'ACT III', title: 'Reputation', sub: 'Every delivery is a promise.',
-      intro: [
-        { scene: { bg: 'cafe', chars: [['dex', 270, 'smirk', { s: .95 }]], fx: 'glitch' }, who: 'dex', line: 'So you\'re the one taking my café orders.', fx: 'glitch', cam: { focus: 1, zoom: 1.14, x: 2, y: -1 } },
-        { scene: { bg: 'cafe', chars: [['dex', 230, 'angry', { s: .98 }]] }, who: 'dex', line: 'Enjoy it while it lasts. Buyers forget fast.' },
-        { scene: { bg: 'cafe', chars: [['dex', 310, 'smirk', { s: .7 }], ['ines', 130, 'smile', { s: .92 }]] }, who: 'ines', line: 'Ignore Dex. Hit your deadlines and the buyers stay with you.' },
-        { scene: { bg: 'room', chars: [['mara', 220, 'serious', { s: .9 }]], seed: 3 }, who: 'mara', line: 'One more thing. Blight is moving through the city gardens.', cam: { tent: true, zoom: 1.08, x: 0, y: 2 } },
-        { scene: { bg: 'room', chars: [['mara', 220, 'neutral', { s: .9 }]], seed: 3 }, who: 'mara', line: 'Try the garden, but keep it clean. Clones from the nursery help.' },
-      ],
-      obj: [['Reach Known reputation (30)', () => (MAIN.rep || 0) >= 30], ['Harvest from the garden', () => hvs().some(h => h.w === 'g')], ['Deliver 3 orders in a row on time', () => !!(MAIN.badges || {}).streak3], ['Earn $5,000 in sales', () => (MAIN.earned || 0) >= 5000]],
-      outro: ['ines', ['Your name keeps coming up. A hotel chain asked about you.', 'They want a steady supplier. Top grades only.', 'I\'ll set up a meeting. Don\'t make me look bad.']] },
-    { kick: 'ACT IV', title: 'Expansion', sub: 'The big buyers are watching.',
-      intro: [
-        { scene: { bg: 'lobby', chars: [['ines', 200, 'smile', { s: .95 }]] }, who: 'ines', line: 'The hotel group wants grade A and up, every week.', cam: { focus: 0, zoom: 1.12, x: -2, y: -2 } },
-        { scene: { bg: 'lobby', chars: [['ines', 200, 'serious', { s: .95 }]] }, who: 'ines', line: 'Reach Trusted and ten deliveries, and the contract is yours.' },
-        { scene: { bg: 'cafe', chars: [['dex', 220, 'smirk', { s: .95 }]], fx: 'glitch', seed: 4 }, who: 'dex', line: 'A hotel contract? You\'ll need more than luck.', fx: 'glitch' },
-        { scene: { bg: 'tent', chars: [['mara', 280, 'serious', { s: .88 }]], seed: 8 }, who: 'mara', line: 'Push for quality. One A+ harvest will get you noticed.' },
-      ],
-      obj: [['Harvest an A+ crop', () => hvs().some(h => h.grade === 'A+')], ['Reach Trusted reputation (55)', () => (MAIN.rep || 0) >= 55], ['Deliver 10 orders', () => (MAIN.ordDone || 0) >= 10], ['Earn $25,000 in sales', () => (MAIN.earned || 0) >= 25000]],
-      outro: ['ines', ['Contract signed. You supply the hotels now.', 'Someone else noticed too. Verdant wants a meeting.']] },
-    { kick: 'FINALE', title: 'The offer', sub: 'Everything has a price. Or does it?', finale: true,
-      intro: [
-        { scene: { bg: 'boardroom', chars: [['verdant', 200, 'smile', { s: .95 }]], fx: 'glitch' }, who: 'verdant', line: 'We\'ve watched you grow. Impressive numbers.', fx: 'glitch', cam: { tent: true, zoom: 1.2, x: 0, y: 0 } },
-        { scene: { bg: 'boardroom', chars: [['verdant', 200, 'smirk', { s: .98 }]] }, who: 'verdant', line: 'Verdant offers $250,000 for your operation. Buyers, brand, everything.' },
-        { scene: { bg: 'boardroom', chars: [['verdant', 300, 'smirk', { s: .72 }], ['dex', 110, 'smirk', { s: .9 }]] }, who: 'dex', line: 'Take it. That\'s more than this tent will ever make.' },
-        { scene: { bg: 'room', chars: [['mara', 200, 'neutral', { s: .92 }]], seed: 6 }, who: 'mara', line: 'Your call. It always was.', cam: { focus: 0, zoom: 1.14, x: 2, y: -2 } },
-        { scene: { bg: 'boardroom', chars: [['you', 200, 'serious', { s: .95 }]] }, who: 'you', line: 'My decision:', choice: [['Sell to Verdant', 'sell'], ['Stay independent', 'stay']] },
-      ], obj: [] },
-  ];
-  const ENDINGS = {
-    sell: [{ scene: { bg: 'office', chars: [['verdant', 200, 'smile', { s: .95 }]] }, who: 'verdant', line: 'A wise decision. Your buyers are ours now.' }, { scene: { bg: 'city', fx: 'rain', seed: 21 }, line: 'The money is real. The tent stays yours. The name does not.', fx: 'rain' }, { scene: { bg: 'room', chars: [['mara', 200, 'sad', { s: .9 }]] }, who: 'mara', line: 'Start again if you want. You know how now.' }],
-    stay: [{ scene: { bg: 'office', chars: [['verdant', 200, 'angry', { s: .95 }]] }, who: 'verdant', line: 'Your loss. The offer won\'t come twice.', fx: 'glitch' }, { scene: { bg: 'tent', chars: [['you', 110, 'smile', { s: .75 }], ['mara', 290, 'smile', { s: .88 }]] }, who: 'mara', line: 'Then we build it together. I\'m in.' }, { scene: { bg: 'lobby', chars: [['ines', 200, 'smile', { s: .95 }]] }, who: 'ines', line: 'Independent and in demand. My favourite kind of grower.' }],
-  };
   let cinePlace = null;
   function camCine(o) {
     const sc = $('#scene'); if (!sc) return;
@@ -1837,44 +1791,128 @@
     CINE.play(beats, { cam: camCine, onEnd: r => { speed = sp; markSpeed(); if (dr) setDrawer(true); if (onEnd) onEnd(r); } });
   }
   function hcall(who, lines, onEnd) { if (!window.CINE || window.__noCel) { if (onEnd) onEnd(); return; } const go = (n) => { if ((sheetFn || titleOn || CINE.busy()) && n < 400) { setTimeout(() => go(n + 1), 700); return; } CINE.call(who, lines, onEnd); }; go(0); }
+  /* acts, choices, endings, home upgrades and favours live in js/saga.js; this part plays them */
+  const ACTS = SAGA.ACTS;
+  const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.58 used sell/stay
+  const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA) };
+  const campF = () => { const c = MAIN.camp || {}; return c.f || {}; };
+  const introOf = (A, f) => typeof A.intro === 'function' ? A.intro(f, SA) : A.intro;
+  const lastChoice = () => { const f = campF(), k = ['stand', 'mara', 'dex', 'ally'].find(q => f[q]); return k ? 'Last time: ' + SAGA.CHOICE_TXT[k][f[k]] + '.' : ''; };
+  function homeUp(t) { // the story moves you into a bigger space; it's yours, the lights are up to you
+    const H = SAGA.HOME[t]; if (!H) return; MAIN.home = Math.max(MAIN.home || 0, t); if (!H.space) return;
+    const item = EQUIPMENT.tents.find(x => x.id === H.space); if (!item) return;
+    MAIN.ownedTents = MAIN.ownedTents || []; if (!MAIN.ownedTents.includes(item.id)) MAIN.ownedTents.push(item.id);
+    const cur = EQUIPMENT.tents.find(x => x.id === MAIN.tent), moved = (!cur || cur.slots < item.slots) && !MAIN.plants.some(q => q.slot >= item.slots);
+    if (moved) { MAIN.tent = item.id; SIM.syncCells(MAIN); MAIN.C = SIM.cap(MAIN); }
+    MAIN.log.unshift({ h: MAIN.hour, text: `New home: ${H.name}. ${item.name} is yours${moved ? ' and you moved in. New sites need their own light (Shop › Lights)' : '. Switch to it in Tent › Climate'}.`, level: 'good' });
+  }
+  function applyChoices(beats, r) { // what you picked: remembered for later scenes and the ending, plus an effect right away
+    const f = MAIN.camp.f = MAIN.camp.f || {}, got = (r && r.choices) || {}, msgs = [];
+    beats.forEach(b => { if (!b.choice || !b.key || f[b.key]) return; const v = got[b.key] || (b.key === 'end' ? 'stay' : b.choice[0][1]); f[b.key] = v;
+      const E = SAGA.EFFECTS[b.key] && SAGA.EFFECTS[b.key][v]; if (E) { try { E.fn(MAIN, SA); } catch (e) { console.error(e); } msgs.push(E.txt); MAIN.log.unshift({ h: MAIN.hour, text: 'Story choice: ' + E.txt, level: 'info' }); } });
+    if (msgs.length) toast(msgs.join(' '), 'good');
+  }
   function campStart(i) {
-    const A = ACTS[i]; if (!A) return; MAIN.camp = { act: i, done: false, seen: false }; save(); campBusy = true;
-    const go = () => cut(A.intro, r => { MAIN.camp.seen = true; campBusy = false;
-      if (A.finale) { const e = r && r.choice || 'stay'; cut(ENDINGS[e], () => campEnd(e)); return; }
-      save(); hud(); });
-    if (window.CINE && !window.__noCel) CINE.card(A.kick, A.title, A.sub, go); else go();
+    const A = ACTS[i]; if (!A) return; const f = campF();
+    MAIN.camp = Object.assign({}, MAIN.camp, { act: i, done: false, seen: false, f }); save(); campBusy = true;
+    const t = A.home || 0, moving = t > (MAIN.home || 0); let beats = introOf(A, f);
+    if (moving) { homeUp(t); beats = SAGA.moveBeats(t).concat(beats); }
+    const go = () => cut(beats, r => { MAIN.camp.seen = true; campBusy = false; applyChoices(beats, r);
+      if (A.finale) { const e = SAGA.endingOf(MAIN.camp.f, SA); cut(SAGA.ENDINGS[e].beats(MAIN.camp.f), () => campEnd(e)); return; }
+      save(); hud(); view(); });
+    if (window.CINE && !window.__noCel) CINE.card(A.kick, A.title, A.sub, go, { n: ACTS.length, i, place: moving ? 'Moving to: ' + SAGA.HOME[t].name : '', recap: lastChoice() }); else go();
   }
   function campEnd(e) {
-    MAIN.camp = { act: ACTS.length, done: true, ending: e };
-    if (e === 'sell') { MAIN.money += 250000; MAIN.earned = (MAIN.earned || 0); MAIN.rep = Math.max(0, (MAIN.rep || 0) - 25); }
-    else { MAIN.rep = Math.min(100, (MAIN.rep || 0) + 15); MAIN.xp = (MAIN.xp || 0) + 500; }
-    MAIN.log.unshift({ h: MAIN.hour, text: e === 'sell' ? 'Ending: you sold to Verdant for $250,000.' : 'Ending: you stayed independent. Mara joined you.', level: 'good' });
-    if (window.CINE && !window.__noCel) CINE.card('THE END', e === 'sell' ? 'Sold' : 'Independent', 'Free play continues.');
-    save(); hud();
+    const D = SAGA.ENDINGS[e]; MAIN.camp = Object.assign({}, MAIN.camp, { act: ACTS.length, done: true, ending: e });
+    try { D.reward(MAIN); } catch (x) { }
+    MAIN.log.unshift({ h: MAIN.hour, text: `Ending: ${D.title}. ${D.sub}`, level: 'good' });
+    try { const k = 'growroom.endings', s = JSON.parse(localStorage.getItem(k) || '[]'); if (!s.includes(e)) { s.push(e); localStorage.setItem(k, JSON.stringify(s)); } } catch (x) { }
+    if (window.CINE && !window.__noCel) CINE.card('THE END', D.title, D.sub + ' Free play continues.', null, { recap: `Endings found: ${endingsFound().length} of ${Object.keys(SAGA.ENDINGS).length}` });
+    save(); hud(); view();
   }
-  function campObj() { const c = MAIN.camp; if (!c || c.done) return null; const A = ACTS[c.act]; if (!A) return null; const st = A.obj.map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return [t, ok]; }); return { A, st, n: st.filter(x => x[1]).length, cur: st.find(x => !x[1]) }; }
+  const endingsFound = () => { let s = []; try { s = JSON.parse(localStorage.getItem('growroom.endings') || '[]'); } catch (x) { } const c = MAIN.camp; if (c && c.done && c.ending && !s.includes(ENDN(c.ending))) s.push(ENDN(c.ending)); return s; };
+  function campObj() { const c = MAIN.camp; if (!c || c.done) return null; const A = ACTS[c.act]; if (!A) return null; const st = A.obj(SA).map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return [t, ok]; }); return { A, st, n: st.filter(x => x[1]).length, cur: st.find(x => !x[1]) }; }
   let campBusy = false;
   function campTick() {
     if (campBusy || (window.CINE && CINE.busy()) || !MAIN.story || MAIN.story.ch !== 'own' || !(MAIN.opt || {}).welcomed || sheetFn) return;
     const c = MAIN.camp;
     if (!c && !(MAIN.harvests || []).length && MAIN.hour < 24 * 3) { campStart(0); return; }
-    if (!c) { campBusy = true; hcall('mara', ['It\'s Mara. Halcyon is gone, Verdant bought it.', 'Your tent is all you need. I\'ll check in.'], () => { campBusy = false; }); MAIN.camp = { act: 0, done: false, seen: true }; save(); return; }
+    if (!c) { campBusy = true; hcall('mara', ['It\'s Mara. Halcyon is gone, Verdant bought it.', 'Your tent is all you need. I\'ll check in.'], () => { campBusy = false; }); MAIN.camp = { act: 0, done: false, seen: true, f: {} }; save(); return; }
     if (c.done || !c.seen) { if (!c.done && !c.seen) campStart(c.act); return; }
     const o = campObj(); if (!o || o.A.finale) return;
-    if (o.n === o.st.length) { campBusy = true; const A = o.A; const nx = () => { campBusy = false; campStart(c.act + 1); };
-      if (A.outro) hcall(A.outro[0], A.outro[1], nx); else nx(); }
+    if (o.n === o.st.length) { campBusy = true; const A = o.A, ou = A.outro && A.outro(campF()); const nx = () => { campBusy = false; campStart(c.act + 1); };
+      if (ou) hcall(ou[0], ou[1], nx); else nx(); }
   }
   function objLine() {
     const el = $('#obj'); if (!el) return; const o = campObj();
-    const ev = MAIN.ev && !MAIN.ev.done ? evInfo() : null;
-    const h = (o && !o.A.finale ? `<b>${o.A.kick}</b><i>${esc(o.A.title)}</i><span>${o.cur ? esc(o.cur[0]) : 'Complete'}</span><em>${o.n}/${o.st.length}</em>` : '') + (ev ? `<u class="evx">${ev.D.icon} ${esc(ev.D.name)} · ${ev.D.need ? `${ev.v}/${ev.D.need} · ` : ''}${ev.left} d</u>` : '');
+    const ev = MAIN.ev && !MAIN.ev.done ? evInfo() : null, fv = favInfo();
+    const h = (o && !o.A.finale ? `<b>${o.A.kick}</b><i>${esc(o.A.title)}</i><span>${o.cur ? esc(o.cur[0]) : 'Complete'}</span><em>${o.n}/${o.st.length}</em>` : '') + (fv ? `<u class="fvx" style="--ck:${CINE.CAST[fv.who].col}">♥ ${esc(fv.F.t)} · ${esc(fv.prog)}</u>` : '') + (ev ? `<u class="evx">${ev.D.icon} ${esc(ev.D.name)} · ${ev.D.need ? `${ev.v}/${ev.D.need} · ` : ''}${ev.left} d</u>` : '');
     if (el._h !== h) { el._h = h; el.innerHTML = h; el.hidden = !h; }
   }
+
+  /* ---------- favours: small side quests from friends, one per friendship level ---------- */
+  const GR = { D: 0, C: 1, B: 2, A: 3, 'A+': 4 };
+  const livePlants = () => MAIN.plants.concat((MAIN.garden && MAIN.garden.plants) || []).filter(p => p.health > 0);
+  const spHit = (id, ks) => !ks || ks.some(k => String(id).includes(k));
+  function favInfo() {
+    const V = MAIN.fav; if (!V) return null; const F = (SAGA.FAV[V.who] || [])[V.i]; if (!F) return null; const k = F.k, M = MAIN, b = V.b || {};
+    let ok = false, prog = '';
+    if (k.kind === 'grow') { const all = livePlants().concat((M.nursery && M.nursery.plants) || []); const best = all.filter(p => spHit(p.sp, k.sp)).reduce((m, p) => Math.max(m, (p.ageH || 0) / 24), -1); ok = best >= (k.age || 0); prog = best < 0 ? 'not started' : k.age ? `${Math.min(k.age, Math.floor(best))}/${k.age} d` : 'growing'; }
+    else if (k.kind === 'harvest') { const n = hvs().filter(h => h.h >= V.h0 && spHit(h.id, k.sp) && (GR[h.grade] || 0) >= (GR[k.g] || 0)).length; ok = n >= k.n; prog = `${Math.min(n, k.n)}/${k.n}`; }
+    else if (k.kind === 'visit') { ok = ((M.visBy || {})[k.who] || 0) > (b.vis || 0); prog = ok ? 'visited' : 'visit'; }
+    else if (k.kind === 'lend') { ok = !!V.paid; prog = ok ? 'paid' : money(k.amt); }
+    else if (k.kind === 'keep') { const d = V.ks != null ? (M.hour - V.ks) / 24 : 0; ok = d >= k.d; prog = `${Math.min(k.d, Math.floor(d))}/${k.d} d`; }
+    else if (k.kind === 'champ') { const P = livePlants(), best = P.filter(p => p.ageH >= k.days * 24).reduce((m, p) => Math.max(m, p.health), 0); ok = best >= k.hp; prog = `${Math.round(best)}%/${k.hp}%`; }
+    else if (k.kind === 'orders') { const n = (M.ordDone || 0) + (M.favours || 0) - (b.ord || 0); ok = n >= k.n; prog = `${Math.min(n, k.n)}/${k.n}`; }
+    else if (k.kind === 'earn') { const n = (M.earned || 0) - (b.earn || 0); ok = n >= k.amt; prog = `${money(Math.min(n, k.amt))}/${money(k.amt)}`; }
+    else if (k.kind === 'clone') { ok = hvs().some(h => h.h >= V.h0 && h.clone); prog = ok ? 'done' : '0/1'; }
+    else if (k.kind === 'garden') { ok = hvs().some(h => h.h >= V.h0 && h.w === 'g'); prog = ok ? 'done' : '0/1'; }
+    return { V, F, who: V.who, ok, prog, left: Math.max(0, Math.ceil((V.due - M.hour) / 24)) };
+  }
+  const favNext = w => (MAIN.favDone || {})[w] || 0;
+  function favStart(who) {
+    const i = favNext(who), F = SAGA.FAV[who] && SAGA.FAV[who][i]; if (!F) return null;
+    MAIN.fav = { who, i, h0: MAIN.hour, due: MAIN.hour + F.days * 24, b: { vis: (MAIN.visBy || {})[who] || 0, ord: (MAIN.ordDone || 0) + (MAIN.favours || 0), earn: MAIN.earned || 0 } };
+    MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `Favour for ${CINE.CAST[who].name}: ${F.goal.toLowerCase()} within ${F.days} days. See Story.`, level: 'info' });
+    hcall(who, F.ask.concat([`Favour: ${F.goal}. ${F.days} days.`])); save(); return MAIN.fav;
+  }
+  function favDone() {
+    const I = favInfo(); if (!I) return; const { who, F } = I, c = CINE.CAST[who];
+    MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.favDone = MAIN.favDone || {}; MAIN.favDone[who] = I.V.i + 1;
+    const beats = [{ scene: { bg: 'door', seed: 6, chars: [['you', 290, 'smile', { s: .7 }], [who, 130, 'smile', { s: .9 }]] }, who, line: F.thx, show: { who, kicker: 'FAVOUR DONE', title: F.t, rows: [['Reward', money(F.cash)], ['Friendship', '+3'], ['Favours', `${I.V.i + 1} of 3`]] } }];
+    const gift = befriend(who, 3, beats, null);
+    cut(beats, () => { MAIN.money += F.cash; gainXP(50); if (gift) gift(); MAIN.log.unshift({ h: MAIN.hour, text: `Favour done for ${c.name}: ${F.t}. +${money(F.cash)}.`, level: 'good' }); toast(`${F.t} done · ${money(F.cash)}`, 'good'); save(); view(); });
+  }
+  function favTick() {
+    if (!MAIN.camp || !MAIN.camp.seen || (window.CINE && CINE.busy()) || campBusy || sheetFn) return;
+    const V = MAIN.fav;
+    if (V) { const F = (SAGA.FAV[V.who] || [])[V.i]; if (!F) { MAIN.fav = null; return; }
+      if (F.k.kind === 'keep') { const P = livePlants(), good = P.length >= (F.k.min || 1) && P.every(p => p.health >= F.k.hp); if (good) { if (V.ks == null) V.ks = MAIN.hour; } else V.ks = null; }
+      const I = favInfo(); if (I && I.ok) { favDone(); return; }
+      if (MAIN.hour >= V.due) { MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `${CINE.CAST[V.who].name}'s favour ran out of time. They'll ask again.`, level: 'warn' }); toast(`${CINE.CAST[V.who].name}'s favour ran out of time`, 'warn'); save(); }
+      return; }
+    if (window.__noCel || MAIN.hour % 24 !== 13 || MAIN.hour - (MAIN.favH || 0) < 24 * 3) return;
+    const pool = Object.keys(SAGA.FAV).filter(w => visitUnlocked(w) && favNext(w) < 3 && flv(w) >= favNext(w)).sort(() => Math.random() - 0.5);
+    if (pool[0]) favStart(pool[0]);
+  }
+  function favBox() {
+    const I = favInfo();
+    if (!I) { const n = Object.keys(SAGA.FAV).reduce((s, w) => s + favNext(w), 0); return `<div class="fvbox idle"><small>FAVOURS · ${n} OF ${Object.keys(SAGA.FAV).length * 3} DONE</small><span>Friends call with a favour every few days. Each one lifts your friendship.</span></div>`; }
+    const c = CINE.CAST[I.who], k = I.F.k;
+    return `<div class="fvbox" style="--ck:${c.col}"><span class="vpt">${CINE.portrait(I.who)}</span><div><small>FAVOUR FOR ${esc(c.name.split(' ')[0].toUpperCase())} · ${I.left} DAYS LEFT</small><b>${esc(I.F.t)}</b><span>${esc(I.F.goal)} · ${esc(I.prog)}</span><em>Reward ${money(I.F.cash)} · friendship +3</em><div class="row">${k.kind === 'lend' && !I.V.paid ? `<button class="btn sm pri" data-act="favlend" ${MAIN.money < k.amt ? 'disabled' : ''}>Lend ${money(k.amt)}</button>` : ''}${k.kind === 'visit' ? `<button class="btn sm" data-act="visits">Visit</button>` : ''}<button class="btn sm ghost" data-act="favdrop">Drop</button></div></div></div>`;
+  }
   function campSheet() {
-    openSheet(Object.assign(() => { const c = MAIN.camp || { act: 0 };
-      return `<div class="shd"><b>Story</b><small>Halcyon and after</small></div><div class="acts">${ACTS.map((A, i) => { const st = i < c.act || c.done ? 'done' : i === c.act ? 'on' : 'lock';
-        return `<div class="actr ${st}"><div class="ak"><b>${A.kick}</b><i>${esc(A.title)}</i><em>${st === 'done' ? 'COMPLETE' : st === 'on' ? 'ACTIVE' : 'LOCKED'}</em></div>${st === 'on' ? `<ul>${A.obj.map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return `<li class="${ok ? 'ok' : ''}">${esc(t)}</li>`; }).join('')}</ul>` : ''}</div>`; }).join('')}</div>
-        ${c.done ? `<p class="sub">Ending: ${c.ending === 'sell' ? 'sold to Verdant' : 'stayed independent'}.</p>` : ''}${(() => { const ev = evInfo(); return ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : ''; })()}<div class="frl">${Object.keys(HOMES).map(k => { const C = CINE.CAST[k], l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1], ng = ARC[k] && ARC[k][l + 1]; return `<div class="frr" style="--ck:${C.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(C.name.split(' ')[0])}${hearts(k)}</b><small>${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}</small>${ng ? `<small class="ng">Next gift: ${ng[1] === 'seed' ? 'a start of their plant' : money(150 * (l + 1))}</small>` : ''}</span></div>`; }).join('')}</div><button class="btn pri wide" data-act="meetup" ${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? 'disabled' : ''}>Invite friends over${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button>${expertOn() ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : `<p class="sub">Expert calls unlock at Known reputation (30): people ask you over to fix sick plants and judge harvests.</p>`}<button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button><button class="btn wide" data-act="replayact">Replay the last cut scene</button>`; }, { live: true }));
+    openSheet(Object.assign(() => { const c = MAIN.camp || { act: 0 }, f = c.f || {}, cur = Math.min(c.act, ACTS.length - 1), A = ACTS[cur], o = campObj(), ht = MAIN.home || 0, found = endingsFound();
+      const track = `<div class="sgtrack">${ACTS.map((B, i) => { const s = c.done || i < c.act ? 'd' : i === c.act ? 'on' : ''; return `<span class="${s}"><i></i><small>${esc(B.kick.replace('ACT ', ''))}</small></span>`; }).join('')}</div>`;
+      const now = c.done ? `<div class="actr done"><div class="ak"><b>THE END</b><i>${esc((SAGA.ENDINGS[ENDN(c.ending)] || {}).title || '')}</i><em>FREE PLAY</em></div><p class="sub">${esc((SAGA.ENDINGS[ENDN(c.ending)] || {}).sub || '')}</p></div>`
+        : `<div class="actr on"><div class="ak"><b>${A.kick}</b><i>${esc(A.title)}</i><em>${o ? `${o.n}/${o.st.length}` : ''}</em></div><p class="sub">${esc(A.sub)}</p>${o && o.st.length ? `<ul>${o.st.map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}</div>`;
+      const home = `<h3>Home</h3><div class="sghome">${SAGA.HOME.map((H, i) => `<span class="${i < ht ? 'd' : i === ht ? 'on' : ''}"><b>${esc(H.name)}</b><small>${esc(H.sub)}</small></span>`).join('')}</div>`;
+      const ch = Object.keys(SAGA.CHOICE_TXT).filter(k => f[k]);
+      const choices = ch.length ? `<h3>Your choices</h3><div class="sgch">${ch.map(k => `<span>◆ ${esc(SAGA.CHOICE_TXT[k][f[k]])}</span>`).join('')}</div>` : '';
+      const ends = `<h3>Endings · ${found.length} of ${Object.keys(SAGA.ENDINGS).length}</h3><div class="sgend">${Object.entries(SAGA.ENDINGS).map(([k, E]) => `<span class="${found.includes(k) ? 'on' : ''}">${found.includes(k) ? esc(E.title) : '? ? ?'}</span>`).join('')}</div>`;
+      const ev = evInfo(), evb = ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : '';
+      const fr = `<h3>Friends</h3><div class="frl">${Object.keys(HOMES).map(k => { const C = CINE.CAST[k], l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1]; return `<div class="frr" style="--ck:${C.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(C.name.split(' ')[0])}${hearts(k)}</b><small>${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}</small><small class="ng">Favours ${favNext(k)}/3${!visitUnlocked(k) ? ' · later in the story' : ''}</small></span></div>`; }).join('')}</div>`;
+      return `<div class="shd"><b>Story</b><small>${esc(SAGA.HOME[ht].name)} · ${c.done ? 'free play' : esc(A.kick.toLowerCase())}</small></div>${track}${now}${favBox()}${evb}${home}${choices}${ends}${fr}<button class="btn pri wide" data-act="meetup" ${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? 'disabled' : ''}>Invite friends over${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button>${expertOn() ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : `<p class="sub">Expert calls unlock at Known reputation (30).</p>`}<button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button><button class="btn wide" data-act="replayact">Replay the last cut scene</button>`; }, { live: true }));
   }
 
   /* ---------- grow nights: friends drop by, everyone shows their plant, you compare (offline, cut scene) ---------- */
@@ -2076,7 +2114,7 @@
         return `<button class="lrow vrow" style="--ck:${c.col}" data-visit="${k}" ${!ok || w ? 'disabled' : ''}><span class="vpt">${CINE.portrait(k)}</span><span class="ltx"><b>${esc(HOMES[k][1])}${hearts(k)}</b><small>${ok ? esc(c.role) : k === 'dex' ? 'Unlocks in Act IV' : 'Unlocks in Act III'}</small></span></button>`; }).join('')}</div><p class="sub">Give good advice for reputation and XP.</p>`; }, { live: true }));
   }
   function friendVisit(who) {
-    MAIN.visH = MAIN.hour; MAIN.visN = (MAIN.visN || 0) + 1;
+    MAIN.visH = MAIN.hour; MAIN.visN = (MAIN.visN || 0) + 1; MAIN.visBy = MAIN.visBy || {}; MAIN.visBy[who] = (MAIN.visBy[who] || 0) + 1;
     toast(`Heading to ${HOMES[who][1]}…`);
     setTimeout(() => {
       const f = friendPlant(who, Math.random()); if (!f) return;
@@ -2843,7 +2881,9 @@
       case 'campsheet': campSheet(); break;
       case 'consult': closeSheet(); consult(true); break;
       case 'visits': visitSheet(); break;
-      case 'replayact': { const c = MAIN.camp; const A = c && ACTS[Math.min(c.act, ACTS.length - 1)]; if (A) { closeSheet(); cut(A.finale ? A.intro.slice(0, -1) : A.intro); } break; }
+      case 'replayact': { const c = MAIN.camp; const A = c && ACTS[Math.min(c.act, ACTS.length - 1)]; if (A) { closeSheet(); const bs = introOf(A, campF()).map(b => b.choice ? Object.assign({}, b, { choice: null, branch: null, line: b.line }) : b); cut(A.finale ? bs.slice(0, -1) : bs); } break; }
+      case 'favlend': { const I = favInfo(); if (I && I.F.k.kind === 'lend' && MAIN.money >= I.F.k.amt) { MAIN.money -= I.F.k.amt; I.V.paid = 1; toast(`Lent ${CINE.CAST[I.who].name} ${money(I.F.k.amt)}.`, 'good'); save(); renderSheet(true); } break; }
+      case 'favdrop': { const I = favInfo(); if (I) { MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `You told ${CINE.CAST[I.who].name} you can't help this time.`, level: 'info' }); save(); renderSheet(true); objLine(); } break; }
       case 'startplay': closeSheet(); G.opt.welcomed = true; G.opt.mode = G.opt.mode || 'guided'; if (!G.plants.length) { plantingSlot = focus; tab = 'plant'; drawer = true; view(); } break;
       case 'plantfirst': { pickSp = null; const NS = SIM.slots(G); if (!G.plants.some(q => q.slot === focus)) { plantingSlot = focus; view(); break; } for (let i = 0; i < NS; i++) if (!G.plants.some(q => q.slot === i)) { plantingSlot = i; break; } view(); break; }
       case 'nursow': {
@@ -3221,5 +3261,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, visit: friendVisit, meetup, campStart, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
+  window.GAME = { get: () => MAIN, info, visit: friendVisit, meetup, campStart, campEnd, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }
