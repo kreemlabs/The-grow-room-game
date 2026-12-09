@@ -30,9 +30,9 @@
   const QL0 = { Y: 1, C2: 1, CL: 1, A: 0, PUN: 1, UP: 1, FS: 1, PF: 0, VAR: 1, RB: 1, AP: 1, ST: 1 }; // AP: ap ap keeps pods purple when ripe; ST: st st stripes the pods
   // quantitative: L pod length (cm), W width/length, SH shoulder, TIP 0 blunt .5 pointed 1 stinger, LOB lobes, WR wrinkle,
   // BU pimples, CR crown wings, RD roundness, CU curl, HT log10 heat, HB height, BR branching, PODS pod set, DAYS ripening, HUE shade
-  const QN = ['L', 'W', 'SH', 'TIP', 'LOB', 'WR', 'BU', 'CR', 'RD', 'CU', 'HT', 'HB', 'BR', 'PODS', 'DAYS', 'HUE', 'PL', 'NK', 'TW', 'WT', 'LC', 'SD'];
-  const QN0 = { PL: 0, NK: 0, TW: 0, WT: 0.16, LC: 3, SD: 1 }; // PL brain pleats, NK neck at the calyx, TW twist, WT wall thickness, LC chambers, SD seed load
-  const QRANGE = { L: [0.5, 30], W: [0.08, 1.4], SH: [0, 1], TIP: [0, 1.1], LOB: [0, 1], WR: [0, 1], BU: [0, 1], CR: [0, 1.2], RD: [0, 1], CU: [0, 1], HT: [0, 6.6], HB: [0.45, 1.8], BR: [0.55, 1.5], PODS: [0.5, 1.8], DAYS: [0.7, 1.4], HUE: [-1, 1], PL: [0, 1.2], NK: [0, 1], TW: [0, 1.2], WT: [0.05, 0.4], LC: [2, 4.4], SD: [0.3, 1.6] };
+  const QN = ['L', 'W', 'SH', 'TIP', 'LOB', 'WR', 'BU', 'CR', 'RD', 'CU', 'HT', 'HB', 'BR', 'PODS', 'DAYS', 'HUE', 'PL', 'NK', 'TW', 'WT', 'LC', 'SD', 'BL'];
+  const QN0 = { PL: 0, NK: 0, TW: 0, WT: 0.16, LC: 3, SD: 1, BL: 0 }; // BL: ripe colour bleeding up into the calyx and stem (Bubblegum) // PL brain pleats, NK neck at the calyx, TW twist, WT wall thickness, LC chambers, SD seed load
+  const QRANGE = { L: [0.5, 30], W: [0.08, 1.4], SH: [0, 1], TIP: [0, 1.1], LOB: [0, 1], WR: [0, 1], BU: [0, 1], CR: [0, 1.2], RD: [0, 1], CU: [0, 1], HT: [0, 6.6], HB: [0.45, 1.8], BR: [0.55, 1.5], PODS: [0.5, 1.8], DAYS: [0.7, 1.4], HUE: [-1, 1], PL: [0, 1.2], NK: [0, 1], TW: [0, 1.2], WT: [0.05, 0.4], LC: [2, 4.4], SD: [0.3, 1.6], BL: [0, 1] };
   // saves from before a gene existed get the wild-type copies
   function fill(G) { if (!G) return G; G.q = G.q || {}; G.g = G.g || {}; for (const k of QN) if (!G.q[k]) G.q[k] = [QN0[k] != null ? QN0[k] : 1, QN0[k] != null ? QN0[k] : 1]; for (const k of QL) if (!G.g[k]) G.g[k] = [QL0[k], QL0[k]]; if (!G.ar) G.ar = ['grassy', 'grassy']; return G; }
   const AROMA = [ // first in the list wins when a plant carries two
@@ -50,7 +50,7 @@
   function preset(S) {
     const F = (S.morph && S.morph.fruit) || { shape: 'long', size: 8, color: [196, 24, 18] }, n = (S.name || '').toLowerCase(), grp = groupOf(S);
     const shu = S.traits && S.traits.shu != null ? S.traits.shu : BASE_SHU[grp];
-    const q = { L: F.size, W: 0.18, SH: 0.45, TIP: 0.55, LOB: 0, WR: 0.1, BU: 0, CR: 0, RD: 0, CU: 0.3, HT: shu > 0 ? Math.log10(shu) : 2, HB: 1, BR: 1, PODS: 1, DAYS: 1, HUE: 0, PL: 0, NK: grp === 'chinense' ? 0.55 : 0, TW: 0, WT: F.shape === 'bell' ? 0.3 : grp === 'chinense' ? 0.11 : grp === 'pubescens' ? 0.26 : 0.16, LC: F.shape === 'bell' ? 3.8 : F.shape === 'lantern' ? 3.2 : 2.6, SD: 1 };
+    const q = { L: F.size, W: 0.18, SH: 0.45, TIP: 0.55, LOB: 0, WR: 0.1, BU: 0, CR: 0, RD: 0, CU: 0.3, HT: shu > 0 ? Math.log10(shu) : 2, HB: 1, BR: 1, PODS: 1, DAYS: 1, HUE: 0, PL: 0, NK: grp === 'chinense' ? 0.55 : 0, TW: 0, WT: F.shape === 'bell' ? 0.3 : grp === 'chinense' ? 0.11 : grp === 'pubescens' ? 0.26 : 0.16, LC: F.shape === 'bell' ? 3.8 : F.shape === 'lantern' ? 3.2 : 2.6, SD: 1, BL: 0 };
     if (F.shape === 'bell') Object.assign(q, { W: 0.95, SH: 0.92, TIP: 0, LOB: 0.75, WR: 0.04, CU: 0, BR: 0.9 });
     else if (F.shape === 'lantern') Object.assign(q, { W: 0.74, SH: 0.7, TIP: 0.3, LOB: 0.55, WR: 0.4, CU: 0.1 });
     else if (F.shape === 'round') Object.assign(q, { W: 0.95, SH: 0.35, TIP: 0.15, LOB: 0.08, RD: 0.85, CU: 0, WR: 0.05 });
@@ -99,6 +99,12 @@
     if (/bolivian|twilight/.test(n)) set({ W: 0.42, TIP: 0.5, CU: 0.05, HB: 0.75, BR: 1.3, PODS: 1.5 });
     if (/sweet pickle/.test(n)) set({ W: 0.62, TIP: 0.2, RD: 0.4, HB: 0.75, BR: 1.2, PODS: 1.4 });
     if (/medusa/.test(n)) set({ W: 0.12, TIP: 0.6, CU: 0.85, TW: 0.4, HB: 0.6, BR: 1.3, PODS: 1.5 });
+    if (/aji fantasy/.test(n)) set({ W: 1.25, SH: 0.9, TIP: 0.12, LOB: 0.85, WR: 0.8, BU: 0.12, CR: 0.4, RD: 0, CU: 0, WT: 0.2, LC: 3.6 });
+    if (/pumpkin/.test(n)) set({ W: 1.38, SH: 0.95, TIP: 0.04, LOB: 1, RD: 0.4, WR: 0.12, CU: 0, LC: 4.4, WT: 0.22 });
+    if (/monkey face/.test(n)) set({ W: 0.68, SH: 0.75, TIP: 0.6, BU: 0.55, WR: 1, PL: 0.95, LOB: 0.6, CU: 0.25 });
+    if (/ghost scorpion/.test(n)) set({ W: 0.48, SH: 0.7, TIP: 0.95, WR: 0.85, BU: 0.5, LOB: 0.4, CU: 0.3 });
+    if (/bubblegum/.test(n)) set({ W: 0.74, TIP: 0.3, BU: 0.75, WR: 0.5, LOB: 0.5, PL: 0.3, BL: 1 });
+    if (/peppapeach|tangerine tiger/.test(n)) set({ W: 0.3, WR: 0.35, TIP: 0.5, CU: 0.3, TW: 0.25 });
     if (grp === 'pubescens') set({ RD: Math.max(q.RD, 0.7), HB: 1.2 });
     if (grp === 'frutescens' && F.size <= 4) set({ BR: 1.15, PODS: 1.35 });
     const rd = S.photo && S.photo.ripenDays || 70;
@@ -118,8 +124,9 @@
     if (/bolivian|twilight|sweet pickle|omnicolor|medusa/.test(n)) g.RB = 0;
     if (/fish pepper/.test(n)) { g.VAR = 0; g.ST = 0; }
     if (/candy cane/.test(n)) { g.VAR = 0; g.ST = 0; }
-    if (/stripey/.test(n)) g.ST = 0;
-    if (/stripey|sugar rush/.test(n)) q.HUE = 0.7;
+    if (/stripey|tangerine tiger/.test(n)) g.ST = 0;
+    if (/sugar rush|peppapeach/.test(n)) q.HUE = 0.7;
+    if (/pepper x/.test(n)) q.HUE = -0.5; // a mustardy, green-tinged yellow
     let ar = grp === 'chinense' ? 'apricot' : grp === 'baccatum' ? 'citrus' : grp === 'pubescens' ? 'apple' : 'grassy';
     if (/chocolate|douglah|guajillo|pasilla|ancho|panca|bhutlah|brain/.test(n)) ar = 'smoky';
     if (/datil|scotch|jeanette|sugar|bell|cubanelle|banana|biquinho|candy|pickle|habanada|perfume|mango|pineapple/.test(n)) ar = /mango|pineapple|perfume|habanada/.test(n) ? 'apricot' : 'sweet';
@@ -142,7 +149,7 @@
       G.q[k] = [+clamp(a1, R0[0], R0[1]).toFixed(3), +clamp(a2, R0[0], R0[1]).toFixed(3)];
     });
     QL.forEach((k, i) => {
-      const v = P.g[k], het = r(300 + i) < d * (k === 'PF' || k === 'VAR' || k === 'RB' ? 0.25 : k === 'PUN' ? 0.2 : 0.4);
+      const v = P.g[k], het = r(300 + i) < d * (k === 'PF' || k === 'VAR' || k === 'RB' ? 0.25 : k === 'PUN' ? 0.2 : k === 'Y' || k === 'C2' || k === 'CL' || k === 'AP' || k === 'ST' ? 0.12 : 0.4);
       G.g[k] = het ? [v, 1 - v] : [v, v];
     });
     if (r(400) < d) G.ar[1] = AROMA[Math.floor(r(401) * AROMA.length)].k;
@@ -193,6 +200,7 @@
     if (ck === 'cream' && q('HUE') > 0.35) ck = 'peach';
     const hue = q('HUE');
     let ripe = COL[ck].rgb.slice();
+    if (ck === 'yellow' && hue < -0.2) ripe = mix(ripe, [196, 196, 46], clamp(-hue * 1.4, 0, 1)); // mustard yellow with a green cast (Pepper X)
     ripe = hue > 0 ? mix(ripe, ck === 'red' ? [214, 30, 24] : ripe.map(v => Math.min(255, v + 18)), hue * 0.6) : mix(ripe, ripe.map(v => v * 0.72), -hue * 0.6);
     const purp = g('A'), pf = g('PF'), keepP = purp && !G.g.AP[0] && !G.g.AP[1];
     const base = ripe.slice(), baseName = COL[ck].name;
@@ -203,17 +211,20 @@
       L: q('L'), W: q('W'), SH: q('SH'), TIP: q('TIP'), LOB: q('LOB'), WR: q('WR'), BU: q('BU'), CR: q('CR'), RD: q('RD'), CU: q('CU'),
       hb: q('HB'), br: q('BR'), pods: q('PODS'), days: q('DAYS'),
       ck, cname: ck === 'purple' ? (pf ? 'purple-black' : /yellow|cream|lime|peach|olive/.test(baseName) ? 'violet-gold' : 'deep purple') : COL[ck].name, ripe, base, baseName, un, purple: !!purp, pf: !!pf, erect: !G.g.UP[0] && !G.g.UP[1], cluster: !G.g.FS[0] && !G.g.FS[1], varieg: !G.g.VAR[0] && !G.g.VAR[1], rainbow: !G.g.RB[0] && !G.g.RB[1], striped: !G.g.ST[0] && !G.g.ST[1],
-      PL: q('PL'), NK: q('NK'), TW: q('TW'), WT: q('WT'), LC: Math.round(clamp(q('LC'), 2, 4)), SD: q('SD'),
+      PL: q('PL'), NK: q('NK'), TW: q('TW'), WT: q('WT'), LC: Math.round(clamp(q('LC'), 2, 4)), SD: q('SD'), BL: q('BL'),
       shu, aroma: AROMA.findIndex(a => a.k === G.ar[0]) <= AROMA.findIndex(a => a.k === G.ar[1]) ? G.ar[0] : G.ar[1], aroma2: G.ar[0] === G.ar[1] ? null : (AROMA.findIndex(a => a.k === G.ar[0]) <= AROMA.findIndex(a => a.k === G.ar[1]) ? G.ar[1] : G.ar[0]),
       flw: G.grp === 'pubescens' ? [150, 92, 196] : purp ? [214, 186, 236] : G.grp === 'chinense' ? [236, 240, 214] : G.grp === 'baccatum' ? [246, 244, 230] : [248, 248, 244],
       flwSpot: G.grp === 'baccatum' ? [196, 190, 70] : null, anth: purp || G.grp === 'chinense' || G.grp === 'pubescens' ? [96, 76, 150] : [214, 196, 90],
       stab: stability(G), grp: G.grp,
-      ripe2: ck === 'purple' ? base : /red|brown/.test(ck) ? [238, 150, 34] : ck === 'peach' || ck === 'cream' ? [204, 42, 30] : ck === 'yellow' ? [236, 120, 24] : ck === 'orange' ? [244, 214, 60] : [230, 210, 120],
+      ripe2: ck === 'purple' ? base : /red|brown/.test(ck) ? [238, 150, 34] : ck === 'peach' ? [204, 42, 30] : ck === 'cream' ? [238, 128, 30] : ck === 'yellow' ? [236, 120, 24] : ck === 'orange' ? [244, 214, 60] : [230, 210, 120],
     };
+    if (ck === 'yellow' && hue < -0.2) P.cname = 'mustard yellow';
     P.shape = shapeName(P); P.size = sizeName(P);
     return P;
   }
   function shapeName(P) {
+    if (P.W > 1.1 && P.LOB > 0.75 && P.CR > 0.25 && P.CR < 0.6) return 'squat little hat with a crinkled brim';
+    if (P.W > 1.2 && P.LOB > 0.9 && P.TIP < 0.15) return 'ribbed little pumpkin';
     if (P.PL > 0.75) return P.TIP > 0.6 ? 'gnarled, brain-creased pod with a tail' : 'brain-creased, convoluted pod';
     if (P.TW > 0.7) return 'twisted, spiralling pod';
     if (P.CR > 0.55) return 'bishop\'s crown, three flared wings';
@@ -236,12 +247,37 @@
 
   /* ---------- pod surface: shared by the 3D pods and the cut-open viewer ----------
      s runs 0 (stem end) to 1 (tip); a is the angle round the pod; v picks one of four pod variants */
+  // smooth noise helpers (u wraps round the pod every `per` cells)
+  const fade = t => t * t * (3 - 2 * t), sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  function vnoise(x, y, per, sd) {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = fade(x - xi), fy = fade(y - yi), w = i => ((i % per) + per) % per;
+    const h = (i, j) => hashN(w(i) * 7919 + sd, j * 104729 + sd * 31);
+    const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  // blisters: cellular noise, high in the middle of each cell with sharp seams between, like superhot skin
+  function cells(x, y, per, sd) {
+    const xi = Math.floor(x), yi = Math.floor(y); let f1 = 9, f2 = 9;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const cx = xi + i, cy = yi + j, wx = ((cx % per) + per) % per, px = cx + hashN(wx * 37 + sd, cy * 91 + 3), py = cy + hashN(wx * 53 + sd, cy * 17 + 7);
+      const d = (px - x) * (px - x) + (py - y) * (py - y); if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+    }
+    return clamp((Math.sqrt(f2) - Math.sqrt(f1)) * 1.7, 0, 1);
+  }
+  /* ---------- pod surface: shared by the 3D pods and the cut-open viewer ----------
+     s runs 0 (stem end) to 1 (tip); a is the angle round the pod; v picks one of four pod variants */
   function podR(P, s) {
     const sh = 0.09 + (1 - P.SH) * 0.28, rise = s < sh ? 0.2 + 0.8 * Math.pow(Math.sin(Math.PI / 2 * s / sh), 0.55 + (1 - P.SH) * 0.3) : 1;
     const blunt = Math.pow(Math.max(0, 1 - Math.pow(s, 7)), 0.5), cone = Math.pow(Math.max(0, 1 - s), 0.75), k = P.TIP;
     let body;
     if (k <= 0.5) body = (blunt + (cone - blunt) * (k / 0.5)) * (1 - 0.16 * s * clamp((P.W - 0.5) * 2, 0, 1) * (1 - k * 2));
     else { const t0 = Math.pow(1 - Math.pow(0.68 / 0.8, 2.6), 0.55), tail = s < 0.68 ? Math.pow(Math.max(0, 1 - Math.pow(s / 0.8, 2.6)), 0.55) : t0 * Math.pow(Math.max(0, 1 - (s - 0.68) / 0.32), 1.4); body = cone + (tail - cone) * Math.min(1, (k - 0.5) / 0.5); }
+    if (k > 0.78) { // scorpion and reaper: a fat, round-shouldered body that pinches into a thin stinger
+      const bulb = Math.sqrt(Math.max(0, 1 - Math.pow((s - 0.36) / 0.52, 2))) * (s < 0.12 ? 0.55 + 0.45 * Math.sin(Math.PI / 2 * s / 0.12) : 1), tw = 0.13 + (1.1 - k) * 0.2;
+      const st = s < 0.84 ? bulb + (tw - bulb) * sstep(0.6, 0.84, s) : tw * Math.pow(Math.max(0, 1 - (s - 0.84) / 0.16), 0.9);
+      const t = clamp((k - 0.78) / 0.22, 0, 1); body = body + (st - body) * t;
+      if (s < 0.3) body /= Math.max(0.35, s < sh ? 0.2 + 0.8 * Math.pow(Math.sin(Math.PI / 2 * s / sh), 0.55 + (1 - P.SH) * 0.3) : 1) * t + (1 - t) || 1; // round shoulders, not the flat-topped barrel
+    }
     const RD = P.RD || 0, sph = Math.sqrt(Math.max(0, 1 - Math.pow(2 * s - 1, 2)));
     let r = P.W * (rise * body * (1 - RD) + Math.max(sph, s < 0.04 ? 0.25 : 0) * RD);
     if (RD > 0.3 && k > 0.6) r *= 1 - clamp((s - 0.75) * 3, 0, 1) * 0.55 * (k - 0.6) * 2.5; // the beak on a teardrop
@@ -249,22 +285,32 @@
     return r;
   }
   const ridge = x => Math.pow(1 - Math.abs(Math.sin(x)), 3);
-  function relief(P, s, a, v) {
-    const ph = v * 1.7 + 0.4, W = P.W, nl = W > 0.6 ? (v % 2 ? 4 : 3) : 3, at = a + (P.TW || 0) * s * 7; // twisted pods spiral their ridges
+  // o (optional) gets o.d: the fine surface detail on its own, for crease shading
+  function relief(P, s, a, v, o) {
+    const ph = v * 1.7 + 0.4, W = P.W, nl = P.LOB > 0.9 && W > 1.1 ? 5 + v % 2 : W > 0.6 ? (v % 2 ? 4 : 3) : 3, at = a + (P.TW || 0) * s * 7, u = at / 6.2832, sd = 11 + v * 101; // twisted pods spiral their ridges
     let k = 1 + P.LOB * (0.09 + 0.2 * clamp(W - 0.5, 0, 0.5)) * (Math.pow(0.5 + 0.5 * Math.cos(at * nl + ph), 1.6) * 2 - 0.8) * Math.sin(Math.PI * Math.min(1, s * 1.1)) * (0.5 + 0.9 * s);
     if (P.TIP < 0.3 && W > 0.55 && s > 0.8) k += P.LOB * 0.12 * Math.pow(Math.max(0, Math.cos(at * nl + ph)), 3) * (s - 0.8) * 5; // a bell's lobed feet
-    // wrinkles: long folds that run down the pod and break across it, sharper on superhots
-    k += P.WR * (0.07 * (ridge(at * 4.5 + Math.sin(s * 11 + ph) * 0.9) - 0.35) + 0.03 * Math.sin(at * 11 + s * 9 + ph)) * Math.min(1, s * 6);
-    k += P.BU * 0.14 * Math.pow(Math.max(0, Math.sin(at * 9 + ph) * Math.sin(s * 38 + at * 1.7)), 5);
-    if (P.PL) k += P.PL * 0.1 * (ridge(at * 6 + Math.sin(s * 13 + ph) * 1.6) + ridge(s * 17 + Math.sin(at * 4 + ph) * 1.3) - 0.5) * Math.min(1, s * 5) * (1.05 - s * 0.6); // brain-like creases
+    if (P.TIP > 0.78) k += P.LOB * 0.32 * Math.pow(Math.max(0, Math.cos(at * nl + ph + 0.5)), 2) * Math.exp(-Math.pow((s - 0.6) / 0.12, 2)); // a superhot's lumpy skirt around the tail
+    const fade0 = Math.min(1, s * 6) * (1 - sstep(0.86, 1, s) * 0.6);
+    let d = 0;
+    // wrinkles: long irregular folds that run down the pod and break across it
+    if (P.WR > 0.02) { const n1 = vnoise(u * 9, s * 3.2 + Math.sin(u * 6.28 * 2 + ph) * 0.3, 9, sd), n2 = vnoise(u * 19, s * 7, 19, sd + 5); d += P.WR * (0.085 * (Math.pow(1 - Math.abs(n1 * 2 - 1), 2.2) - 0.45) + 0.03 * (n2 - 0.5)); }
+    // pimples and blisters: tight cells, denser on bigger-shouldered pods
+    if (P.BU > 0.02) { const pl = Math.max(5, Math.round(6.2832 * Math.max(0.25, W) * 1.5)); d += P.BU * 0.09 * (vnoise(u * pl, s * 4.5, pl, sd + 41) - 0.5); } // big lumps under the blisters
+    if (P.BU > 0.02) { const per = Math.max(7, Math.round(6.2832 * Math.max(0.25, W) * 5.2)), c1 = cells(u * per, s * 9.5, per, sd), c2 = cells(u * per * 2, s * 19, per * 2, sd + 9); d += P.BU * (0.085 * (Math.pow(c1, 0.6) - 0.55) + 0.035 * (Math.pow(c2, 0.7) - 0.5)); }
+    // brain creases: deep winding grooves
+    if (P.PL > 0.02) { const per = Math.max(6, Math.round(6.2832 * Math.max(0.25, W) * 2.6)), n = vnoise(u * per, s * 5.5, per, sd + 21), m = vnoise(u * per * 2, s * 11, per * 2, sd + 33); d += P.PL * 0.11 * (Math.pow(1 - Math.abs(n * 2 - 1), 3) * 0.9 + Math.pow(1 - Math.abs(m * 2 - 1), 3) * 0.45 - 0.42) * (1.05 - s * 0.5); }
+    d *= fade0; k += d;
     if (P.CR > 0) { const arms = W > 0.95 && P.CR > 1 ? 5 : 3; k += P.CR * 0.95 * Math.pow(Math.max(0, Math.cos(a * arms + ph)), 2.5) * Math.exp(-Math.pow((s - 0.42) / 0.15, 2)) - P.CR * 0.25 * clamp((s - 0.55) * 3, 0, 1); }
+    if (o) o.d = d;
     return k;
   }
   // how far the pod's axis bends at s (curl, a scorpion's hook); returns [x, z] offsets in pod units
   function bend(P, s, v, curl) {
-    const ph = v * 1.7 + 0.4, cu = (P.CU || 0) * curl, b = cu * 0.9 * s * s + (P.TIP > 0.8 ? (P.TIP - 0.8) * 3.2 * Math.pow(Math.max(0, s - 0.66), 2) : 0) + 0.04 * Math.sin(s * 3 + v);
-    const h = P.TIP > 0.8 ? (P.TIP - 0.8) * 2.2 * Math.pow(Math.max(0, s - 0.7), 2) : 0, tw = (P.TW || 0) * 0.25 * Math.sin(s * 9 + ph) * s;
-    return [Math.cos(ph) * b + Math.cos(ph + 1.3) * h + Math.cos(ph + 2.4) * tw, Math.sin(ph) * b + Math.sin(ph + 1.3) * h + Math.sin(ph + 2.4) * tw];
+    const ph = v * 1.7 + 0.4, cu = (P.CU || 0) * curl, b = cu * 0.9 * s * s + 0.04 * Math.sin(s * 3 + v);
+    const sting = P.TIP > 0.78 ? (P.TIP - 0.78) * 2.6 * Math.max(0.3, P.W) * Math.pow(sstep(0.55, 1, s), 1.3) : 0; // the stinger leaves the body off-centre
+    const h = P.TIP > 0.9 ? (P.TIP - 0.9) * 3 * Math.pow(Math.max(0, s - 0.85), 2) * 6 : 0, tw = (P.TW || 0) * 0.25 * Math.sin(s * 9 + ph) * s;
+    return [Math.cos(ph) * b + Math.cos(ph + 1.3) * (sting + h) + Math.cos(ph + 2.4) * tw, Math.sin(ph) * b + Math.sin(ph + 1.3) * (sting + h) + Math.sin(ph + 2.4) * tw];
   }
 
   /* ---------- cut a pod open: a cross-section and a lengthwise cut, drawn from the genes ----------
@@ -283,42 +329,93 @@
       wall: P.WT > 0.26 ? 'thick, juicy walls: good for stuffing and roasting' : P.WT < 0.12 ? 'paper-thin walls: dries fast, good for powder' : 'medium walls: good fresh or in sauce' };
   }
   function cutSVG(P, rp, v) {
-    v = v || 0;
-    const skin = podColor(P, rp == null ? 1 : rp), ripeish = (rp == null ? 1 : rp) > 0.7;
-    const flesh = mix(skin, P.ck === 'purple' && ripeish ? [150, 30, 40] : [255, 250, 230], ripeish ? 0.22 : 0.35), inner = mix(skin, [0, 0, 0], 0.18);
-    const G0 = grade(P), oilC = [244, 168, 30], pith = mix([246, 238, 210], oilC, G0.oil * 0.55);
-    const seedC = P.grp === 'pubescens' ? [34, 28, 26] : [232, 214, 160], seedE = P.grp === 'pubescens' ? [12, 10, 10] : [196, 172, 112];
-    const hsh = k => hashN(v * 977 + 13, k), uid = (cutSVG.n = (cutSVG.n || 0) + 1);
+    v = v || 0; rp = rp == null ? 1 : rp;
+    const skin = podColor(P, rp), ripeish = rp > 0.7, G0 = grade(P), oil = G0.oil * clamp((rp - 0.35) / 0.5, 0.15, 1), sup = P.shu >= 600000;
+    const flesh = mix(skin, P.ck === 'purple' && ripeish ? [150, 30, 40] : [255, 250, 232], ripeish ? 0.2 : 0.34), fleshD = mix(skin, [0, 0, 0], 0.08), inner = mix(skin, [255, 255, 255], 0.28);
+    const pithW = [250, 248, 238], pithC = mix([248, 240, 214], [250, 214, 120], oil * 0.25); // mostly white: the heat shows as glands, not a yellow core
+    const seedC = P.grp === 'pubescens' ? [40, 32, 30] : [236, 220, 170], seedE = P.grp === 'pubescens' ? [12, 10, 10] : [192, 166, 104];
+    const hsh = k => hashN(v * 977 + 13, k), uid = (cutSVG.n = (cutSVG.n || 0) + 1), f1 = x => x.toFixed(1);
+    const GL = [[252, 232, 130], [248, 196, 52], [242, 150, 30], [226, 104, 22], [200, 70, 18]]; // gland colours, pale to deep
+    const glandCol = i => { const t = clamp(hsh(i) * (0.55 + oil * 0.6) + (sup ? 0.2 : 0), 0, 0.999) * (GL.length - 1), k = Math.floor(t); return mix(GL[k], GL[k + 1], t - k); };
+    // an irregular blob: oil glands are never perfect circles
+    const blob = (x, y, r, k, el, rot) => { const n = 7, pts = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, rr = r * (0.72 + hsh(k * 13 + i) * 0.5); pts.push([Math.cos(a) * rr * (el || 1), Math.sin(a) * rr]); } const c = Math.cos(rot || 0), sn = Math.sin(rot || 0), q = pts.map(([px, py]) => [x + px * c - py * sn, y + px * sn + py * c]); let d = `M${f1((q[0][0] + q[n - 1][0]) / 2)} ${f1((q[0][1] + q[n - 1][1]) / 2)}`; for (let i = 0; i < n; i++) { const A = q[i], B = q[(i + 1) % n]; d += `Q${f1(A[0])} ${f1(A[1])} ${f1((A[0] + B[0]) / 2)} ${f1((A[1] + B[1]) / 2)}`; } return d + 'Z'; };
+    const gland = (x, y, r, i, el, rot) => { const c = glandCol(i + 7); return `<path d="${blob(x, y, r, i, el, rot)}" fill="${rgb(c)}" stroke="${rgb(mix(c, [120, 40, 0], 0.35))}" stroke-width="0.35" opacity="${(0.82 + hsh(i + 3) * 0.18).toFixed(2)}"/><ellipse cx="${f1(x - r * 0.28)}" cy="${f1(y - r * 0.3)}" rx="${f1(r * 0.3)}" ry="${f1(r * 0.2)}" fill="#fffbe6" opacity="0.75"/>`; };
+    const seed = (x, y, sz, ang, i) => { const r = ang * 57.3, d = `M${f1(x - sz)} ${f1(y)}C${f1(x - sz)} ${f1(y - sz * 0.95)} ${f1(x + sz)} ${f1(y - sz * 0.95)} ${f1(x + sz)} ${f1(y)}C${f1(x + sz)} ${f1(y + sz * 0.7)} ${f1(x + sz * 0.25)} ${f1(y + sz * 0.8)} ${f1(x)} ${f1(y + sz * 0.45)}C${f1(x - sz * 0.25)} ${f1(y + sz * 0.8)} ${f1(x - sz)} ${f1(y + sz * 0.7)} ${f1(x - sz)} ${f1(y)}Z`; return `<g transform="rotate(${r.toFixed(0)} ${f1(x)} ${f1(y)})"><path d="${d}" fill="url(#sd${uid})" stroke="${rgb(seedE)}" stroke-width="0.5"/><path d="M${f1(x - sz * 0.5)} ${f1(y - sz * 0.1)}Q${f1(x)} ${f1(y - sz * 0.75)} ${f1(x + sz * 0.55)} ${f1(y - sz * 0.05)}" fill="none" stroke="${rgb(mix(seedE, [255, 255, 255], 0.2))}" stroke-width="0.45" opacity="0.8"/></g>`; };
     const out = [];
-    // --- cross-section, cut a third of the way down
-    const s0 = 0.3, n = 96, Rm = Math.max(0.05, podR(P, s0)), sc = 78 / Math.max(Rm * 1.25, 0.1), cx = 100, cy = 100;
-    const ring = (f) => { const pts = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, r = Math.max(0.01, podR(P, s0) * relief(P, s0, a, v) * f(a)); pts.push([cx + Math.cos(a) * r * sc, cy + Math.sin(a) * r * sc]); } return 'M' + pts.map(p => p.map(x => x.toFixed(1)).join(' ')).join('L') + 'Z'; };
-    const wt = clamp(P.WT, 0.05, 0.4);
-    out.push(`<g><path d="${ring(() => 1)}" fill="${rgb(skin)}"/><path d="${ring(() => 0.97)}" fill="${rgb(flesh)}"/><path d="${ring(() => 1 - wt)}" fill="${rgb(inner)}"/>`);
-    out.push(`<path d="${ring(() => 1 - wt - 0.03)}" fill="url(#cav${uid})"/>`);
-    const nl = P.LC, off = v * 0.7 + 0.4, pr = Rm * sc * (0.2 + G0.oil * 0.1 + (P.W > 0.6 ? 0.04 : 0));
-    for (let k = 0; k < nl; k++) { const a = off + k / nl * 6.2832, r1 = Rm * sc * (1 - wt) * 0.98; out.push(`<path d="M${cx} ${cy}L${(cx + Math.cos(a) * r1).toFixed(1)} ${(cy + Math.sin(a) * r1).toFixed(1)}" stroke="${rgb(pith)}" stroke-width="${(2.2 + Rm * sc * 0.035).toFixed(1)}" stroke-linecap="round"/>`); }
-    out.push(`<circle cx="${cx}" cy="${cy}" r="${pr.toFixed(1)}" fill="${rgb(pith)}"/>`);
-    // oil glands on the placenta and ribs
-    const ng = Math.round(G0.oil * 40);
-    for (let i = 0; i < ng; i++) { const k = Math.floor(hsh(i) * nl), a = off + k / nl * 6.2832 + (hsh(i + 50) - 0.5) * 0.12, d = pr * 0.6 + hsh(i + 100) * (Rm * sc * (1 - wt) - pr) * 0.85, r = 1 + hsh(i + 150) * 2.2 * (0.5 + G0.oil); out.push(`<circle cx="${(cx + Math.cos(a) * d).toFixed(1)}" cy="${(cy + Math.sin(a) * d).toFixed(1)}" r="${r.toFixed(1)}" fill="${rgb(oilC)}" opacity="0.85"/><circle cx="${(cx + Math.cos(a) * d - r * 0.3).toFixed(1)}" cy="${(cy + Math.sin(a) * d - r * 0.3).toFixed(1)}" r="${(r * 0.35).toFixed(1)}" fill="#fff6d0" opacity="0.8"/>`); }
-    // seeds clustered round the placenta
-    const ns = Math.min(26, Math.round(G0.seeds * 0.45));
-    for (let i = 0; i < ns; i++) { const a = hsh(i + 300) * 6.2832, d = pr * (0.9 + hsh(i + 330) * 0.6), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, sz = 2.2 + Math.min(4, Rm * sc * 0.06); out.push(`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(sz * 1.25).toFixed(1)}" ry="${sz.toFixed(1)}" transform="rotate(${(a * 57.3).toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})" fill="${rgb(seedC)}" stroke="${rgb(seedE)}" stroke-width="0.6"/>`); }
-    out.push('</g>');
-    // --- lengthwise cut
-    const L0 = 230, top = 14, ls = 88, m = 60, side = [];
-    for (let i = 0; i <= m; i++) { const t = i / m, r = podR(P, t) * relief(P, t, 0, v); side.push([t, r]); }
-    const wscale = Math.min(ls, 56 / Math.max(0.05, ...side.map(x => x[1]))), Lh = 2 * wscale * 0.97;
-    const path = (f) => { const L = side.map(([t, r]) => [L0 + 50 - r * f * wscale, top + t * Lh]), R = side.slice().reverse().map(([t, r]) => [L0 + 50 + r * f * wscale, top + t * Lh]); return 'M' + L.concat(R).map(p => p.map(x => x.toFixed(1)).join(' ')).join('L') + 'Z'; };
-    out.push(`<g><path d="${path(1)}" fill="${rgb(skin)}"/><path d="${path(0.95)}" fill="${rgb(flesh)}"/><path d="${path(1 - wt)}" fill="${rgb(inner)}"/><path d="${path(1 - wt - 0.04)}" fill="url(#cavL${uid})"/>`);
-    const plen = clamp(0.35 + G0.oil * 0.25 + (P.W > 0.6 ? 0.1 : 0), 0.3, 0.75), pw = Math.max(3, podR(P, 0.15) * wscale * 0.32);
-    out.push(`<path d="M${L0 + 50 - pw} ${top + 6} Q${L0 + 50 - pw * 1.1} ${top + plen * Lh * 0.6} ${L0 + 50} ${top + plen * Lh} Q${L0 + 50 + pw * 1.1} ${top + plen * Lh * 0.6} ${L0 + 50 + pw} ${top + 6}Z" fill="${rgb(pith)}"/>`);
-    for (let i = 0; i < Math.round(G0.oil * 18); i++) { const y = top + 8 + hsh(i + 500) * plen * Lh * 0.9, x = L0 + 50 + (hsh(i + 520) - 0.5) * pw * 1.6, r = 0.9 + hsh(i + 540) * 1.8; out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${rgb(oilC)}" opacity="0.85"/>`); }
-    for (let i = 0; i < Math.min(18, Math.round(G0.seeds * 0.35)); i++) { const y = top + 10 + hsh(i + 600) * plen * Lh * 0.85, sd = hsh(i + 620) < 0.5 ? -1 : 1, x = L0 + 50 + sd * (pw * 0.8 + hsh(i + 640) * 3), sz = 2.4; out.push(`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(sz * 0.8).toFixed(1)}" ry="${(sz * 1.3).toFixed(1)}" transform="rotate(${sd * 25} ${x.toFixed(1)} ${y.toFixed(1)})" fill="${rgb(seedC)}" stroke="${rgb(seedE)}" stroke-width="0.6"/>`); }
-    const cw = Math.max(5, podR(P, 0.04) * wscale * 1.3);
-    out.push(`<path d="M${L0 + 50 - cw} ${top + 4} Q${L0 + 50} ${top - 6} ${L0 + 50 + cw} ${top + 4}Z" fill="#4a7232"/><rect x="${L0 + 48}" y="${top - 12}" width="4" height="10" rx="2" fill="#5a8a3a"/></g>`);
-    const defs = `<defs><radialGradient id="cav${uid}"><stop offset="0" stop-color="${rgb(mix(inner, [0, 0, 0], 0.55))}"/><stop offset="1" stop-color="${rgb(mix(inner, [0, 0, 0], 0.25))}"/></radialGradient><linearGradient id="cavL${uid}" x1="0" x2="1"><stop offset="0" stop-color="${rgb(mix(inner, [0, 0, 0], 0.3))}"/><stop offset="0.5" stop-color="${rgb(mix(inner, [0, 0, 0], 0.6))}"/><stop offset="1" stop-color="${rgb(mix(inner, [0, 0, 0], 0.3))}"/></linearGradient></defs>`;
+    /* ---- across: cut a third of the way down ---- */
+    const s0 = 0.3, n = 120, Rm = Math.max(0.05, podR(P, s0)), sc = 80 / Math.max(Rm * 1.25, 0.1), cx = 100, cy = 98, wt = clamp(P.WT, 0.05, 0.4);
+    const rad = a => Math.max(0.01, podR(P, s0) * relief(P, s0, a, v)) * sc;
+    const ring = (f, df) => { const pts = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, r = rad(a) * f - (df || 0); pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } return 'M' + pts.map(p => p.map(f1).join(' ')).join('L') + 'Z'; };
+    const iw = 1 - wt, R1 = Rm * sc * iw;
+    out.push(`<path d="${ring(1)}" fill="${rgb(mix(skin, [0, 0, 0], 0.25))}"/><path d="${ring(1, 0.8)}" fill="${rgb(skin)}"/><path d="${ring(1, 1.8)}" fill="url(#fl${uid})"/>`);
+    // flesh cells: fine radial grain through the wall
+    let grain = ''; for (let i = 0; i < 150; i++) { const a = i / 150 * 6.2832 + hsh(i + 900) * 0.03, r0 = rad(a), ra = r0 * iw + 1, rb = r0 - 2.2; grain += `M${f1(cx + Math.cos(a) * ra)} ${f1(cy + Math.sin(a) * ra)}L${f1(cx + Math.cos(a) * rb)} ${f1(cy + Math.sin(a) * rb)}`; }
+    out.push(`<path d="${grain}" stroke="${rgb(mix(flesh, [255, 255, 255], 0.5))}" stroke-width="0.5" opacity="0.35"/>`);
+    out.push(`<path d="${ring(iw)}" fill="${rgb(inner)}"/><path d="${ring(iw, 1)}" fill="url(#cav${uid})"/>`);
+    // oil on the inner wall: superhots weep glands onto the flesh between the ribs
+    const nl = P.LC, off = v * 0.7 + 0.4;
+    if (oil > 0.45) { const nw = Math.round((oil - 0.45) * 120 * (sup ? 1.4 : 1)); for (let i = 0; i < nw; i++) { const a = hsh(i + 1200) * 6.2832, d = rad(a) * iw - 1.2 - hsh(i + 1230) * 3, r = 0.7 + hsh(i + 1260) * (1.4 + oil * 1.6); out.push(gland(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r, i + 1300, 1.3 + hsh(i + 1290), a + 1.57)); } }
+    // the ribs (septa): white membranes from the core to the wall, pinched in the middle and flared where they join
+    for (let k = 0; k < nl; k++) {
+      const a = off + k / nl * 6.2832 + (hsh(k + 40) - 0.5) * 0.25, Rk = rad(a) * iw + 1, L = [], Rr = [], M = 16;
+      for (let j = 0; j <= M; j++) { const t = j / M, w = (Rm * sc * (0.11 * Math.pow(1 - t, 1.6) + 0.022 + 0.07 * Math.pow(t, 5))) * (0.8 + hsh(k * 50 + j) * 0.4), d = t * Rk, px = -Math.sin(a), py = Math.cos(a), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d; L.push([x + px * w, y + py * w]); Rr.push([x - px * w, y - py * w]); }
+      out.push(`<path d="M${L.concat(Rr.reverse()).map(p => p.map(f1).join(' ')).join('L')}Z" fill="url(#pl${uid})" opacity="0.96"/>`);
+    }
+    // the placenta: a lobed white core, one lobe running out along each rib
+    const pr = Rm * sc * (0.2 + oil * 0.07 + (P.W > 0.6 ? 0.05 : 0)), pp = [];
+    for (let i = 0; i < 72; i++) { const a = i / 72 * 6.2832, lob = Math.max(...Array.from({ length: nl }, (_, k) => Math.pow(Math.max(0, Math.cos(a - off - k / nl * 6.2832)), 6))), r = pr * (0.78 + 0.38 * lob + (hsh(i + 1500) - 0.5) * 0.08); pp.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+    out.push(`<path d="M${pp.map(p => p.map(f1).join(' ')).join('L')}Z" fill="url(#pl${uid})" stroke="${rgb(mix(pithC, [180, 160, 110], 0.4))}" stroke-width="0.5"/>`);
+    // seeds hang from the placenta on short stalks
+    const ns = Math.min(34, Math.round(G0.seeds * 0.55)), ssz = clamp(2 + Rm * sc * 0.055, 2.2, 5.4);
+    for (let i = 0; i < ns; i++) { const k = i % nl, a = off + k / nl * 6.2832 + (hsh(i + 300) - 0.5) * (6.2832 / nl) * 0.85, d = pr * (0.95 + hsh(i + 330) * 0.55) + ssz * 0.6, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d; out.push(`<path d="M${f1(cx + Math.cos(a) * pr * 0.85)} ${f1(cy + Math.sin(a) * pr * 0.85)}L${f1(x)} ${f1(y)}" stroke="${rgb(pithW)}" stroke-width="0.9"/>`, seed(x, y, ssz * (0.85 + hsh(i + 360) * 0.3), a + 1.57 + (hsh(i + 390) - 0.5) * 0.9, i)); }
+    // oil glands: a few pale specks on mild pods; wild, crowded, multi-coloured blisters on superhots
+    const ng = oil <= 0 ? 0 : Math.round(3 + Math.pow(oil, 1.4) * (sup ? 190 : 120));
+    for (let i = 0; i < ng; i++) {
+      const where = hsh(i + 2000), k = Math.floor(hsh(i + 2010) * nl), ka = off + k / nl * 6.2832;
+      let a, d;
+      if (where < 0.5) { a = hsh(i + 2020) * 6.2832; d = pr * (0.25 + hsh(i + 2030) * 0.85); }
+      else { a = ka + (hsh(i + 2040) - 0.5) * 0.18 * (1 + oil); d = pr + hsh(i + 2050) * (R1 - pr) * 0.95; }
+      const big = sup && hsh(i + 2060) < 0.12, r = (0.6 + hsh(i + 2070) * (1.1 + oil * 1.9)) * (big ? 1.9 : 1) * (Rm * sc > 60 ? 1.1 : 0.9);
+      out.push(gland(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r, i + 2100, 0.8 + hsh(i + 2080) * 0.8, hsh(i + 2090) * 3));
+    }
+    if (oil > 0.8) for (let i = 0; i < 4; i++) { const a = off + hsh(i + 2600) * 6.2832, d = pr * hsh(i + 2610) * 0.7; out.push(`<path d="${blob(cx + Math.cos(a) * d, cy + Math.sin(a) * d, pr * 0.32, i + 2620, 1.4, a)}" fill="rgb(240,150,30)" opacity="0.28"/>`); } // oil pooling on the core
+    out.push(`<path d="${ring(1)}" fill="none" stroke="#fff" stroke-width="1.1" opacity="0.18" stroke-dasharray="${f1(Rm * sc * 1.6)} ${f1(Rm * sc * 5)}"/>`);
+    /* ---- lengthwise ---- */
+    const L0 = 230, top = 16, m = 80, side = [];
+    for (let i = 0; i <= m; i++) { const t = i / m, b = bend(P, t, v, 0.4); side.push([t, podR(P, t) * relief(P, t, 0, v), podR(P, t) * relief(P, t, 3.1416, v), b[0]]); }
+    const wsc = Math.min(88, 58 / Math.max(0.05, ...side.map(x => Math.max(x[1], x[2])))), Lh = Math.min(170, 2 * wsc * 0.97), ax = L0 + 50;
+    const lpath = (f, df) => { const Lp = side.map(([t, r, r2, b]) => [ax + b * wsc * 0.5 - Math.max(0, r2 * f * wsc - (df || 0)), top + t * Lh]), Rp = side.slice().reverse().map(([t, r, r2, b]) => [ax + b * wsc * 0.5 + Math.max(0, r * f * wsc - (df || 0)), top + t * Lh]); return 'M' + Lp.concat(Rp).map(p => p.map(f1).join(' ')).join('L') + 'Z'; };
+    out.push(`<path d="${lpath(1)}" fill="${rgb(mix(skin, [0, 0, 0], 0.25))}"/><path d="${lpath(1, 0.8)}" fill="${rgb(skin)}"/><path d="${lpath(1, 1.8)}" fill="url(#flL${uid})"/><path d="${lpath(iw)}" fill="${rgb(inner)}"/><path d="${lpath(iw, 1)}" fill="url(#cavL${uid})"/>`);
+    const axAt = t => ax + side[Math.round(clamp(t, 0, 1) * m)][3] * wsc * 0.5, rAt = (t, sd) => side[Math.round(clamp(t, 0, 1) * m)][sd < 0 ? 2 : 1] * wsc;
+    // a rib seen edge-on runs down the middle; the placenta is a white mass under the calyx
+    const plen = clamp(0.32 + oil * 0.28 + (P.W > 0.6 ? 0.1 : 0), 0.3, 0.78), pw = Math.max(3.5, podR(P, 0.14) * wsc * 0.42);
+    let rib = []; for (let i = 0; i <= 20; i++) { const t = 0.04 + i / 20 * 0.88; rib.push([axAt(t) - 1.1 - (i < 3 ? 1 : 0), top + t * Lh]); } const ribR = rib.slice().reverse().map(([x, y]) => [x + 2.2 + (hsh(Math.round(y) + 1700) - 0.5) * 0.6, y]);
+    out.push(`<path d="M${rib.concat(ribR).map(p => p.map(f1).join(' ')).join('L')}Z" fill="${rgb(pithW)}" opacity="0.7"/>`);
+    const pl = []; for (let i = 0; i <= 24; i++) { const t = i / 24, y = top + 5 + t * plen * Lh, w = pw * Math.pow(Math.sin(Math.PI * Math.min(1, 0.25 + t * 0.85)), 0.8) * (1 + (hsh(i + 1800) - 0.5) * 0.25); pl.push([axAt(5 / Lh + t * plen) - w, y]); } const plR = pl.slice().reverse().map(([x, y], i) => [2 * axAt((y - top) / Lh) - x + (hsh(i + 1850) - 0.5), y]);
+    out.push(`<path d="M${pl.concat(plR).map(p => p.map(f1).join(' ')).join('L')}Z" fill="url(#pl${uid})" stroke="${rgb(mix(pithC, [180, 160, 110], 0.4))}" stroke-width="0.5"/>`);
+    // seeds along the placenta, on stalks, thinning out towards its end
+    const nsl = Math.min(26, Math.round(G0.seeds * 0.45)), sl = clamp(1.8 + wsc * 0.035, 2, 4.2);
+    for (let i = 0; i < nsl; i++) { const t = Math.pow(hsh(i + 600), 1.4) * plen * 0.92 + 0.04, y = top + 5 + t * Lh, sd = i % 2 ? -1 : 1, x0 = axAt(t + 5 / Lh), wl = pw * Math.pow(Math.sin(Math.PI * Math.min(1, 0.25 + t / plen * 0.85)), 0.8), x = x0 + sd * (wl + sl * (0.6 + hsh(i + 640) * 0.9)); out.push(`<path d="M${f1(x0 + sd * wl * 0.7)} ${f1(y)}L${f1(x)} ${f1(y)}" stroke="${rgb(pithW)}" stroke-width="0.8"/>`, seed(x, y, sl * (0.85 + hsh(i + 660) * 0.3), sd * (1.2 + hsh(i + 680) * 0.6), i + 50)); }
+    // glands on the placenta and down the rib; on superhots, streaks of them run down the inner walls too
+    const ngl = oil <= 0 ? 0 : Math.round(2 + Math.pow(oil, 1.4) * (sup ? 110 : 60));
+    for (let i = 0; i < ngl; i++) {
+      const w0 = hsh(i + 3000); let t, x;
+      if (w0 < 0.55) { t = 0.03 + hsh(i + 3010) * plen * 0.95; const wl = pw * Math.pow(Math.sin(Math.PI * Math.min(1, 0.25 + (t / plen) * 0.85)), 0.8); x = axAt(t + 5 / Lh) + (hsh(i + 3020) - 0.5) * 2 * wl * 0.9; }
+      else if (w0 < 0.75 || oil < 0.5) { t = 0.05 + hsh(i + 3030) * 0.85; x = axAt(t) + (hsh(i + 3040) - 0.5) * 2.4; }
+      else { t = 0.06 + hsh(i + 3050) * 0.8; const sd = hsh(i + 3060) < 0.5 ? -1 : 1; x = axAt(t) + sd * (rAt(t, sd) * iw - 1.5 - hsh(i + 3070) * 2.5); }
+      const r = 0.55 + hsh(i + 3080) * (0.9 + oil * 1.5); out.push(gland(x, top + 5 + t * Lh, r, i + 3100, 0.7 + hsh(i + 3090) * 0.6, 1.57));
+    }
+    // calyx and stem
+    const cw = Math.max(6, podR(P, 0.05) * wsc * 1.25), bl = (P.BL || 0) > 0.25 && rp > 0.8 ? P.BL * 0.8 : 0, calC = bl ? mix([74, 112, 50], skin, bl) : [74, 112, 50], stC = bl ? mix([92, 138, 58], skin, bl * 0.8) : [92, 138, 58];
+    out.push(`<path d="M${f1(ax - cw)} ${top + 6}Q${f1(ax - cw * 0.7)} ${top - 3} ${ax} ${top - 4}Q${f1(ax + cw * 0.7)} ${top - 3} ${f1(ax + cw)} ${top + 6}L${f1(ax + cw * 0.75)} ${top + 3}L${f1(ax + cw * 0.45)} ${top + 7}L${f1(ax + cw * 0.15)} ${top + 3}L${f1(ax - cw * 0.2)} ${top + 7}L${f1(ax - cw * 0.5)} ${top + 3}L${f1(ax - cw * 0.8)} ${top + 7}Z" fill="${rgb(calC)}" stroke="${rgb(mix(calC, [0, 0, 0], 0.35))}" stroke-width="0.6"/><path d="M${ax - 1.8} ${top - 3}Q${ax - 3} ${top - 12} ${ax + 3} ${top - 16}L${ax + 5} ${top - 14}Q${ax + 0.5} ${top - 10} ${ax + 1.8} ${top - 3}Z" fill="${rgb(stC)}"/>`);
+    out.push(`<path d="${lpath(1)}" fill="none" stroke="#fff" stroke-width="1" opacity="0.16" stroke-dasharray="40 400"/>`);
+    const defs = `<defs>
+<radialGradient id="cav${uid}" cx="0.45" cy="0.42"><stop offset="0" stop-color="${rgb(mix(inner, [0, 0, 0], 0.62))}"/><stop offset="0.8" stop-color="${rgb(mix(inner, [0, 0, 0], 0.4))}"/><stop offset="1" stop-color="${rgb(mix(inner, [0, 0, 0], 0.15))}"/></radialGradient>
+<linearGradient id="cavL${uid}" x1="0" x2="1"><stop offset="0" stop-color="${rgb(mix(inner, [0, 0, 0], 0.22))}"/><stop offset="0.5" stop-color="${rgb(mix(inner, [0, 0, 0], 0.6))}"/><stop offset="1" stop-color="${rgb(mix(inner, [0, 0, 0], 0.22))}"/></linearGradient>
+<radialGradient id="fl${uid}"><stop offset="0.5" stop-color="${rgb(mix(flesh, [255, 255, 255], 0.15))}"/><stop offset="1" stop-color="${rgb(fleshD)}"/></radialGradient>
+<linearGradient id="flL${uid}" x1="0" x2="1"><stop offset="0" stop-color="${rgb(fleshD)}"/><stop offset="0.5" stop-color="${rgb(mix(flesh, [255, 255, 255], 0.15))}"/><stop offset="1" stop-color="${rgb(fleshD)}"/></linearGradient>
+<radialGradient id="pl${uid}" cx="0.4" cy="0.4"><stop offset="0" stop-color="${rgb(pithW)}"/><stop offset="0.7" stop-color="${rgb(mix(pithW, pithC, 0.6))}"/><stop offset="1" stop-color="${rgb(pithC)}"/></radialGradient>
+<radialGradient id="sd${uid}" cx="0.4" cy="0.35"><stop offset="0" stop-color="${rgb(mix(seedC, [255, 255, 255], 0.35))}"/><stop offset="1" stop-color="${rgb(seedC)}"/></radialGradient></defs>`;
     return `<svg viewBox="0 0 340 200" class="podcut" role="img" aria-label="Pod cut open">${defs}${out.join('')}<text x="100" y="196" text-anchor="middle" font-size="9" fill="#9fb">ACROSS</text><text x="280" y="196" text-anchor="middle" font-size="9" fill="#9fb">LENGTHWISE</text></svg>`;
   }
 

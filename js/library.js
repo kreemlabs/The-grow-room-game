@@ -310,7 +310,19 @@
     ['Bolivian Rainbow', 'pepper_cayenne', 15000, 75, 0.8, 0.9, 'long', 2, R, 'Purple plant with upright pods in every colour.'],
     ['NuMex Twilight', 'pepper_cayenne', 30000, 75, 0.7, 0.9, 'long', 2.5, R, ''],
     ['Sweet Pickle', 'pepper_cayenne', 0, 75, 0.7, 1.0, 'long', 4, R, 'Upright egg-shaped pods in purple, yellow, orange and red.'],
-    ['Medusa', 'pepper_cayenne', 0, 75, 0.6, 0.9, 'long', 5, R, 'Snaking, upright mild pods.']
+    ['Medusa', 'pepper_cayenne', 0, 75, 0.6, 0.9, 'long', 5, R, 'Snaking, upright mild pods.'],
+    // round 3: uncommon shapes and stripes
+    ['Aji Fantasy', 'pepper_baccatum', 10000, 90, 1.3, 1.1, 'lantern', 4.5, Y, 'Squat little yellow hats: sweet, fruity and mild.'],
+    ['Aji Fantasy Sparkly White', 'pepper_baccatum', 10000, 90, 1.3, 1.1, 'lantern', 4.5, [238, 232, 200], 'A near-white Fantasy.'],
+    ['Aji Fantasy Stripey', 'pepper_baccatum', 10000, 90, 1.3, 1.0, 'lantern', 4.5, [238, 226, 178], 'Cream hats striped orange.'],
+    ['Peppapeach Stripey', 'pepper_baccatum', 30000, 95, 1.3, 1.0, 'long', 7, [242, 172, 120], 'Peach pods streaked and spotted red.'],
+    ['Tangerine Tiger', 'pepper_baccatum', 30000, 95, 1.3, 1.0, 'long', 7, O, 'Orange pods with bold gold stripes.'],
+    ['Brazilian Pumpkin', 'pepper_baccatum', 15000, 90, 1.3, 1.0, 'lantern', 4, O, 'Ribbed little orange pumpkins.'],
+    ['Monkey Face', 'pepper_chinense', 1000000, 110, 1.1, 0.8, 'lantern', 6, R, 'Gnarled, deeply folded pods with a tail.'],
+    ['Bubblegum 7 Pot', 'pepper_chinense', 1000000, 110, 1.1, 0.8, 'lantern', 5, R, 'The red bleeds up into the calyx and stem.'],
+    ['Jay\'s Peach Ghost Scorpion', 'pepper_chinense', 1000000, 110, 1.2, 0.8, 'long', 7, [242, 172, 120], 'Wrinkled peach ghost pods with a scorpion tail.'],
+    ['Carolina Reaper (yellow)', 'pepper_chinense', 1500000, 110, 1.1, 0.8, 'lantern', 5, Y, ''],
+    ['Chocolate Reaper', 'pepper_chinense', 1500000, 115, 1.1, 0.8, 'lantern', 5, C, '']
   ];
   peps.forEach(([n, t, shu, rd, h, y, shape, size, col, note]) => add(t, n, { photo: { ripenDays: rd }, growth: { heightA: base(t).growth.heightA * h }, yield: { hi: base(t).yield.hi * y, price: shu > 500000 ? 0.09 : shu > 100000 ? 0.06 : shu === 0 ? 0.008 : 0.025, label: shu === 0 ? 'Sweet peppers' : 'Ripe chilies' }, morph: { fruit: { shape, size, color: col } }, traits: { shu }, note: note || undefined }, 'Peppers'));
 

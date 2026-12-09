@@ -252,13 +252,13 @@
     const v = new T.Vector3(), nm = new T.Matrix3();
     let vo = 0, io = 0;
     for (const it of items) {
-      const g = it.geo, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+      const g = it.geo, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, ao = g.attributes.ao; // ao: baked crease shading (pods)
       nm.getNormalMatrix(it.m);
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(it.m); P[(vo + i) * 3] = v.x; P[(vo + i) * 3 + 1] = v.y; P[(vo + i) * 3 + 2] = v.z;
         v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N[(vo + i) * 3] = v.x; N[(vo + i) * 3 + 1] = v.y; N[(vo + i) * 3 + 2] = v.z;
         if (u) { U[(vo + i) * 2] = u.getX(i); U[(vo + i) * 2 + 1] = u.getY(i); }
-        C[(vo + i) * 3] = it.tint[0]; C[(vo + i) * 3 + 1] = it.tint[1]; C[(vo + i) * 3 + 2] = it.tint[2];
+        const o = ao ? ao.getX(i) : 1; C[(vo + i) * 3] = it.tint[0] * o; C[(vo + i) * 3 + 1] = it.tint[1] * o; C[(vo + i) * 3 + 2] = it.tint[2] * o;
       }
       it.t0 = io / 3;
       if (g.index) for (let k = 0; k < g.index.count; k++) I[io + k] = g.index.getX(k) + vo;
@@ -565,16 +565,16 @@
     const q = (x, d) => Math.round(clamp(x || 0, -2, 3) / d), key = ['pod', q(P.W, 0.04), q(P.SH, 0.1), q(P.TIP, 0.05), q(P.LOB, 0.1), q(P.WR, 0.1), q(P.BU, 0.1), q(P.CR, 0.1), q(P.RD, 0.1), q(P.CU * curl, 0.12), q(P.PL, 0.1), q(P.NK, 0.1), q(P.TW, 0.1), v, HI ? 1 : 0].join('|');
     let g = podCache.get(key); if (g) return g;
     const Pq = { W: q(P.W, 0.04) * 0.04, SH: q(P.SH, 0.1) * 0.1, TIP: q(P.TIP, 0.05) * 0.05, LOB: q(P.LOB, 0.1) * 0.1, WR: q(P.WR, 0.1) * 0.1, BU: q(P.BU, 0.1) * 0.1, CR: q(P.CR, 0.1) * 0.1, RD: q(P.RD, 0.1) * 0.1, CU: q(P.CU * curl, 0.12) * 0.12, PL: q(P.PL, 0.1) * 0.1, NK: q(P.NK, 0.1) * 0.1, TW: q(P.TW, 0.1) * 0.1 };
-    const rough = Pq.PL + Pq.BU + Pq.WR > 0.8, nS = HI ? (rough ? 64 : 44) : (rough ? 34 : 24), nA = HI ? (rough ? 56 : 40) : (rough ? 30 : 20), pos = [], uv = [], idx = [];
+    const ur = Math.max(1, Math.round(TAU * Pq.W / 2.2)), rough = Pq.PL + Pq.BU + Pq.WR > 0.8, blis = Pq.BU > 0.35 || Pq.PL > 0.4, nS = HI ? (blis ? 120 : rough ? 72 : 44) : (blis ? 52 : rough ? 36 : 24), nA = HI ? (blis ? 110 : rough ? 64 : 40) : (blis ? 46 : rough ? 32 : 20), pos = [], uv = [], idx = [], ao = [], o = {};
     for (let i = 0; i <= nS; i++) {
       const s = Math.pow(i / nS, 0.92), r0 = CAPS.podR(Pq, s), bo = CAPS.bend(Pq, s, v, 1);
       for (let j = 0; j <= nA; j++) {
-        const a = j / nA * TAU, r = Math.max(0.0015, r0 * CAPS.relief(Pq, s, a, v));
-        pos.push(Math.cos(a) * r + bo[0], -s * 2, Math.sin(a) * r + bo[1]); uv.push(j / nA, 1 - s);
+        const a = j / nA * TAU, r = Math.max(0.0015, r0 * CAPS.relief(Pq, s, a, v, o));
+        pos.push(Math.cos(a) * r + bo[0], -s * 2, Math.sin(a) * r + bo[1]); uv.push(j / nA * ur, 1 - s); ao.push(clamp(1 + o.d * 4.2, 0.55, 1.1)); // creases sit in shadow
       }
     }
     for (let i = 0; i < nS; i++) for (let j = 0; j < nA; j++) { const a = i * (nA + 1) + j, b = a + nA + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-    g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ao', new T.Float32BufferAttribute(ao, 1)); g.setIndex(idx);
     g.computeVertexNormals(); g.computeBoundingBox();
     if (podCache.size > 240) podCache.delete(podCache.keys().next().value);
     podCache.set(key, g); return g;
@@ -585,12 +585,16 @@
     const key = c.map(x => (x / 8) | 0).join() + '|' + st.map(x => (x / 12) | 0).join() + '|' + v; let t = stripeCache.get(key); if (t) return t;
     const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), rnd = k => hash(v * 31 + 7, k);
     g.fillStyle = `rgb(${c.join(',')})`; g.fillRect(0, 0, N, N); g.filter = 'blur(1.5px)';
-    const n = 6 + Math.floor(rnd(1) * 5);
-    for (let i = 0; i < n; i++) {
-      const x = (i + rnd(i + 3) * 0.7) / n * N, w = 4 + rnd(i + 30) * 16, wob = (rnd(i + 60) - 0.5) * 22, end = 0.55 + rnd(i + 90) * 0.45;
-      g.fillStyle = `rgba(${st.join(',')},${0.75 + rnd(i + 120) * 0.25})`;
-      for (const ox of [-N, 0, N]) { g.beginPath(); g.moveTo(x + ox, N); g.bezierCurveTo(x + ox + wob, N * 0.6, x + ox - wob, N * 0.3, x + ox + wob * 0.5, N * (1 - end)); g.lineTo(x + ox + w * 0.3, N * (1 - end)); g.bezierCurveTo(x + ox + w - wob, N * 0.3, x + ox + w + wob, N * 0.6, x + ox + w, N); g.fill(); }
+    // broad, ragged stripes of uneven width that fade out towards the stem, a few thin pinstripes, and splashes
+    const n = 3 + Math.floor(rnd(1) * 4);
+    for (let i = 0; i < n + 3; i++) {
+      const thin = i >= n, x0 = (i + rnd(i + 3) * 0.8) / (thin ? 3 : n) * N, w0 = thin ? 2 + rnd(i + 30) * 4 : 10 + rnd(i + 30) * 30, end = 0.45 + rnd(i + 90) * 0.55;
+      g.fillStyle = `rgba(${st.join(',')},${0.8 + rnd(i + 120) * 0.2})`;
+      const L = [], Rr = [], K = 18;
+      for (let k = 0; k <= K; k++) { const t = k / K, y = N - t * end * N, taper = Math.pow(Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85)), 0.6), cx = x0 + Math.sin(t * 5 + i) * 7 + (rnd(i * 40 + k, 7) - 0.5) * 5, w = w0 * taper * (0.7 + rnd(i * 40 + k, 8) * 0.6); L.push([cx - w / 2, y]); Rr.push([cx + w / 2, y]); }
+      for (const ox of [-N, 0, N]) { g.beginPath(); L.forEach(([x, y], k) => k ? g.lineTo(x + ox, y) : g.moveTo(x + ox, y)); Rr.reverse().forEach(([x, y]) => g.lineTo(x + ox, y)); Rr.reverse(); g.closePath(); g.fill(); }
     }
+    for (let i = 0; i < 26; i++) { const x = rnd(i + 700) * N, y = N * (0.25 + rnd(i + 720) * 0.75), r = 1.5 + rnd(i + 740) * 5; g.fillStyle = `rgba(${st.join(',')},0.85)`; for (const ox of [-N, 0, N]) { g.beginPath(); g.ellipse(x + ox, y, r * 0.7, r * 1.6, 0, 0, TAU); g.fill(); } }
     g.filter = 'none';
     for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(255,255,255,0.05)'; g.beginPath(); g.arc(rnd(i + 200) * N, rnd(i + 400) * N, 3 + rnd(i + 600) * 8, 0, TAU); g.fill(); }
     t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 4;
@@ -631,6 +635,11 @@
       g.fillStyle = '#9c9c9c'; g.fillRect(0, 0, N, N); g.filter = 'blur(2px)';
       for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(255,255,250,0.95)'; const x = (i + rnd(i, 20) * 0.6) / 9 * N, w = 3 + rnd(i, 21) * 9; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 6, N * 0.3, x - 6, N * 0.7, x + rnd(i, 22) * 8, N); g.lineTo(x + w, N); g.bezierCurveTo(x + w - 6, N * 0.7, x + w + 6, N * 0.3, x + w, 0); g.fill(); }
       g.filter = 'none'; for (let i = 0; i < 900; i++) dot(b, rnd(i, 5) * N, rnd(i, 6) * N, 0.6, 'rgba(110,110,110,0.5)'); rough = 0.26; cc = 0.9; bs = 0.15;
+    } else if (kind === 'pepb') { // superhot skin: tight pebbled blisters, glossy on top, dull in the seams
+      mottle(260, 0.2);
+      for (let i = 0; i < 1700; i++) { const x = rnd(i, 30) * N, y = rnd(i, 31) * N, r = 3 + rnd(i, 32) * 5.5; for (const ox of [-N, 0, N]) { const gr = b.createRadialGradient(x + ox, y - r * 0.2, 0, x + ox, y, r); gr.addColorStop(0, 'rgba(200,200,200,0.55)'); gr.addColorStop(0.7, 'rgba(150,150,150,0.25)'); gr.addColorStop(1, 'rgba(90,90,90,0)'); b.fillStyle = gr; b.fillRect(x + ox - r, y - r, r * 2, r * 2); } }
+      for (let i = 0; i < 260; i++) { const v = 205 + rnd(i, 33) * 25 | 0; dot(g, rnd(i, 34) * N, rnd(i, 35) * N, 1 + rnd(i, 36) * 2.5, `rgba(${v},${v},${v},0.35)`); }
+      rough = 0.3; cc = 0.8; bs = 0.55;
     } else if (kind === 'pepw') { // habanero-type: glossy but crinkled
       mottle(200, 0.22); b.strokeStyle = 'rgba(70,70,70,0.35)'; b.filter = 'blur(3px)';
       for (let i = 0; i < 70; i++) { b.lineWidth = 1 + rnd(i, 9) * 2; b.beginPath(); const x = rnd(i, 10) * N, y = rnd(i, 11) * N; b.moveTo(x, y); b.bezierCurveTo(x + 10, y + 12, x - 8, y + 26, x + rnd(i, 12) * 10, y + 40); b.stroke(); }
@@ -1770,7 +1779,7 @@
         let c = podCol(PD, rp, rbw >= 0);
         if (MU.has('striped') && fruiting && rp > 0.6 && i % 2) c = mix(c, [250, 190, 50], 0.45);
         const stc = PD.striped ? (rp < 0.55 ? [226, 220, 160] : rp < 0.85 ? mix(c, [236, 196, 70], 0.55) : PD.ripe2) : PD.varieg && rp < 0.78 ? [228, 222, 168] : null;
-        const sk = PD.WR > 0.4 || PD.BU > 0.4 || PD.PL > 0.4 ? 'pepw' : 'pep';
+        const sk = PD.BU > 0.4 || PD.PL > 0.45 ? 'pepb' : PD.WR > 0.4 ? 'pepw' : 'pep';
         const key = 'fruitpod' + sk + c.map(v => (v / 8) | 0).join() + (stc ? 's' + stc.map(v => (v / 12) | 0).join() + (i % 2) : '');
         const fmat = solid(key, () => { const t = skinTex(sk); if (stc) { const st = stripeTex(c, stc, i % 2); return new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: st, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true }); } return new T.MeshPhysicalMaterial({ color: col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: t.t, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true }); });
         const g = podGeo(PD, i % 4, FF.curl * (0.4 + R(262, i) * 0.9) * 1.6);
@@ -1780,9 +1789,9 @@
         B.add(key, fmat, null, g, m, [br * (0.96 + R(264, i) * 0.08), br * (0.96 + R(265, i) * 0.08), br * (0.96 + R(266, i) * 0.06)]);
         if (MU.has('conjoined') && i % 5 === 1) { const m2 = m.clone(); m2.setPosition(Ctop.clone().add(V(size * PD.W * 1.3, -size * 0.1, 0))); B.add(key, fmat, null, g, m2, [0.95, 0.95, 0.95]); }
         // the calyx cup over the shoulder
-        const rT = Math.max(0.12, Math.min(podR(PD, 0.05), PD.W * 0.42 + 0.04) * size * 1.1), cm = solid('pcalyx', () => new T.MeshStandardMaterial({ color: col3([58, 92, 40]), roughness: 0.55, side: T.DoubleSide, vertexColors: true }));
+        const rT = Math.max(0.12, Math.min(podR(PD, 0.05), PD.W * 0.42 + 0.04) * size * 1.1), bl = PD.BL > 0.25 && fruiting ? clamp((rp - 0.7) / 0.3, 0, 1) * PD.BL : 0, cc = bl > 0.05 ? mix([58, 92, 40], mix(c, [0, 0, 0], 0.15), bl * 0.85) : null, ck = cc ? 'pcalyx' + cc.map(v => (v / 16) | 0).join() : 'pcalyx', cm = solid(ck, () => new T.MeshStandardMaterial({ color: col3(cc || [58, 92, 40]), roughness: 0.55, side: T.DoubleSide, vertexColors: true })); // Bubblegum types: the colour bleeds into the calyx
         const cmx = rot.clone().scale(V(rT, Math.max(0.18, rT * 0.5), rT)); cmx.setPosition(Ctop.clone().add(V(0, up ? -0.05 : 0.05, 0)));
-        B.add('pcalyx', cm, null, podCup(), cmx, fruiting && rip > 0.95 ? [0.9, 0.86, 0.72] : [0.95, 1, 0.9]);
+        B.add(ck, cm, null, podCup(), cmx, fruiting && rip > 0.95 ? [0.9, 0.86, 0.72] : [0.95, 1, 0.9]);
         if (!fruiting || up) return;
         const bot = Ctop.clone().add(V(0, -size * 1.96, 0)), mid = Ctop.clone().add(V(0, -size * 0.9, 0));
         if ((p.ber || 0) > 0.05 && PD.TIP < 0.4 && R(267, i) < p.ber * 1.6) { const sev = 0.6 + R(287, i) * 0.6, rr = podR(PD, 0.9) * size, bm = new T.Matrix4().makeScale(rr * 1.05 * sev, size * 0.08, rr * 1.05 * sev); bm.setPosition(bot.clone().add(V(0, size * 0.12, 0))); B.add('ber', scarMat('ber', [44, 30, 20]), null, sphere, bm, [1, 1, 1]); }
@@ -3533,5 +3542,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
