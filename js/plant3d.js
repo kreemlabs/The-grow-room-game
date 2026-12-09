@@ -284,7 +284,7 @@
     const grp = new T.Group(); grp.userData.picks = [];
     if (this.pts && this.pts.length) { // trichome frost as tiny glints
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.pts, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.pc, 3));
-      const pm = new T.Points(g, new T.PointsMaterial({ size: 0.14, map: glintTex(), vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.88, depthWrite: false, alphaTest: 0.03 }));
+      const pm = new T.Points(g, new T.PointsMaterial({ size: 0.12, map: glintTex(), vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.88, depthWrite: false, alphaTest: 0.03 }));
       pm.userData.frost = true; grp.add(pm);
     }
     for (const [key, b] of this.m) {
@@ -465,7 +465,7 @@
     const N = LOWMEM ? 256 : 512, k = N / 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
     const bv = document.createElement('canvas'); bv.width = bv.height = N; const b = bv.getContext('2d');
     x.fillStyle = '#a6aa9e'; x.fillRect(0, 0, N, N); b.fillStyle = '#5a5a5a'; b.fillRect(0, 0, N, N);
-    for (let i = 0; i < 15000 * k * k; i++) { // a dense coat of resin heads: fine sugar, not glitter
+    for (let i = 0; i < 8000 * k * k; i++) { // resin heads scattered over the calyx: the bud colour shows between them
       const px = Math.random() * N, py = Math.random() * N, r = (0.3 + Math.random() * 0.55) * k, w = 200 + Math.random() * 55;
       b.fillStyle = 'rgba(30,30,30,0.5)'; b.beginPath(); b.arc(px + r * 0.4, py + r * 0.5, r * 1.2, 0, TAU); b.fill();
       const bw = 215 + Math.random() * 40 | 0; b.fillStyle = `rgb(${bw},${bw},${bw})`; b.beginPath(); b.arc(px, py, r, 0, TAU); b.fill();
@@ -1333,7 +1333,7 @@
       const fox = hop ? 0 : clamp(BF.fox * 0.8 + CARE.heat * 0.9 + CARE.burn * 0.6, 0, 1.4) * clamp((rip - 0.3) * 2, 0, 1);
       const dens0 = clamp(0.5 + 0.42 * Math.min(1.25, CARE.light) - fox * 0.15, 0.3, 1.15) * BF.tight * (p.health < 50 ? 0.85 : 1);
       let calyx = hop ? mix([150, 200, 110], [196, 190, 110], clamp(rip - 0.8, 0, 1)) : mix([132, 178, 78], [170, 168, 104], clamp(rip - 0.65, 0, 1));
-      if (!hop) calyx = mix(calyx, [214, 222, 200], clamp(rip * 0.32 * BF.frost, 0, 0.42)); // trichome frost whitens the buds week by week
+      if (!hop) calyx = mix(calyx, [214, 222, 200], clamp(rip * 0.2 * BF.frost, 0, 0.26)); // trichome frost whitens the buds week by week
       const frostAmt = hop ? 0 : clamp((0.25 + rip * 0.8) * BF.frost, 0, 1.2);
       let calBase = hop ? calyx : mix([84, 124, 58], [150, 160, 96], clamp(rip - 0.75, 0, 0.5)).map((v, i) => Math.min(255, v * 1.18));
       // bud colour phenos: purple, black and red come in from mid flower (deeper with cool nights), lime turns gold late,
@@ -1343,10 +1343,10 @@
       const ccAmt = !bc ? 0 : gcol === 'ghost' || gcol === 'frosty' ? clamp(0.25 + rip * 0.6, 0, 0.8) * (gcol === 'frosty' ? 0.45 : 1) : gcol === 'lime' ? clamp(0.3 + rip * 0.4, 0, 0.7)
         : clamp((rip - 0.32) * 1.9, 0, 1) * clamp(0.72 + CARE.cold * 0.45 + (sym.cold || 0) * 0.3, 0, 1.15);
       if (bc) { calBase = mix(calBase, bc, ccAmt * (gcol === 'purple' || gcol === 'black' || gcol === 'red' ? 0.78 : 0.62)); if (gcol === 'lime') calBase = mix(calBase, [206, 184, 84], clamp((rip - 0.75) * 1.6, 0, 0.45)); calBase = calBase.map(v => Math.round(v / 4) * 4); }
-      if (!hop) calBase = mix(calBase, [228, 232, 222], clamp(rip * 0.2 * BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600)), 0, 0.4)).map(v => Math.round(v / 4) * 4); // the resin coat greys the buds toward white
+      if (!hop) calBase = mix(calBase, [228, 232, 222], clamp(rip * 0.12 * BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600)), 0, 0.24)).map(v => Math.round(v / 4) * 4); // the resin coat greys the buds toward white
       const bcR = bc ? [0, 1, 2].map(i => clamp(bc[i] / Math.max(8, calBase[i]), 0.3, 2.4)) : null;
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
-        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62, map: budTex().t, bumpMap: budTex().bt, bumpScale: HI ? 0.35 : 0.6, sheen: Math.min(1, frostAmt * 1.1) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
+        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62, map: budTex().t, bumpMap: budTex().bt, bumpScale: HI ? 0.35 : 0.6, sheen: Math.min(0.7, frostAmt * 0.6) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
       const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: HI ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
       const CALG = HI ? calHi : calLo;
       const pist = mix([248, 244, 230], BF.pistRGB, clamp((rip - 0.45) * 1.7, 0, 1));
@@ -1382,7 +1382,7 @@
         const dens = clamp(dens0 * (1 - larf * 0.5), 0.25, 1.2);
         const len = clamp(Math.pow(share / tips.length, 0.42) * 7.5 * w * (tp.main ? (mainsN >= 6 ? 1.0 : 1.5) : 1) * (p.stage === 'stretch' ? 0.4 : 1), 1.5, H * (mainsN >= 6 ? 0.26 : 0.45)) * (hop ? 0.5 : BF.len * (1 + fox * 0.12));
         const wid = clamp(len * 0.5, 1.8, 11) * (tp.main && !hop ? 1.1 : 1) * (hop ? 1.2 : BF.wid * (0.72 + 0.28 * dens) * (1 - larf * 0.25));
-        const cal = clamp(wid * 0.085, 0.24, 0.5) * BF.calyx * (0.92 + 0.3 * clamp(rip - 0.55, 0, 0.6) * BF.swell);
+        const cal = clamp(wid * 0.058, 0.17, 0.34) * BF.calyx * (0.92 + 0.3 * clamp(rip - 0.55, 0, 0.6) * BF.swell);
         const gap = hop ? 2 : BF.gap * (1.25 - dens * 0.3) * (1 + larf * 0.6);
         const dir = tp.c.getTangent(1).lerp(UP, 0.7).normalize();
         const side0 = new T.Vector3().crossVectors(dir, V(0, 0, 1)); if (side0.lengthSq() < 1e-4) side0.set(1, 0, 0); side0.normalize();
@@ -1443,7 +1443,7 @@
         sats.forEach(sg => { sg.pv = sg.par; sg.nx = null; });
         return { tp, j, len, wid, cal, gap, dir, side0, base, nugs: nugs.concat(sats), est, larf, dens, top: tip };
       });
-      const total = colas.reduce((a, c) => a + c.est, 0), budget = (INSP ? 8500 : HI ? (LOWMEM ? 2600 : 3400) : 900) * (INSP ? clamp(Math.sqrt(total / 9000), 1, LOWMEM ? 1.5 : 2.2) : 1), kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.32, 1 / Math.sqrt(kS));
+      const total = colas.reduce((a, c) => a + c.est, 0), budget = (INSP ? (LOWMEM ? 9000 : 17000) : HI ? (LOWMEM ? 2600 : 3400) : 900) * (INSP ? clamp(Math.sqrt(total / 9000), 1, LOWMEM ? 1.5 : 2.2) : 1), kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.2, 1 / Math.sqrt(kS));
       // pass 2: build them
       colas.forEach(cl => {
         const { j, dir, side0, nugs, gap } = cl, cal = cl.cal * cScale;
@@ -1500,7 +1500,7 @@
                   B.add('pist', pistMat, null, tube(pts, 0.048, 0.016, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // vertex colours are linear
                 }
               }
-              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 11 : HI ? 6 : 1.8) * frostK * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
+              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 6 : HI ? 4 : 1.4) * frostK * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
                 const fz = C.clone().addScaledVector(bd, r * (R(94, id * 9 + fq) * 1.4 - 0.2)).addScaledVector(out, r * (0.45 + R(57, id * 9 + fq) * 0.2)).addScaledVector(tng, (R(54, id * 9 + fq) - 0.5) * r);
                 B.dot(fz, mix([1, 1, 1], [1, 0.78, 0.45], clamp((rip - 0.85) * 2, 0, 0.6) * R(59, id * 9 + fq)));
               }
