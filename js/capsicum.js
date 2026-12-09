@@ -449,5 +449,5 @@
   }
   install();
   window.CAPS = { is, groupOf, compat, preset, roll, child, gamete, stability, pheno, attach, apply, cardLines, nameOf, val, shortName, shuTxt, heatWord, RARES, PEP_RARE,
-    snap, canBag, bag, unbag, BAG_COST, canCollect, collect, canCross, cross, crossState, canSave, saveSeeds, assign, swap, buyPollen, vaultSub, diag, openRate, install, COL, AROMA };
+    snap, canBag, bag, unbag, BAG_COST, canCollect, collect, canCross, cross, crossState, canSave, saveSeeds, assign, swap, buyPollen, vaultSub, diag, openRate, install, COL, AROMA, stabWord };
 })();
