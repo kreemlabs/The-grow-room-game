@@ -41,10 +41,27 @@
       { k: 'reg', name: 'Seed', cost: Math.max(2, Math.round(S.seedCost * 0.4)), txt: 'Half grow into males. For breeding new hops.' }
     ];
     if (k === 'rambutan') return [
-      { k: 'graft', name: 'Grafted tree', cost: S.seedCost, txt: 'A clone of a fruiting hermaphrodite tree.', sex: 'h' },
-      { k: 'reg', name: 'Seedling', cost: Math.max(3, Math.round(S.seedCost * 0.3)), txt: 'About half grow into male trees that never fruit.' }
+      { k: 'reg', name: 'Seed', cost: (S.raw || {}).cost || 3, raw: true, txt: `Sow it yourself: about half grow into male trees that never fruit. First flowers in about ${yrs(S.raw.days)}.` },
+      { k: 'graft', name: 'Grafted tree', cost: S.seedCost, txt: 'A clone of a fruiting hermaphrodite tree. Flowers in about ' + yrs(S.photo.flowerAtDay) + '.', sex: 'h' }
     ];
+    if (S.start && S.raw) { // long-lived crops: start it yourself (slow) or buy nursery stock (fast)
+      const r = S.raw, what = S.lifecycle === 'fruiting' ? 'first fruit' : S.lifecycle === 'leafy' ? 'first pick' : 'harvest';
+      const base = S.lifecycle === 'fruiting' ? S.photo.flowerAtDay : S.lifecycle === 'leafy' ? S.photo.harvestFromDay : S.photo.minDays;
+      return [
+        { k: 'raw', name: r.kind === 'seed' ? 'Seed' : cap1(r.kind), cost: r.cost, raw: true, txt: `${r.note ? r.note + ' ' : ''}Starts from nothing: ${what} in about ${yrs(r.days)}.` },
+        { k: 'stock', name: cap1(S.start), cost: S.seedCost, txt: `Nursery stock, already growing: ${what} in about ${yrs(base)}.` }
+      ];
+    }
     return null;
+  }
+  const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const yrs = d => d >= 540 ? `${Math.round(d / 365 * 2) / 2} years` : d >= 70 ? `${Math.round(d / 30)} months` : `${Math.round(d)} days`;
+  // does this planting start from a seed (or bare cutting) rather than nursery stock?
+  function isRaw(G, S, seed) {
+    if (!S.start) return true;
+    if (bankEntry(G, seed)) return true;
+    const o = (seedOpts(S) || []).find(x => x.k === seed);
+    return !!(o && o.raw) || seed === 'raw';
   }
   function bank(G) { const M = mainOf(G); return (M.seeds = M.seeds || []); }
   function pollen(G) { const M = mainOf(G); const now = M.hour || 0; M.pollen = (M.pollen || []).filter(x => x.g > 0 && now - x.h < DAY * 120); return M.pollen; }
@@ -58,7 +75,7 @@
   /* ---------- sex at planting ---------- */
   function assign(G, p, S, seed) {
     const k = kind(S); if (!k) return;
-    const e = bankEntry(G, seed), o = (seedOpts(S) || []).find(x => x.k === seed) || (k === 'hops' || k === 'rambutan' ? seedOpts(S)[0] : null);
+    const e = bankEntry(G, seed), o = (seedOpts(S) || []).find(x => x.k === seed) || (k === 'hops' ? seedOpts(S)[0] : k === 'rambutan' ? seedOpts(S)[1] : null);
     const fem = e ? e.fem : seed === 'fem';
     if (k === 'papaya') { const n = (p.ph && p.ph.name) || ''; p.sex = /^Male/.test(n) ? 'm' : /^Female/.test(n) ? 'f' : 'h'; }
     else if (k === 'rambutan') p.sex = o && o.sex ? o.sex : Math.random() < 0.5 ? 'm' : 'h';
@@ -331,5 +348,5 @@
     if (p.seeded > 0.02) { const y = seedYield(G, p, p.yieldMass || 10), d = Math.max(0, Math.ceil(35 - y.age)); add(p.handPoll ? 'info' : 'warn', p.handPoll ? 'Pollinated' : 'Seeded by stray pollen', `${Math.round(p.seeded * 100)}% of flowers are making seeds.${d > 0 ? ` Seeds need about ${d} more days to ripen.` : ' Seeds are ripe.'} Seeded buds yield and sell less.`); }
   }
 
-  window.BREED = { kind, budKind, fruitKind, dio, seedOpts, seedCost, bank, pollen, bankEntry, assign, shows, maleProg, shedding, receptive, phase, snap, inherit, tick, canCollect, collect, canPollinate, pollinate, canReverse, reverse, REV_COST, studs, buyPollen, seedYield, harvestSeeds, sexLabel, diag };
+  window.BREED = { isRaw, kind, budKind, fruitKind, dio, seedOpts, seedCost, bank, pollen, bankEntry, assign, shows, maleProg, shedding, receptive, phase, snap, inherit, tick, canCollect, collect, canPollinate, pollinate, canReverse, reverse, REV_COST, studs, buyPollen, seedYield, harvestSeeds, sexLabel, diag };
 })();
