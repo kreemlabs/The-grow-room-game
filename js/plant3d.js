@@ -559,36 +559,18 @@
   }
   /* ---------- chilli pods from their genes (capsicum.js): stem end at y=0, pod hangs down to y=-2 ----------
      W radius, SH shoulder, TIP blunt/pointed/stinger, LOB lobes, WR wrinkles, BU pimples, CR crown wings, RD round, curl */
-  function podR(P, s) {
-    const sh = 0.09 + (1 - P.SH) * 0.28, rise = s < sh ? 0.2 + 0.8 * Math.pow(Math.sin(Math.PI / 2 * s / sh), 0.55 + (1 - P.SH) * 0.3) : 1;
-    const blunt = Math.pow(Math.max(0, 1 - Math.pow(s, 7)), 0.5), cone = Math.pow(Math.max(0, 1 - s), 0.75), k = P.TIP;
-    let body;
-    if (k <= 0.5) body = (blunt + (cone - blunt) * (k / 0.5)) * (1 - 0.16 * s * clamp((P.W - 0.5) * 2, 0, 1) * (1 - k * 2));
-    else { const t0 = Math.pow(1 - Math.pow(0.68 / 0.8, 2.6), 0.55), tail = s < 0.68 ? Math.pow(Math.max(0, 1 - Math.pow(s / 0.8, 2.6)), 0.55) : t0 * Math.pow(Math.max(0, 1 - (s - 0.68) / 0.32), 1.4); body = cone + (tail - cone) * Math.min(1, (k - 0.5) / 0.5); }
-    const sph = Math.sqrt(Math.max(0, 1 - Math.pow(2 * s - 1, 2)));
-    return P.W * (rise * body * (1 - P.RD) + Math.max(sph, s < 0.04 ? 0.25 : 0) * P.RD);
-  }
+  const podR = (P, s) => CAPS.podR(P, s);
   const podCache = new Map();
   function podGeo(P, v, curl) {
-    const q = (x, d) => Math.round(clamp(x, -2, 3) / d), key = ['pod', q(P.W, 0.04), q(P.SH, 0.1), q(P.TIP, 0.05), q(P.LOB, 0.1), q(P.WR, 0.1), q(P.BU, 0.1), q(P.CR, 0.1), q(P.RD, 0.1), q(P.CU * curl, 0.12), v].join('|');
+    const q = (x, d) => Math.round(clamp(x || 0, -2, 3) / d), key = ['pod', q(P.W, 0.04), q(P.SH, 0.1), q(P.TIP, 0.05), q(P.LOB, 0.1), q(P.WR, 0.1), q(P.BU, 0.1), q(P.CR, 0.1), q(P.RD, 0.1), q(P.CU * curl, 0.12), q(P.PL, 0.1), q(P.NK, 0.1), q(P.TW, 0.1), v, HI ? 1 : 0].join('|');
     let g = podCache.get(key); if (g) return g;
-    const nS = HI ? 34 : 22, nA = HI ? 28 : 18, ph = v * 1.7 + 0.4, Pq = { W: q(P.W, 0.04) * 0.04, SH: q(P.SH, 0.1) * 0.1, TIP: q(P.TIP, 0.05) * 0.05, LOB: q(P.LOB, 0.1) * 0.1, WR: q(P.WR, 0.1) * 0.1, BU: q(P.BU, 0.1) * 0.1, CR: q(P.CR, 0.1) * 0.1, RD: q(P.RD, 0.1) * 0.1 }, cu = q(P.CU * curl, 0.12) * 0.12;
-    const nl = Pq.W > 0.6 ? (v % 2 ? 4 : 3) : 3, pos = [], uv = [], idx = [];
-    const bendDir = [Math.cos(ph), Math.sin(ph)], hookDir = [Math.cos(ph + 1.3), Math.sin(ph + 1.3)];
+    const Pq = { W: q(P.W, 0.04) * 0.04, SH: q(P.SH, 0.1) * 0.1, TIP: q(P.TIP, 0.05) * 0.05, LOB: q(P.LOB, 0.1) * 0.1, WR: q(P.WR, 0.1) * 0.1, BU: q(P.BU, 0.1) * 0.1, CR: q(P.CR, 0.1) * 0.1, RD: q(P.RD, 0.1) * 0.1, CU: q(P.CU * curl, 0.12) * 0.12, PL: q(P.PL, 0.1) * 0.1, NK: q(P.NK, 0.1) * 0.1, TW: q(P.TW, 0.1) * 0.1 };
+    const rough = Pq.PL + Pq.BU + Pq.WR > 0.8, nS = HI ? (rough ? 64 : 44) : (rough ? 34 : 24), nA = HI ? (rough ? 56 : 40) : (rough ? 30 : 20), pos = [], uv = [], idx = [];
     for (let i = 0; i <= nS; i++) {
-      const s = i / nS, r0 = podR(Pq, s);
-      const bend = cu * 0.9 * s * s + (Pq.TIP > 0.8 ? (Pq.TIP - 0.8) * 3.2 * Math.pow(Math.max(0, s - 0.66), 2) : 0) + 0.04 * Math.sin(s * 3 + v);
-      const hook = Pq.TIP > 0.8 ? (Pq.TIP - 0.8) * 2.2 * Math.pow(Math.max(0, s - 0.7), 2) : 0;
+      const s = Math.pow(i / nS, 0.92), r0 = CAPS.podR(Pq, s), bo = CAPS.bend(Pq, s, v, 1);
       for (let j = 0; j <= nA; j++) {
-        const a = j / nA * TAU;
-        let k = 1 + Pq.LOB * (0.09 + 0.2 * clamp(Pq.W - 0.5, 0, 0.5)) * (Math.pow(0.5 + 0.5 * Math.cos(a * nl + ph), 1.6) * 2 - 0.8) * Math.sin(Math.PI * Math.min(1, s * 1.1)) * (0.5 + 0.9 * s);
-        if (Pq.TIP < 0.3 && Pq.W > 0.55 && s > 0.8) k += Pq.LOB * 0.12 * Math.pow(Math.max(0, Math.cos(a * nl + ph)), 3) * (s - 0.8) * 5; // a bell's lobed feet
-        k += Pq.WR * (0.06 * Math.sin(a * 6 + s * 22 + ph * 2) * Math.sin(s * 17 + a * 2.5 + ph) + 0.035 * Math.sin(a * 11 + s * 9 + ph));
-        k += Pq.BU * 0.13 * Math.pow(Math.max(0, Math.sin(a * 9 + ph) * Math.sin(s * 38 + a * 1.7)), 5);
-        if (Pq.CR > 0) k += Pq.CR * 0.95 * Math.pow(Math.max(0, Math.cos(a * 3 + ph)), 2.5) * Math.exp(-Math.pow((s - 0.42) / 0.15, 2)) - Pq.CR * 0.25 * clamp((s - 0.55) * 3, 0, 1);
-        const r = Math.max(0.0015, r0 * k);
-        pos.push(Math.cos(a) * r + bendDir[0] * bend + hookDir[0] * hook, -s * 2, Math.sin(a) * r + bendDir[1] * bend + hookDir[1] * hook);
-        uv.push(j / nA, 1 - s);
+        const a = j / nA * TAU, r = Math.max(0.0015, r0 * CAPS.relief(Pq, s, a, v));
+        pos.push(Math.cos(a) * r + bo[0], -s * 2, Math.sin(a) * r + bo[1]); uv.push(j / nA, 1 - s);
       }
     }
     for (let i = 0; i < nS; i++) for (let j = 0; j < nA; j++) { const a = i * (nA + 1) + j, b = a + nA + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
@@ -596,6 +578,24 @@
     g.computeVertexNormals(); g.computeBoundingBox();
     if (podCache.size > 240) podCache.delete(podCache.keys().next().value);
     podCache.set(key, g); return g;
+  }
+  // two-colour striped pod skins: irregular streaks running stem to tip, as on Fish, Candy Cane and Stripey pods
+  const stripeCache = new Map();
+  function stripeTex(c, st, v) {
+    const key = c.map(x => (x / 8) | 0).join() + '|' + st.map(x => (x / 12) | 0).join() + '|' + v; let t = stripeCache.get(key); if (t) return t;
+    const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), rnd = k => hash(v * 31 + 7, k);
+    g.fillStyle = `rgb(${c.join(',')})`; g.fillRect(0, 0, N, N); g.filter = 'blur(1.5px)';
+    const n = 6 + Math.floor(rnd(1) * 5);
+    for (let i = 0; i < n; i++) {
+      const x = (i + rnd(i + 3) * 0.7) / n * N, w = 4 + rnd(i + 30) * 16, wob = (rnd(i + 60) - 0.5) * 22, end = 0.55 + rnd(i + 90) * 0.45;
+      g.fillStyle = `rgba(${st.join(',')},${0.75 + rnd(i + 120) * 0.25})`;
+      for (const ox of [-N, 0, N]) { g.beginPath(); g.moveTo(x + ox, N); g.bezierCurveTo(x + ox + wob, N * 0.6, x + ox - wob, N * 0.3, x + ox + wob * 0.5, N * (1 - end)); g.lineTo(x + ox + w * 0.3, N * (1 - end)); g.bezierCurveTo(x + ox + w - wob, N * 0.3, x + ox + w + wob, N * 0.6, x + ox + w, N); g.fill(); }
+    }
+    g.filter = 'none';
+    for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(255,255,255,0.05)'; g.beginPath(); g.arc(rnd(i + 200) * N, rnd(i + 400) * N, 3 + rnd(i + 600) * 8, 0, TAU); g.fill(); }
+    t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 4;
+    if (stripeCache.size > 48) stripeCache.delete(stripeCache.keys().next().value);
+    stripeCache.set(key, t); return t;
   }
   let podCupG = null;
   function podCup() { // the green calyx cup with five short teeth on the rim
@@ -1769,13 +1769,14 @@
         const rbw = PD.rainbow && fruiting ? R(288, i) : -1, rp = rbw >= 0 ? clamp(rbw * 1.15 * Math.min(1, rip + 0.3), 0, 1) : fruiting ? rip : 0.04;
         let c = podCol(PD, rp, rbw >= 0);
         if (MU.has('striped') && fruiting && rp > 0.6 && i % 2) c = mix(c, [250, 190, 50], 0.45);
-        const sk = PD.varieg && rp < 0.78 ? 'pepstr' : PD.WR > 0.4 || PD.BU > 0.4 ? 'pepw' : 'pep';
-        const key = 'fruitpod' + sk + c.map(v => (v / 8) | 0).join();
-        const fmat = solid(key, () => { const t = skinTex(sk); return new T.MeshPhysicalMaterial({ color: col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: t.t, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true }); });
+        const stc = PD.striped ? (rp < 0.55 ? [226, 220, 160] : rp < 0.85 ? mix(c, [236, 196, 70], 0.55) : PD.ripe2) : PD.varieg && rp < 0.78 ? [228, 222, 168] : null;
+        const sk = PD.WR > 0.4 || PD.BU > 0.4 || PD.PL > 0.4 ? 'pepw' : 'pep';
+        const key = 'fruitpod' + sk + c.map(v => (v / 8) | 0).join() + (stc ? 's' + stc.map(v => (v / 12) | 0).join() + (i % 2) : '');
+        const fmat = solid(key, () => { const t = skinTex(sk); if (stc) { const st = stripeTex(c, stc, i % 2); return new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: st, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true }); } return new T.MeshPhysicalMaterial({ color: col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: t.t, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true }); });
         const g = podGeo(PD, i % 4, FF.curl * (0.4 + R(262, i) * 0.9) * 1.6);
         const rot = new T.Matrix4().makeRotationFromEuler(new T.Euler((up ? Math.PI : 0) + (R(20, i) - 0.5) * (up ? 0.5 : 0.35), R(21, i) * TAU, (R(22, i) - 0.5) * 0.35));
         const lift = MU.has('fasciated') && i < 2 ? 1.5 : 1, m = rot.clone().scale(V(size * lift, size, size * lift)); m.setPosition(Ctop);
-        const br = sk === 'pepstr' ? 1.5 : 1;
+        const br = 1;
         B.add(key, fmat, null, g, m, [br * (0.96 + R(264, i) * 0.08), br * (0.96 + R(265, i) * 0.08), br * (0.96 + R(266, i) * 0.06)]);
         if (MU.has('conjoined') && i % 5 === 1) { const m2 = m.clone(); m2.setPosition(Ctop.clone().add(V(size * PD.W * 1.3, -size * 0.1, 0))); B.add(key, fmat, null, g, m2, [0.95, 0.95, 0.95]); }
         // the calyx cup over the shoulder
@@ -3532,5 +3533,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _pod: { podGeo, podCol, podCup, skinTex, podR }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();

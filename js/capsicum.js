@@ -26,11 +26,15 @@
 
   /* ---------- the genes ---------- */
   // qualitative loci: 1 = dominant allele, 0 = recessive
-  const QL = ['Y', 'C2', 'CL', 'A', 'PUN', 'UP', 'FS', 'PF', 'VAR', 'RB'];
+  const QL = ['Y', 'C2', 'CL', 'A', 'PUN', 'UP', 'FS', 'PF', 'VAR', 'RB', 'AP', 'ST'];
+  const QL0 = { Y: 1, C2: 1, CL: 1, A: 0, PUN: 1, UP: 1, FS: 1, PF: 0, VAR: 1, RB: 1, AP: 1, ST: 1 }; // AP: ap ap keeps pods purple when ripe; ST: st st stripes the pods
   // quantitative: L pod length (cm), W width/length, SH shoulder, TIP 0 blunt .5 pointed 1 stinger, LOB lobes, WR wrinkle,
   // BU pimples, CR crown wings, RD roundness, CU curl, HT log10 heat, HB height, BR branching, PODS pod set, DAYS ripening, HUE shade
-  const QN = ['L', 'W', 'SH', 'TIP', 'LOB', 'WR', 'BU', 'CR', 'RD', 'CU', 'HT', 'HB', 'BR', 'PODS', 'DAYS', 'HUE'];
-  const QRANGE = { L: [0.5, 30], W: [0.08, 1.4], SH: [0, 1], TIP: [0, 1.1], LOB: [0, 1], WR: [0, 1], BU: [0, 1], CR: [0, 1.2], RD: [0, 1], CU: [0, 1], HT: [0, 6.6], HB: [0.45, 1.8], BR: [0.55, 1.5], PODS: [0.5, 1.8], DAYS: [0.7, 1.4], HUE: [-1, 1] };
+  const QN = ['L', 'W', 'SH', 'TIP', 'LOB', 'WR', 'BU', 'CR', 'RD', 'CU', 'HT', 'HB', 'BR', 'PODS', 'DAYS', 'HUE', 'PL', 'NK', 'TW', 'WT', 'LC', 'SD'];
+  const QN0 = { PL: 0, NK: 0, TW: 0, WT: 0.16, LC: 3, SD: 1 }; // PL brain pleats, NK neck at the calyx, TW twist, WT wall thickness, LC chambers, SD seed load
+  const QRANGE = { L: [0.5, 30], W: [0.08, 1.4], SH: [0, 1], TIP: [0, 1.1], LOB: [0, 1], WR: [0, 1], BU: [0, 1], CR: [0, 1.2], RD: [0, 1], CU: [0, 1], HT: [0, 6.6], HB: [0.45, 1.8], BR: [0.55, 1.5], PODS: [0.5, 1.8], DAYS: [0.7, 1.4], HUE: [-1, 1], PL: [0, 1.2], NK: [0, 1], TW: [0, 1.2], WT: [0.05, 0.4], LC: [2, 4.4], SD: [0.3, 1.6] };
+  // saves from before a gene existed get the wild-type copies
+  function fill(G) { if (!G) return G; G.q = G.q || {}; G.g = G.g || {}; for (const k of QN) if (!G.q[k]) G.q[k] = [QN0[k] != null ? QN0[k] : 1, QN0[k] != null ? QN0[k] : 1]; for (const k of QL) if (!G.g[k]) G.g[k] = [QL0[k], QL0[k]]; if (!G.ar) G.ar = ['grassy', 'grassy']; return G; }
   const AROMA = [ // first in the list wins when a plant carries two
     { k: 'smoky', txt: 'smoky, earthy and dark-fruited', w: 'smoky' },
     { k: 'apricot', txt: 'tropical apricot and passion fruit', w: 'tropical' },
@@ -46,7 +50,7 @@
   function preset(S) {
     const F = (S.morph && S.morph.fruit) || { shape: 'long', size: 8, color: [196, 24, 18] }, n = (S.name || '').toLowerCase(), grp = groupOf(S);
     const shu = S.traits && S.traits.shu != null ? S.traits.shu : BASE_SHU[grp];
-    const q = { L: F.size, W: 0.18, SH: 0.45, TIP: 0.55, LOB: 0, WR: 0.1, BU: 0, CR: 0, RD: 0, CU: 0.3, HT: shu > 0 ? Math.log10(shu) : 2, HB: 1, BR: 1, PODS: 1, DAYS: 1, HUE: 0 };
+    const q = { L: F.size, W: 0.18, SH: 0.45, TIP: 0.55, LOB: 0, WR: 0.1, BU: 0, CR: 0, RD: 0, CU: 0.3, HT: shu > 0 ? Math.log10(shu) : 2, HB: 1, BR: 1, PODS: 1, DAYS: 1, HUE: 0, PL: 0, NK: grp === 'chinense' ? 0.55 : 0, TW: 0, WT: F.shape === 'bell' ? 0.3 : grp === 'chinense' ? 0.11 : grp === 'pubescens' ? 0.26 : 0.16, LC: F.shape === 'bell' ? 3.8 : F.shape === 'lantern' ? 3.2 : 2.6, SD: 1 };
     if (F.shape === 'bell') Object.assign(q, { W: 0.95, SH: 0.92, TIP: 0, LOB: 0.75, WR: 0.04, CU: 0, BR: 0.9 });
     else if (F.shape === 'lantern') Object.assign(q, { W: 0.74, SH: 0.7, TIP: 0.3, LOB: 0.55, WR: 0.4, CU: 0.1 });
     else if (F.shape === 'round') Object.assign(q, { W: 0.95, SH: 0.35, TIP: 0.15, LOB: 0.08, RD: 0.85, CU: 0, WR: 0.05 });
@@ -68,22 +72,57 @@
     if (/bishop/.test(n)) set({ W: 0.85, CR: 1, TIP: 0.3, LOB: 0.3, SH: 0.6 });
     if (/lemon drop|amarillo|sugar rush/.test(n)) set({ W: /lemon/.test(n) ? 0.24 : 0.2, WR: 0.35, TIP: 0.5 });
     if (/chiltepin|charapita/.test(n)) set({ RD: 0.95, W: 1, TIP: 0.1, L: Math.max(0.7, F.size), HB: 1.15, BR: 1.3, PODS: 1.6 });
+    if (/pepper x/.test(n)) set({ W: 0.58, SH: 0.7, TIP: 0.75, BU: 0.6, WR: 0.9, PL: 1.05, LOB: 0.55, CU: 0.3 });
+    if (/primo/.test(n)) set({ W: 0.62, TIP: 1.1, BU: 0.75, WR: 0.5, LOB: 0.4 });
+    if (/brain/.test(n)) set({ W: 0.8, TIP: 0.2, BU: 0.8, WR: 0.6, PL: 1.15, LOB: 0.45 });
+    if (/barrackpore|yellow 7/.test(n)) set({ W: 0.72, TIP: 0.35, BU: 0.65, WR: 0.5, PL: 0.45, LOB: 0.45 });
+    if (/butch/.test(n)) set({ W: 0.8, TIP: 0.9, BU: 0.7, WR: 0.5, PL: 0.4, LOB: 0.5 });
+    if (/apocalypse/.test(n)) set({ W: 0.74, TIP: 1.05, BU: 0.55, WR: 0.45, CU: 0.3 });
+    if (/death spiral/.test(n)) set({ W: 0.42, TIP: 0.85, WR: 0.6, BU: 0.4, CU: 0.6, TW: 1.1 });
+    if (/bhutlah/.test(n)) set({ W: 0.4, SH: 0.65, TIP: 0.7, WR: 0.85, BU: 0.6, PL: 0.6, CU: 0.4 });
+    if (/purple bhut|black naga/.test(n)) set({ W: 0.32, TIP: 0.6, WR: 0.8, BU: 0.3, CU: 0.35 });
+    if (/biquinho/.test(n)) set({ RD: 0.55, W: 0.75, TIP: 0.9, L: 2, LOB: 0, WR: 0 });
+    if (/habanada|perfume/.test(n)) set({ WR: 0.35 });
+    if (/cristal|mango|pineapple|aji habanero/.test(n)) set({ W: /cristal/.test(n) ? 0.28 : 0.3, WR: 0.3, TIP: 0.45, CU: 0.25 });
+    if (/panca/.test(n)) set({ W: 0.24, WR: 0.4, TIP: 0.5, CU: 0.3, WT: 0.12 });
+    if (/omnicolor/.test(n)) set({ W: 0.3, TIP: 0.4 });
+    if (/starfish/.test(n)) set({ W: 1.0, CR: 1.15, TIP: 0.15, SH: 0.5, LC: 4.4 });
+    if (/stripey/.test(n)) set({ W: 0.22, WR: 0.3 });
+    if (/fish pepper/.test(n)) set({ W: 0.22, TIP: 0.5, CU: 0.3 });
+    if (/candy cane/.test(n)) set({ W: 0.26, TIP: 0.4, CU: 0.15, WT: 0.22 });
+    if (/black pearl/.test(n)) set({ RD: 0.9, W: 1, TIP: 0.1, HB: 0.75, BR: 1.2 });
+    if (/purple ufo/.test(n)) set({ W: 1.05, CR: 0.75, TIP: 0.1, HB: 0.7, BR: 1.2 });
+    if (/neyde/.test(n)) set({ W: 0.3, TIP: 0.45, CU: 0.15 });
+    if (/black hungarian/.test(n)) set({ W: 0.36, TIP: 0.25, CU: 0.1, WT: 0.2 });
+    if (/purple jalape|lemon spice/.test(n)) set({ W: 0.38, SH: 0.6, TIP: 0.12, CU: 0.08, WR: 0.02 });
+    if (/bulgarian/.test(n)) set({ W: 0.2, TIP: 0.55, CU: 0.15 });
+    if (/bolivian|twilight/.test(n)) set({ W: 0.42, TIP: 0.5, CU: 0.05, HB: 0.75, BR: 1.3, PODS: 1.5 });
+    if (/sweet pickle/.test(n)) set({ W: 0.62, TIP: 0.2, RD: 0.4, HB: 0.75, BR: 1.2, PODS: 1.4 });
+    if (/medusa/.test(n)) set({ W: 0.12, TIP: 0.6, CU: 0.85, TW: 0.4, HB: 0.6, BR: 1.3, PODS: 1.5 });
     if (grp === 'pubescens') set({ RD: Math.max(q.RD, 0.7), HB: 1.2 });
     if (grp === 'frutescens' && F.size <= 4) set({ BR: 1.15, PODS: 1.35 });
     const rd = S.photo && S.photo.ripenDays || 70;
     // qualitative: from the ripe colour
-    const c = F.color, warm = c[0] > 150, g = { Y: 1, C2: 1, CL: 1, A: 0, PUN: shu > 0 ? 1 : 0, UP: 1, FS: 1, PF: 0, VAR: 1, RB: 1 };
+    const c = F.color, warm = c[0] > 150, g = Object.assign({}, QL0, { PUN: shu > 0 ? 1 : 0 });
     if (c[0] < 120 && c[1] < 70 && c[2] < 50) g.CL = 0; // chocolate / brown
-    if (c[0] < 120 && c[2] > 55) { g.A = 1; } // purple bells: purple unripe, red ripe
+    if (c[0] < 120 && c[2] > 50) { g.A = 1; g.AP = 0; } // purple when ripe (purple bells, Neyde, purple ghosts)
     if (warm && c[1] > 150 && c[2] < 90) g.Y = 0; // yellow
     if (warm && c[1] > 95 && c[1] <= 150 && c[2] < 60) g.C2 = 0; // orange
     if (warm && c[1] > 150 && c[2] >= 90) { g.Y = 0; g.C2 = 0; if (c[1] < 200) q.HUE = 0.7; } // peach / cream
     if (c[1] > c[0]) { g.Y = 0; g.CL = 0; } // ripe green-gold (shishito-type picked green)
     if (/frutescens|chiltepin|charapita|thai|tabasco|piri/.test(S.id)) g.UP = 0; // pods held upright
     if (/tabasco/.test(n)) g.FS = 0;
+    if (/black pearl|neyde|bolivian|purple bhut|black naga/.test(n)) { g.A = 1; g.PF = 1; }
+    if (/black hungarian|purple jalape|purple ufo|twilight|sweet pickle|omnicolor/.test(n)) g.A = 1;
+    if (/black pearl|bolivian|twilight|sweet pickle|omnicolor|medusa|purple ufo|neyde/.test(n)) g.UP = 0;
+    if (/bolivian|twilight|sweet pickle|omnicolor|medusa/.test(n)) g.RB = 0;
+    if (/fish pepper/.test(n)) { g.VAR = 0; g.ST = 0; }
+    if (/candy cane/.test(n)) { g.VAR = 0; g.ST = 0; }
+    if (/stripey/.test(n)) g.ST = 0;
+    if (/stripey|sugar rush/.test(n)) q.HUE = 0.7;
     let ar = grp === 'chinense' ? 'apricot' : grp === 'baccatum' ? 'citrus' : grp === 'pubescens' ? 'apple' : 'grassy';
-    if (/chocolate|douglah|guajillo|pasilla|ancho/.test(n)) ar = 'smoky';
-    if (/datil|scotch|jeanette|sugar|bell|cubanelle|banana/.test(n)) ar = 'sweet';
+    if (/chocolate|douglah|guajillo|pasilla|ancho|panca|bhutlah|brain/.test(n)) ar = 'smoky';
+    if (/datil|scotch|jeanette|sugar|bell|cubanelle|banana|biquinho|candy|pickle|habanada|perfume|mango|pineapple/.test(n)) ar = /mango|pineapple|perfume|habanada/.test(n) ? 'apricot' : 'sweet';
     if (/fatalii|lemon/.test(n)) ar = 'citrus';
     if (/bishop|espelette|kashmiri/.test(n)) ar = 'floral';
     return { q, g, ar, shu, rd, grp };
@@ -95,7 +134,7 @@
     const P = preset(S), sd = Math.floor((p.seed || Math.random()) * 4294967295) | 0, r = k => hashN(sd, 5000 + k);
     const d = DRIFT[drift] != null ? DRIFT[drift] : 0.06, sdv = d * 0.8 + 0.03;
     const gs = (k) => { const u = Math.max(1e-6, r(k)), v = r(k + 1); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.2832 * v); };
-    const G = { q: {}, g: {}, ar: [P.ar, P.ar], grp: P.grp, ref: { L: P.q.L, HT: P.q.HT, shu: P.shu, W: P.q.W, up: P.g.UP ? 0 : 1, fs: P.g.FS ? 0 : 1, pf: 0, var: 0 }, v: 1 };
+    const G = { q: {}, g: {}, ar: [P.ar, P.ar], grp: P.grp, ref: { L: P.q.L, HT: P.q.HT, shu: P.shu, W: P.q.W, up: P.g.UP ? 0 : 1, fs: P.g.FS ? 0 : 1, pf: P.g.PF && P.g.A ? 1 : 0, rb: P.g.RB ? 0 : 1, var: P.g.VAR ? 0 : 1 }, v: 1 };
     QN.forEach((k, i) => {
       const base = P.q[k], R0 = QRANGE[k], span = R0[1] - R0[0];
       const a1 = k === 'L' ? base * (1 + gs(i * 7) * sdv) : k === 'HT' ? base + gs(i * 7) * sdv * 0.6 : base + gs(i * 7) * sdv * span * 0.18;
@@ -103,7 +142,7 @@
       G.q[k] = [+clamp(a1, R0[0], R0[1]).toFixed(3), +clamp(a2, R0[0], R0[1]).toFixed(3)];
     });
     QL.forEach((k, i) => {
-      const v = P.g[k], het = r(300 + i) < d * (k === 'PF' || k === 'VAR' || k === 'RB' ? 0.25 : k === 'PUN' ? 0.2 : k === 'Y' || k === 'C2' || k === 'CL' ? 0.5 : 1);
+      const v = P.g[k], het = r(300 + i) < d * (k === 'PF' || k === 'VAR' || k === 'RB' ? 0.25 : k === 'PUN' ? 0.2 : 0.4);
       G.g[k] = het ? [v, 1 - v] : [v, v];
     });
     if (r(400) < d) G.ar[1] = AROMA[Math.floor(r(401) * AROMA.length)].k;
@@ -111,6 +150,7 @@
   }
   /* ---------- breeding: each parent passes one copy of every gene ---------- */
   function gamete(G, rnd) {
+    fill(G);
     const o = { q: {}, g: {} };
     for (const k of QN) { const a = G.q[k] || [0, 0]; o.q[k] = a[rnd() < 0.5 ? 0 : 1]; }
     for (const k of QL) { const a = G.g[k] || [1, 1]; o.g[k] = a[rnd() < 0.5 ? 0 : 1]; }
@@ -146,6 +186,7 @@
   };
   const dom = a => a[0] || a[1] ? 1 : 0, avg = a => (a[0] + a[1]) / 2;
   function pheno(G) {
+    fill(G);
     const g = k => dom(G.g[k]), q = k => avg(G.q[k]);
     let ck = g('Y') ? (g('C2') ? 'red' : 'orange') : (g('C2') ? 'yellow' : 'cream');
     if (!g('CL')) ck = { red: 'brown', orange: 'caramel', yellow: 'olive', cream: 'lime' }[ck];
@@ -153,23 +194,30 @@
     const hue = q('HUE');
     let ripe = COL[ck].rgb.slice();
     ripe = hue > 0 ? mix(ripe, ck === 'red' ? [214, 30, 24] : ripe.map(v => Math.min(255, v + 18)), hue * 0.6) : mix(ripe, ripe.map(v => v * 0.72), -hue * 0.6);
-    const purp = g('A'), pf = g('PF');
+    const purp = g('A'), pf = g('PF'), keepP = purp && !G.g.AP[0] && !G.g.AP[1];
+    const base = ripe.slice(), baseName = COL[ck].name;
+    if (keepP) { ripe = mix(ripe, pf ? [40, 14, 40] : [74, 22, 70], /yellow|cream|lime|peach|olive/.test(ck) ? 0.62 : 0.8); ck = 'purple'; }
     const un = purp ? (pf ? [30, 18, 34] : [62, 30, 70]) : !g('CL') ? [44, 82, 34] : ck === 'cream' || ck === 'lime' || ck === 'peach' ? [196, 204, 132] : [62, 122, 44];
     const ht = q('HT'), shu = g('PUN') ? Math.round(Math.pow(10, ht) / 100) * 100 : 0;
     const P = {
       L: q('L'), W: q('W'), SH: q('SH'), TIP: q('TIP'), LOB: q('LOB'), WR: q('WR'), BU: q('BU'), CR: q('CR'), RD: q('RD'), CU: q('CU'),
       hb: q('HB'), br: q('BR'), pods: q('PODS'), days: q('DAYS'),
-      ck, cname: COL[ck].name, ripe, un, purple: !!purp, pf: !!pf, erect: !G.g.UP[0] && !G.g.UP[1], cluster: !G.g.FS[0] && !G.g.FS[1], varieg: !G.g.VAR[0] && !G.g.VAR[1], rainbow: !G.g.RB[0] && !G.g.RB[1],
+      ck, cname: ck === 'purple' ? (pf ? 'purple-black' : /yellow|cream|lime|peach|olive/.test(baseName) ? 'violet-gold' : 'deep purple') : COL[ck].name, ripe, base, baseName, un, purple: !!purp, pf: !!pf, erect: !G.g.UP[0] && !G.g.UP[1], cluster: !G.g.FS[0] && !G.g.FS[1], varieg: !G.g.VAR[0] && !G.g.VAR[1], rainbow: !G.g.RB[0] && !G.g.RB[1], striped: !G.g.ST[0] && !G.g.ST[1],
+      PL: q('PL'), NK: q('NK'), TW: q('TW'), WT: q('WT'), LC: Math.round(clamp(q('LC'), 2, 4)), SD: q('SD'),
       shu, aroma: AROMA.findIndex(a => a.k === G.ar[0]) <= AROMA.findIndex(a => a.k === G.ar[1]) ? G.ar[0] : G.ar[1], aroma2: G.ar[0] === G.ar[1] ? null : (AROMA.findIndex(a => a.k === G.ar[0]) <= AROMA.findIndex(a => a.k === G.ar[1]) ? G.ar[1] : G.ar[0]),
       flw: G.grp === 'pubescens' ? [150, 92, 196] : purp ? [214, 186, 236] : G.grp === 'chinense' ? [236, 240, 214] : G.grp === 'baccatum' ? [246, 244, 230] : [248, 248, 244],
       flwSpot: G.grp === 'baccatum' ? [196, 190, 70] : null, anth: purp || G.grp === 'chinense' || G.grp === 'pubescens' ? [96, 76, 150] : [214, 196, 90],
-      stab: stability(G),
+      stab: stability(G), grp: G.grp,
+      ripe2: ck === 'purple' ? base : /red|brown/.test(ck) ? [238, 150, 34] : ck === 'peach' || ck === 'cream' ? [204, 42, 30] : ck === 'yellow' ? [236, 120, 24] : ck === 'orange' ? [244, 214, 60] : [230, 210, 120],
     };
     P.shape = shapeName(P); P.size = sizeName(P);
     return P;
   }
   function shapeName(P) {
+    if (P.PL > 0.75) return P.TIP > 0.6 ? 'gnarled, brain-creased pod with a tail' : 'brain-creased, convoluted pod';
+    if (P.TW > 0.7) return 'twisted, spiralling pod';
     if (P.CR > 0.55) return 'bishop\'s crown, three flared wings';
+    if (P.RD > 0.4 && P.TIP > 0.7 && P.L < 3.5) return 'little teardrop with a beak';
     if (P.TIP > 0.85 && P.BU > 0.5) return 'pimpled pod with a hooked stinger tail';
     if (P.TIP > 0.85) return 'scorpion pod with a pointed tail';
     if (P.RD > 0.6) return P.L < 1.6 ? 'tiny round berry' : 'round, apple-like';
@@ -186,10 +234,43 @@
   const shuTxt = s => s === 0 ? 'no heat: a sweet pepper' : s >= 1e6 ? `about ${(s / 1e6).toFixed(1)} million SHU` : `about ${s >= 10000 ? Math.round(s / 1000) + ',000' : s.toLocaleString('en')} SHU`;
   const heatWord = s => s === 0 ? 'Sweet' : s < 2500 ? 'Mild' : s < 30000 ? 'Medium' : s < 100000 ? 'Hot' : s < 600000 ? 'Very hot' : 'Superhot';
 
+  /* ---------- pod surface: shared by the 3D pods and the cut-open viewer ----------
+     s runs 0 (stem end) to 1 (tip); a is the angle round the pod; v picks one of four pod variants */
+  function podR(P, s) {
+    const sh = 0.09 + (1 - P.SH) * 0.28, rise = s < sh ? 0.2 + 0.8 * Math.pow(Math.sin(Math.PI / 2 * s / sh), 0.55 + (1 - P.SH) * 0.3) : 1;
+    const blunt = Math.pow(Math.max(0, 1 - Math.pow(s, 7)), 0.5), cone = Math.pow(Math.max(0, 1 - s), 0.75), k = P.TIP;
+    let body;
+    if (k <= 0.5) body = (blunt + (cone - blunt) * (k / 0.5)) * (1 - 0.16 * s * clamp((P.W - 0.5) * 2, 0, 1) * (1 - k * 2));
+    else { const t0 = Math.pow(1 - Math.pow(0.68 / 0.8, 2.6), 0.55), tail = s < 0.68 ? Math.pow(Math.max(0, 1 - Math.pow(s / 0.8, 2.6)), 0.55) : t0 * Math.pow(Math.max(0, 1 - (s - 0.68) / 0.32), 1.4); body = cone + (tail - cone) * Math.min(1, (k - 0.5) / 0.5); }
+    const RD = P.RD || 0, sph = Math.sqrt(Math.max(0, 1 - Math.pow(2 * s - 1, 2)));
+    let r = P.W * (rise * body * (1 - RD) + Math.max(sph, s < 0.04 ? 0.25 : 0) * RD);
+    if (RD > 0.3 && k > 0.6) r *= 1 - clamp((s - 0.75) * 3, 0, 1) * 0.55 * (k - 0.6) * 2.5; // the beak on a teardrop
+    if (P.NK) r *= 1 - P.NK * 0.22 * Math.exp(-Math.pow((s - 0.075) / 0.028, 2)); // the ring where a chinense pod meets its calyx
+    return r;
+  }
+  const ridge = x => Math.pow(1 - Math.abs(Math.sin(x)), 3);
+  function relief(P, s, a, v) {
+    const ph = v * 1.7 + 0.4, W = P.W, nl = W > 0.6 ? (v % 2 ? 4 : 3) : 3, at = a + (P.TW || 0) * s * 7; // twisted pods spiral their ridges
+    let k = 1 + P.LOB * (0.09 + 0.2 * clamp(W - 0.5, 0, 0.5)) * (Math.pow(0.5 + 0.5 * Math.cos(at * nl + ph), 1.6) * 2 - 0.8) * Math.sin(Math.PI * Math.min(1, s * 1.1)) * (0.5 + 0.9 * s);
+    if (P.TIP < 0.3 && W > 0.55 && s > 0.8) k += P.LOB * 0.12 * Math.pow(Math.max(0, Math.cos(at * nl + ph)), 3) * (s - 0.8) * 5; // a bell's lobed feet
+    // wrinkles: long folds that run down the pod and break across it, sharper on superhots
+    k += P.WR * (0.07 * (ridge(at * 4.5 + Math.sin(s * 11 + ph) * 0.9) - 0.35) + 0.03 * Math.sin(at * 11 + s * 9 + ph)) * Math.min(1, s * 6);
+    k += P.BU * 0.14 * Math.pow(Math.max(0, Math.sin(at * 9 + ph) * Math.sin(s * 38 + at * 1.7)), 5);
+    if (P.PL) k += P.PL * 0.1 * (ridge(at * 6 + Math.sin(s * 13 + ph) * 1.6) + ridge(s * 17 + Math.sin(at * 4 + ph) * 1.3) - 0.5) * Math.min(1, s * 5) * (1.05 - s * 0.6); // brain-like creases
+    if (P.CR > 0) { const arms = W > 0.95 && P.CR > 1 ? 5 : 3; k += P.CR * 0.95 * Math.pow(Math.max(0, Math.cos(a * arms + ph)), 2.5) * Math.exp(-Math.pow((s - 0.42) / 0.15, 2)) - P.CR * 0.25 * clamp((s - 0.55) * 3, 0, 1); }
+    return k;
+  }
+  // how far the pod's axis bends at s (curl, a scorpion's hook); returns [x, z] offsets in pod units
+  function bend(P, s, v, curl) {
+    const ph = v * 1.7 + 0.4, cu = (P.CU || 0) * curl, b = cu * 0.9 * s * s + (P.TIP > 0.8 ? (P.TIP - 0.8) * 3.2 * Math.pow(Math.max(0, s - 0.66), 2) : 0) + 0.04 * Math.sin(s * 3 + v);
+    const h = P.TIP > 0.8 ? (P.TIP - 0.8) * 2.2 * Math.pow(Math.max(0, s - 0.7), 2) : 0, tw = (P.TW || 0) * 0.25 * Math.sin(s * 9 + ph) * s;
+    return [Math.cos(ph) * b + Math.cos(ph + 1.3) * h + Math.cos(ph + 2.4) * tw, Math.sin(ph) * b + Math.sin(ph + 1.3) * h + Math.sin(ph + 2.4) * tw];
+  }
+
   /* ---------- rare chilli phenos (added to the shared rare list in pheno.js) ---------- */
   const RARES = [
     { k: 'inferno', name: 'Inferno', w: 1.6, val: 1.45, rv: 5, txt: 'Far hotter than its line: the pods test way off the chart.', who: is },
-    { k: 'blackpearl', name: 'Black Pearl', w: 1.3, val: 1.3, rv: 1, txt: 'Near-black leaves and stems, glossy black pods that ripen red.', who: is },
+    { k: 'blackpearl', name: 'Midnight', w: 1.3, val: 1.3, rv: 1, txt: 'Near-black leaves and stems, glossy black pods that ripen red.', who: is },
     { k: 'rainbowpods', name: 'Rainbow Bush', w: 1.3, val: 1.3, rv: 4, txt: 'Pods ripen through purple, cream, orange and red, all on the plant at once.', who: is },
     { k: 'giantpod', name: 'Giant Pods', w: 1.6, val: 1.2, rv: 3, txt: 'Pods half again as long as the rest of its line.', who: is },
     { k: 'tiger', name: 'Tiger Stripe', w: 1.2, val: 1.3, rv: 1, txt: 'Cream-marbled leaves and pods striped green and cream until they colour.', who: is },
@@ -208,9 +289,9 @@
   // which rare the genes now show (bred plants earn the label from their genes)
   function rareFromGenes(G, P) {
     if (P.shu > 0 && G.ref.shu > 0 && Math.log10(P.shu) >= G.ref.HT + 0.4) return 'inferno';
-    if (P.pf && P.purple) return 'blackpearl';
-    if (P.rainbow) return 'rainbowpods';
-    if (P.varieg) return 'tiger';
+    if (P.pf && P.purple && !G.ref.pf) return 'blackpearl';
+    if (P.rainbow && !G.ref.rb) return 'rainbowpods';
+    if (P.varieg && !G.ref.var) return 'tiger';
     if (P.L >= G.ref.L * 1.45) return 'giantpod';
     if (P.erect && P.cluster && !(G.ref.up && G.ref.fs)) return 'bouquet';
     return null;
@@ -250,8 +331,10 @@
   }
   function shortName(P) {
     const c = P.cname.replace('chocolate brown', 'chocolate').replace('cream-white', 'white');
-    const s = P.CR > 0.55 ? 'crown' : P.TIP > 0.85 ? (P.BU > 0.5 ? 'stinger' : 'scorpion') : P.RD > 0.6 ? (P.L < 1.6 ? 'berry' : 'apple') : P.W > 1.02 && P.TIP < 0.3 ? 'bonnet' : P.W > 0.82 && P.TIP < 0.2 ? 'bell' : P.W > 0.58 ? 'lantern' : P.WR > 0.6 && P.W < 0.45 ? 'wrinkle' : P.W > 0.32 && P.TIP < 0.25 ? 'bullet' : P.L < 4.5 ? 'spike' : 'cayenne';
-    return `${c[0].toUpperCase() + c.slice(1)} ${s}${P.erect ? ' (upright)' : ''}`;
+    const s = P.CR > 0.55 ? 'crown' : P.RD > 0.4 && P.TIP > 0.7 && P.L < 3.5 ? 'drop' : P.TIP > 0.85 ? (P.BU > 0.5 ? 'stinger' : 'scorpion') : P.RD > 0.6 ? (P.L < 1.6 ? 'berry' : 'apple') : P.W > 1.02 && P.TIP < 0.3 ? 'bonnet' : P.W > 0.82 && P.TIP < 0.2 ? 'bell' : P.W > 0.58 ? 'lantern' : P.WR > 0.6 && P.W < 0.45 ? 'wrinkle' : P.W > 0.32 && P.TIP < 0.25 ? 'bullet' : P.L < 4.5 ? 'spike' : P.grp === 'baccatum' ? 'aji' : P.grp === 'chinense' ? 'pod' : 'cayenne';
+    const s2 = P.PL > 0.75 ? 'brain' : P.TW > 0.7 ? 'spiral' : s;
+    const c2 = (P.striped ? 'striped ' : '') + c;
+    return `${c2[0].toUpperCase() + c2.slice(1)} ${s2}${P.erect ? ' (upright)' : ''}`;
   }
 
   /* ---------- pheno card lines, revealed by age (pheno.js gate levels) ---------- */
@@ -449,5 +532,5 @@
   }
   install();
   window.CAPS = { is, groupOf, compat, preset, roll, child, gamete, stability, pheno, attach, apply, cardLines, nameOf, val, shortName, shuTxt, heatWord, RARES, PEP_RARE,
-    snap, canBag, bag, unbag, BAG_COST, canCollect, collect, canCross, cross, crossState, canSave, saveSeeds, assign, swap, buyPollen, vaultSub, diag, openRate, install, COL, AROMA, stabWord };
+    snap, canBag, bag, unbag, BAG_COST, canCollect, collect, canCross, cross, crossState, canSave, saveSeeds, assign, swap, buyPollen, vaultSub, diag, openRate, install, COL, AROMA, stabWord, podR, relief, bend, fill };
 })();
