@@ -133,6 +133,62 @@
       return s;
     },
     rain(P) { return `<rect width="400" height="240" fill="#060a14"/><rect width="400" height="240" fill="url(#${P}rain)"/>`; },
+    /* home upgrades, one set per step: spare room, rented unit, commercial floor, warehouse */
+    spare(P, o) { srand(o.seed || 101); // a spare room with two glowing tents side by side
+      let s = `<rect width="400" height="240" fill="#0d1016"/><rect x="0" y="182" width="400" height="58" fill="#17191f"/><path d="M0 182h400" stroke="#262a33" stroke-width="2"/>`;
+      s += `<rect x="296" y="30" width="80" height="70" fill="#0e1a30" stroke="${INK}" stroke-width="3"/><rect x="296" y="30" width="80" height="70" fill="url(#${P}rain)"/>${windows(298, 56, 76, 42, .25, ['#ffd27a'])}<path d="M336 30v70" stroke="${INK}" stroke-width="3"/>`;
+      for (const x of [34, 156]) { s += `<rect x="${x}" y="34" width="108" height="160" fill="#15171c" stroke="${INK}" stroke-width="2.5"/><rect x="${x + 10}" y="44" width="88" height="142" fill="#e8f0f0"/><rect x="${x + 10}" y="44" width="88" height="142" fill="#fffbe6" opacity=".45" filter="url(#${P}glow)"/><rect x="${x + 18}" y="50" width="72" height="5" fill="#fff" filter="url(#${P}glow)"/>` + plant(x + 34, 182, .95, '#3f8f3a', '#5fb84a') + plant(x + 72, 182, .85, '#3a8a40', '#68c050') + `<rect x="${x + 22}" y="172" width="26" height="14" fill="#222" stroke="${INK}"/><rect x="${x + 60}" y="172" width="26" height="14" fill="#222" stroke="${INK}"/>`; }
+      s += `<path d="M90 26v-26M210 26v-26" stroke="#333" stroke-width="3"/><circle cx="90" cy="28" r="7" fill="#20242c" stroke="${INK}"/><circle cx="210" cy="28" r="7" fill="#20242c" stroke="${INK}"/><path d="M0 220L400 240H0z" fill="#fffbe6" opacity=".04"/>`;
+      return s;
+    },
+    unit(P, o) { srand(o.seed || 111); // insulated white panel room, epoxy floor, one rolling bench
+      let s = `<rect width="400" height="240" fill="#dfe6ea"/><rect width="400" height="240" fill="url(#${P}htl)" opacity=".35"/>`;
+      for (let x = 0; x < 400; x += 50) s += `<path d="M${x} 0v170" stroke="#b7c2c8" stroke-width="1.5"/>`;
+      s += `<path d="M0 170h400v70H0z" fill="#8fa3a8"/><path d="M0 170h400" stroke="#6e8186" stroke-width="2"/><ellipse cx="200" cy="210" rx="190" ry="18" fill="#fff" opacity=".18"/>`;
+      for (const x of [70, 200, 330]) s += `<rect x="${x - 46}" y="14" width="92" height="7" fill="#fff" filter="url(#${P}glow)"/><path d="M${x - 46} 21L${x - 70} 150H${x + 70}L${x + 46} 21z" fill="#fffbe6" opacity=".22"/>`;
+      let pl = ''; for (let x = 50; x < 360; x += 50) pl += plant(x, 146, 1.05, '#3f8f3a', '#5fb84a'); s += pl;
+      s += `<rect x="30" y="146" width="340" height="12" fill="#c9d2d6" stroke="${INK}" stroke-width="1.5"/><path d="M44 158v20M356 158v20M200 158v20" stroke="#55646a" stroke-width="3"/>`;
+      s += `<g filter="url(#${P}glow)"><rect x="362" y="70" width="28" height="40" rx="2" fill="#06141a" stroke="#38ffb0" stroke-width="1.2"/><rect x="367" y="78" width="18" height="3" fill="#38ffb0" class="blink"/></g>`;
+      return s;
+    },
+    floor(P, o) { srand(o.seed || 121); // commercial flower room: two long benches under pink-white bars, ceiling ducts
+      let s = `<rect width="400" height="240" fill="#100c18"/><path d="M0 150h400v90H0z" fill="#17121f"/>`;
+      s += `<path d="M0 22h400" stroke="#3a3348" stroke-width="12"/><path d="M0 22h400" stroke="#4a4258" stroke-width="2"/>`;
+      for (let i = 0; i < 8; i++) s += `<circle cx="${25 + i * 50}" cy="22" r="4" fill="#1d1828" stroke="${INK}"/>`;
+      for (const [y, k] of [[118, .7], [160, 1]]) { const x0 = 200 - 190 * k, x1 = 200 + 190 * k;
+        s += `<rect x="${x0}" y="${y - 70 * k}" width="${x1 - x0}" height="${4 * k}" fill="#ffd6f0" filter="url(#${P}glow)"/><path d="M${x0} ${y - 66 * k}L${x0 - 20 * k} ${y}H${x1 + 20 * k}L${x1} ${y - 66 * k}z" fill="#ff7ad9" opacity="${.07 * k}"/>`;
+        let pl = ''; for (let x = x0 + 14 * k; x < x1; x += 26 * k) pl += plant(x, y - 2, .7 * k, '#3f8f3a', '#5fb84a'); s += pl + `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${10 * k}" fill="#2a2a38" stroke="${INK}" stroke-width="1"/>`; }
+      s += `<g filter="url(#${P}glow)"><rect x="8" y="60" width="40" height="56" fill="#06141a" stroke="#3ff3ff" stroke-width="1.2"/><path d="M14 100l8-10 8 6 10-16" stroke="#38ffb0" fill="none" stroke-width="1.4"/><text x="28" y="72" font-family="Share Tech Mono,monospace" font-size="6" fill="#7fe8ff" text-anchor="middle">VPD 1.1</text></g>`;
+      return s;
+    },
+    warehouse(P, o) { srand(o.seed || 131); // a huge bay: rows of light bars receding into haze, roll-up door
+      let s = `<rect width="400" height="240" fill="#0a0d12"/><path d="M0 140h400v100H0z" fill="#12161c"/>`;
+      for (let i = 0; i < 7; i++) s += `<path d="M${i * 66} 0L${200 + (i * 66 - 200) * .25} 120" stroke="#1d232c" stroke-width="3"/>`;
+      for (let r = 0; r < 6; r++) { const k = 1 - r * .14, y = 205 - r * 17, x0 = 200 - 200 * k, x1 = 200 + 200 * k;
+        for (let x = x0 + 8; x < x1; x += 42 * k) s += `<rect x="${x.toFixed(1)}" y="${(y - 60 * k).toFixed(1)}" width="${(30 * k).toFixed(1)}" height="${(2.6 * k).toFixed(1)}" fill="#fff6e8" opacity="${(.5 + .5 * k).toFixed(2)}" filter="url(#${P}glow)"/>`;
+        let pl = ''; for (let x = x0 + 10 * k; x < x1; x += 18 * k) pl += plant(x, y - 1, .5 * k, '#3f8f3a', '#5fb84a'); s += pl + `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${6 * k}" fill="#262c36" stroke="${INK}" stroke-width=".8"/>`; }
+      s += `<rect width="400" height="240" fill="#bfe8ff" opacity=".04"/><rect x="350" y="70" width="44" height="74" fill="#1a1f26" stroke="${INK}" stroke-width="2"/>`; for (let y = 76; y < 140; y += 6) s += `<path d="M352 ${y}h40" stroke="#2c333d" stroke-width="2"/>`;
+      s += `<g filter="url(#${P}glow)"><text x="200" y="40" font-family="Chakra Petch,sans-serif" font-weight="700" font-size="11" letter-spacing="4" fill="#38ffb0" text-anchor="middle" opacity=".8">BAY 07</text></g>`;
+      return s;
+    },
+    hall(P, o) { // council chamber: curved bench, seal, rows of seats, a lit microphone
+      let s = `<rect width="400" height="240" fill="#0f1218"/><rect x="0" y="0" width="400" height="120" fill="#1a1f2a"/>`;
+      for (let i = 0; i < 9; i++) s += `<rect x="${12 + i * 44}" y="10" width="26" height="100" fill="#222a38" stroke="${INK}" stroke-width="1.4"/><rect x="${12 + i * 44}" y="10" width="5" height="100" fill="#9ad1ff" opacity=".12"/>`;
+      s += `<g filter="url(#${P}glow)"><circle cx="200" cy="52" r="24" fill="none" stroke="#9ad1ff" stroke-width="2"/><circle cx="200" cy="52" r="16" fill="none" stroke="#9ad1ff" stroke-width="1" stroke-dasharray="3 3"/><path d="M200 38v28M186 52h28" stroke="#9ad1ff" stroke-width="1.4"/></g>`;
+      s += `<path d="M20 120q180 -30 360 0v30q-180 -26 -360 0z" fill="#3a2a1c" stroke="${INK}" stroke-width="2"/><path d="M20 120q180 -30 360 0" stroke="#ffd27a" stroke-width="1" opacity=".4"/>`;
+      s += `<path d="M0 150h400v90H0z" fill="#141820"/>`; for (let r = 0; r < 3; r++) s += `<path d="M${10 + r * 6} ${190 + r * 18}h${380 - r * 12}" stroke="#262d3a" stroke-width="9"/>`;
+      s += `<path d="M200 200v-40" stroke="#555" stroke-width="2"/><ellipse cx="200" cy="157" rx="4" ry="6" fill="#222" stroke="#9ad1ff" stroke-width="1"/><ellipse cx="200" cy="157" rx="40" ry="30" fill="url(#${P}lamp)"/>`;
+      return s;
+    },
+    market(P, o) { srand(o.seed || 141); // night market: stall awnings, string lights, steam
+      let s = `<rect width="400" height="240" fill="#0b0a14"/><rect x="0" y="0" width="400" height="140" fill="#14112a"/>`;
+      for (let i = 0; i < 12; i++) { const w = R(24, 40), h = R(50, 110), x = i * 36 - 10; s += `<rect x="${x}" y="${140 - h}" width="${w}" height="${h}" fill="#0e0c20"/>${windows(x, 140 - h, w, h, .25, ['#ffd27a', '#ff8ab4'])}`; }
+      s += `<path d="M0 40q100 30 200 10t200 20" stroke="#333" fill="none"/>`; for (let i = 0; i < 18; i++) { const x = i * 23 + 4, y = 40 + Math.sin(i * .7) * 8 + 10 * (i % 9 === 4); s += `<circle cx="${x}" cy="${y.toFixed(1)}" r="2.4" fill="${['#ffd27a', '#ff8ab4', '#7fe8ff'][i % 3]}" filter="url(#${P}glow)"/>`; }
+      for (const [x, c] of [[20, '#e06a2a'], [150, '#3ff3ff'], [280, '#ff3d8a']]) s += `<path d="M${x} 110h110l-10 -22H${x + 10}z" fill="${c}" opacity=".85" stroke="${INK}" stroke-width="1.6"/><path d="M${x} 110h110" stroke="#fff" opacity=".3"/><rect x="${x + 6}" y="110" width="98" height="56" fill="#2a1a12" stroke="${INK}" stroke-width="1.6"/><rect x="${x + 6}" y="110" width="98" height="10" fill="#ffd27a" opacity=".25"/>`;
+      s += `<path d="M0 166h400v74H0z" fill="#1a1410"/><ellipse cx="80" cy="96" rx="16" ry="30" fill="#fff" opacity=".05" filter="url(#${P}blur)"/>`;
+      for (const x of [40, 70, 190, 220, 320, 350]) s += `<rect x="${x}" y="128" width="14" height="18" fill="#c84a3a" stroke="${INK}" stroke-width="1"/><rect x="${x + 2}" y="124" width="10" height="5" fill="#222"/>`;
+      return s;
+    },
   };
 
   /* ---------- people ---------- */
