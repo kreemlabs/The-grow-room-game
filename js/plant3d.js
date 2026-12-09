@@ -279,6 +279,46 @@
     const gr = x.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2); gr.addColorStop(0, 'rgba(255,255,252,1)'); gr.addColorStop(0.2, 'rgba(248,250,244,0.85)'); gr.addColorStop(0.45, 'rgba(236,240,230,0.5)'); gr.addColorStop(0.75, 'rgba(230,234,224,0.15)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = gr; x.fillRect(0, 0, N, N); glintC = new T.CanvasTexture(cv); return glintC;
   }
+  // trichome heads for close-ups: thousands of lumpy resin micro-balls, drawn as shaded sprites so a whole
+  // plant can carry a dense carpet of them (each head an uneven blob, never a perfect circle)
+  let trTexC = null;
+  function trTex() {
+    if (trTexC) return trTexC;
+    const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
+    for (let v = 0; v < 4; v++) {
+      const ox = (v % 2) * 64 + 32, oy = Math.floor(v / 2) * 64 + 32; x.save(); x.beginPath();
+      for (let i = 0; i <= 18; i++) { const a = i / 18 * TAU, rr = 26 * (0.84 + 0.1 * Math.sin(a * 2 + v * 1.7) + 0.07 * Math.sin(a * 3 + v * 2.9) + 0.05 * hash(i + v * 19, 83)); x.lineTo(ox + Math.cos(a) * rr, oy + Math.sin(a) * rr * (0.88 + v * 0.04)); }
+      x.closePath(); x.clip();
+      const g = x.createRadialGradient(ox - 9, oy - 11, 1, ox, oy, 30); g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, '#f2f4ef'); g.addColorStop(0.55, '#c9cdc4'); g.addColorStop(0.85, '#8f948a'); g.addColorStop(1, '#6c7068');
+      x.fillStyle = g; x.fillRect(ox - 32, oy - 32, 64, 64);
+      x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.ellipse(ox - 8, oy - 10, 4.5, 3, -0.6, 0, TAU); x.fill(); // the glassy glint on the cap
+      x.restore();
+    }
+    trTexC = new T.CanvasTexture(cv); return trTexC;
+  }
+  function trPoints(tr, n) {
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), sz = new Float32Array(n), vr = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const o = i * 7; pos[i * 3] = tr[o]; pos[i * 3 + 1] = tr[o + 1]; pos[i * 3 + 2] = tr[o + 2]; sz[i] = tr[o + 3]; col[i * 3] = tr[o + 4]; col[i * 3 + 1] = tr[o + 5]; col[i * 3 + 2] = tr[o + 6]; vr[i] = i % 4; }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setAttribute('sz', new T.BufferAttribute(sz, 1)); g.setAttribute('vr', new T.BufferAttribute(vr, 1));
+    const mat = new T.ShaderMaterial({ uniforms: { map: { value: trTex() }, uScale: { value: 600 }, uWT: WIND.t, uWA: WIND.amp }, vertexColors: true,
+      vertexShader: `uniform float uScale; uniform float uWT; uniform float uWA; attribute float sz; attribute float vr; varying vec3 vC; varying float vV;
+        void main() { vC = color; vV = vr; vec3 p = position; vec4 wo = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0); float ph = wo.x * 0.031 + wo.z * 0.027; float h = max(p.y, 0.0); float k = h * h * 0.00005 * uWA;
+          p.x += (sin(uWT * 1.1 + ph) + 0.35 * sin(uWT * 2.3 + ph * 1.7)) * k; p.z += cos(uWT * 0.9 + ph * 1.3) * k * 0.6;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(sz * length(modelMatrix[0].xyz) * uScale / -mv.z, 0.0, 64.0); }`,
+      fragmentShader: `uniform sampler2D map; varying vec3 vC; varying float vV;
+        void main() { vec2 uv = gl_PointCoord * 0.5 + vec2(mod(vV, 2.0), 1.0 - floor(vV / 2.0)) * 0.5; uv.y = 1.0 - uv.y; vec4 t = texture2D(map, uv); if (t.a < 0.5) discard; vec3 c = pow(t.rgb, vec3(2.2)) * vC; gl_FragColor = linearToOutputTexel(vec4(c, 1.0)); }` });
+    const pts = new T.Points(g, mat); pts.userData.tri = true; pts.frustumCulled = false;
+    pts.onBeforeRender = (rr, sc, cam) => { if (cam && cam.isPerspectiveCamera) { const hgt = rr.getDrawingBufferSize(new T.Vector2()).y; mat.uniforms.uScale.value = hgt / (2 * Math.tan(cam.fov * Math.PI / 360)); } };
+    return pts;
+  }
+  Batches.prototype.tri = function (P, N, s, c) { // keeps an even spread over the whole plant: past the cap, thin out by half and accept half as many from then on
+    if (this.trP == null) { this.trP = 1; this.trN = 0; this.tr = new Float32Array(7 * 65536); }
+    if (this.trP < 1 && Math.random() > this.trP) return;
+    const cap = LOWMEM ? 220000 : 1200000; let tr = this.tr;
+    if ((this.trN + 1) * 7 > tr.length) { const nt = new Float32Array(Math.min(cap * 7, tr.length * 2)); nt.set(tr); tr = this.tr = nt; }
+    const o = this.trN * 7, lift = s * 0.55; tr[o] = P.x + N.x * lift; tr[o + 1] = P.y + N.y * lift; tr[o + 2] = P.z + N.z * lift; tr[o + 3] = s * 0.62; tr[o + 4] = c[0]; tr[o + 5] = c[1]; tr[o + 6] = c[2]; this.trN++;
+    if (this.trN >= cap) { let w = 0; for (let i = 0; i < this.trN; i += 2) { for (let k = 0; k < 7; k++) tr[w * 7 + k] = tr[i * 7 + k]; w++; } this.trN = w; this.trP *= 0.5; }
+  };
   Batches.prototype.dot = function (v, c) { (this.pts || (this.pts = [])).push(v.x, v.y, v.z); (this.pc || (this.pc = [])).push(c[0], c[1], c[2]); };
   Batches.prototype.toGroup = function () {
     const grp = new T.Group(); grp.userData.picks = [];
@@ -287,6 +327,7 @@
       const pm = new T.Points(g, new T.PointsMaterial({ size: 0.12, map: glintTex(), vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.88, depthWrite: false, alphaTest: 0.03 }));
       pm.userData.frost = true; grp.add(pm);
     }
+    if (this.trN) { grp.add(trPoints(this.tr, this.trN)); this.tr = null; }
     for (const [key, b] of this.m) {
       if (!b.items.length) continue;
       const geo = merge(b.items);
@@ -1541,9 +1582,23 @@
                   B.add('pist', pistMat, null, tube(pts, 0.048, 0.016, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // vertex colours are linear
                 }
               }
-              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 6 : HI ? 4 : 1.4) * frostK * (1 + hvF * 2.2) * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
+              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 0 : HI ? 4 : 1.4) * frostK * (1 + hvF * 2.2) * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
                 const fz = C.clone().addScaledVector(bd, r * (R(94, id * 9 + fq) * 1.4 - 0.2)).addScaledVector(out, r * (0.45 + R(57, id * 9 + fq) * 0.2)).addScaledVector(tng, (R(54, id * 9 + fq) - 0.5) * r);
                 B.dot(fz, mix([1, 1, 1], [1, 0.78, 0.45], clamp((rip - 0.85) * 2, 0, 0.6) * R(59, id * 9 + fq)));
+              }
+              if (INSP && !hop && rip > 0.3) { // stalked resin heads standing on the calyx skin, densest on the outward face
+                const nT = Math.round(clamp((rip - 0.3) * 1.6, 0, 1) * (LOWMEM ? 30 : 90) * frostK * (0.7 + hvF * 0.9) * (0.6 + R(61, id) * 0.8));
+                for (let t = 0; t < nT; t++) {
+                  const tid = id * 13 + t, cg = CALG[id % 4], cP = cg.attributes.position, cN = cg.attributes.normal, cI = cg.index;
+                  const tri = Math.floor(R(62, tid) * (cI ? cI.count / 3 : cP.count / 3)), i0 = cI ? cI.getX(tri * 3) : tri * 3, i1 = cI ? cI.getX(tri * 3 + 1) : tri * 3 + 1, i2 = cI ? cI.getX(tri * 3 + 2) : tri * 3 + 2;
+                  let ba = R(63, tid), bb = R(67, tid); if (ba + bb > 1) { ba = 1 - ba; bb = 1 - bb; } const bc0 = 1 - ba - bb; // a random point on a random face of this calyx's own mesh: always on the skin
+                  const tp = V(cP.getX(i0) * bc0 + cP.getX(i1) * ba + cP.getX(i2) * bb, cP.getY(i0) * bc0 + cP.getY(i1) * ba + cP.getY(i2) * bb, cP.getZ(i0) * bc0 + cP.getZ(i1) * ba + cP.getZ(i2) * bb).applyMatrix4(m);
+                  const nn = V(cN.getX(i0) * bc0 + cN.getX(i1) * ba + cN.getX(i2) * bb, cN.getY(i0) * bc0 + cN.getY(i1) * ba + cN.getY(i2) * bb, cN.getZ(i0) * bc0 + cN.getZ(i1) * ba + cN.getZ(i2) * bb).transformDirection(m);
+                  if (nn.dot(out) < -0.25) continue; // the inner face is buried in the bud
+                  const amb = clamp((rip - 0.82) * 2.4, 0, 0.75) * R(64, tid), cl = R(65, tid) < 0.35 ? 0 : clamp((rip - 0.55) * 2, 0, 1);
+                  const tc = mix(mix([0.9, 0.94, 0.88], [0.97, 0.97, 0.95], cl), [0.95, 0.72, 0.38], amb); // clear, then milky, then amber
+                  B.tri(tp, nn, r * (0.11 + R(66, tid) * 0.07) * (1 + hvF * 0.25), tc);
+                }
               }
             }
           }
@@ -3467,5 +3522,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _insp: () => ({ state, igrp, icam }), memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
