@@ -164,7 +164,7 @@
     if (parent.ph) p.ph = JSON.parse(JSON.stringify(parent.ph));
     p.mutHidden = parent.mutHidden; p.motherId = parent.id; p.gen = (parent.gen || 0) + 1;
     delete p.germ; delete p.germH; p.cut = true; p.root = 0; p.cutDays = cloneDays(S); p.stage = 'veg'; p.stageH = 0;
-    p.biomass = 0.5; p.leaf = 0.3; p.height = Math.min(14, 6 + parent.height * 0.1); p.baseH = p.height; p.nodes = 3; p.nodeProg = 3;
+    p.biomass = 0.5; p.leaf = 0.3; p.height = Math.min(14, 6 + parent.height * 0.1); p.baseH = p.height; p.natH = p.height; p.nodes = 3; p.nodeProg = 3;
     p.ageH = 24 * 21; // a cutting is as mature as its mother: photoperiod clones flower as soon as days shorten
     if (N.gel > 0) { N.gel--; p.gelled = true; }
     parent.biomass = Math.max(1, parent.biomass - 0.5); parent.leaf = Math.max(0.5, parent.leaf - 0.3); parent.recoverH = Math.max(parent.recoverH || 0, 12);

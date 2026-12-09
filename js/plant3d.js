@@ -1164,7 +1164,11 @@
       if (m8) mains = 8;
       else { mains = Math.pow(2, Math.min(3, Tr.topped || 0)); if (Tr.fim) mains = Math.min(8, mains * 3); if (!palm) mains = Math.max(mains, Math.min(8, Math.round(p.colas || 1))); }
       if (scrog) mains = Math.min(12, Math.max(mains * 2, 6));
-      const width = H * (scrog ? 1.45 : lst ? 1.2 : m8 ? 0.95 : mains > 1 ? 0.62 : 0.45);
+      // trained plants trade height for width: the canopy spreads to the size the plant would have reached untrained
+      // (natH), held inside its own tent site so neighbours don't grow into each other
+      const NH = Math.max(H, p.natH || H);
+      let width = Math.max(H * (scrog ? 1.45 : lst ? 1.2 : m8 ? 0.95 : mains > 1 ? 0.62 : 0.45), NH * (scrog ? 1.05 : lst ? 0.85 : m8 ? 0.72 : mains > 1 ? 0.55 : 0));
+      { const Gm = window.GAME && GAME.get && GAME.get(); if (Gm && Gm.plants && Gm.plants.includes(p) && window.SIM) width = Math.min(width, Math.max(H * 0.62, Math.sqrt(SIM.cellArea(Gm)) * 100 * 1.15)); }
       const single = mains === 1 && !lst;
       const splitH = H * (scrog ? 0.1 : lst ? 0.13 : m8 ? 0.16 : mains > 1 ? 0.34 : 1);
       const stemR = Math.max(0.14, Math.pow(p.biomass, 0.33) * 0.2);
@@ -1205,16 +1209,21 @@
             if (isMain && depth < 2 && !m8 && !scrog && i < n - 1 && brScale > 0.05 && !(R(301, id) < FM.skip + (FM.shape === 'lanky' ? 0.15 : 0))) {
               const prof = FM.shape === 'candle' ? 1.2 * Math.pow(1 - fy, 0.45) : FM.shape === 'bush' ? 0.95 * Math.pow(1 - fy, 0.4) : FM.shape === 'lanky' ? 0.8 * Math.pow(1 - fy, 0.9) : FM.shape === 'spread' ? 1.12 * Math.pow(1 - fy, 0.7) : Math.pow(1 - fy, 0.85);
               const side1 = 1 + FM.asym * Math.cos(az - FM.asymAz);
-              const bl = H * (palm ? 0.47 : 0.55) * brScale * prof * side1 * FM.brLen * (0.85 + R(302, id) * 0.3) * clamp(fy * 5, 0.12, 1) * (depth ? 0.55 : 1) * (lst ? 1.1 : 1) * (pruneL === 0 ? 1.1 : 1);
+              const bl = H * (palm ? 0.47 : 0.55) * brScale * prof * side1 * FM.brLen * (0.72 + R(302, id) * 0.5) * clamp(fy * 5, 0.12, 1) * (depth && fy < 0.6 ? 0.55 + fy * 0.75 : 1) * (!depth && fy < 0.3 ? 0.62 + fy * 1.25 : 1) * (depth ? 0.55 : 1) * (lst ? 1.1 * Math.min(1.6, NH / H) : 1) * (pruneL === 0 ? 1.1 : 1);
               if (bl > 1.5 && fy >= bareBelow) {
                 const o2 = V(Math.cos(az + 0.3), 0, Math.sin(az + 0.3));
                 const S0 = P.clone().addScaledVector(o2, rHere * 0.4).addScaledVector(UP, rHere * 0.8);
                 let E, c;
                 if (lst) { E = S0.clone().addScaledVector(o2, bl * 0.9); E.y = Math.max(S0.y + bl * 0.3, H * 0.78); c = bez(S0, S0.clone().addScaledVector(o2, bl * 0.65), E.clone().addScaledVector(UP, -bl * 0.45), E); }
                 else {
-                  const ang = (0.62 + R(8, id) * 0.22 + 0.15 * (1 - fy)) * FM.brAng * (FM.shape === 'candle' ? 0.62 : FM.shape === 'spread' ? 1.3 : FM.shape === 'bush' ? 1.08 : 1) + droop * 0.15; // angle from vertical
-                  E = S0.clone().addScaledVector(o2, Math.sin(ang) * bl).addScaledVector(UP, Math.cos(ang) * bl + bl * 0.15);
-                  c = bez(S0, S0.clone().addScaledVector(o2, bl * 0.42).addScaledVector(UP, bl * 0.08), E.clone().addScaledVector(o2, -bl * 0.08).addScaledVector(UP, -bl * 0.3), E);
+                  const ang = (0.5 + R(8, id) * 0.3 + 0.1 * (1 - fy)) * FM.brAng * (FM.shape === 'candle' ? 0.62 : FM.shape === 'spread' ? 1.3 : FM.shape === 'bush' ? 1.08 : 1) + droop * 0.15; // angle from vertical
+                  // real side branches leave the stem at an angle and run fairly straight, curving up a little toward the tip.
+                  // How much they bend, wander sideways and how long they get differs branch to branch.
+                  const bend = 0.08 + R(310, id) * 0.4, a1 = ang + bend * 0.45, a2 = Math.max(0.05, ang - bend * 0.7);
+                  const d1 = o2.clone().multiplyScalar(Math.sin(a1)).addScaledVector(UP, Math.cos(a1)), d2 = o2.clone().multiplyScalar(Math.sin(a2)).addScaledVector(UP, Math.cos(a2));
+                  const side = V(-o2.z, 0, o2.x);
+                  E = S0.clone().addScaledVector(o2, Math.sin(ang) * bl).addScaledVector(UP, Math.cos(ang) * bl + bl * 0.08).addScaledVector(side, (R(311, id) - 0.5) * 0.22 * bl);
+                  c = bez(S0, S0.clone().addScaledVector(d1, bl * 0.36), E.clone().addScaledVector(d2, -bl * 0.3), E);
                 }
                 const bn = Math.max(1, Math.round(bl / (5 * sizeK + 2.5)));
                 axis(c, bn, Math.max(0.07, rHere * (palm ? 0.6 : 0.5)), palm && flowering ? Math.max(0.09, stemR * 0.22) : 0.05, 0.62, false, depth + 1, az + Math.PI / 2); // bud-laden branches thicken
@@ -1260,6 +1269,7 @@
           let az = m / mains * TAU + R(7, m) * 0.4 + az0, rr = width * 0.5 * (0.75 + R(8, m) * 0.25);
           if ((lst || scrog) && lay === 1) { az = az0 + (m % 2) * Math.PI + (R(7, m) - 0.5) * 0.7; rr = width * 0.5 * (0.35 + 0.65 * (Math.floor(m / 2) + 1) / Math.ceil(mains / 2)); }
           if ((lst || scrog) && lay === 2) { az = az0 + m * 2.39996; rr = width * 0.5 * (0.4 + 0.6 * Math.sqrt((m + 1) / mains)); }
+          if (scrog) { az = az0 + m * 2.39996 + (R(7, m) - 0.5) * 0.25; rr = width * 0.5 * (0.22 + 0.78 * Math.sqrt((m + 0.5) / mains)); } // woven through the net: tops spread evenly over the whole screen
           if (!lst && !scrog && !m8) az += PH.br;
           const ty = H * (scrog || lst || m8 ? 0.95 + (R(17, m) - 0.5) * 0.06 * (2 - Math.min(1.5, CARE.light)) : 0.88 + R(18, m) * 0.12 * FM.brLen);
           rr *= 1 + FM.asym * 0.6 * Math.cos(az - FM.asymAz);
@@ -1354,12 +1364,13 @@
       };
       const elongOf = type === 'spear' || type === 'fox' ? 1.35 : type === 'tower' ? 0.85 : type === 'hop' ? 1.5 : type === 'chunky' ? 1.15 : 1;
       // pass 1: lay out every cola's nugs
+      const mainsN = p.train && p.train.scrog ? tips.filter(t => t.main).length : 0; // SCROG tops share the screen: shorter colas
       const colas = tips.map((tp, j) => {
         const w = tp.main ? 1 : clamp(1 - tp.frac * 1.1, 0.25, 0.75);
         const tip = tp.c.getPoint(1), low = clamp(tip.y / H, 0, 1);
         const larf = tp.main || hop ? 0 : clamp((0.62 - low) * 1.8, 0, 1) * (tr.lollipop ? 0.25 : 1) * (CARE.light < 0.85 ? 1.3 : 0.85);
         const dens = clamp(dens0 * (1 - larf * 0.5), 0.25, 1.2);
-        const len = clamp(Math.pow(share / tips.length, 0.42) * 7.5 * w * (tp.main ? 1.5 : 1) * (p.stage === 'stretch' ? 0.4 : 1), 1.5, H * 0.45) * (hop ? 0.5 : BF.len * (1 + fox * 0.12));
+        const len = clamp(Math.pow(share / tips.length, 0.42) * 7.5 * w * (tp.main ? (mainsN >= 6 ? 1.2 : 1.5) : 1) * (p.stage === 'stretch' ? 0.4 : 1), 1.5, H * (mainsN >= 6 ? 0.34 : 0.45)) * (hop ? 0.5 : BF.len * (1 + fox * 0.12));
         const wid = clamp(len * 0.5, 1.8, 11) * (tp.main && !hop ? 1.1 : 1) * (hop ? 1.2 : BF.wid * (0.72 + 0.28 * dens) * (1 - larf * 0.25));
         const cal = clamp(wid * 0.085, 0.24, 0.5) * BF.calyx * (0.92 + 0.3 * clamp(rip - 0.55, 0, 0.6) * BF.swell);
         const gap = hop ? 2 : BF.gap * (1.25 - dens * 0.3) * (1 + larf * 0.6);
@@ -1422,7 +1433,7 @@
         sats.forEach(sg => { sg.pv = sg.par; sg.nx = null; });
         return { tp, j, len, wid, cal, gap, dir, side0, base, nugs: nugs.concat(sats), est, larf, dens, top: tip };
       });
-      const total = colas.reduce((a, c) => a + c.est, 0), budget = INSP ? 8500 : HI ? (LOWMEM ? 2600 : 3400) : 900, kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.32, 1 / Math.sqrt(kS));
+      const total = colas.reduce((a, c) => a + c.est, 0), budget = (INSP ? 8500 : HI ? (LOWMEM ? 2600 : 3400) : 900) * (INSP ? clamp(Math.sqrt(total / 9000), 1, LOWMEM ? 1.5 : 2.2) : 1), kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.32, 1 / Math.sqrt(kS));
       // pass 2: build them
       colas.forEach(cl => {
         const { j, dir, side0, nugs, gap } = cl, cal = cl.cal * cScale;
@@ -1831,6 +1842,7 @@
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(p.height < 3 ? 4 : 10, bb.getSize(new T.Vector3()).length() * 0.5);
     ilights.aim(c, r * 1.2);
     if (reset) { state.target.copy(c); state.dist = r * 2.9; state.home = { t: c.clone(), d: r * 2.9 }; state.minD = 6; state.maxD = r * 6; }
+    if (iscene && iscene.fog) { iscene.fog.near = Math.max(250, r * 5.5); iscene.fog.far = Math.max(700, r * 14); icam.far = Math.max(1500, r * 16); icam.updateProjectionMatrix(); } // big plants were fading into the fog
   }
   function stepInspect() {
     const s = state, el = IR.domElement, w = el.clientWidth || 300, h = el.clientHeight || 300;
