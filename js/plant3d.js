@@ -482,24 +482,24 @@
   const sepalG = [mkSepal(0.6), mkSepal(1.1)]; // 4x7 grid
   const antherG = (() => { const g = new T.SphereGeometry(1, 7, 5), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 - 0.22 * Math.pow(Math.max(0, 1 - Math.abs(x) * 4), 2); P.setXYZ(i, x * k, y, z); } g.computeVertexNormals(); return g; })(); // two pollen sacs side by side with a groove between
   // trichome frost: a speckled texture (stalked resin heads) used as colour and bump on calyxes
-  let budTexC = null;
-  function budTex() {
-    if (budTexC) return budTexC;
+  const budTexM = {};
+  function budTex(lv) { // lv 0 normal .. 3 diamond: denser, bigger, whiter resin heads
+    lv = lv | 0; if (budTexM[lv]) return budTexM[lv]; let budTexC;
     // stalked capitate trichomes: a carpet of tiny glassy heads, each with a shadow ring (bump) and a bright cap
     const N = LOWMEM ? 256 : 512, k = N / 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
     const bv = document.createElement('canvas'); bv.width = bv.height = N; const b = bv.getContext('2d');
-    x.fillStyle = '#8e9a86'; x.fillRect(0, 0, N, N); b.fillStyle = '#5a5a5a'; b.fillRect(0, 0, N, N);
-    for (let i = 0; i < 4200 * k * k; i++) { // resin heads scattered over the calyx: the bud colour shows between them
-      const px = Math.random() * N, py = Math.random() * N, r = (0.45 + Math.random() * 0.75) * k, w = 214 + Math.random() * 55;
+    x.fillStyle = ['#8e9a86', '#9aa592', '#aab3a2', '#bcc3b4'][lv]; x.fillRect(0, 0, N, N); b.fillStyle = '#5a5a5a'; b.fillRect(0, 0, N, N);
+    for (let i = 0; i < [4200, 7000, 10500, 15000][lv] * k * k; i++) { // resin heads scattered over the calyx: the bud colour shows between them
+      const px = Math.random() * N, py = Math.random() * N, r = (0.45 + Math.random() * (0.75 + lv * 0.15)) * k, w = 214 + Math.random() * 55;
       b.fillStyle = 'rgba(30,30,30,0.5)'; b.beginPath(); b.arc(px + r * 0.4, py + r * 0.5, r * 1.2, 0, TAU); b.fill();
       const bw = 215 + Math.random() * 40 | 0; b.fillStyle = `rgb(${bw},${bw},${bw})`; b.beginPath(); b.arc(px, py, r, 0, TAU); b.fill();
       x.fillStyle = `rgba(${w},${w},${w - 3},${0.7 + Math.random() * 0.3})`; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
-      if (Math.random() < 0.3) { x.fillStyle = 'rgba(255,255,255,0.95)'; x.beginPath(); x.arc(px - r * 0.3, py - r * 0.3, r * 0.35, 0, TAU); x.fill(); }
+      if (Math.random() < 0.3 + lv * 0.15) { x.fillStyle = 'rgba(255,255,255,0.95)'; x.beginPath(); x.arc(px - r * 0.3, py - r * 0.3, r * 0.35, 0, TAU); x.fill(); }
     }
     const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.repeat.set(3, 2);
     const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(3, 2);
     const tc = t.clone(), btc = bt.clone(); tc.repeat.set(11, 8); btc.repeat.set(11, 8); tc.needsUpdate = btc.needsUpdate = true; // same resin scale on the big bud body as on a calyx
-    budTexC = { t, bt, tc, btc }; return budTexC;
+    budTexC = { t, bt, tc, btc }; budTexM[lv] = budTexC; return budTexC;
   }
   function mkCore(v) {
     const g = new T.SphereGeometry(1, 16, 12), P = g.attributes.position;
@@ -1363,6 +1363,8 @@
       let calyx = hop ? mix([150, 200, 110], [196, 190, 110], clamp(rip - 0.8, 0, 1)) : mix([132, 178, 78], [170, 168, 104], clamp(rip - 0.65, 0, 1));
       if (!hop) calyx = mix(calyx, [214, 222, 200], clamp(rip * 0.2 * BF.frost, 0, 0.26)); // trichome frost whitens the buds week by week
       const frostAmt = hop ? 0 : clamp((0.25 + rip * 0.8) * BF.frost, 0, 1.2);
+      const frostK = BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600));
+      const hvF = hop ? 0 : clamp((frostK - 0.95) / 0.95, 0, 1) * clamp((rip - 0.35) / 0.5, 0, 1), fLv = hvF > 0.75 ? 3 : hvF > 0.45 ? 2 : hvF > 0.15 ? 1 : 0; // heavy-frost phenos: sugared white buds
       let calBase = hop ? calyx : mix([84, 124, 58], [150, 160, 96], clamp(rip - 0.75, 0, 0.5)).map((v, i) => Math.min(255, v * 1.18));
       // bud colour phenos: purple, black and red come in from mid flower (deeper with cool nights), lime turns gold late,
       // ghost and frosty are pale from the start. Each calyx takes the colour a little differently, so colas look mottled.
@@ -1371,11 +1373,11 @@
       const ccAmt = !bc ? 0 : gcol === 'ghost' || gcol === 'frosty' ? clamp(0.25 + rip * 0.6, 0, 0.8) * (gcol === 'frosty' ? 0.45 : 1) : gcol === 'lime' ? clamp(0.3 + rip * 0.4, 0, 0.7)
         : clamp((rip - 0.32) * 1.9, 0, 1) * clamp(0.72 + CARE.cold * 0.45 + (sym.cold || 0) * 0.3, 0, 1.15);
       if (bc) { calBase = mix(calBase, bc, ccAmt * (gcol === 'purple' || gcol === 'black' || gcol === 'red' ? 0.78 : 0.62)); if (gcol === 'lime') calBase = mix(calBase, [206, 184, 84], clamp((rip - 0.75) * 1.6, 0, 0.45)); calBase = calBase.map(v => Math.round(v / 4) * 4); }
-      if (!hop) calBase = mix(calBase, [228, 232, 222], clamp(rip * 0.12 * BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600)), 0, 0.24)).map(v => Math.round(v / 4) * 4); // the resin coat greys the buds toward white
+      if (!hop) calBase = mix(calBase, [228, 232, 222], clamp(rip * 0.12 * BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600)), 0, 0.24) + hvF * 0.3).map(v => Math.round(v / 4) * 4); // the resin coat greys the buds toward white
       const bcR = bc ? [0, 1, 2].map(i => clamp(bc[i] / Math.max(8, calBase[i]), 0.3, 2.4)) : null;
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
-        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62, map: budTex().t, bumpMap: budTex().bt, bumpScale: HI ? 0.35 : 0.6, sheen: Math.min(0.7, frostAmt * 0.6) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
-      const bodyMat = hop ? calMat : solid('bbody' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex().tc, bumpMap: coreTex().bt, bumpScale: HI ? 1.1 : 1.4, vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
+        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62 - hvF * 0.18, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: (HI ? 0.35 : 0.6) * (1 + hvF * 0.6), sheen: Math.min(0.7 + hvF * 0.3, frostAmt * 0.6 + hvF * 0.4) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
+      const bodyMat = hop ? calMat : solid('bbody' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex(fLv).tc, bumpMap: coreTex().bt, bumpScale: (HI ? 0.75 : 1) * (1 - hvF * 0.4), vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
       const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: HI ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
       const CALG = HI ? calHi : calLo;
       const pist = mix([248, 244, 230], BF.pistRGB, clamp((rip - 0.45) * 1.7, 0, 1));
@@ -1383,8 +1385,7 @@
       const pistNew = mix([250, 248, 236], BF.pistRGB, 0.15); // foxtail spires keep pushing fresh white hairs
       const pistNewMat = solid('pist' + pistNew.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(pistNew), roughness: 0.6, vertexColors: true }));
       const leafBase = window.RENDER ? RENDER.leafColor(S, p, 1, true) : M.leafColor;
-      const frostK = BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600));
-      let sugarCol = mix(mix(leafBase, [34, 64, 32], 0.65), [214, 222, 208], clamp((0.06 + rip * 0.3) * frostK, 0, 0.5)); // dark sugar leaves, frosted white with resin
+      let sugarCol = mix(mix(leafBase, [34, 64, 32], 0.65), [214, 222, 208], clamp((0.06 + rip * 0.3) * frostK, 0, 0.5 + hvF * 0.32)); // dark sugar leaves, frosted white with resin
       let sugarTip = mix(leafBase, [200, 186, 90], clamp(rip - 0.7, 0, 0.5)); // tips yellow as harvest nears
       if (bc && gcol !== 'frosty' && gcol !== 'lime') { const dk = gcol === 'ghost' ? bc : bc.map(v => v * 0.7); sugarCol = mix(sugarCol, dk, ccAmt * 0.6).map(v => Math.round(v / 6) * 6); sugarTip = mix(sugarTip, dk, ccAmt * 0.45).map(v => Math.round(v / 6) * 6); }
       const bract = HI ? calHi[0] : calLo[0];
@@ -1483,7 +1484,7 @@
           const dir = ng.d;
           const ck = (hop ? 0.8 : 0.68 - airy * 0.34) * (0.94 + R(131, j * 19 + k) * 0.12); // kept inside the calyx shell
           const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * ck, ng.r * ng.e * ck, ng.r * ck * (0.9 + R(132, j + k) * 0.2)));
-          B.add(hop ? 'core' : 'bbody', hop ? coreMat : bodyMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : [0.64 + R(133, k) * 0.05, 0.68, 0.6].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x)); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
+          B.add(hop ? 'core' : 'bbody', hop ? coreMat : bodyMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : [0.64 + hvF * 0.22 + R(133, k) * 0.05, 0.68 + hvF * 0.22, 0.6 + hvF * 0.24].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x)); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
           const prev = ng.pv, next = ng.nx;
           const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / (1.25 * cal * cal) * (1 - airy * 0.35))), ph = R(91, j * 17 + k) * TAU;
           for (let q = 0; q < nCl; q++) {
@@ -1540,7 +1541,7 @@
                   B.add('pist', pistMat, null, tube(pts, 0.048, 0.016, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // vertex colours are linear
                 }
               }
-              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 6 : HI ? 4 : 1.4) * frostK * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
+              if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 6 : HI ? 4 : 1.4) * frostK * (1 + hvF * 2.2) * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
                 const fz = C.clone().addScaledVector(bd, r * (R(94, id * 9 + fq) * 1.4 - 0.2)).addScaledVector(out, r * (0.45 + R(57, id * 9 + fq) * 0.2)).addScaledVector(tng, (R(54, id * 9 + fq) - 0.5) * r);
                 B.dot(fz, mix([1, 1, 1], [1, 0.78, 0.45], clamp((rip - 0.85) * 2, 0, 0.6) * R(59, id * 9 + fq)));
               }
