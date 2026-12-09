@@ -530,5 +530,47 @@
     else if (p.category === 'Cannabis' && p.lifecycle === 'shortday') addT(p, ['top', 'fim', 'mainline', 'lst', 'supercrop', 'scrog', 'defoliate', 'lollipop', 'stake']);
     else if (p.category === 'Cannabis') addT(p, ['lst', 'supercrop', 'defoliate', 'stake']);
   });
+  /* Starting from scratch. Every long-lived crop can also be started the slow way: a seed you sow yourself, or for
+     varieties that never come true (or never set seed) the bare piece growers start from, an unrooted cutting, a crown
+     top, a corm bit or a pup. raw.days is the days from sowing to first flowers (fruit), first pick (leaf) or harvest
+     (root), at real-world pace; the nursery stock above stays the fast option. */
+  const RAW = {
+    'Durian': [2900, 'seed', 'Seedling durians take 7 to 10 years to flower and may not be true to the variety.'],
+    'Mangosteen': [3300, 'seed', 'Mangosteen seeds are clones of the mother (they form without pollination), so seedlings are true to type, but take 8 to 10 years.'],
+    'Rambutan': [1800, 'seed'], 'Mango': [2200, 'seed', 'Most seedling mangoes fruit in 5 to 8 years.'],
+    'Banana: Dwarf Cavendish': [330, 'corm bit', 'Cavendish bananas have no seeds. You start a corm bit with one eye, which roots and sends up a shoot.'],
+    'Banana: Super Dwarf Cavendish': [300, 'corm bit', 'No seeds: a corm bit with one eye roots and sends up a shoot.'],
+    'Banana: Dwarf Red': [400, 'corm bit', 'No seeds: a corm bit with one eye roots and sends up a shoot.'],
+    'Pineapple': [540, 'crown top', 'Twist the leafy top off a fruit, let it dry, and it roots. First fruit in about 18 months.'],
+    'Dragon fruit': [330, 'cutting', 'An unrooted stem segment. It calluses, roots in a few weeks and climbs.'],
+    'Meyer lemon': [1500, 'seed'], 'Calamansi': [1100, 'seed'], 'Kumquat': [1800, 'seed'], 'Key lime': [1200, 'seed', 'Key lime seeds are mostly true to type.'],
+    'Yuzu': [3000, 'seed', 'Seedling yuzu is famously slow: often 8 years or more before it fruits.'],
+    'Fig': [300, 'cutting', 'Common figs set fruit without wasps, so their seeds are hollow. Growers root a hardwood cutting.'],
+    'Avocado': [3300, 'seed', 'A pit grows fast but takes 8 to 13 years to fruit, and the fruit is rarely like the parent.'],
+    'Coffee: Arabica': [1100, 'seed', 'A coffee seed lifts its parchment shell on a hook (the "soldier"), opens two round seed leaves, and fruits in 3 to 4 years.'],
+    'Coffee: Geisha': [1150, 'seed'], 'Cacao': [900, 'seed', 'Cacao seeds must be sown fresh. Seedlings flower in 2 to 3 years.'],
+    'Blueberry': [800, 'seed', 'Tiny seeds; seedlings fruit in 2 to 3 years and vary from the parent.'], 'Miracle fruit': [1300, 'seed'],
+    'Passionfruit': [400, 'seed'], 'Vanilla': [1100, 'cutting', 'Vanilla seed needs a lab to germinate, so growers root a vine cutting.'],
+    'Kratom': [300, 'seed', 'Tiny, short-lived seeds with low germination. Seedlings grow fast once going.'],
+    'Coca': [540, 'seed'], 'Tea: Camellia sinensis var. sinensis': [1000, 'seed', 'Tea seed is big and round; the bush is ready for regular plucking in about 3 years.'],
+    'Tea: Camellia sinensis var. assamica': [900, 'seed'], 'Yerba mate': [1400, 'seed', 'Slow and erratic to germinate; first harvest after about 4 years.'],
+    'Damiana': [180, 'seed'], 'Salvia divinorum': [100, 'cutting', 'It almost never sets viable seed, so you root a stem cutting in water or moist mix.'],
+    'Kanna': [300, 'seed'], 'Aloe vera': [300, 'pup', 'A pup pulled from the base of a mother plant.'],
+    'Ginseng (American)': [1800, 'seed', 'Stratified seed sprouts after months; roots take 4 to 6 years to reach harvest size.'],
+    'Kava': [520, 'cutting', 'Kava is sterile: a node cutting of the cane roots and sprouts.']
+  };
+  PLANTS.forEach(p => {
+    if (!p.start) return;
+    const k = Object.keys(RAW).filter(k => p.name.startsWith(k)).sort((a, b) => b.length - a.length)[0]; if (!k) return;
+    const [days, kind, note] = RAW[k], ph = p.photo || {};
+    const base = p.lifecycle === 'fruiting' ? ph.flowerAtDay : p.lifecycle === 'leafy' ? ph.harvestFromDay : ph.minDays;
+    p.raw = { kind, days, add: Math.max(0, days - (base || 0)), cost: Math.max(2, Math.round((p.seedCost || 10) * (kind === 'seed' ? 0.12 : 0.3))), note: note || null };
+  });
+  // training that fits the plant: no topping a banana or a pineapple
+  PLANTS.forEach(p => {
+    if (/^herb_tropical_(banana|pineapple)/.test(p.id)) p.training = (p.training || []).filter(t => !['top', 'lst'].includes(t));
+    if (/^herb_tropical_dragon/.test(p.id)) p.training = (p.training || []).filter(t => t !== 'lst');
+    if (/^herb_tropical_banana/.test(p.id) && !p.training.includes('sucker')) p.training.push('sucker');
+  });
   window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Medicinal & ethnobotanical', 'Cannabis'];
 })();
