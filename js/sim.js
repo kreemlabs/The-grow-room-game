@@ -67,10 +67,10 @@
   function stageEnvKey(p) { return p.stage === 'bolt' ? 'flower' : p.stage; }
   function stageEnv(p) { const S = species(p.sp); return S.stages[stageEnvKey(p)] || S.stages.veg; }
 
-  function plant(G, spId, medium, slot, potId) {
+  function plant(G, spId, medium, slot, potId, seed) {
     const S = species(spId), M = byId(EQUIPMENT.media, medium) || EQUIPMENT.media[0];
     const P = M.kind === 'hydro' ? null : byId(EQUIPMENT.pots, potId || (S.lifecycle === 'micro' ? 'microgreen_tray_10_20' : 'fabric_pot_5_gal_19_l')) || EQUIPMENT.pots[1];
-    const cost = S.seedCost + M.cost + (P ? P.cost : 0);
+    const cost = (window.BREED ? BREED.seedCost(G, S, seed) : S.seedCost) + M.cost + (P ? P.cost : 0);
     if (G.money < cost) return 'Not enough money';
     if (M.kind === 'hydro' && !cap(G).air_rz) log(G, 'Deep water culture without an air pump: roots will suffocate. Buy one in the shop.', 'warn');
     G.money -= cost; G.spent += cost;
@@ -91,6 +91,7 @@
     // every plant starts as a seed (or a clove, tuber or cutting) in the soil; only nursery transplants arrive grown
     sow(p, S);
     if (window.PHENO) { PHENO.assign(p, S); if (p.ph.mut && p.ph.mut.length) p.mutHidden = true; }
+    if (window.BREED) BREED.assign(G, p, S, seed); // regular seeds: male or female
     G.plants.push(p);
     log(G, `Planted ${S.name} in ${P ? P.name.toLowerCase() + ', ' : ''}${M.name.toLowerCase()} (slot ${slot + 1}).`);
     return p;
@@ -593,6 +594,7 @@
   function harvestInfo(G, p) {
     const S = species(p.sp);
     if (p.health <= 0) return { can: true, dead: true, grams: 0, label: 'Remove dead plant' };
+    if (p.sex === 'm' && window.BREED && BREED.dio(S)) return { can: true, male: true, grams: 0, label: 'Pull the male', why: 'Males make pollen, not buds.' };
     if (S.yield.part === 'flower') {
       if (p.stage !== 'flower') return { can: false, why: 'No buds yet.' };
       const t = p.stageH / (S.photo.flowerDays * 24);
@@ -601,9 +603,10 @@
       const ripeQ = t < 0.75 ? 0.55 : t < 0.95 ? 0.8 : t <= 1.15 ? 1 : t < 1.35 ? 0.85 : 0.65;
       const hq = p.flowerHours ? p.flowerHealth / p.flowerHours / 100 : p.health / 100;
       const q = clamp((window.PHENO ? PHENO.hidden(p, S).qMul : 1) * ripeQ * (0.4 + 0.6 * hq) * (p.hermie ? 0.7 : 1) * (1 + Math.min(0.08, (p.uv || 0) / 24 / 20 * 0.08)), 0, 1);
-      const grams = p.yieldMass * (t > 1.35 ? 0.9 : 1);
+      const sd = clamp(p.seeded || 0, 0, 1); // seeded buds: energy goes into seeds, buyers pay less
+      const grams = p.yieldMass * (t > 1.35 ? 0.9 : 1) * (1 - sd * 0.22);
       if (p.prune == null) p.prune = 1;
-      return { can: t > 0.6, why: 'Too early: pistils still white, trichomes clear.', grams, q, trich: { clear, cloudy: Math.min(cloudy, 1 - amber), amber }, t, label: 'Harvest, dry and cure' };
+      return { can: t > 0.6, why: 'Too early: pistils still white, trichomes clear.', grams, q: q * (1 - sd * 0.3), seeded: sd, trich: { clear, cloudy: Math.min(cloudy, 1 - amber), amber }, t, label: 'Harvest, dry and cure' };
     }
     if (S.yield.part === 'fruit') {
       if (p.stage !== 'fruit') return { can: false, why: p.stage === 'flower' ? 'Flowers still setting fruit.' : 'No fruit yet.' };
@@ -631,7 +634,7 @@
   function harvest(G, p) {
     const S = species(p.sp), h = harvestInfo(G, p);
     if (!h.can) return;
-    if (h.dead) { G.plants = G.plants.filter(x => x !== p); G.sel = null; return; }
+    if (h.dead || h.male) { G.plants = G.plants.filter(x => x !== p); G.sel = null; if (h.male) log(G, `Pulled the male ${S.name} out of ${G.outdoor ? 'the garden' : 'the tent'}.`); return; }
     const grade = h.q > 0.9 ? 'A+' : h.q > 0.8 ? 'A' : h.q > 0.65 ? 'B' : h.q > 0.45 ? 'C' : 'D';
     const rv = window.PHENO && p.ph ? PHENO.valOf(p) : 1, rare = rv > 1 && PHENO.rareOf(p.ph.rare);
     const value = h.grams * S.yield.price * (0.4 + 0.9 * h.q) * rv;
@@ -642,6 +645,8 @@
     if (rare) log(G, `Rare pheno harvested: ${rare.name}. ${rare.txt} Sells for about ${Math.round((rv - 1) * 100)}% more. Clone it before it is gone.`, 'good');
     if (window.PHENO && p.ph && p.ph.mut && p.ph.mut.length) log(G, `Mutation harvested: ${p.ph.mut.map(k => PHENO.mutOf(k).name).join(', ')}. A collector's curiosity.`, 'good');
     log(G, `Harvested ${Math.round(h.grams)} ${S.yield.unit} of ${S.yield.label.toLowerCase()}, grade ${grade}. ${store ? `Moved to your store, worth about $${value.toFixed(0)} as it is. Sell it or process it in the Market tab (Make).` : `Sold for $${value.toFixed(0)}.`}`, 'good');
+    const seeds = window.BREED && p.seeded ? BREED.harvestSeeds(G, p, S, h.grams) : null;
+    if (seeds && seeds.n < 1) log(G, `The seeds in these buds were still pale and soft: harvested ${Math.round(seeds.age)} days after pollination, they needed about five weeks.`, 'warn');
     p.harvests++;
     if (S.yield.part === 'leaf') { p.leaf -= h.take; p.biomass -= h.take; p.recoverH = 24; p.colas = Math.min(16, p.colas * 2); }
     else if (S.yield.part === 'fruit' && p.health > 30 && p.harvests < (S.photo.harvests || 4)) { p.biomass -= p.yieldMass; p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'flower'; p.stageH = 0; p.pollen = 0; p.setFail = 0; }
@@ -651,7 +656,7 @@
       log(G, `${S.name} stays in the ground: a perennial. It rests now and crops again next season.`, 'good');
     }
     else { G.plants = G.plants.filter(x => x !== p); G.sel = null; }
-    return { grams: h.grams, grade, value };
+    return { grams: h.grams, grade, value, seeds: seeds && seeds.n > 0 ? seeds : null };
   }
 
   function step(G) {
@@ -659,6 +664,7 @@
     for (const p of G.plants) { const c = cellOf(G, p.slot), lit = cellOn(G, p.slot); p.lit = lit; p.ppfd45 = lit ? cellPPFD45(G, c) : 0; stepPlant(G, p, lit, p.ppfd45); }
     if (G.garden && window.GARDEN) GARDEN.step(G);
     if (G.nursery && window.NURSERY) NURSERY.step(G);
+    if (window.BREED) BREED.tick(G);
     G.hour++;
     if (G.garden && window.GARDEN) GARDEN.refresh(G);
     if (window.PROC) PROC.tick(G);
@@ -694,6 +700,7 @@
     if (s.mildew) add('warn', 'Powdery mildew', G.outdoor ? 'White powder on leaves, from humid nights and shade. Space the pots, prune for airflow, give it morning sun and spray milk or sulphur.' : 'White powder on leaves, from humid nights and still air. Lower night RH and move air.');
     if (p.tipburn > 0.2) add('warn', 'Tipburn', 'Inner leaf edges browning: calcium can\'t reach fast-growing leaves. Add airflow and keep RH 50–70%.');
     if (p.ber > 0.05) add('warn', 'Blossom-end rot', `${Math.round(p.ber * 100)}% of fruit has black, sunken ends. Keep moisture even and calcium up.`);
+    if (window.BREED) BREED.diag(G, p, S, add);
     if (p.hermie) add('warn', 'Hermaphrodite', 'Stress made this plant grow male flowers. Expect some seeds and lower quality.');
     if (G.outdoor && window.GARDEN) GARDEN.diag(G, p, add);
     if (s.frost) add('bad', 'Frost damage', 'Ice crystals burst the leaf cells: blackened, limp leaves. Cover with frost cloth or bring it under cover.');
