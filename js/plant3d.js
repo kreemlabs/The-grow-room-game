@@ -445,7 +445,7 @@
   // level, each with its own belly, lean and lumpiness, so neighbouring calyxes never match.
   function mkCalyx(rings, sides, v) {
     const pts = [];
-    for (let i = 0; i <= rings; i++) { const t = i / rings; pts.push(new T.Vector2(Math.max(0.001, Math.sqrt(Math.max(0, 1 - Math.pow(2 * Math.pow(t, [0.85, 0.68, 1, 0.6][v]) - 1, 2))) * (1 - t * [0.22, 0.36, 0.12, 0.42][v])), t * 2 - 1)); }
+    for (let i = 0; i <= rings; i++) { const t = i / rings; pts.push(new T.Vector2(Math.max(0.001, Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(t, [0.66, 0.58, 0.74, 0.62][v]))), 0.75) * Math.pow(1 - t * 0.94, [0.6, 0.7, 0.55, 0.75][v]) * 1.08), t * 2 - 1)); }
     const g = new T.LatheGeometry(pts, sides), P = g.attributes.position;
     const belly = [0.12, -0.08, 0.2, 0.05][v], lean = [0.06, 0.14, -0.04, 0.1][v], ph = v * 1.9;
     for (let i = 0; i < P.count; i++) {
@@ -488,9 +488,9 @@
     // stalked capitate trichomes: a carpet of tiny glassy heads, each with a shadow ring (bump) and a bright cap
     const N = LOWMEM ? 256 : 512, k = N / 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d');
     const bv = document.createElement('canvas'); bv.width = bv.height = N; const b = bv.getContext('2d');
-    x.fillStyle = '#a6aa9e'; x.fillRect(0, 0, N, N); b.fillStyle = '#5a5a5a'; b.fillRect(0, 0, N, N);
-    for (let i = 0; i < 8000 * k * k; i++) { // resin heads scattered over the calyx: the bud colour shows between them
-      const px = Math.random() * N, py = Math.random() * N, r = (0.3 + Math.random() * 0.55) * k, w = 200 + Math.random() * 55;
+    x.fillStyle = '#8e9a86'; x.fillRect(0, 0, N, N); b.fillStyle = '#5a5a5a'; b.fillRect(0, 0, N, N);
+    for (let i = 0; i < 4200 * k * k; i++) { // resin heads scattered over the calyx: the bud colour shows between them
+      const px = Math.random() * N, py = Math.random() * N, r = (0.45 + Math.random() * 0.75) * k, w = 214 + Math.random() * 55;
       b.fillStyle = 'rgba(30,30,30,0.5)'; b.beginPath(); b.arc(px + r * 0.4, py + r * 0.5, r * 1.2, 0, TAU); b.fill();
       const bw = 215 + Math.random() * 40 | 0; b.fillStyle = `rgb(${bw},${bw},${bw})`; b.beginPath(); b.arc(px, py, r, 0, TAU); b.fill();
       x.fillStyle = `rgba(${w},${w},${w - 3},${0.7 + Math.random() * 0.3})`; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
@@ -498,7 +498,8 @@
     }
     const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.repeat.set(3, 2);
     const bt = new T.CanvasTexture(bv); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(3, 2);
-    budTexC = { t, bt }; return budTexC;
+    const tc = t.clone(), btc = bt.clone(); tc.repeat.set(11, 8); btc.repeat.set(11, 8); tc.needsUpdate = btc.needsUpdate = true; // same resin scale on the big bud body as on a calyx
+    budTexC = { t, bt, tc, btc }; return budTexC;
   }
   function mkCore(v) {
     const g = new T.SphereGeometry(1, 16, 12), P = g.attributes.position;
@@ -1374,6 +1375,7 @@
       const bcR = bc ? [0, 1, 2].map(i => clamp(bc[i] / Math.max(8, calBase[i]), 0.3, 2.4)) : null;
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
         : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62, map: budTex().t, bumpMap: budTex().bt, bumpScale: HI ? 0.35 : 0.6, sheen: Math.min(0.7, frostAmt * 0.6) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
+      const bodyMat = hop ? calMat : solid('bbody' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex().tc, bumpMap: coreTex().bt, bumpScale: HI ? 1.1 : 1.4, vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
       const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: HI ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
       const CALG = HI ? calHi : calLo;
       const pist = mix([248, 244, 230], BF.pistRGB, clamp((rip - 0.45) * 1.7, 0, 1));
@@ -1479,11 +1481,11 @@
         if (last) { const main = nugs.filter(n => !n.site && !n.sat), sp = [cl.tp.c.getPointAt(clamp(1 - cl.len / Math.max(1, cl.tp.c.getLength()), 0, 0.9)), ...main.map(n => n.c)]; B.add('stem', stemMat, null, tube(sp, Math.max(0.12, cal * 0.55), Math.max(0.06, cal * 0.25), 5), ID, [0.95, 1, 0.92]); }
         nugs.forEach((ng, k) => {
           const dir = ng.d;
-          const ck = (hop ? 0.8 : 0.66 - airy * 0.36) * (0.94 + R(131, j * 19 + k) * 0.12); // kept inside the calyx shell
+          const ck = (hop ? 0.8 : 0.68 - airy * 0.34) * (0.94 + R(131, j * 19 + k) * 0.12); // kept inside the calyx shell
           const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * ck, ng.r * ng.e * ck, ng.r * ck * (0.9 + R(132, j + k) * 0.2)));
-          B.add(hop ? 'core' : 'calyx', hop ? coreMat : calMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : [0.66 + R(133, k) * 0.06, 0.68, 0.62]); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
+          B.add(hop ? 'core' : 'bbody', hop ? coreMat : bodyMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : [0.64 + R(133, k) * 0.05, 0.68, 0.6].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x)); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
           const prev = ng.pv, next = ng.nx;
-          const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / (2.0 * cal * cal) * (1 - airy * 0.35))), ph = R(91, j * 17 + k) * TAU;
+          const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / (1.25 * cal * cal) * (1 - airy * 0.35))), ph = R(91, j * 17 + k) * TAU;
           for (let q = 0; q < nCl; q++) {
             const id0 = j * 7919 + k * 613 + q * 11;
             // calyx clusters on a jittered spiral: full coverage, but no visible rows or grid
@@ -1505,13 +1507,13 @@
               const C = Cc.clone().addScaledVector(tng, Math.sin(a) * big * 0.85).addScaledVector(dir, (Math.cos(a) - 0.6) * big * 0.5 + (R(117, id) - 0.5) * big * 0.4);
               const bd = out.clone().multiplyScalar(0.5 + R(118, id) * 0.35).addScaledVector(dir, 0.72 + R(119, id) * 0.45).addScaledVector(tng, Math.sin(a) * 0.45).normalize();
               const m = basis(C, bd, out, 1, 1);
-              const sw = (0.72 + R(120, id) * 0.26) * (1 - airy * 0.15), ln = 0.92 + R(121, id) * 0.38 + airy * 0.35;
+              const sw = (0.68 + R(120, id) * 0.22) * (1 - airy * 0.15), ln = 0.92 + R(121, id) * 0.38 + airy * 0.35;
               const bract = !hop && BR && BR.sd > 0 && seedAge > 4 && R(150, id) < BR.sd * 0.4 ? 1 + clamp((seedAge - 4) / 24, 0, 1) * 0.2 : 1; // a bract swelling round a seed
               m.scale(hop ? V(r * 1.5, r * 1.2, r * 0.45) : V(r * sw * bract, r * ln * (1 + (bract - 1) * 0.4), r * sw * (0.82 + R(122, id) * 0.28) * bract));
-              if (bract > 1.12 && seedAge > 24 && R(151, id) < 0.3) { // the seed splits its bract: grey-brown with darker tiger stripes
+              if (bract > 1.12 && seedAge > 24 && R(151, id) < 0.12) { // the seed splits its bract: grey-brown with darker tiger stripes
                 const sm = solid('seedB', () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, vertexColors: true }));
-                const sc = mix([150, 132, 104], [92, 74, 58], R(152, id)).map(x => Math.pow(x / 255, 2.2)), sg = basis(C.clone().addScaledVector(bd, r * ln * 0.55).addScaledVector(out, r * 0.32), bd.clone().addScaledVector(out, 0.5).normalize(), out, 1, 1);
-                sg.scale(V(r * 0.42, r * 0.58, r * 0.36)); B.add('seedB', sm, null, HI ? hiSphere : lowSphere, sg, sc);
+                const sc = mix([150, 132, 104], [92, 74, 58], R(152, id)).map(x => Math.pow(x / 255, 2.2)), sg = basis(C.clone().addScaledVector(bd, r * ln * 0.55).addScaledVector(out, r * 0.2), bd.clone().addScaledVector(out, 0.5).normalize(), out, 1, 1);
+                sg.scale(V(r * 0.34, r * 0.5, r * 0.3)); B.add('seedB', sm, null, CALG[id % 4], sg, sc); // a pointed teardrop half in its bract, never a loose ball
               }
               if (!hop && BR && (p.hermie || BR.rev) && rip > 0.25 && R(153, id) < (BR.rev ? 0.05 : 0.02)) { // nanners: bare yellow anthers poking out of the buds
                 const nm = solid('nanner', () => new T.MeshStandardMaterial({ color: col3([226, 210, 112]), roughness: 0.5, vertexColors: true }));
