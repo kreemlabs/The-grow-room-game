@@ -73,15 +73,9 @@
   ].map(o => Object.assign({ unit: 'g', extra: 0.01, mult: 1, floor: 0, game: 1, street: 1, hid: 1 }, o));
 
   const GAMES = {
-    backbench: { g: 'events', t: 'Back-room mix', goal: 'Work the mix. Make the right call when it turns.', ev: 'mix', col: '#ff3dd0' },
-    tabpress: { g: 'pump', t: 'Press the tabs', goal: 'Tap to build pressure. Hold it in the green zone: too soft crumbles, too hard cracks.', col: '#ffd23d' },
+    backbench: { g: 'circle', mode: 'stir', t: 'Back-room mix', goal: 'Stir in steady circles. Too slow and it separates, too fast and it splashes.', col: '#ff3dd0', lo: 0.6, hi: 1.2 },
+    tabpress: { g: 'press', mode: 'tabs', t: 'Press the tabs', goal: 'Drag down to press each tab into the band and hold it. Too hard cracks it.', col: '#ffd23d' },
   };
-  const EV = [
-    ['The mix starts to smoke.', [['Pull it off the heat and let it rest', 1], ['Stir faster', 0.3], ['Open the window and keep going', 0.5]]],
-    ['It separates into two colours.', [['Fold it slowly until it is even', 1], ['Pour off the top layer', 0.4], ['Leave it', 0.2]]],
-    ['A neighbour knocks to ask about the smell.', [['Say you are making chilli jam', 1], ['Ignore the door', 0.5], ['Open up and chat', 0.2]]],
-    ['The batch is darker than last time.', [['Let it cure an extra day', 1], ['Bag it now', 0.4], ['Add more of everything', 0.2]]],
-  ];
 
   /* ---------- the contacts ladder ---------- */
   const CAST = {
@@ -279,7 +273,7 @@
     if (!window.PROC) return;
     for (const e of EQX) if (!PROC.eq(e.id)) PROC.EQ.push(e);
     for (const r of RX) if (!PROC.recipe(r.id)) PROC.R.push(r);
-    if (window.MINI) { Object.assign(MINI.GAMES, GAMES); MINI.EV.mix = EV; }
+    if (window.MINI) Object.assign(MINI.GAMES, GAMES);
     if (window.CINE) for (const k in CAST) CINE.CAST[k] = CAST[k].c;
     if (window.COMIC) { for (const k in CAST) COMIC.LOOK[k] = CAST[k].l; if (COMIC.BG && !COMIC.BG.den) COMIC.BG.den = den; }
   }
