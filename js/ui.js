@@ -5,6 +5,18 @@
   const fmt = (v, d = 0) => Number(v).toFixed(d);
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
+  // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v51 = v0.51).
+  const APP_VERSION = 'v0.51';
+  let verNew = null, verMsg = '';
+  function checkVersion(manual) {
+    if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
+    fetch('sw.js', { cache: 'no-store' }).then(r => r.text()).then(t => {
+      const m = t.match(/growroom-v(\d+)/); if (!m) return; const live = 'v0.' + m[1], mine = +APP_VERSION.slice(3);
+      verNew = +m[1] > mine ? live : null; verMsg = verNew ? `${verNew} is out · tap to update` : 'Up to date';
+      if (manual) { if (verNew) { save(); navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(reg => reg && reg.update()).finally(() => setTimeout(() => location.reload(), 600)); toast(`Updating to ${verNew}…`); } else toast(`${APP_VERSION} · up to date`, 'good'); }
+      const tv = document.querySelector('#title .tver'); if (tv) tv.textContent = `Version ${APP_VERSION} · ${verMsg}`;
+    }).catch(() => { if (manual) toast(`Version ${APP_VERSION} · could not check (offline?)`); });
+  }
   const STAGE = { seedling: 'Seedling', veg: 'Vegetative', stretch: 'Flower stretch', flower: 'Flowering', fruit: 'Fruiting', bolt: 'Bolting' };
   const STAGE_FINE = { seed: 'Seed', germ: 'Sprouting', sprout: 'Seedling' };
   const stName = p => p.dormant ? 'Dormant' : STAGE_FINE[SIM.growthStage ? SIM.growthStage(p) : ''] || STAGE[p.stage] || p.stage;
@@ -1084,6 +1096,7 @@
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
     const slider = (id, title, sub, v) => `<div class="lrow"><span class="ltx"><b>${title}</b><small>${sub}</small></span><input type="range" id="${id}" min="0" max="100" step="5" value="${v}" style="width:42%"></div>`;
     return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
+      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: verMsg || 'Tap to check for updates', data: { act: 'ver' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Graphics</h4></div>
@@ -2724,6 +2737,7 @@
       case 'mixall': if (p) { const f = ensureTank(p); G.plants.forEach(q => { if (q !== p) { ensureTank(q); q.lastFeed.tank = f.tank.map(t => ({ ...t })); q.lastFeed.water = f.water; } }); toast('Every plant now uses this mix. pH stays per plant.'); } break;
       case 'harvest': if (p) { const S = SIM.species(p.sp), r = SIM.harvest(G, p); if (r) { snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
       case 'exportsave': exportSave(); break;
+      case 'ver': checkVersion(true); break;
       case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'Grow Room', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in Grow Room. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
       case 'importsave': importSave(); break;
       case 'copysave': { const t = saveText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Save copied. Paste it anywhere to keep it.', 'good'), () => { const i = $('#savepaste'); if (i) { i.value = t; i.select(); } toast('Copy the text in the box below.'); }); break; }
@@ -2933,7 +2947,8 @@
       main: `${cur ? `<button class="tb pri" data-t="cont"><b>Continue</b><small>Day ${cur.day} · ${esc(cur.st)}</small></button>` : ''}
         <button class="tb ${cur ? '' : 'pri'}" data-t="new"><b>New game</b><small>Story campaign or free play</small></button>
         ${any ? `<button class="tb" data-t="loadp"><b>Load game</b><small>Three save slots</small></button>` : ''}
-        <div class="trow"><button class="tb sm" data-t="import">Import save file</button><button class="tb sm" data-t="set">Settings</button></div>`,
+        <div class="trow"><button class="tb sm" data-t="import">Import save file</button><button class="tb sm" data-t="set">Settings</button></div>
+        <button class="tver" data-t="ver" style="display:block;margin:10px auto 0;background:none;border:0;color:#7fa9b6;font:600 11px/1.3 var(--mono,monospace);letter-spacing:.12em;text-transform:uppercase;cursor:pointer">Version ${APP_VERSION}${verMsg ? ' · ' + verMsg : ''}</button>`,
       new: `<h3>New game</h3><div class="tpick">${[['story', 'Story', 'Start as an apprentice at Halcyon Lab. Mara teaches you step by step, then you go solo.'], ['free', 'Free play', 'Your own tent and $1,500. No story, no deadlines.']].map(([k, t, d]) => `<button class="tk ${tNew.kind === k ? 'on' : ''}" data-t="kind" data-k="${k}"><b>${t}</b><small>${d}</small>${k === 'story' ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>
         <h4>Help</h4><div class="tseg">${[['guided', 'Guided', 'Ideal ranges shown'], ['grower', 'Grower', 'Learn by trial and error']].map(([k, t, d]) => `<button class="${tNew.mode === k ? 'on' : ''}" data-t="mode" data-k="${k}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>
         <h4>Save slot</h4>${[1, 2, 3].map(i => slotRow(i, 'new')).join('')}
@@ -2958,6 +2973,7 @@
     else if (t === 'go') { save(); try { localStorage.removeItem(slotKey(tNew.slot)); } catch (er) { } switchSlot(tNew.slot, { kind: tNew.kind, mode: tNew.mode }); return; }
     else if (t === 'import') { hideTitle(); importSave(); return; }
     else if (t === 'set') { hideTitle(); openSettings(); return; }
+    else if (t === 'ver') { checkVersion(true); return; }
     drawTitle();
   }
   function switchSlot(i, fresh) {
@@ -3045,6 +3061,7 @@
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? null);
 
   // offline support + a banner when a new version has been installed while you play
+  checkVersion(false);
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg => { setInterval(() => reg.update().catch(() => { }), 30 * 60 * 1000); }).catch(() => { });
