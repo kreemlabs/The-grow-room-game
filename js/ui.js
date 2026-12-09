@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.63';
+  const APP_VERSION = 'v0.64';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -490,7 +490,7 @@
   function catBar(cur, attr) { return `<div class="chipbar">${PLANT_CATEGORIES.filter(c => PLANTS.some(p => p.category === c)).map(c => `<button data-${attr}="${esc(c)}" class="${cur === c ? 'on' : ''}">${esc(c)} <small>${PLANTS.filter(p => p.category === c).length}</small></button>`).join('')}</div>`; }
   function vaultRows(ok, attr) {
     const B = BREED.bank(MAIN); if (!B.length) return '';
-    return `<h4 class="lh">Your seed vault</h4><div class="list tight">${B.slice(0, 8).map(e => row({ icon: 'sprout', title: esc(e.name), sub: `F${e.gen} · ${e.fem ? "♀ feminized" : "regular, male or female"}`, right: pill(`${e.n} seed${e.n > 1 ? 's' : ''}`, 'good'), data: ok ? { [attr]: e.id } : {} })).join('')}</div>`;
+    return `<h4 class="lh">Your seed vault</h4><div class="list tight">${B.slice(0, 8).map(e => row({ icon: 'sprout', title: esc(e.name), sub: e.caps && window.CAPS ? CAPS.vaultSub(e) : `F${e.gen} · ${e.fem ? "♀ feminized" : "regular, male or female"}`, right: pill(`${e.n} seed${e.n > 1 ? 's' : ''}`, 'good'), data: ok ? { [attr]: e.id } : {} })).join('')}</div>`;
   }
   function plantChooser() {
     const M = byId(EQUIPMENT.media, pickMed), S = pickSp ? SIM.species(pickSp) : null;
@@ -512,7 +512,7 @@
           ${row({ icon: 'box', title: 'Medium', sub: esc(M.name), right: '$' + M.cost, data: { info: 'pickmed' } })}
           ${M.kind === 'hydro' ? row({ icon: 'drop', title: 'Reservoir', sub: `${M.res} L, included`, data: { info: 'pickmed' } }) : row({ icon: 'box', title: 'Container', sub: esc(P.name), right: '$' + P.cost, data: { info: 'pickpot' } })}
         </div>`}
-        ${vEnt ? `<div class="list tight">${row({ icon: 'sprout', tone: 'good', title: esc(vEnt.name), sub: `from your seed vault · ${vEnt.fem ? 'feminized' : 'regular: male or female'} · F${vEnt.gen} · ${vEnt.n} left`, right: 'free' })}</div>` : sOpts ? `<div class="seg seedseg">${sOpts.map(o => `<button data-seedk="${o.k}" class="${pickSeed === o.k ? 'on' : ''}">${o.k === 'fem' ? '♀ ' : ''}${esc(o.name)} <small>$${o.cost}</small></button>`).join('')}</div><p class="sub tight">${esc((sOpts.find(o => o.k === pickSeed) || sOpts[0]).txt)}</p>` : ''}
+        ${vEnt ? `<div class="list tight">${row({ icon: 'sprout', tone: 'good', title: esc(vEnt.name), sub: `from your seed vault · ${vEnt.caps && window.CAPS ? CAPS.vaultSub(vEnt) : (vEnt.fem ? 'feminized' : 'regular: male or female') + ' · F' + vEnt.gen} · ${vEnt.n} left`, right: 'free' })}</div>` : sOpts ? `<div class="seg seedseg">${sOpts.map(o => `<button data-seedk="${o.k}" class="${pickSeed === o.k ? 'on' : ''}">${o.k === 'fem' ? '♀ ' : ''}${esc(o.name)} <small>$${o.cost}</small></button>`).join('')}</div><p class="sub tight">${esc((sOpts.find(o => o.k === pickSeed) || sOpts[0]).txt)}</p>` : ''}
         <button class="btn pri wide" data-act="doplant" ${G.money >= cost ? '' : 'disabled'}>Plant for ${money(G.outdoor && GARDEN.layoutOf(G).L ? sc : cost)}</button>
       </div>` : '<p class="sub">Tap a plant to choose it.</p>'}`;
   }
@@ -948,7 +948,58 @@
       <h3>Harvest guide</h3><p class="sub">${esc((S.notes || []).slice(0, 2).join(' '))}</p>`;
   }
   /* ----- sex and breeding, on the Harvest tab ----- */
+  function capsBlock(p, S) {
+    if (p.health <= 0) return '';
+    const P = (p.ph && p.ph.pod) || {}, cs = CAPS.crossState(G, p), pol = BREED.pollen(MAIN).filter(e => e.caps && e.seed !== p.id);
+    const btn = (act, label, why, extra, cls) => `<button class="btn ${cls || ''} wide" data-act="${act}" ${extra || ''} ${why ? 'disabled' : ''}>${label}</button>${why ? `<p class="sub">${esc(why)}</p>` : ''}`;
+    const W = G, out = [];
+    out.push(`<div class="big"><b>✿ ${p.capBag ? 'Branch bagged' : 'Self-pollinating'}</b><span>${p.capBag ? 'Pods under the bag give pure seed of this plant.' : `Pepper flowers pollinate themselves, but ${W.outdoor ? 'bees' : 'fans and your hands'} carry about ${Math.round(CAPS.openRate(W) * 100)}% of pollen between plants. Bag a branch for pure seed.`}${P.stab != null ? ` Seed line: ${CAPS.stabWord(P.stab)} (${Math.round(P.stab * 100)}% of genes fixed).` : ''}</span></div>`);
+    if (cs) out.push(`<p class="sub">${esc(cs.txt)}</p>`);
+    out.push(btn('capcut', `${ic('leaf')} Cut a pod open`, p.stage === 'fruit' ? null : 'No pods yet: cut one open once they set.', '', 'ghost'));
+    out.push(btn('capsave', `${ic('sprout')} Save seeds`, CAPS.canSave(G, p, W), '', 'pri'));
+    if (!p.capBag) { const w = CAPS.canBag(G, p); out.push(btn('capbag', `Bag a branch · $${CAPS.BAG_COST}`, w && !/Costs/.test(w) ? w : w, '', 'ghost')); } else out.push(btn('capunbag', 'Take the bag off', null, '', 'ghost'));
+    out.push(btn('capcoll', `${ic('drop')} Collect pollen`, CAPS.canCollect(G, p), '', 'ghost'));
+    if (p.ph.cap && p.ph.cap.tested) { const c = CAPS.carriers(p.ph.cap); out.push(`<p class="sub">Gene test: ${c.length ? 'carries hidden ' + esc(c.join(', ')) : 'no hidden traits'}.</p>`); }
+    else { const tw = CAPS.canTest(G, p); out.push(btn('captest', `${ic('search')} Gene test · $${CAPS.TEST_COST}`, tw && !/Costs/.test(tw) ? tw : tw, '', 'ghost')); }
+    if (p.ph.cross) { const nw = CAPS.canName(p); out.push(p.ph.cross.named ? `<p class="sub">Your own line: <b>${esc(p.ph.cross.line)}</b>.</p>` : btn('capname', `${ic('star')} Name this line`, nw, '', 'ghost')); }
+    const cw = CAPS.canCross(G, p);
+    if (!cw) out.push(`<h4 class="lh">Cross by hand with</h4>${pol.length ? `<div class="list tight">${pol.map(e => { const k = CAPS.compat(CAPS.groupOf(S), e.src.grp); return `<div class="lrow"><span class="ltx"><b>${esc(e.src.strain)}</b><small>${esc(e.src.name)} · ${e.g} dose${e.g > 1 ? 's' : ''}${k < 1 ? ` · ${k === 0 ? 'will not cross' : 'other species, may not take'}` : ''}</small></span><button class="btn sm pri" data-act="capcross" data-pid="${e.id}" ${e.g >= 1 ? '' : 'disabled'}>Cross</button></div>${k > 0 ? `<p class="sub tight">${esc(CAPS.preview(p.ph.cap, e.src.cap))}</p>` : ''}`; }).join('')}</div>` : '<p class="sub">No pepper pollen yet. Collect it from another flowering pepper, or buy some.</p>'}`);
+    else if (!cs) out.push(`<p class="sub">${esc(cw)}</p>`);
+    out.push(`<button class="btn ghost wide" data-act="capswap">${ic('box')} Buy pepper pollen</button>`);
+    return `<h3>Seeds and breeding</h3><div class="card">${out.join('')}</div>`;
+  }
+  let cutV = 0;
+  function capCutSheet() {
+    const p = sel(); if (!p || !p.ph || !p.ph.pod) return sheetHead('leaf', 'Cut a pod', 'No pod to cut.');
+    const S = SIM.species(p.sp), P = p.ph.pod, rp = Math.min(1, p.ripe || 0), Gd = CAPS.grade(P), ripe = rp >= 0.9;
+    const tasted = rp >= 0.5;
+    return `${sheetHead('leaf', 'Cut open · ' + esc(PHENO.nameOf(p, S)), esc(S.name) + (ripe ? '' : ' · pod not fully ripe yet'))}
+      <div class="card" style="padding:8px;background:#0b1114">${CAPS.cutSVG(P, rp, cutV % 4)}</div>
+      <button class="btn ghost sm" data-act="capcut2">Cut another pod</button>
+      <div class="list tight">
+        ${row({ icon: 'thermo', title: `Spice grade ${Gd.g}`, sub: tasted ? `${CAPS.heatWord(P.shu)} · ${CAPS.shuTxt(P.shu)}` : 'Too green to judge the heat' , right: pill(Gd.g, Gd.g === 'SS' || Gd.g === 'S' ? 'bad' : Gd.g === 'A' || Gd.g === 'B' ? 'warn' : 'good') })}
+        ${row({ icon: 'drop', title: 'Placenta oil', sub: tasted ? Gd.oilTxt : 'Glands fill as the pod ripens' })}
+        ${row({ icon: 'sprout', title: `About ${Gd.seeds} seeds`, sub: `${P.grp === 'pubescens' ? 'black' : 'cream'} seeds on the placenta${ripe ? ', ripe enough to save' : ', still soft'}` })}
+        ${row({ icon: 'box', title: `${P.LC} chambers`, sub: Gd.wall })}
+        ${row({ icon: 'leaf', title: 'Flesh and smell', sub: `${P.cname} skin${ripe ? '' : ' (when ripe)'} · ${esc(p.ph.smell || '')}` })}
+      </div>
+      <p class="sub">The heat sits in the white placenta and ribs, not the seeds. Hot lines carry yellow-orange oil glands there; on superhots they crowd the core and spill onto the inner walls. The more glands, the higher the spice grade.</p>`;
+  }
+  function capNameSheet() {
+    const p = sel(); if (!p || !p.ph || !p.ph.pod) return sheetHead('star', 'Name a line', '');
+    return `${sheetHead('star', 'Name your line', 'A stable line you bred. Seeds saved from it carry this name.')}
+      <input id="capname" class="search" maxlength="28" value="${esc(CAPS.suggestName(p))}" autocomplete="off">
+      <div class="row"><button class="btn ghost" data-act="capnamesug">Suggest another</button><button class="btn pri" data-act="capnamesave">Save name</button></div>
+      <p class="sub">${esc(CAPS.shortName(p.ph.pod))} · ${esc(CAPS.shuTxt(p.ph.pod.shu))} · ${Math.round(p.ph.pod.stab * 100)}% of genes fixed</p>`;
+  }
+  function capSwapSheet() {
+    const L = CAPS.swap(), mine = BREED.pollen(MAIN).filter(e => e.caps);
+    return `${sheetHead('drop', 'Pepper pollen', 'Seed-swap vials of 3 doses. Cross onto a flowering pepper by hand.')}
+      <div class="list">${L.map(st => row({ icon: 'drop', title: esc(st.name), sub: '3 doses', right: money(st.cost), rtone: 'price', data: { buycpol: st.sp } })).join('')}</div>
+      ${mine.length ? `<h4 class="lh">In your fridge</h4><div class="list tight">${mine.map(e => row({ icon: 'drop', title: esc(e.src.name), sub: `${e.g} dose${e.g > 1 ? 's' : ''}` })).join('')}</div>` : ''}`;
+  }
   function breedBlock(p, S) {
+    if (window.CAPS && CAPS.is(S)) return capsBlock(p, S);
     if (!BREED.dio(S) || !p.sex || p.health <= 0) return '';
     const sx = BREED.sexLabel(p, S), ph = BREED.phase(p, S), P = BREED.pollen(MAIN), out = [];
     const btn = (act, label, why, extra, cls) => `<button class="btn ${cls || ''} wide" data-act="${act}" ${extra || ''} ${why ? 'disabled' : ''}>${label}</button>${why ? `<p class="sub">${esc(why)}</p>` : ''}`;
@@ -2861,6 +2912,7 @@
     if (d.nvault) { const e = BREED.bank(MAIN).find(x => x.id === +d.nvault); if (e) { const r = NURSERY.sow(MAIN, e.sp, 'bank:' + e.id); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed a ${e.name} seed in the nursery.`, 'good'); snd('water'); } } renderSheet(true); view(); return; }
     if (d.vault) { const e = BREED.bank(MAIN).find(x => x.id === +d.vault); if (e) { pickSp = e.sp; pickSeed = 'bank:' + e.id; } view(); return; }
     if (d.seedk) { pickSeed = d.seedk; view(); return; }
+    if (d.buycpol) { const r = CAPS.buyPollen(G, d.buycpol); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(`Bought ${r.label}.`, 'good'); } renderSheet(true); live(); return; }
     if (d.mrsheet) { openSheet(mroomSheet); return; }
     if (d.mrsel != null) { mrSel = +d.mrsel; openSheet(mroomSheet); return; }
     if (d.mrbuy) { const r = MROOM.buy(MAIN); if (r) toast(r, 'bad'); else { snd('buy'); toast('Mother room set up.', 'good'); } renderSheet(true); live(); return; }
@@ -3047,6 +3099,18 @@
       case 'pollinate': if (p) { const r = BREED.pollinate(G, p, +d.pid, !!d.whole); if (r) toast(r, 'bad'); else { snd('snip'); toast(d.whole ? 'Pollinated the whole plant. Seeds ripen in about five weeks.' : 'Pollinated one branch. The rest stays seedless.', 'good'); } view(); } break;
       case 'reverse': if (p) { const r = BREED.reverse(G, p); if (r) toast(r, 'bad'); else { snd('water'); toast('Sprayed. Male flowers will show among the buds in a couple of weeks.', 'good'); } view(); } break;
       case 'studs': openSheet(studSheet); break;
+      case 'capswap': openSheet(capSwapSheet); break;
+      case 'capcut': cutV = Math.floor(Math.random() * 4); openSheet(capCutSheet); break;
+      case 'capcut2': cutV++; renderSheet(true); break;
+      case 'captest': if (p) { const r = CAPS.test(G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(r.length ? `Carries hidden ${r.join(', ')}.` : 'No hidden traits.', 'good'); } live(); } break;
+      case 'capname': openSheet(capNameSheet); break;
+      case 'capnamesug': { const q = sel(), i = $('#capname'); if (q && i) { i.value = CAPS.suggestName(q, ++cutV); } } break;
+      case 'capnamesave': { const q = sel(), i = $('#capname'); if (q && i) { const r = CAPS.nameLine(G, q, i.value); if (r) toast(r, 'bad'); else { snd('harvest'); toast(`Named: ${q.ph.cross.line}`, 'good'); closeSheet(); live(); } } } break;
+      case 'capsave': if (p) { const r = CAPS.saveSeeds(G, p, G); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Saved ${r.n} seeds to your seed vault.`, 'good'); } live(); } break;
+      case 'capbag': if (p) { const r = CAPS.bag(G, p); if (r) toast(r, 'bad'); else { snd('snip'); toast('Bagged a branch: its pods will give pure seed.', 'good'); } live(); } break;
+      case 'capunbag': if (p) { CAPS.unbag(G, p); live(); } break;
+      case 'capcoll': if (p) { const r = CAPS.collect(G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Collected pollen: ${r.g} doses in the fridge.`, 'good'); } live(); } break;
+      case 'capcross': if (p) { const r = CAPS.cross(G, p, +d.pid); if (r) toast(r, 'bad'); else { snd('snip'); toast('Crossed and tagged. Watch for the pod to swell.', 'good'); } live(); } break;
       case 'keepmom': if (p) { const r = MROOM.keep(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Kept as a ${r.role}. It roots in the mother room (Nursery).`, 'good'); } view(); } break;
       case 'mroom': openSheet(mroomSheet); break;
       case 'harvest': if (p) { const S = SIM.species(p.sp), r = SIM.harvest(G, p); if (r) { snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
