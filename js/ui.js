@@ -1859,7 +1859,7 @@
     let ok = false, prog = '';
     if (k.kind === 'grow') { const all = livePlants().concat((M.nursery && M.nursery.plants) || []); const best = all.filter(p => spHit(p.sp, k.sp)).reduce((m, p) => Math.max(m, (p.ageH || 0) / 24), -1); ok = best >= (k.age || 0); prog = best < 0 ? 'not started' : k.age ? `${Math.min(k.age, Math.floor(best))}/${k.age} d` : 'growing'; }
     else if (k.kind === 'harvest') { const n = hvs().filter(h => h.h >= V.h0 && spHit(h.id, k.sp) && (GR[h.grade] || 0) >= (GR[k.g] || 0)).length; ok = n >= k.n; prog = `${Math.min(n, k.n)}/${k.n}`; }
-    else if (k.kind === 'visit') { ok = ((M.visBy || {})[k.who] || 0) > (b.vis || 0); prog = ok ? 'visited' : 'visit'; }
+    else if (k.kind === 'visit') { ok = ((M.visBy || {})[k.who] || 0) > (b.vis || 0); prog = ok ? 'visited' : 'not yet'; }
     else if (k.kind === 'lend') { ok = !!V.paid; prog = ok ? 'paid' : money(k.amt); }
     else if (k.kind === 'keep') { const d = V.ks != null ? (M.hour - V.ks) / 24 : 0; ok = d >= k.d; prog = `${Math.min(k.d, Math.floor(d))}/${k.d} d`; }
     else if (k.kind === 'champ') { const P = livePlants(), best = P.filter(p => p.ageH >= k.days * 24).reduce((m, p) => Math.max(m, p.health), 0); ok = best >= k.hp; prog = `${Math.round(best)}%/${k.hp}%`; }
@@ -3261,5 +3261,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, visit: friendVisit, meetup, campStart, campEnd, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
+  window.GAME = { get: () => MAIN, info, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }
