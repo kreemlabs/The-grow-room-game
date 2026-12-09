@@ -34,6 +34,7 @@
   }
   // how long a fresh sowing takes to reach harvest (rough, days)
   function cropDays(S) {
+    if (window.TIMING && TIMING[S.id]) return Math.max(12, Math.min(220, TIMING[S.id])); // measured under good care (timing.js)
     const st = S.stages || {}, ph = S.photo || {};
     let d = (st.seedling && st.seedling.days || 14) + 21;
     if (S.lifecycle === 'shortday') d = 14 + 28 + (ph.stretchDays || 14) + (S.flowerDays || 56);

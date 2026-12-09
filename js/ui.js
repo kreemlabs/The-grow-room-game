@@ -327,8 +327,10 @@
     if (S.lifecycle === 'auto') return ['Beginner', 'good'];
     return ['Intermediate', 'info'];
   }
-  function timeToHarvest(S) {
-    const P = S.photo || {};
+  function timeToHarvest(S) { const t = harvestTime(S); return S.start ? `${S.start} · ${t}` : t; }
+  function harvestTime(S) {
+    const P = S.photo || {}, d = window.TIMING && TIMING[S.id];
+    if (d) { const t = d > 150 ? `~${Math.round(d / 30.4)} months` : `~${d} days`; return S.lifecycle === 'leafy' ? `first cut ${t}` : S.lifecycle === 'shortday' ? `${t} with 4 wk veg` : t; }
     if (S.lifecycle === 'micro') return `${P.harvestDay} days`;
     if (S.lifecycle === 'leafy') return `first cut ~day ${P.harvestFromDay || 30}`;
     if (S.lifecycle === 'head') return `~${P.minDays || 60} days`;
@@ -1894,6 +1896,27 @@
     let img = ''; try { if (window.PLANT3D && PLANT3D.ok) { const sc = Math.max(1.2, Math.min(7, 380 / (p.height + 25))); const cv = PLANT3D.sprite(p, S, sc, 1, 360, 420, 16); img = cv.toDataURL('image/png'); } } catch (e) { }
     return { who, S, p, img, days };
   }
+  // dev/balance harness: grow one plant with daily good care and report when it is ready (GAME.growTest)
+  function growTest(spId, maxDays, o) {
+    o = o || {}; const S = SIM.species(spId), W = newRoom(), p = SIM.plant(W, S.id, o.med || 'coco', 0); if (!p || typeof p === 'string') return { err: p };
+    if (p.sex) p.sex = 'f'; p.lastFeed = { ec: 1.4, ph: 6, formula: 'grow' };
+    W.gear = Object.assign({}, W.gear, { humidifier: true, heater_m: true, controller_pro: true }, o.gear || {}); const ev = (S.stages && (S.stages.veg || S.stages.seedling)) || {}; W.set = Object.assign({}, W.set, { day: ev.temp ? ev.temp[1] : 25, night: ev.night || 21, rh: ev.rh ? Math.round((ev.rh[0] + ev.rh[1]) / 2) : 62 }); if (ev.temp && ev.temp[1] < 22) W.gear.ac_s = true; W.C = SIM.cap(W);
+    const r = { id: S.id, lc: S.lifecycle, cat: S.category }, g0 = G; G = W;
+    try { for (let h = 0; h < maxDays * 24; h++) {
+      if (!W.plants.includes(p)) break;
+      if (h % 6 === 0 && p.rz && p.rz.water / p.rz.cap < 0.45) SIM.water(W, p, recipeOf(p));
+      if (h % 24 === 0) { const L = lightRec(p), c = L.c; if (c) { c.height = L.recHeight; c.dim = L.recDim; c.hours = S.lifecycle === 'shortday' && p.stage === 'veg' && p.ageH >= 24 * (o.veg || 28) ? 12 : L.hours; } }
+      if (h % 24 === 10 && p.stage === 'flower' && S.lifecycle === 'fruiting' && p.pollen < 1) SIM.train(W, p, 'pollinate'); // a good grower hand-pollinates
+      SIM.step(W); const d = +(h / 24).toFixed(1);
+      if (r.sprout == null && p.germ >= 1) r.sprout = d;
+      if (r.flower == null && /flower|stretch|bolt/.test(p.stage)) r.flower = d;
+      if (h % 6 === 0) { const hi = SIM.harvestInfo(W, p); if (hi.can && r.can == null) r.can = d;
+        const ideal = hi.can && (hi.t != null ? hi.t >= 0.95 : hi.ripe != null ? hi.ripe >= 0.95 : hi.size != null ? hi.size >= 1 : S.lifecycle === 'micro' ? p.ageH / 24 >= S.photo.harvestDay : true);
+        if (ideal && r.ideal == null) { r.ideal = d; r.g = Math.round(hi.grams); r.q = +(hi.q || 0).toFixed(2); r.hp = Math.round(p.health); r.cm = Math.round(p.height); if (!o.full) break; } }
+    } } finally { G = g0; }
+    r.stage = p.stage; r.hpEnd = Math.round(p.health); r.cmEnd = Math.round(p.height); r.nodes = p.nodes;
+    return r;
+  }
   const nm = S => shortName(S);
   /* ---------- friendship: every grow night and visit brings you closer; each new level has a scene and a gift ---------- */
   const FLV = [0, 3, 7, 12], FLN = ['Acquaintance', 'Friend', 'Close friend', 'Best friend'];
@@ -2496,7 +2519,7 @@
   const nMed = () => { const m = byId(EQUIPMENT.media, pickMed); return m && m.kind !== 'hydro' ? pickMed : 'coco'; };
   let sowQ = '';
   function sheetSow() {
-    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).slice(0, 60);
+    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).filter(s => !s.start).slice(0, 60); // nursery stock (trees, suckers, cuttings) is planted straight out
     return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}
       <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
@@ -3221,5 +3244,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, visit: friendVisit, meetup, campStart, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
+  window.GAME = { get: () => MAIN, info, growTest, harvestTime, visit: friendVisit, meetup, campStart, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }
