@@ -501,7 +501,9 @@
       if (p.stage === 'veg' && ready && !p.rest) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
       if (p.stage === 'flower') {
         const fan = (G.C || cap(G)).air > 0;
-        p.pollen = clamp(p.pollen + (pol === 'none' ? 1 : pol === 'self' ? 0.02 : pol === 'buzz' ? (fan ? 0.006 : 0.0012) : 0.0005), 0, 1);
+        const sx = window.BREED && BREED.fruitKind(BREED.kind(S)) ? p.sex : null; // separate-sex fruit trees
+        if (sx === 'm') { p.pollen = 0; if (days >= S.photo.setDays) { p.stageH = 0; if (!p.maleNote) { p.maleNote = 1; log(G, `${S.name} is a male tree: it keeps flowering but sets no fruit.`, 'warn'); } } return; }
+        p.pollen = clamp(p.pollen + (pol === 'none' ? 1 : pol === 'self' ? 0.02 : pol === 'buzz' ? (fan ? 0.006 : 0.0012) : 0.0005) * (sx === 'f' ? 0.25 : 1), 0, 1); // a female needs pollen from another tree (or a brush)
         const fe = S.stages.flower || S.stages.veg;
         const night = !G.room.on, hot = G.room.t > fe.temp[2] + 2, cold = night && G.room.t < fe.temp[0] - 4;
         if (hot || cold) p.setFail++;
@@ -518,7 +520,7 @@
     if (S.lifecycle === 'head') {
       // bolting builds up over weeks of heat (hotter = faster), and young plants resist it
       const over = G.room.t - S.photo.boltTemp;
-      p.heatH = Math.max(0, (p.heatH || 0) + (over > 0 ? 0.5 + over * 0.12 : -0.4) * (age < 14 ? 0.3 : 1));
+      p.heatH = Math.max(0, (p.heatH || 0) + (over > 0 ? 0.5 + over * 0.12 : -0.4) * (age < 14 ? 0.3 : 1) * (p.sex === 'm' ? 1.6 : p.sex === 'f' ? 0.85 : 1)); // male spinach bolts first
       if (p.stage === 'veg' && (p.heatH > 24 * 14 || (hours >= S.photo.boltAboveHours && age > 30 && p.heatH > 24 * 5))) return go('bolt', `${S.name} has bolted: the head is stretching into a seed stalk. Harvest now; it only gets more bitter.`);
     }
   }
@@ -600,7 +602,7 @@
   function harvestInfo(G, p) {
     const S = species(p.sp);
     if (p.health <= 0) return { can: true, dead: true, grams: 0, label: 'Remove dead plant' };
-    if (p.sex === 'm' && window.BREED && BREED.dio(S)) return { can: true, male: true, grams: 0, label: 'Pull the male', why: 'Males make pollen, not buds.' };
+    if (p.sex === 'm' && p.sexShown && window.BREED && (BREED.budKind(BREED.kind(S)) || BREED.fruitKind(BREED.kind(S)))) return { can: true, male: true, grams: 0, label: BREED.fruitKind(BREED.kind(S)) ? 'Remove the male tree' : 'Pull the male', why: BREED.fruitKind(BREED.kind(S)) ? 'Male trees flower but never fruit.' : 'Males make pollen, not buds.' };
     if (S.yield.part === 'flower') {
       if (p.stage !== 'flower') return { can: false, why: 'No buds yet.' };
       const t = p.stageH / (S.photo.flowerDays * 24);
@@ -671,6 +673,7 @@
     if (G.garden && window.GARDEN) GARDEN.step(G);
     if (G.nursery && window.NURSERY) NURSERY.step(G);
     if (window.BREED) BREED.tick(G);
+    if (window.MROOM && !G.main) MROOM.tick(G);
     G.hour++;
     if (G.garden && window.GARDEN) GARDEN.refresh(G);
     if (window.PROC) PROC.tick(G);
