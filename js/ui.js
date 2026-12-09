@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.61';
+  const APP_VERSION = 'v0.63';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -327,8 +327,10 @@
     if (S.lifecycle === 'auto') return ['Beginner', 'good'];
     return ['Intermediate', 'info'];
   }
-  function timeToHarvest(S) {
-    const P = S.photo || {};
+  function timeToHarvest(S) { const t = harvestTime(S); return S.start ? `${S.start} · ${t}` : t; }
+  function harvestTime(S) {
+    const P = S.photo || {}, d = window.TIMING && TIMING[S.id];
+    if (d) { const t = d > 150 ? `~${Math.round(d / 30.4)} months` : `~${d} days`; return S.lifecycle === 'leafy' ? `first cut ${t}` : S.lifecycle === 'shortday' ? `${t} with 4 wk veg` : t; }
     if (S.lifecycle === 'micro') return `${P.harvestDay} days`;
     if (S.lifecycle === 'leafy') return `first cut ~day ${P.harvestFromDay || 30}`;
     if (S.lifecycle === 'head') return `~${P.minDays || 60} days`;
@@ -364,6 +366,7 @@
     $('#clock').innerHTML = `Day ${day(G.hour)} · ${hhmm(G.hour)}<small>${speed === 0 ? 'paused · ' : ''}${G.outdoor ? `garden · ${R.on ? 'sun up' : 'night'} · ${fmt((focusCell() || {}).hours || 12, 1)} h day` : `site ${focus + 1}: ${focusCell() ? `${SIM.cellOn(G, focus) ? 'light on' : 'light off'} · ${focusCell().hours}/${24 - focusCell().hours}` : 'no light'}`}</small>`;
     $('#money').textContent = money(G.money);
     { const L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((G.xp || 0) - lo) / (hi - lo) * 100); const lh = `<span class="lv">${L}</span><span class="xp"><i style="width:${pct.toFixed(0)}%"></i></span>`; const le = $('#lvl'); if (le.dataset.h !== lh) { le.dataset.h = lh; le.innerHTML = lh; le.title = `Grower level ${L} · ${G.xp || 0} / ${hi} XP`; } }
+    dailyChip();
     if (!sheetHold) { const st = $('#strip'), sh = potCards(); if (st.dataset.h !== sh) { st.dataset.h = sh; st.innerHTML = sh; } }
     areaBadges();
     if (window.ORDERS) { const n = (MAIN.orders || []).filter(o => ORDERS.canDeliver(MAIN, o)).length, gb = $('#tabs [data-t=proc]'); let bd = gb && gb.querySelector('.badge'); if (gb) { if (!n && bd) bd.remove(); else if (n) { if (!bd) { bd = document.createElement('i'); bd.className = 'badge good'; gb.appendChild(bd); } bd.textContent = n; } } }
@@ -725,6 +728,48 @@
     return 1;
   }
   const locked = (kind, x) => (G.opt.sandbox ? 0 : reqLevel(kind, x) > level()) ? reqLevel(kind, x) : 0;
+  /* ---------- daily goals (js/daily.js): three jobs a day, a chip in the top bar, a sheet with Go buttons ---------- */
+  const dailyOn = () => !!(window.DAILY && MAIN && MAIN.opt && MAIN.opt.welcomed && !(MAIN.story && MAIN.story.ch === 'lab') && !MAIN.opt.nodaily);
+  function dailyTick() {
+    if (MAIN && MAIN.mkt && MAIN.mkt.fresh && MAIN.mkt.fresh !== MAIN.mkt.seen && !story()) { const e = MAIN.mkt.ev.find(x => x.id === MAIN.mkt.fresh); MAIN.mkt.seen = MAIN.mkt.fresh; if (e) toast(`Market news: ${e.txt}. ${e.mul > 1 ? '▲' : '▼'} ${Math.round(Math.abs(e.mul - 1) * 100)}% from tomorrow.`, e.mul > 1 ? 'good' : 'warn'); }
+    if (!dailyOn()) return; const got = DAILY.check(MAIN); if (!got) return;
+    for (const g of got) {
+      MAIN.money += g.cash; MAIN.earned = (MAIN.earned || 0) + 0;
+      if (g.bonus) { SIM.log(MAIN, `All of today's goals done. Bonus ${money(g.cash)}${g.streak > 1 ? `, ${g.streak}-day streak` : ''}.`, 'good'); queueFx(() => celebrate({ kind: 'daily', title: g.streak > 1 ? `${g.streak} full days in a row` : 'Day complete', sub: `+${money(g.cash)} · +${g.xp} XP. New goals at 06:00.${g.streak < 6 ? ' Keep the streak for a bigger bonus.' : ''}`, btn: 'Collect' })); gainXP(g.xp); }
+      else { SIM.log(MAIN, `Daily goal: ${g.t}. +${money(g.cash)}.`, 'good'); toast(`Daily goal done: ${g.t}. +${money(g.cash)}`, 'good'); gainXP(g.xp); buzz(15); }
+    }
+    save(); dailyChip();
+  }
+  function dailyChip() {
+    const el = $('#daychip'); if (!el) return; const d = dailyOn() ? DAILY.today(MAIN) : null;
+    if (!d || !d.list.length) { if (!el.hidden) el.hidden = true; return; }
+    const n = d.list.filter(g => g.done).length, N = d.list.length, a = n / N, C = 2 * Math.PI * 9;
+    const h = `<svg viewBox="0 0 24 24" class="dring"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9" class="on" stroke-dasharray="${(a * C).toFixed(1)} ${C.toFixed(1)}"/></svg><span><small>Today</small><b>${n}/${N}</b></span>`;
+    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.classList.toggle('all', d.all); }
+    el.hidden = false;
+  }
+  function dailySheet() {
+    openSheet(Object.assign(() => {
+      const d = DAILY.today(MAIN); if (!d) return `${sheetHead('star', 'Today')}<p class="sub">Plant something first: goals follow what you are growing.</p>`;
+      const st = MAIN.dstreak || { n: 0 }, mul = 1 + Math.min(0.5, st.n * 0.1), left = 24 - (((MAIN.hour - 6) % 24) + 24) % 24;
+      const rows = d.list.map(g => { const x = DAILY.byK(g.k) || {}, pv = Math.min(g.n, DAILY.prog(MAIN, g)), f = g.done ? 1 : pv / g.n;
+        return `<div class="dgoal ${g.done ? 'done' : ''}"><span class="lic">${ic(g.done ? 'check' : x.icon || 'star')}</span><span class="ltx"><b>${esc(g.t)}</b><small>${g.done ? 'Done' : g.n > 1 ? (x.money ? `${money(pv)} of ${money(g.n)}` : `${Math.floor(pv)} of ${g.n}`) : 'Not yet'} · +${money(g.cash)} · +${g.xp} XP</small><i class="dbar"><u style="width:${(f * 100).toFixed(0)}%"></u></i></span>${g.done ? '' : `<span class="dact"><button class="btn sm pri" data-dgo="${g.k}">Go</button>${d.swaps > 0 ? `<button class="btn sm ghost" data-dswap="${g.k}" title="Swap for another goal (once a day)">Swap</button>` : ''}</span>`}</div>`; }).join('');
+      return `${sheetHead('star', 'Today', `New goals in ${left} h · at 06:00`)}<div class="dlist">${rows}</div>
+        <div class="dbonus ${d.all ? 'done' : ''}"><b>${d.all ? 'Bonus collected' : 'Finish all three'}</b><span>${d.all ? 'Come back after 06:00 for new goals.' : `+${money(Math.round(100 * mul / 5) * 5)} · +${Math.round(40 * mul)} XP`}</span><small>Streak ${st.n} day${st.n === 1 ? '' : 's'}${st.best > st.n ? ` · best ${st.best}` : ''} · each full day in a row adds 10%, up to 50%</small></div>`;
+    }, { live: true }));
+  }
+  function dailyGo(k) {
+    const x = DAILY.byK(k); if (!x) return; closeSheet();
+    const find = f => { for (const [ak, W] of [['tent', MAIN], ['garden', MAIN.garden ? GW() : null]]) { if (!W) continue; const p = W.plants.find(q => q.health > 0 && f(W, q)); if (p) return [ak, p]; } return null; };
+    if (x.go === 'store' || x.go === 'orders' || x.go === 'make') { tab = 'proc'; procTab = x.go; drawer = true; plantingSlot = null; view(); return; }
+    if (x.go === 'nurs' || x.go === 'garden') { goArea(x.go, null); return; }
+    if (x.go === 'harvest') { const f = find((W, p) => { const h = SIM.harvestInfo(W, p); return h.can && !h.dead && !h.male; }); if (f) { goArea(f[0], f[1].id, 'harvest'); return; } }
+    if (x.go === 'train') { const f = find((W, p) => Object.keys(SIM.TRAIN).some(a => (k === 'pollinate') === (a === 'pollinate') && SIM.TRAIN[a].ok(p, W))); if (f) { goArea(f[0], f[1].id, 'care'); ptab = 'train'; view(); return; } }
+    if (x.go === 'plant') { goArea('tent', null); const n = SIM.slots(MAIN), free = [...Array(n).keys()].find(i => !MAIN.plants.some(q => q.slot === i)); if (free != null) { focus = free; MAIN.sel = null; view(); } return; }
+    if (k === 'inspect') { const f = find(() => true); if (f) { goArea(f[0], f[1].id, 'care'); setTimeout(() => { const W = f[0] === 'garden' ? GW() : MAIN, p = W.plants.find(q => q.id === f[1].id); if (p) openInspect(p); }, 250); return; } }
+    if (k === 'water') { const f = find((W, p) => p.mk !== 'hydro' && p.rz && p.rz.water / p.rz.cap < 0.7) || find((W, p) => p.mk !== 'hydro'); if (f) { goArea(f[0], f[1].id, 'water'); return; } }
+    goArea('tent', null);
+  }
   function checkGoals() {
     MAIN.goals = MAIN.goals || {};
     const g0 = G; G = MAIN; // tent goals read the tent, never the garden
@@ -1540,7 +1585,8 @@
   const chg = (a, b) => (b / a - 1) * 100;
   const chgTxt = c => `<span class="dl ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(1)}%</span>`;
   function ticker() {
-    return `<div class="ticker">${PROC.keysInPlay(G).map(k => { const [, sym] = PROC.keyInfo(k), h = PROC.hist(G, k, 8), c = chg(h[h.length - 2], h[h.length - 1]); return `<span class="tk"><b>${sym}</b><i class="num">${(h[h.length - 1] * 100).toFixed(1)}</i>${chgTxt(c)}</span>`; }).join('')}</div>`;
+    const nw = PROC.news ? PROC.news(G).filter(e => e.a <= G.hour / 24 + 0.01) : [];
+    return `${nw.length ? `<div class="mnews">${nw.map(e => { const left = Math.max(0, Math.ceil(e.b + 1 - G.hour / 24)); return `<span class="${e.mul > 1 ? 'up' : 'dn'}"><b>${e.mul > 1 ? '▲' : '▼'} ${PROC.keyInfo(e.k)[1]}</b>${esc(e.txt)}<em>${left} d</em></span>`; }).join('')}</div>` : ''}<div class="ticker">${PROC.keysInPlay(G).map(k => { const [, sym] = PROC.keyInfo(k), h = PROC.hist(G, k, 8), c = chg(h[h.length - 2], h[h.length - 1]); return `<span class="tk"><b>${sym}</b><i class="num">${(h[h.length - 1] * 100).toFixed(1)}</i>${chgTxt(c)}</span>`; }).join('')}</div>`;
   }
   function priceChart(k, days) {
     const v = PROC.hist(G, k, days * 2, 0.5), W = 320, H = 120, lo = Math.min(...v), hi = Math.max(...v), r = Math.max(1e-6, hi - lo), avg = v.reduce((a, b) => a + b, 0) / v.length;
@@ -1564,11 +1610,17 @@
     const auto = MAIN.opt.autosell ? `<div class="step warn"><b>Harvests are being sold straight away</b><p>Orders are filled from your store. Turn off instant selling to keep crops for buyers.</p><button class="btn sm" data-opt="autosell">Keep harvests in the store</button></div>` : '';
     const oc = o => { const have = ORDERS.have(M, o), ok = have >= o.grams - 0.01, left = (o.due - M.hour) / 24, f = Math.min(1, have / o.grams);
       const S = SIM.species(o.sp), mk = PROC.keyOfSp(S), fav = o.type === 'favour', pr = o.type === 'prod', spot = o.grams * (pr ? o.unitP : S.yield.price) * (0.4 + 0.9 * ORDERS.gradeQ(o.grade)) * PROC.marketAt(M, mk, M.hour / 24), prem = chg(Math.max(1, spot), o.pay);
-      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''} ${o.type || 'raw'}"><span class="otype">${o.friend ? 'FRIEND REQUEST' : fav ? 'FRIEND FAVOUR' : pr ? 'PRODUCT ORDER' : 'RAW ORDER'}</span><div class="ohd">${o.friend ? `<span class="vpt ofr" style="--ck:${CINE.CAST[o.friend].col}">${CINE.portrait(o.friend)}</span>` : ''}<span><small>${esc(o.buyer)}${o.friend ? ` ${hearts(o.friend)} · friendship +2` : ''}</small><b>${o.grams} ${esc(o.unit)} ${pr ? esc(o.prodName) + ' · ' : ''}${esc(shortName(SIM.species(o.sp)))}</b></span><em class="num">${money(o.pay)}<small>${fav ? 'a favour' : prem > 250 ? 'well above spot' : (prem >= 0 ? '+' : '') + prem.toFixed(0) + '% vs spot'}</small></em></div>
+      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''} ${o.type || 'raw'}"><span class="otype">${o.friend ? 'FRIEND REQUEST' : fav ? 'FRIEND FAVOUR' : pr ? 'PRODUCT ORDER' : 'RAW ORDER'}</span><div class="ohd">${o.friend ? `<span class="vpt ofr" style="--ck:${CINE.CAST[o.friend].col}">${CINE.portrait(o.friend)}</span>` : ''}<span><small>${esc(o.buyer)}${o.friend ? ` ${hearts(o.friend)} · friendship +2` : ''}${o.trust ? ` · <i class="otrust">${ORDERS.trustTier(o.trust)}</i>` : ''}</small><b>${o.grams} ${esc(o.unit)} ${pr ? esc(o.prodName) + ' · ' : ''}${esc(shortName(SIM.species(o.sp)))}</b></span><em class="num">${money(o.pay)}<small>${fav ? 'a favour' : prem > 250 ? 'well above spot' : (prem >= 0 ? '+' : '') + prem.toFixed(0) + '% vs spot'}</small></em></div>
         <div class="otags">${fav ? '<span>any grade</span>' : `<span class="grade g${o.grade.replace('+', 'p')}">${o.grade}</span><span>or better</span>`}<span>${ic('clock')} ${left < 1 ? Math.max(0, Math.round(left * 24)) + ' h left' : Math.round(left) + ' days left'}</span><span>+${o.xp} XP · +${o.rep} rep${fav ? ' · no penalty' : ''}</span></div>
-        <div class="obar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to deliver from your store.' : `In store: ${fmt(have)} of ${o.grams} ${esc(o.unit)} at grade ${o.grade} or better.`}</small>
+        ${o.trust ? `<small class="sub oloy">${ic('heart')} Remembers you: +${o.loyal}% loyalty${o.wants ? `, expects your usual grade ${o.wants}` : ''}</small>` : ''}<div class="obar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to deliver from your store.' : `In store: ${fmt(have)} of ${o.grams} ${esc(o.unit)} at grade ${o.grade} or better.`}</small>
         <div class="oact">${ok ? `<button class="btn pri" data-odeliver="${o.id}">Deliver · ${money(o.pay)}</button>` : (pr && have < 1 && (G.stock || []).some(it => !it.prod && it.sp === o.sp) ? `<button class="btn" data-proctab="make">Make it</button>` : `<button class="btn" data-oplant="${o.sp}">Grow it</button>`)}<button class="btn ghost sm" data-odecline="${o.id}">Decline</button></div></div>`; };
-    return card + auto + (os.length ? os.map(oc).join('') : `<div class="empty">${ic('box', 'huge')}<h2>No orders yet</h2><p class="sub">Businesses order made products and high-value raw crops. Friends ask small favours for everyday produce.</p></div>`) + `<p class="sub" style="margin-top:10px">New orders arrive around 08:00 every day or two, up to ${3 + (rep >= 50 ? 1 : 0)} at a time. Late orders cost reputation.</p>`;
+    return card + auto + (os.length ? os.map(oc).join('') : `<div class="empty">${ic('box', 'huge')}<h2>No orders yet</h2><p class="sub">Businesses order made products and high-value raw crops. Friends ask small favours for everyday produce.</p></div>`) + `<p class="sub" style="margin-top:10px">New orders arrive around 08:00 every day or two, up to ${3 + (rep >= 50 ? 1 : 0)} at a time. Late orders cost reputation.</p>` + buyersList(M);
+  }
+  // the businesses you supply, and how much each trusts you (orders.js remembers deliveries, quality and misses)
+  function buyersList(M) {
+    const bs = Object.entries(M.buyers || {}).map(([n, b]) => [n, b, ORDERS.trust(M, n)]).sort((a, b) => b[2] - a[2]).slice(0, 8);
+    if (!bs.length) return '';
+    return `<h3>Your buyers</h3><div class="list tight">${bs.map(([n, b, t]) => row({ icon: 'heart', tone: t >= 45 ? 'good' : b.late ? 'warn' : '', title: `${esc(n)} <small>${ORDERS.trustTier(t)}</small>`, sub: `${b.n} deliver${b.n === 1 ? 'y' : 'ies'} · usually grade ${ORDERS.qGrade(b.q)}${b.late ? ` · ${b.late} missed` : ''}${t ? ` · orders ${Math.round(t / 2)}% bigger, pays +${Math.round(t / 4)}%` : ''}`, right: `<span class="tbar"><i style="width:${t}%"></i></span>` })).join('')}</div><p class="sub">Buyers remember. Deliver on time and above the grade they ask for, and they come back with bigger, better-paid orders. A missed deadline sets them back.</p>`;
   }
   function backBody() {
     const M = MAIN, s = STREET.S(M), L = STREET.LADDER, ht = Math.round(s.heat), hc = ht >= 50 ? 'dn' : ht >= 25 ? 'warn' : 'up';
@@ -1642,7 +1694,8 @@
     const S = SIM.species(it.sp), r = it.prod ? PROC.recipe(it.prod) : null, uv = PROC.unitValue(G, it);
     const uses = PROC.R.filter(x => x.in(it) && !hidR(x));
     const k = PROC.marketKey(it), h30 = PROC.hist(G, k, 30), now = h30[29], avg = h30.reduce((a, b) => a + b, 0) / 30, [kn, sym] = PROC.keyInfo(k), vs = chg(avg, now);
-    const tip = vs > 6 ? `Price is ${vs.toFixed(0)}% above its 30-day average: a good day to sell.` : vs < -6 ? `Price is ${(-vs).toFixed(0)}% below its 30-day average. If it keeps, waiting may pay${daysLeft(it) < 5 ? ', but it spoils soon' : ''}.` : 'Price is close to its 30-day average.';
+    const nwk = (PROC.news ? PROC.news(G) : []).find(e => e.k === k), tip0 = nwk ? `${nwk.txt} (${nwk.mul > 1 ? 'up' : 'down'} about ${Math.round(Math.abs(nwk.mul - 1) * 100)}% until day ${nwk.b + 1}). ` : '';
+    const tip = tip0 + (vs > 6 ? `Price is ${vs.toFixed(0)}% above its 30-day average: a good day to sell.` : vs < -6 ? `Price is ${(-vs).toFixed(0)}% below its 30-day average. If it keeps, waiting may pay${daysLeft(it) < 5 ? ', but it spoils soon' : ''}.` : 'Price is close to its 30-day average.');
     return `${sheetHead(it.prod ? 'star' : 'sprout', esc(it.name), esc(S.name))}
       <div class="mkhead"><span class="sym">${sym}</span><b>${esc(kn)}</b><span class="num big">${(now * 100).toFixed(1)}</span>${chgTxt(chg(h30[28], now))}<small>index · 100 = normal price</small></div>${priceChart(k, 30)}
       <div class="mkstats"><span><small>30 d high</small><b class="num">${(Math.max(...h30) * 100).toFixed(1)}</b></span><span><small>30 d low</small><b class="num">${(Math.min(...h30) * 100).toFixed(1)}</b></span><span><small>vs avg</small>${chgTxt(vs)}</span></div><p class="sub">${tip} Selling a lot at once pushes the price down for a few days.</p>
@@ -1794,7 +1847,7 @@
   function hcall(who, lines, onEnd) { if (!window.CINE || window.__noCel) { if (onEnd) onEnd(); return; } const go = (n) => { if ((sheetFn || titleOn || CINE.busy()) && n < 400) { setTimeout(() => go(n + 1), 700); return; } CINE.call(who, lines, onEnd); }; go(0); }
   /* acts, choices, endings, home upgrades and favours live in js/saga.js; this part plays them */
   const ACTS = SAGA.ACTS;
-  const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.61 used sell/stay
+  const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.63 used sell/stay
   const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA) };
   const campF = () => { const c = MAIN.camp || {}; return c.f || {}; };
   const introOf = (A, f) => typeof A.intro === 'function' ? A.intro(f, SA) : A.intro;
@@ -1932,6 +1985,27 @@
     if (trace) return { who, S, p, days };
     let img = ''; try { if (window.PLANT3D && PLANT3D.ok) { const sc = Math.max(1.2, Math.min(7, 380 / (p.height + 25))); const cv = PLANT3D.sprite(p, S, sc, 1, 360, 420, 16); img = cv.toDataURL('image/png'); } } catch (e) { }
     return { who, S, p, img, days };
+  }
+  // dev/balance harness: grow one plant with daily good care and report when it is ready (GAME.growTest)
+  function growTest(spId, maxDays, o) {
+    o = o || {}; const S = SIM.species(spId), W = newRoom(), p = SIM.plant(W, S.id, o.med || 'coco', 0); if (!p || typeof p === 'string') return { err: p };
+    if (p.sex) p.sex = 'f'; p.lastFeed = { ec: 1.4, ph: 6, formula: 'grow' };
+    W.gear = Object.assign({}, W.gear, { humidifier: true, heater_m: true, controller_pro: true }, o.gear || {}); const ev = (S.stages && (S.stages.veg || S.stages.seedling)) || {}; W.set = Object.assign({}, W.set, { day: ev.temp ? ev.temp[1] : 25, night: ev.night || 21, rh: ev.rh ? Math.round((ev.rh[0] + ev.rh[1]) / 2) : 62 }); if (ev.temp && ev.temp[1] < 22) W.gear.ac_s = true; W.C = SIM.cap(W);
+    const r = { id: S.id, lc: S.lifecycle, cat: S.category }, g0 = G; G = W;
+    try { for (let h = 0; h < maxDays * 24; h++) {
+      if (!W.plants.includes(p)) break;
+      if (h % 6 === 0 && p.rz && p.rz.water / p.rz.cap < 0.45) SIM.water(W, p, recipeOf(p));
+      if (h % 24 === 0) { const L = lightRec(p), c = L.c; if (c) { c.height = L.recHeight; c.dim = L.recDim; c.hours = S.lifecycle === 'shortday' && p.stage === 'veg' && p.ageH >= 24 * (o.veg || 28) ? 12 : L.hours; } }
+      if (h % 24 === 10 && p.stage === 'flower' && S.lifecycle === 'fruiting' && p.pollen < 1) SIM.train(W, p, 'pollinate'); // a good grower hand-pollinates
+      SIM.step(W); const d = +(h / 24).toFixed(1);
+      if (r.sprout == null && p.germ >= 1) r.sprout = d;
+      if (r.flower == null && /flower|stretch|bolt/.test(p.stage)) r.flower = d;
+      if (h % 6 === 0) { const hi = SIM.harvestInfo(W, p); if (hi.can && r.can == null) r.can = d;
+        const ideal = hi.can && (hi.t != null ? hi.t >= 0.95 : hi.ripe != null ? hi.ripe >= 0.95 : hi.size != null ? hi.size >= 1 : S.lifecycle === 'micro' ? p.ageH / 24 >= S.photo.harvestDay : true);
+        if (ideal && r.ideal == null) { r.ideal = d; r.g = Math.round(hi.grams); r.q = +(hi.q || 0).toFixed(2); r.hp = Math.round(p.health); r.cm = Math.round(p.height); if (!o.full) break; } }
+    } } finally { G = g0; }
+    r.stage = p.stage; r.hpEnd = Math.round(p.health); r.cmEnd = Math.round(p.height); r.nodes = p.nodes;
+    return r;
   }
   const nm = S => shortName(S);
   /* ---------- friendship: every grow night and visit brings you closer; each new level has a scene and a gift ---------- */
@@ -2238,7 +2312,7 @@
     if (k === 'next') { if (st && st.end) storyEnd(); else storyAdvance(); }
     if (k === 'show' && st && st.show) st.show();
     if (k === 'skip') { if (b.dataset.confirm) storyEnd(); else { b.dataset.confirm = 1; b.textContent = 'Tap again to skip'; } } });
-  $('#lvl').addEventListener('click', onClick);
+  $('#lvl').addEventListener('click', onClick); $('#daychip').addEventListener('click', onClick);
   /* ---------- photo mode: hide the interface, pick a look, save or share a picture of the grow ---------- */
   const PF = ['', 'warm', 'cool', 'vivid', 'noir'], PFN = { '': 'Natural', warm: 'Warm', cool: 'Cool', vivid: 'Vivid', noir: 'Noir' }, PFC = { '': 'none', warm: 'sepia(.25) saturate(1.25) contrast(1.05)', cool: 'hue-rotate(-12deg) saturate(1.1) brightness(1.04)', vivid: 'saturate(1.6) contrast(1.1)', noir: 'grayscale(1) contrast(1.25)' };
   let photo = null;
@@ -2569,7 +2643,7 @@
   const nMed = () => { const m = byId(EQUIPMENT.media, pickMed); return m && m.kind !== 'hydro' ? pickMed : 'coco'; };
   let sowQ = '';
   function sheetSow() {
-    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).slice(0, 60);
+    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).filter(s => !s.start).slice(0, 60); // nursery stock (trees, suckers, cuttings) is planted straight out
     return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}
       <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
@@ -2652,7 +2726,7 @@
   let insp = null;
   function inspKey(p) { return [Math.floor(p.ageH / 12), p.stage, Math.round(p.health / 10), JSON.stringify(p.train), p.prune, p.harvests, Object.keys(p.stress).join()].join('|'); }
   function openInspect(p) {
-    sflag('inspected');
+    sflag('inspected'); if (window.DAILY) DAILY.bump('inspect');
     if (!window.PLANT3D || !PLANT3D.ok) { toast('Inspect needs WebGL, which this browser has turned off.', 'warn'); return; }
     const el = $('#inspect'), S = SIM.species(p.sp);
     el.hidden = false; insp = { id: p.id, key: inspKey(p) };
@@ -2765,7 +2839,7 @@
     if (d.sexp) { const a = $('#sx1'), b = $('#sx2'); const r = STREET.experiment(MAIN, +(a && a.value), +(b && b.value)); toast(r.msg, r.fresh ? 'good' : r.ok ? '' : 'bad'); if (r.fresh) { SFX && SFX.fx && SFX.fx('level'); gainXP(15); } save(); view(); return; }
     if (d.slace) { const sel = $('#sl' + d.slace); const e = STREET.lace(MAIN, +d.slace, +(sel && sel.value)); toast(e || 'Laced. Higher grade, higher price, more heat.', e ? 'bad' : 'good'); view(); return; }
     if (d.scut) { const e = STREET.cut(MAIN, +d.scut); toast(e || 'Cut with filler: 30% more, lower grade.', e ? 'bad' : ''); view(); return; }
-    if (d.odeliver) { const r = ORDERS.deliver(MAIN, +d.odeliver); if (typeof r === 'string') { toast(r, 'bad'); return; } if (r.o.friend) setTimeout(() => reqDone(r.o), 1800); queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} from ${r.o.buyer}`, sub: `${r.o.grams} ${r.o.unit} of ${shortName(SIM.species(r.o.sp))} delivered · +${r.o.rep} reputation${r.bonus ? ` · ${Math.round(r.bonus * 100)}% streak bonus` : ''}` })); gainXP(r.xp); checkGoals(); view(); return; }
+    if (d.odeliver) { const r = ORDERS.deliver(MAIN, +d.odeliver); if (typeof r === 'string') { toast(r, 'bad'); return; } if (r.o.friend) setTimeout(() => reqDone(r.o), 1800); queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} from ${r.o.buyer}`, sub: `${r.o.grams} ${r.o.unit} of ${shortName(SIM.species(r.o.sp))} delivered · +${r.o.rep} reputation${r.bonus ? ` · ${Math.round(r.bonus * 100)}% streak bonus` : ''}${r.extra ? ` · +${Math.round(r.extra * 100)}% for grade ${r.grade}` : ''}${r.t1 > r.t0 ? `<br>${esc(r.o.buyer)} trusts you more: ${ORDERS.trustTier(r.t1)}` : ''}` })); gainXP(r.xp); checkGoals(); view(); return; }
     if (d.odecline) { ORDERS.decline(MAIN, +d.odecline); toast('Order declined.'); view(); return; }
     if (d.oplant) { tab = 'plant'; world = 'room'; place = 'grow'; syncWorld(); const free = Array.from({ length: SIM.slots(G) }, (_, i) => i).find(i => !G.plants.some(q => q.slot === i)); if (free == null) { toast('Every tent site is busy. Harvest or move a plant first.'); view(); return; } plantingSlot = free; focus = free; pickSp = d.oplant; setDrawer(true); view(); return; }
     if (d.goorders) { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); return; }
@@ -2843,6 +2917,9 @@
     if (d.tier) { shopTier = d.tier; view(); return; }
     if (d.ptab) { ptab = d.ptab; view(); return; }
     if (d.notes) { notesTab = d.notes; view(); return; }
+    if (d.daychip) { dailySheet(); return; }
+    if (d.dgo) { dailyGo(d.dgo); return; }
+    if (d.dswap) { if (DAILY.swap(MAIN, d.dswap)) { save(); renderSheet(true); dailyChip(); toast('Goal swapped. One swap a day.'); } else toast('No other goal fits right now.', 'bad'); return; }
     if (d.gotonotes) { tab = 'notes'; notesTab = 'journal'; drawer = true; view(); return; }
     if (d.sitesel != null) {
       const i = +d.sitesel, has = G.plants.some(q => q.slot === i), fromStrip = !!e.target.closest('#strip');
@@ -3269,7 +3346,7 @@
     }
     if (!visitOn) { const g0 = G; G = SW(); try { RENDER.render($('#scene'), G, now, { animate: true, focus: cam === 'pot' ? focus : null, place: place === 'garden' ? 'grow' : place }); } finally { G = g0; } }
     if (!visitOn) { const g0 = G; G = SW(); try { reticle(); } catch (e) { } finally { G = g0; } }
-    if (now - lastUi > 300) { lastUi = now; if (window.SFX) { const w = SW(), wx = w.wx || {}; SFX.update({ place: place === 'lab' ? 'lab' : 'grow', outdoor: !!w.outdoor, fan: (MAIN.room && MAIN.room.fan) || 0.4, air: (MAIN.C && MAIN.C.air) ? 1 : 0, wind: wx.wind || 0, rain: wx.mm || 0, storm: !!wx.storm, day: w.outdoor ? (wx.el || 0) > 0 : true, batches: (MAIN.batches || []).length }); } live(); if (!(G._gc = (G._gc || 0) + 1) || G._gc % 3 === 0) checkGoals(); }
+    if (now - lastUi > 300) { lastUi = now; if (window.SFX) { const w = SW(), wx = w.wx || {}; SFX.update({ place: place === 'lab' ? 'lab' : 'grow', outdoor: !!w.outdoor, fan: (MAIN.room && MAIN.room.fan) || 0.4, air: (MAIN.C && MAIN.C.air) ? 1 : 0, wind: wx.wind || 0, rain: wx.mm || 0, storm: !!wx.storm, day: w.outdoor ? (wx.el || 0) > 0 : true, batches: (MAIN.batches || []).length }); } live(); try { dailyTick(); } catch (e) { } if (!(G._gc = (G._gc || 0) + 1) || G._gc % 3 === 0) checkGoals(); }
     if (now - lastSave > 5000) { lastSave = now; save(); }
     if (toastT && now > toastT) { $('#toast').hidden = true; toastT = 0; }
     requestAnimationFrame(frame);
@@ -3306,5 +3383,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
+  window.GAME = { get: () => MAIN, info, growTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }

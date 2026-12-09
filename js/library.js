@@ -43,7 +43,7 @@
   T.pepper_baccatum = merge(clone(base('pepper_cayenne')), { latin: 'Capsicum baccatum', seedCost: 4, photo: { flowerAtNodes: 14, ripenDays: 80 }, growth: { heightA: 15 }, morph: { fruit: { shape: 'long', size: 10, color: [244, 180, 30] } }, notes: ['South American ají peppers: tall, fruity, citrusy. Long season.'] });
   T.pepper_pubescens = merge(clone(base('pepper_cayenne')), {
     latin: 'Capsicum pubescens', seedCost: 6, photo: { flowerAtNodes: 15, ripenDays: 85 },
-    stages: { veg: { temp: [14, 21, 27], night: 13 }, flower: { temp: [14, 20, 26], night: 12 }, fruit: { temp: [14, 20, 26], night: 12 } },
+    stages: { seedling: { temp: [17, 23, 29], night: 16 }, veg: { temp: [14, 21, 27], night: 13 }, flower: { temp: [14, 20, 26], night: 12 }, fruit: { temp: [14, 20, 26], night: 12 } },
     growth: { heightA: 16, internodeHours: 95 }, morph: { leafColor: [64, 112, 52], fruit: { shape: 'round', size: 5, color: [212, 30, 20] } },
     notes: ['Highland pepper: likes it cool (nights 10–14 °C). Hairy leaves, purple flowers, black seeds.', 'Flowers drop in heat above about 28 °C.']
   });
@@ -359,7 +359,7 @@
     ['Arugula', 0.5, [60, 120, 50], 'leaf'], ['Mizuna', 0.6, [70, 140, 60], 'leaf'], ['Collard greens', 1.3, [50, 96, 70], 'leaf'], ['Watercress', 0.4, [40, 110, 40], 'leaf']
   ];
   greens.forEach(([n, m, c, kind]) => {
-    if (kind === 'head') add('lettuce_butter', n, { photo: { harvestMass: 12 * m, boltTemp: n.includes('Spinach') ? 22 : 24, boltAboveHours: n.includes('Spinach') ? 14 : 16 }, morph: { leafColor: c } }, 'Leafy greens');
+    if (kind === 'head') add('lettuce_butter', n, { photo: { harvestMass: 12 * m, boltTemp: n.includes('Spinach') ? 22 : 24, boltAboveHours: n.includes('Spinach') ? 14 : 16 }, growth: { lue: 0.55 * ({ 'Napa cabbage': 1.45, 'Bok choy': 1.4 }[n] || 1) }, morph: { leafColor: c } }, 'Leafy greens');
     else add('basil_genovese', n, { latin: 'Brassica / Beta spp.', family: 'Brassicaceae', stages: { seedling: base('lettuce_butter').stages.seedling, veg: base('lettuce_butter').stages.veg, flower: base('lettuce_butter').stages.flower }, photo: { boltAboveHours: n.includes('Arugula') || n.includes('Mizuna') ? 14 : 99, harvestFromDay: 30 }, morph: { leaf: 'rosette', phyllo: 'rosette', leafColor: c, flower: 'none' }, yield: { label: 'Fresh greens', price: 0.012 }, training: [] }, 'Leafy greens');
   });
 
@@ -384,17 +384,20 @@
     ['Sweet potato: Beauregard', 'Ipomoea batatas', 110, 60, [200, 100, 60], 'long', 12, 'ovate', 'Heat-loving vine; roots bulk in warm media.'],
     ['Ashwagandha', 'Withania somnifera', 160, 12, [200, 170, 130], 'long', 12, 'ovate', 'Ayurvedic adaptogen; roots harvested at 150–180 days.'],
     ['Valerian', 'Valeriana officinalis', 200, 15, [190, 160, 120], 'rhizome', 6, 'fern', 'Root used as a traditional sleep aid; earthy-smelling.'],
-    ['Ginseng (American)', 'Panax quinquefolius', 1100, 6, [230, 210, 170], 'long', 8, 'palmate', 'Deep-shade forest plant: PPFD under 200. Roots take 4–6 years.'],
-    ['Kava', 'Piper methysticum', 1000, 300, [190, 160, 110], 'rhizome', 15, 'ovate', 'Pacific shrub grown for its root; harvested after 3+ years. Shade and high humidity.'],
+    ['Ginseng (American)', 'Panax quinquefolius', 400, 6, [230, 210, 170], 'long', 8, 'palmate', 'Deep-shade forest plant: PPFD under 200. Roots take 4–6 years from seed, so growers plant 3-year rootlets.'],
+    ['Kava', 'Piper methysticum', 400, 60, [190, 160, 110], 'rhizome', 15, 'ovate', 'Pacific shrub grown for its root; harvested after 3+ years, so start from an established rooted cutting. Shade and high humidity.'],
     ['Saffron crocus', 'Crocus sativus', 75, 1, [140, 60, 160], 'bulb', 3, 'strap', 'Grown from corms. Each flower gives 3 red stigmas; about 150 flowers per gram of saffron.']
   ];
+  // growth-rate calibration so quick roots hit their real days to harvest under good care (measured with GAME.growTest)
+  const RATE = { 'Radish': 2.15, 'Turnip': 1.8, 'Beet': 1.3 };
   roots.forEach(([n, latin, days, mass, col, shape, size, leaf, note]) => {
+    const rk = Object.keys(RATE).find(k => n.startsWith(k)), stock = /Ginseng|Kava/.test(n);
     const shade = n.includes('Ginseng') ? 0.25 : n.includes('Kava') ? 0.5 : 1;
     const hot = /Ginger|Turmeric|Sweet potato|Kava|Ashwagandha/.test(n);
     add('root', n, {
       latin, photo: { harvestMass: mass, minDays: Math.round(days * 0.75), boltAboveHours: n.includes('Radish') ? 15 : 99, boltTemp: hot ? 40 : 27 }, footprint: mass > 20 ? 0.4 : 0.1,
       stages: hot ? { seedling: { temp: [20, 27, 33], night: 21, rh: [65, 85] }, veg: { temp: [20, 27, 33], night: 21, rh: [65, 85], ppfd: [150 * shade, 400 * shade, 900 * shade] }, flower: { temp: [20, 27, 33], night: 21 } } : shade < 1 ? { veg: { ppfd: [60, 150, 300] } } : {},
-      growth: { internodeHours: Math.max(30, days * 0.8), lue: days > 500 ? 0.3 : 0.55, startMass: days > 500 ? 10 : 0.06 },
+      growth: { internodeHours: Math.max(30, Math.min(160, days * 0.8)), lue: stock ? 0.3 : 0.55 * (rk ? RATE[rk] : 1), startMass: stock ? 10 : 0.06 }, start: stock ? (n.includes('Kava') ? 'rooted cutting' : 'rootlet') : null,
       yield: { label: n.includes('Saffron') ? 'Saffron (dried stigmas)' : 'Roots', fresh: n.includes('Saffron') ? 0.05 : 9, unit: n.includes('Saffron') ? 'g dry' : 'g fresh', price: n.includes('Saffron') ? 600 : n.includes('Ginseng') ? 0.3 : n.includes('Kava') ? 0.05 : /Ashwagandha|Valerian|Turmeric/.test(n) ? 0.03 : 0.004 },
       morph: { leaf, root: { color: col, shape, size } }, category: /Ashwagandha|Valerian|Ginseng|Kava|Turmeric/.test(n) ? 'Medicinal & ethnobotanical' : 'Roots & tubers', note: note || undefined
     });
@@ -433,13 +436,23 @@
     ['Passionfruit (purple)', 'herb_tropical', 'Passiflora edulis', 300, 80, 'round', 6, [80, 30, 60], 0.01, 'Vigorous vine; carpenter bees pollinate, so hand-pollinate indoors.'],
     ['Vanilla orchid', 'herb_tropical', 'Vanilla planifolia', 1100, 270, 'bean', 18, [60, 50, 30], 0.6, 'Climbing orchid. Each flower must be hand-pollinated the morning it opens; pods cure for months.']
   ];
+  /* Long-lived crops are bought as nursery stock, the way growers really start them: a grafted tree near bearing age,
+     a banana sucker, a pineapple crown, a rooted cutting. These are the days from planting that stock to first flowers
+     (a seedling would take years). Papaya is the exception: it is grown from seed and fruits in its first year. */
+  const STOCK = { 'Durian': [300, 'grafted tree'], 'Mangosteen': [420, 'grafted tree'], 'Rambutan': [240, 'grafted tree'], 'Mango': [120, 'grafted tree'], 'Papaya': [150, null],
+    'Banana: Dwarf Cavendish': [240, 'sucker'], 'Banana: Super Dwarf Cavendish': [210, 'sucker'], 'Banana: Dwarf Red': [300, 'sucker'], 'Pineapple': [270, 'crown'], 'Dragon fruit': [200, 'rooted cutting'],
+    'Meyer lemon': [45, 'grafted tree'], 'Calamansi': [45, 'grafted tree'], 'Kumquat': [60, 'grafted tree'], 'Key lime': [45, 'grafted tree'], 'Yuzu': [150, 'grafted tree'], 'Fig': [30, 'rooted cutting'],
+    'Avocado': [240, 'grafted tree'], 'Coffee: Arabica': [180, 'nursery plant'], 'Coffee: Geisha': [210, 'nursery plant'], 'Cacao': [240, 'grafted tree'], 'Blueberry': [30, 'nursery plant'], 'Miracle fruit': [90, 'nursery plant'],
+    'Passionfruit': [150, 'rooted cutting'], 'Vanilla': [365, 'rooted cutting'] };
+  const stockOf = n => { const k = Object.keys(STOCK).filter(k => n.startsWith(k)).sort((a, b) => b.length - a.length)[0]; return k ? STOCK[k] : null; };
   trees.forEach(([n, t, latin, juv, rd, shape, size, col, price, note]) => {
+    const st = stockOf(n); if (st) juv = st[0];
     const acid = /Blueberry|Miracle|lemon|Calamansi|Kumquat|lime|Yuzu/i.test(n);
     add(t, n, {
       latin, photo: { flowerAtDay: juv, ripenDays: rd, pollination: /Fig|Banana|Pineapple|Coffee|lemon|Calamansi|Kumquat|lime|Yuzu|Blueberry|Papaya/.test(n) ? 'self' : 'insect', harvests: /Banana|Pineapple/.test(n) ? 1 : 99 },
       ph: acid ? { soil: [4.8, 5.8], coco: [5.0, 5.8], hydro: [5.0, 5.8] } : {},
       yield: { price, label: n.split(':')[0].split(' (')[0] }, morph: { leaf: /Banana|Papaya/.test(n) ? (n.includes('Papaya') ? 'lobed' : 'paddle') : n.includes('Pineapple') ? 'strap' : n.includes('Dragon') ? 'cactus' : /Fig/.test(n) ? 'lobed' : 'ovate', fruit: { shape, size, color: col } },
-      category: /Miracle/.test(n) ? 'Medicinal & ethnobotanical' : 'Fruit & trees', note
+      category: /Miracle/.test(n) ? 'Medicinal & ethnobotanical' : 'Fruit & trees', note, start: st ? st[1] : null
     });
   });
 
@@ -462,8 +475,11 @@
     ['Tobacco: Burley', 'leaf_shrub', 'Nicotiana tabacum', 'Solanaceae', 50, 0.02, [110, 160, 80], ''],
     ['Tobacco: Mapacho (N. rustica)', 'leaf_shrub', 'Nicotiana rustica', 'Solanaceae', 45, 0.03, [80, 130, 60], 'Short, strong Amazonian tobacco used ceremonially.']
   ];
+  // perennial leaf shrubs arrive as rooted cuttings or potted plants; the day is when they are settled enough for a first pick
+  const SHRUB = { 'Kratom': 75, 'Coca': 150, 'Tea: Camellia sinensis var. sinensis': 180, 'Tea: Camellia sinensis var. assamica': 150, 'Yerba mate': 180, 'Damiana': 60, 'Salvia divinorum': 45, 'Kanna': 60, 'Aloe vera': 60 };
   leafy.forEach(([n, t, latin, fam, harvestDay, price, col, note]) => {
     const acid = /Tea|Yerba/.test(n), dry = /Kanna|Aloe/.test(n), shade = /Salvia|Gotu|Tea/.test(n), annual = /Tobacco|Gotu|Moringa/.test(n);
+    const sk = Object.keys(SHRUB).find(k => n.startsWith(k)); if (sk && !annual) harvestDay = SHRUB[sk];
     add(t, n, {
       latin, family: fam, photo: { harvestFromDay: harvestDay, boltAboveHours: n.includes('Tobacco') ? 0 : 99, boltAge: n.includes('Tobacco') ? 70 : 9999 },
       ph: acid ? { soil: [4.5, 5.5], coco: [4.8, 5.6], hydro: [4.8, 5.6] } : {},
@@ -471,7 +487,8 @@
       growth: annual ? { startMass: 0.06, lue: 0.6, internodeHours: 50, sla: 0.035 } : {},
       seedCost: annual ? 2 : 25, yield: { price, label: n.includes('Aloe') ? 'Aloe leaves (fresh)' : 'Dried leaf', fresh: n.includes('Aloe') ? 20 : 1, unit: n.includes('Aloe') ? 'g fresh' : 'g dry' },
       morph: { leaf: n.includes('Aloe') ? 'strap' : n.includes('Kanna') ? 'ovate' : n.includes('Moringa') ? 'pinnate' : n.includes('Gotu') ? 'rosette' : 'ovate', phyllo: n.includes('Aloe') ? 'rosette' : /Kratom|Salvia|Coca|Tea/.test(n) ? 'opposite' : 'alternate', leafColor: col, flower: n.includes('Tobacco') ? 'spike' : 'none', tree: !annual && !n.includes('Aloe') },
-      training: n.includes('Tobacco') ? ['deflower', 'sucker'] : ['pinch'], category: 'Medicinal & ethnobotanical', note: note || undefined
+      training: n.includes('Tobacco') ? ['deflower', 'sucker'] : ['pinch'], category: 'Medicinal & ethnobotanical', note: note || undefined,
+      start: annual ? null : n.includes('Aloe') ? 'potted plant' : 'rooted cutting'
     });
   });
   const flw = [

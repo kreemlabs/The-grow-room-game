@@ -387,6 +387,28 @@ html,body{overflow:hidden;overscroll-behavior:none;background:#060707}
 .clockc .clock{font:600 16px/1.05 'Barlow Semi Condensed',sans-serif;display:flex;flex-direction:column}
 .clockc .clock small{display:block;margin:1px 0 0;font:500 11px/1 Barlow,sans-serif;color:var(--dim)}
 .chip.money{color:var(--green);font-size:17px}
+.mnews{display:flex;flex-direction:column;gap:4px;margin:0 0 8px}
+.mnews span{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;font-size:12px;background:rgba(94,230,168,.07);border-left:2px solid var(--up,#5ee6a8)}
+.mnews span.dn{background:rgba(255,110,110,.07);border-left-color:var(--dn,#ff6e6e)}
+.mnews b{font:700 11px/1 'Barlow Semi Condensed',sans-serif;letter-spacing:.1em;color:var(--up,#5ee6a8);flex:0 0 auto}.mnews .dn b{color:var(--dn,#ff6e6e)}
+.mnews em{margin-left:auto;font-style:normal;color:var(--dim);font-size:11px;flex:0 0 auto}
+.otrust{font-style:normal;color:#ffd166;font-weight:700}
+.oloy{display:flex;align-items:center;gap:5px;color:#ffd166!important}.oloy .ico{width:13px;height:13px}
+.tbar{display:block;width:54px;height:5px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}.tbar i{display:block;height:100%;background:linear-gradient(90deg,#c99a2e,#ffd166)}
+.dayc{cursor:pointer;gap:6px;padding:0 10px 0 6px}
+.dayc .dring{width:24px;height:24px;transform:rotate(-90deg)}.dayc .dring circle{fill:none;stroke:rgba(255,255,255,.14);stroke-width:3}.dayc .dring .on{stroke:#ffd166;stroke-linecap:round;filter:drop-shadow(0 0 3px #ffd166)}
+.dayc span{display:flex;flex-direction:column;line-height:1}.dayc small{font:600 8.5px/1 'Barlow Semi Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}.dayc b{font:700 13px/1.1 'Barlow Semi Condensed',sans-serif}
+.dayc.all .dring .on{stroke:#5ee6a8;filter:drop-shadow(0 0 3px #5ee6a8)}
+@media(max-width:860px){.dayc{position:fixed;right:10px;top:calc(max(8px,env(safe-area-inset-top,0px)) + 98px);z-index:39;height:30px;border-radius:999px;background:rgba(12,14,16,.82);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}.dr-open .dayc{display:none}}
+.dlist{display:flex;flex-direction:column;gap:8px;margin:6px 0 12px}
+.dgoal{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.dgoal .ltx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.dgoal .ltx b{font-size:14px}.dgoal .ltx small{color:var(--dim);font-size:12px}
+.dgoal .dbar{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:2px}.dgoal .dbar u{display:block;height:100%;background:linear-gradient(90deg,#c99a2e,#ffd166)}
+.dgoal.done{opacity:.6}.dgoal.done .dbar u{background:#5ee6a8}.dgoal.done .lic{color:#5ee6a8}
+.dgoal .dact{display:flex;flex-direction:column;gap:4px}
+.dbonus{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,209,102,.4);background:linear-gradient(135deg,rgba(255,209,102,.1),rgba(255,209,102,.02))}
+.dbonus b{font:700 12px/1 'Barlow Semi Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ffd166}.dbonus span{font-weight:600}.dbonus small{color:var(--dim);font-size:11.5px}
+.dbonus.done{border-color:rgba(94,230,168,.4)}.dbonus.done b{color:#5ee6a8}
 .lvlc{cursor:pointer;gap:8px;padding:0 10px 0 6px}
 @media (max-width:600px){.setc{padding:0 7px}.setc .ico{width:17px;height:17px}.speed button[data-s="0.25"]{display:none}.bar{flex-wrap:nowrap!important;gap:6px}.chips{min-width:0;flex-shrink:1;gap:5px}.chips .chip{flex-shrink:1;min-width:0}.speed{flex-shrink:0}.speed button{width:30px!important;min-width:0!important}}
 .setc{cursor:pointer;padding:0 9px}.setc .ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
@@ -1641,6 +1663,7 @@ body.photo-on .bar,body.photo-on #slots,body.photo-on .slotbtn,body.photo-on .la
         <div class="chip clockc"><i id="pilot"></i><span class="clock" id="clock">Day 1 · 06:00</span></div>
         <div class="chip money" id="money">$0</div>
         <button class="chip lvlc" id="lvl" data-gotonotes="1" aria-label="Grower level"></button>
+        <button class="chip dayc" id="daychip" data-daychip="1" aria-label="Today's goals" hidden></button>
         <button class="chip setc" id="photobtn" aria-label="Photo mode" title="Photo mode"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
         <button class="chip setc" id="setbtn" aria-label="Settings" title="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg></button>
       </div>
@@ -1679,11 +1702,13 @@ body.photo-on .bar,body.photo-on #slots,body.photo-on .slotbtn,body.photo-on .la
 <script src="js/catalog.js"></script>
 <script src="js/library.js"></script>
 <script src="js/looks.js"></script>
+<script src="js/timing.js"></script>
 <script src="js/pheno.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/breed.js"></script>
 <script src="js/process.js"></script>
 <script src="js/orders.js"></script>
+<script src="js/daily.js"></script>
 <script src="js/garden.js"></script>
 <script src="js/nursery.js"></script>
 <script src="js/mroom.js"></script>
