@@ -93,6 +93,7 @@
     if (raw) { sow(p, S); if (S.start && S.raw) { p.raw = S.raw.kind; p.juv = S.raw.add; } } else stock(p, S);
     if (window.PHENO) { PHENO.assign(p, S); if (p.ph.mut && p.ph.mut.length) p.mutHidden = true; }
     if (window.BREED) BREED.assign(G, p, S, seed); // regular seeds: male or female
+    if (window.CAPS) CAPS.assign(G, p, S, seed); // saved chilli seed: genes from both parents
     G.plants.push(p);
     log(G, `Planted ${S.name} in ${P ? P.name.toLowerCase() + ', ' : ''}${M.name.toLowerCase()} (slot ${slot + 1}).`);
     return p;
@@ -513,7 +514,7 @@
           return go('fruit', `${S.name}: ${Math.round(p.fruitSet * 100)}% of flowers set fruit.${p.fruitSet < 0.5 ? (p.setFail > 24 ? ' Poor set: temperatures went outside what the flowers tolerate.' : ' Poor set: pollinate by hand.') : ''}`);
         }
       }
-      if (p.stage === 'fruit') p.ripe = clamp(days / S.photo.ripenDays, 0, 1.3);
+      if (p.stage === 'fruit') p.ripe = clamp(days / (S.photo.ripenDays * ((p.ph && p.ph.pod && p.ph.pod.days) || 1)), 0, 1.3);
     }
     if (S.lifecycle === 'leafy') {
       if (p.stage === 'veg' && hours >= S.photo.boltAboveHours && age >= S.photo.boltAge && G.hour - p.train.lastPinch > 24 * 7) return go('flower', `${S.name} is bolting: flower spikes forming. Leaves will turn bitter; pinch the spikes off.`);
@@ -657,6 +658,7 @@
     if (window.PHENO && p.ph && p.ph.mut && p.ph.mut.length) log(G, `Mutation harvested: ${p.ph.mut.map(k => PHENO.mutOf(k).name).join(', ')}. A collector's curiosity.`, 'good');
     log(G, `Harvested ${Math.round(h.grams)} ${S.yield.unit} of ${S.yield.label.toLowerCase()}, grade ${grade}. ${store ? `Moved to your store, worth about $${value.toFixed(0)} as it is. Sell it or process it in the Market tab (Make).` : `Sold for $${value.toFixed(0)}.`}`, 'good');
     const seeds = window.BREED && p.seeded ? BREED.harvestSeeds(G, p, S, h.grams) : null;
+    if (window.CAPS && CAPS.is(S)) { const cs = CAPS.crossState(G, p); if ((cs && cs.k === 'ripe') || (p.capBag && !CAPS.canSave(G, p, G))) CAPS.saveSeeds(G, p, G); } // the tagged or bagged pods are kept for seed
     if (seeds && seeds.n < 1) log(G, `The seeds in these buds were still pale and soft: harvested ${Math.round(seeds.age)} days after pollination, they needed about five weeks.`, 'warn');
     p.harvests++;
     if (S.yield.part === 'leaf') { p.leaf -= h.take; p.biomass -= h.take; p.recoverH = 24; p.colas = Math.min(16, p.colas * 2); }
@@ -713,6 +715,7 @@
     if (p.tipburn > 0.2) add('warn', 'Tipburn', 'Inner leaf edges browning: calcium can\'t reach fast-growing leaves. Add airflow and keep RH 50–70%.');
     if (p.ber > 0.05) add('warn', 'Blossom-end rot', `${Math.round(p.ber * 100)}% of fruit has black, sunken ends. Keep moisture even and calcium up.`);
     if (window.BREED) BREED.diag(G, p, S, add);
+    if (window.CAPS) CAPS.diag(G, p, S, add);
     if (p.hermie) add('warn', 'Hermaphrodite', 'Stress made this plant grow male flowers. Expect some seeds and lower quality.');
     if (G.outdoor && window.GARDEN) GARDEN.diag(G, p, add);
     if (s.frost) add('bad', 'Frost damage', 'Ice crystals burst the leaf cells: blackened, limp leaves. Cover with frost cloth or bring it under cover.');

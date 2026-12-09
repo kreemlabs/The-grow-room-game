@@ -229,6 +229,7 @@
     const [name, , fx] = pick(pr.list.map(x => Object.assign([x[0], x[1], x[2]], { w: x[1] })), r(1));
     p.ph = { drift: pr.drift, name, leafW: fx.leafW || 1, tint: fx.tint || null, petal: fx.petal || null, fruitCol: fx.fruitCol || null, yieldMul: (fx.yieldMul || 1) * (pr.drift === 'none' ? 1 : 0.95 + r(2) * 0.1), heat: fx.heat || 1, smell: fx.aroma || null, mut: rollMut(p, S, r), seed: p.seed };
     p.ph.form = rollForm(p, S, pr.drift); p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S);
+    if (window.CAPS && CAPS.is(S)) CAPS.attach(p, S); // chillies: real colour, heat and pod-shape genes (capsicum.js)
     return p.ph;
   }
   const ensure = (p, S) => {
@@ -240,6 +241,7 @@
       if (f.bud && p.ph.form.bud) { p.ph.form.bud.pistCol = f.bud.pistCol; p.ph.form.bud.pistRGB = f.bud.pistRGB; }
       p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S); delete p.ph.hid;
     }
+    if (!p.ph.cap && window.CAPS && CAPS.is(S)) CAPS.attach(p, S); // saves from before the chilli genes
     return p.ph;
   };
   /* ---------- how far along the plant is, for revealing traits: -1 seed, 0 seedling, 1 veg, 2 early flower, 3 mid flower / fruit set, 4 late flower / colouring, 5 ripe ---------- */
@@ -260,6 +262,7 @@
     const rOk = R0 && rv >= (R0.rvOf ? R0.rvOf(S) : R0.rv);
     let base;
     if (ph.aroma && S.category === 'Cannabis') base = rv >= 2 ? (TERP.find(x => x.k === ph.aroma[0]) || {}).name + ' pheno' : `Pheno #${tagOf(p)}`;
+    else if (ph.cap && window.CAPS && CAPS.is(S)) base = CAPS.nameOf(p, S, rv) || `Pheno #${tagOf(p)}`;
     else base = rv >= ((ph.fruitCol || ph.petal || (ph.heat && ph.heat !== 1)) ? 3 : 1) ? ph.name : `Pheno #${tagOf(p)}`;
     return rOk ? `${R0.name} · ${base}` : base;
   }
@@ -344,6 +347,9 @@
       if (bud) gate(4, `Frost: ${fr > 1.75 ? 'diamond-level, buds look sugared' : fr > 1.3 ? 'heavy white frost' : fr > 0.9 ? 'good frost' : 'light frost'}`, 'frost');
       gate(2, `Buds: ${ph.densTxt}`, 'density');
       if (ph.keeper) gate(5, 'A standout "keeper": vigorous, heavy and loud', 'keeper potential');
+    } else if (ph.cap && window.CAPS && CAPS.is(S)) {
+      CAPS.cardLines(p, S, gate);
+      if (ph.yieldMul > 1.05 || ph.yieldMul < 0.9) gate(3, ph.yieldMul > 1.05 ? 'Heavy cropper: sets more pods than its sisters' : 'Shy cropper: sets fewer pods', 'pod set');
     } else {
       const late = ph.fruitCol || ph.petal || (ph.heat && ph.heat !== 1) ? 3 : 1;
       traits = [ph.smell ? `Aroma: ${ph.smell}` : null, ph.petal ? 'Flower colour differs from the usual' : null, ph.fruitCol ? 'Fruit colour differs from the usual' : null, ph.heat && ph.heat !== 1 ? `Heat: ${ph.heat > 1 ? 'hotter' : 'milder'} than typical` : null, ph.yieldMul > 1.05 ? 'Vigorous, above-average yield' : ph.yieldMul < 0.9 ? 'Weaker than average' : null].filter(Boolean);
@@ -405,7 +411,7 @@
     for (const t of out) if (!t.seen) { t.v = 'Not showing yet'; t.tone = ''; }
     return out;
   }
-  const valOf = p => { const R0 = p.ph && p.ph.rare && rareOf(p.ph.rare); return R0 ? R0.val : 1; };
+  const valOf = p => { const R0 = p.ph && p.ph.rare && rareOf(p.ph.rare); return (R0 ? R0.val : 1) * (p.ph && p.ph.cap && window.CAPS ? CAPS.val(p) : 1); };
   const mulOf = (p, key) => (p.ph && p.ph.mut || []).reduce((a, k) => { const m = mutOf(k); return a * (m && m[key] || 1); }, 1);
   window.PHENO = { RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();
