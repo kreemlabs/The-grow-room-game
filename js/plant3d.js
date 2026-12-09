@@ -1218,7 +1218,7 @@
           azs.forEach((az, k) => {
             const id = depth * 997 + i * 7 + k + Math.round(az * 13);
             const out = V(Math.cos(az), 0, Math.sin(az)); out.addScaledVector(tan, -out.dot(tan)).normalize();
-            if (palm) nodeSites.push({ P: P.clone().addScaledVector(out, rHere * 0.9).addScaledVector(UP, rHere * 0.6), out: out.clone(), tan: tan.clone(), fy, u, isMain, depth, r: rHere });
+            nodeSites.push({ P: P.clone().addScaledVector(out, rHere * 0.9).addScaledVector(UP, rHere * 0.6), out: out.clone(), tan: tan.clone(), fy, u, isMain, depth, r: rHere });
             // the leaf
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
             if (!dropped && !fanSkip(id)) {
@@ -1345,7 +1345,7 @@
       B.add('post', lm, null, lg, ID, [1, 1, 1]);
     }
     /* ---------- flowers and fruit ---------- */
-    const BR = window.BREED && BREED.dio(S) && p.sex && BREED.shows(p) && M.leaf === 'palmate' ? { ph: BREED.phase(p, S), male: p.sex === 'm', mp: BREED.maleProg(p, S), rev: !!p.reversed, sd: clamp(p.seeded || 0, 0, 1) } : null;
+    const BR = window.BREED && BREED.dio(S) && p.sex && BREED.shows(p) ? { kind: BREED.kind(S), ph: BREED.phase(p, S), male: p.sex === 'm', mp: BREED.maleProg(p, S), rev: !!p.reversed, sd: clamp(p.seeded || 0, 0, 1) } : null;
     const seedAge = p.seeded ? (((window.GAME && GAME.get && GAME.get().hour) || p.ageH) - (p.pollH || 0)) / 24 : 0;
     if (blooming && (M.flower === 'cola' || M.flower === 'cone') && !(BR && BR.male)) {
       // A cola is a chain of nugs (calyx clusters) along the branch tip. How the nugs are shaped, spaced and
@@ -1590,7 +1590,7 @@
       const sk0 = clamp(Math.pow(p.biomass, 0.12) / 1.9, 0.75, 1.15), sk = sk0; // flowers barely change size with the plant
       const stemC = lin(stemCol.map(v => v * 1.05));
       // pre-flowers: at the upper nodes before (or as) flowering starts
-      if (BR.ph === 'pre' || (BR.ph === 'f' && (p.stage === 'veg' || (p.stage === 'stretch' && p.stageH < 24 * 4)))) {
+      if (BR.kind === 'canna' && M.leaf === 'palmate') if (BR.ph === 'pre' || (BR.ph === 'f' && (p.stage === 'veg' || (p.stage === 'stretch' && p.stageH < 24 * 4)))) {
         const pre = nodeSites.filter(n => n.isMain && n.fy > 0.3).sort((a, b) => b.fy - a.fy).slice(0, BR.male ? 10 : 8);
         const sk = sk0 * 1.55, prOut = n => n.P.clone().addScaledVector(n.out, n.r * 0.55 + 0.15);
         pre.forEach((n0, k) => {
@@ -1613,7 +1613,7 @@
         });
       }
       // male flowers: loose, hanging panicles at every branch tip and clusters in the upper leaf axils
-      const malePanicles = BR.male && (BR.ph === 'sacs' || BR.ph === 'open' || BR.ph === 'spent');
+      const malePanicles = BR.male && (BR.kind === 'canna' || BR.kind === 'hops') && (BR.ph === 'sacs' || BR.ph === 'open' || BR.ph === 'spent' || (BR.kind === 'hops' && p.stage === 'flower'));
       const revK = BR.rev && p.stage === 'flower' ? clamp((tFlower - 0.12) / 0.15, 0, 1) : 0;
       if (malePanicles || revK > 0) {
         const mp = BR.male ? BR.mp : 0.3 + tFlower * 1.15, grow = clamp(mp / 0.42, 0.3, 1);
@@ -1677,10 +1677,61 @@
         });
       }
     }
+    if (BR && !dead) {
+      const lin = c => c.map(x => Math.pow(x / 255, 2.2));
+      const flMat = k => solid(k, () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: k === 'msac' ? 0.58 : 0.5, side: k === 'msep' ? T.DoubleSide : T.FrontSide, vertexColors: true }));
+      const sacM = flMat('msac'), sepM = flMat('msep'), antM = flMat('manther'), pedM = flMat('mped'), SACG = HI ? sacHi : sacLo, stemC = lin(stemCol.map(v => v * 1.05));
+      /* ---------- the other separate-sex plants ---------- */
+      // one spray of small flowers along a stalk: closed beads and open five-petal flowers, pendant or upright
+      const spray = (P0, d, L, o) => {
+        const side0 = new T.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? V(1, 0, 0) : UP).normalize();
+        const pts = o.pendant ? [P0, P0.clone().addScaledVector(d, L * 0.25).addScaledVector(UP, L * 0.05), P0.clone().addScaledVector(d, L * 0.45).addScaledVector(UP, -L * 0.35), P0.clone().addScaledVector(d, L * 0.5).addScaledVector(UP, -L * 0.95)]
+          : [P0, P0.clone().addScaledVector(d, L * 0.5), P0.clone().addScaledVector(d, L)];
+        const cv = new T.CatmullRomCurve3(pts);
+        B.add('mped', pedM, null, tube(cv.getPoints(o.pendant ? 14 : 6), o.r || 0.08, (o.r || 0.08) * 0.5, 5), ID, stemC);
+        for (let c = 0; c < o.n; c++) {
+          const cid = o.id * 97 + c, t = o.from + (1 - o.from) * (o.n > 1 ? c / (o.n - 1) : 1), C = cv.getPointAt(Math.min(1, t)), tg = cv.getTangentAt(Math.min(1, t));
+          const nf = Math.max(1, Math.round(o.per * (0.7 + R(450, cid) * 0.6)));
+          for (let q = 0; q < nf; q++) {
+            const fid = cid * 11 + q, az = q * 2.39996 + R(451, fid), rad = side0.clone().applyAxisAngle(tg, az);
+            const pd = rad.clone().multiplyScalar(0.8).addScaledVector(o.pendant ? UP : tg, o.pendant ? -0.5 : 0.4).normalize(), sz = o.sz * (0.8 + R(452, fid) * 0.4);
+            const at = C.clone().addScaledVector(rad, sz * 0.4), fp = at.clone().addScaledVector(pd, sz * o.ped);
+            if (o.ped > 0.3) B.add('mped', pedM, null, tube([at, fp], 0.02 * o.sz / 0.2, 0.015 * o.sz / 0.2, 3), ID, stemC);
+            const open = o.open > 0 && R(453, fid) < o.open;
+            if (!open) { const m = basis(fp.clone().addScaledVector(pd, sz * o.el * 0.9), pd, rad, 1, 1); m.scale(V(sz * 0.8, sz * o.el, sz * 0.8)); B.add('msac', sacM, null, SACG[fid % SACG.length], m, lin(mix(o.bud, o.bud2 || o.bud, R(454, fid)))); continue; }
+            const tubeL = sz * o.el * 1.2, cen = fp.clone().addScaledVector(pd, tubeL); // a short corolla tube, then five petals opening flat
+            const tm = basis(fp.clone().addScaledVector(pd, tubeL * 0.5), pd, rad, 1, 1); tm.scale(V(sz * 0.45, tubeL * 0.55, sz * 0.45)); B.add('msac', sacM, null, SACG[fid % SACG.length], tm, lin(o.petal));
+            for (let e = 0; e < 5; e++) { const rr = rad.clone().applyAxisAngle(pd, e / 5 * TAU + R(455, fid)), sd = rr.clone().multiplyScalar(0.9).addScaledVector(pd, 0.35).normalize(); B.add('msep', sepM, null, sepalG[0], basis(cen, sd, pd.clone().negate(), sz * o.pet, 1.3), lin(o.petal.map(v => v * (0.93 + R(456, fid * 5 + e) * 0.1)))); }
+            if (o.anther) for (let e = 0; e < (HI ? 4 : 2); e++) { const am = basis(cen.clone().addScaledVector(pd, sz * 0.25), pd, rad, 1, 1); am.scale(V(sz * 0.12, sz * 0.3, sz * 0.12)); B.add('manther', antM, null, antherG, am, lin(o.anther)); if (R(457, fid + e) < 0.4) B.dot(cen.clone().add(V((R(458, fid + e) - 0.5) * sz, -sz * (0.5 + R(459, fid + e)), (R(460, fid + e) - 0.5) * sz)), [1, 0.9, 0.5]); }
+          }
+        }
+      };
+      if (BR.kind === 'papaya' && (p.stage === 'flower' || p.stage === 'fruit') && BR.male) {
+        // male papaya: long, dangling flower stalks from the leaf bases under the crown, clusters of creamy trumpets at the ends
+        const crownY = H * 0.55, n = 5 + Math.floor(R(470, 1) * 4), L = clamp(H * 0.38, 14, 80);
+        for (let k = 0; k < n; k++) { const az = k * 2.39996 + R(471, k), d = V(Math.cos(az), 0, Math.sin(az)), P0 = V(d.x * 1.4, crownY - 1.5 - k * 0.9, d.z * 1.4); spray(P0, d, L * (0.7 + R(472, k) * 0.5), { id: k, pendant: true, n: 5 + Math.floor(R(473, k) * 4), from: 0.55, per: 4, sz: 0.55, el: 1.6, ped: 0.4, open: 0.55, bud: [214, 222, 170], bud2: [180, 204, 140], petal: [246, 242, 220], pet: 2.2, anther: [236, 200, 90], r: 0.18 }); }
+      }
+      if (BR.kind === 'rambutan' && BR.male && (p.stage === 'flower' || p.stage === 'fruit')) {
+        // male rambutan: upright panicles of tiny greenish-yellow flowers at the branch ends
+        tips.filter(tp => tp.c.getPoint(1).y > H * 0.35).slice(0, 40).forEach((tp, j) => { const tip = tp.c.getPoint(1); spray(tip, tp.c.getTangent(1).lerp(UP, 0.6).normalize(), 6 + R(474, j) * 5, { id: j, n: 7, from: 0.15, per: 6, sz: 0.14, el: 1, ped: 0.5, open: 0.6, bud: [170, 186, 110], petal: [214, 210, 140], pet: 1.4, anther: [232, 214, 120], r: 0.07 }); });
+      }
+      if (BR.kind === 'spinach' && p.stage === 'bolt') {
+        // spinach: males carry tassels of tiny yellow-green pollen flowers up the stalk tops; females hold tight green clusters in the leaf axils
+        const base = H * 0.55, top = base + clamp(p.stageH / 24 * 2.2, 8, 46), steps = 6 + Math.round(R(475, 1) * 3); // the seed stalk climbs out of the head
+        B.add('mped', pedM, null, tube([V(0, base * 0.4, 0), V(0.3, (base + top) / 2, -0.2), V(0, top, 0)], 0.5, 0.2, 6), ID, lin(stemCol));
+        for (let k = 0; k < steps; k++) {
+          const y = base + (top - base) * (0.12 + 0.88 * k / (steps - 1)), az = k * 2.39996, d = V(Math.cos(az), 0.4, Math.sin(az)).normalize(), P0 = V(Math.cos(az) * 0.3, y, Math.sin(az) * 0.3);
+          if (HI) { const lm = basis(P0, d.clone().lerp(UP, 0.2).normalize(), UP, 6 - 3 * k / steps, 2.6 - 1.2 * k / steps); B.add('mped', pedM, null, sepalG[1], lm, lin([58, 112, 52])); } // small stalk leaves
+          if (BR.male) spray(P0, d.clone().lerp(UP, 0.55).normalize(), 3 + (k / steps) * 3, { id: k, n: 5, from: 0.2, per: 8, sz: 0.18, el: 1, ped: 0.25, open: clamp((BR.mp - 0.35) * 1.4, 0, 0.8), bud: [150, 180, 92], petal: [200, 204, 120], pet: 1.1, anther: [232, 214, 110], r: 0.06 });
+          else spray(P0, d, 0.8, { id: k, n: 2, from: 0.5, per: 9, sz: 0.24, el: 0.9, ped: 0.1, open: 0, bud: [86, 140, 64], bud2: [110, 156, 76], r: 0.05 });
+        }
+        if (BR.male) spray(V(0, top, 0), UP, 6, { id: 99, n: 7, from: 0.1, per: 9, sz: 0.18, el: 1, ped: 0.25, open: clamp((BR.mp - 0.35) * 1.4, 0, 0.8), bud: [150, 180, 92], petal: [200, 204, 120], pet: 1.1, anther: [232, 214, 110], r: 0.08 });
+      }
+    }
     if (blooming && S.lifecycle === 'fruiting' && M.fruit) {
       const F = GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit';
       const unitG = clamp(0.35 * Math.pow(F.size, 2.3), 0.4, 2500);
-      const count = fruiting ? clamp(Math.round(p.yieldMass * S.yield.fresh / unitG), 1, F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
+      const count = BR && BR.male ? 0 : fruiting ? clamp(Math.round(p.yieldMass * S.yield.fresh / unitG), 1, F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
       const hangs = !/daisy|spikelet|capsule/.test(F.shape);
       const flowerCol = S.id.includes('tomato') ? [242, 212, 60] : S.family === 'Cucurbitaceae' ? [244, 196, 48] : S.id.includes('eggplant') ? [169, 139, 214] : [244, 242, 234];
       const branches = tips.filter(t => !t.trunk), pool = branches.length ? branches : tips;
