@@ -5,8 +5,8 @@
   const fmt = (v, d = 0) => Number(v).toFixed(d);
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
-  // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v51 = v0.51).
-  const APP_VERSION = 'v0.55';
+  // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
+  const APP_VERSION = 'v0.59';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -89,6 +89,7 @@
     fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2 3-1 5M14 12c4 0 7 1 7 4 0 2-3 2-5-1M12 14c0 4-1 7-4 7-2 0-2-3 1-5M10 12c-4 0-7-1-7-4 0-2 3-2 5 1"/>',
     box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
     tray: '<rect x="3" y="12" width="18" height="7" rx="1"/><path d="M8 12v7M13 12v7M18 12v0M6 12c0-3 1-5 3-6M11 12c0-2 1-4 3-5M16 12c0-3 1-4 2-5"/>',
+    bloom: '<circle cx="12" cy="10" r="2.4"/><path d="M12 7.6c0-3 1.6-4.6 0-4.6S12 4.6 12 7.6zM14.3 9.3c2.6-1.4 4.6-.6 3.8.8s-2.2.6-3.8-.8zM9.7 9.3C7.1 7.9 5.1 8.7 5.9 10.1s2.2.6 3.8-.8zM13.6 12.2c1.6 2.4 1.2 4.6-.4 4.2s-1-2.4.4-4.2zM10.4 12.2c-1.6 2.4-1.2 4.6.4 4.2s1-2.4-.4-4.2zM12 16v5"/>',
     sprout: '<path d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 10c0-3 2-6 7-6 0 4-3 6-7 6"/>',
     heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
     co2: '<circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/>',
@@ -126,7 +127,7 @@
   let sheetFn = null;
   function openSheet(fn) { if (!fn.ctl) ctlKind = null; sheetFn = fn; renderSheet(true); $('#sheetbody').scrollTop = 0; $('#sheet').hidden = false; requestAnimationFrame(() => $('#sheet').classList.add('open')); }
   let lastSheetHtml = "";
-  function renderSheet(force) { if (!sheetFn || (sheetHold && !force)) return; const html = sheetFn(); if (!force && html === lastSheetHtml) return; lastSheetHtml = html; const sc = $("#sheetbody"); const top = sc.scrollTop; sc.innerHTML = html; sc.scrollTop = top; }
+  function renderSheet(force) { if (!sheetFn || (sheetHold && !force)) return; const html = sheetFn(); if (!force && html === lastSheetHtml) return; lastSheetHtml = html; const sc = $("#sheetbody"); const top = sc.scrollTop; sc.innerHTML = html; sc.scrollTop = top; if (force) chipsToOn(sc); }
   let sheetBack = null;
   function closeSheet() { if (sheetBack) { const f = sheetBack; sheetBack = null; openSheet(f); return; } const s = $('#sheet'); s.classList.remove('open'); sheetFn = null; ctlKind = null; setTimeout(() => { if (!sheetFn) s.hidden = true; }, 220); }
   const sheetHead = (icon, title, sub, toneCls) => `<div class="shd"><span class="lic big ${toneCls || ''}">${ic(icon)}</span><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>`;
@@ -137,6 +138,44 @@
   const WATER = { ro: { name: 'RO water', ec: 0, ph: 6.8 }, tap: { name: 'Tap water', ec: 0.35, ph: 7.6 } };
   const ORG_BRANDS = () => [...new Set(NUTS().filter(n => n.org).map(n => n.brand))];
   const MIN_BRANDS = () => [...new Set(NUTS().filter(n => n.type === 'base' && !n.org && /Micro \(/.test(n.name)).map(n => n.brand))];
+  /* nutrient goals: filter the catalog by what you want to improve. Each goal maps to what the product really does in the sim */
+  const NUT_GOALS = [
+    ['bloom', 'Bigger flowers & fruit', 'bloom', 'Phosphorus and potassium heavy: feeds flowering and fruit set. Bloom bases, PK boosters and guano.'],
+    ['veg', 'Leafy growth', 'leaf', 'Nitrogen rich: fast green growth in veg, and for leafy greens and herbs.'],
+    ['calmag', 'Fix Ca & Mg', 'drop', 'Calcium and magnesium: rusty spots, weak stems and blossom-end rot. Coco and RO water need it most.'],
+    ['tough', 'Tougher plants', 'shield', 'Silica means less damage from heat, strong light and pests. Kelp and amino acids speed recovery after stress.'],
+    ['roots', 'Roots & root rot', 'layers', 'Enzymes and root microbes cut root rot in warm water; microbes and humic acid improve uptake.'],
+    ['ph', 'pH & lockout', 'gauge', 'pH up and down, plus humic acid, which widens the pH window plants can feed in.'],
+    ['organic', 'Organic & living soil', 'sprout', 'Fish, guano, compost and worm teas, molasses: feeds soil life as well as the plant.'],
+    ['acid', 'Acid-lovers', 'flask', 'Acidifying feeds for blueberries, tea, citrus and other plants that want low pH.'],
+    ['hydro', 'Hydro & coco', 'drop', 'Two-part formulas made for inert media, where the feed is the only food.'],
+  ];
+  function nutGoals(n) {
+    const f = n.frac || {}, g = [], nm = n.name;
+    if (n.effect === 'pk' || (n.type !== 'ph' && n.type !== 'additive' && (f.p || 0) + (f.k || 0) >= 0.7 && (f.p || 0) >= 0.25) || /Bloom|Tomato & Fruit/.test(nm)) g.push('bloom');
+    if (n.type !== 'ph' && (f.n || 0) >= 0.35 && n.effect !== 'calmag' && !/Micro \(|Coco A|Hydro A/.test(nm)) g.push('veg');
+    if (n.effect === 'calmag' || /Micro \(/.test(nm)) g.push('calmag');
+    if (n.effect === 'silica' || n.effect === 'kelp') g.push('tough');
+    if (['enzyme', 'microbes', 'humic'].includes(n.effect)) g.push('roots');
+    if (n.type === 'ph' || n.effect === 'humic') g.push('ph');
+    if (n.org || n.type === 'organic' || n.effect === 'microbes') g.push('organic');
+    if (n.type === 'base' && n.phShift < 0) g.push('acid');
+    if (n.coco || /Hydro|Coco/.test(nm)) g.push('hydro');
+    return g;
+  }
+  let nutGoal = '';
+  const goalBar = () => `<div class="chipbar">${[['', 'All', 'flask'], ...NUT_GOALS].map(([k, n, icn]) => `<button data-ngoal="${k}" class="${nutGoal === k ? 'on' : ''}">${ic(icn)} ${n}</button>`).join('')}</div>${nutGoal ? `<p class="sub">${esc(NUT_GOALS.find(x => x[0] === nutGoal)[3])}</p>` : ''}`;
+  const goalTags = n => nutGoals(n).slice(0, 2).map(k => `<em class="wtag">${esc(NUT_GOALS.find(x => x[0] === k)[1])}</em>`).join(' ');
+  const typeRank = n => ({ base: 0, organic: 1, additive: 2, ph: 3 })[n.type] ?? 4;
+  // the product that IS the fix comes first (Cal-Mag before a base that happens to carry calcium)
+  const GOAL_FX = { calmag: ['calmag'], tough: ['silica', 'kelp'], roots: ['enzyme', 'microbes', 'humic'], bloom: ['pk'], ph: [] };
+  const goalRank = (n, g) => ((GOAL_FX[g] || []).includes(n.effect) || (g === 'ph' && n.type === 'ph') ? 0 : 1) * 10 + typeRank(n);
+  // one row per product, from your chosen brand where it makes it; the info card compares makers
+  function goalList(goal, brand) {
+    const by = new Map();
+    for (const n of NUTS()) { if (!nutGoals(n).includes(goal)) continue; const k = n.name; const cur = by.get(k); if (!cur) by.set(k, { n, c: 1 }); else { cur.c++; if (n.brand === brand) cur.n = n; } }
+    return [...by.values()].sort((a, b) => goalRank(a.n, goal) - goalRank(b.n, goal));
+  }
   function nutFind(brand, name) { return NUTS().find(n => n.brand === brand && n.name.startsWith(name)) || NUTS().find(n => n.name.startsWith(name)); }
   function tankCalc(tank, water) {
     const W = WATER[water || 'ro'];
@@ -393,6 +432,8 @@
   /* ---------- views ---------- */
   // one dock button per place: Tent (plants + climate), Garden (plants + site), Nursery, Market, then Shop and Notebook
   const dockOf = () => tab === 'room' ? 'plant' : tab === 'plant' && world === 'garden' ? 'garden' : tab;
+  // keep the selected chip in sight on narrow screens (sideways-scrolling chip bars)
+  function chipsToOn(root) { if (!root) return; root.querySelectorAll('.chipbar').forEach(cb => { const b = cb.querySelector('button.on'); if (b && cb.scrollWidth > cb.clientWidth) cb.scrollLeft = Math.max(0, b.offsetLeft - cb.offsetLeft - 12); }); }
   function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); const dk = dockOf(); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && b.dataset.t === dk)); }
   let tentSub = 'plant', gardenSub = 'garden';
   function placeSeg() {
@@ -414,7 +455,7 @@
     if (tab === 'proc') v.innerHTML = procView();
     if (tab === 'garden') v.innerHTML = placeSeg() + gardenView();
     if (tab === 'nurs') v.innerHTML = nursView();
-    placeSync();
+    placeSync(); chipsToOn(v);
     if (tab === 'plant' && plantingSlot == null && sel() && ptab === 'feed') tankView();
     live();
   }
@@ -593,14 +634,14 @@
     return `<div class="card hint">${ic('flask')} <span>${guided() ? `Target for this stage: <b>EC ${env.ec[0]}–${env.ec[1]}</b>, <b>pH ${plo}–${phi}</b>.` : `Grower mode: find the strength by watching the leaves. Pale lower leaves mean hungry; burnt, clawed tips mean too strong.${noteRange(p, 'ec') ? ` Your notes: did well at root EC ${fmt(noteRange(p, 'ec')[0], 1)}–${fmt(noteRange(p, 'ec')[1], 1)}.` : ''}`} <button class="link" data-info="stat:ec">What's EC?</button> <button class="link" data-info="stat:ph">Why pH?</button></span></div>
       <h3>Recipe</h3>
       <div class="grid2">
-        <div><label class="f" for="presetsel">Load a recipe</label><select id="presetsel"><option value="">Choose…</option>${PRESETS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+        <div><label class="f" for="presetsel">Load a recipe</label><select id="presetsel"><option value="">Choose…</option>${(MAIN.mixes || []).length ? `<optgroup label="Your mixes">${MAIN.mixes.map((m, i) => `<option value="my:${i}">${esc(m.name)}</option>`).join('')}</optgroup><optgroup label="Standard">` : ''}${PRESETS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}${(MAIN.mixes || []).length ? '</optgroup>' : ''}</select></div>
         <div><label class="f" for="brandsel">Brand</label><select id="brandsel">${[...MIN_BRANDS(), ...ORG_BRANDS()].map(b => `<option ${b === presetBrand ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
       </div>
       <label class="f">Water <button class="qi" data-info="water" aria-label="Explain">${ic('info')}</button></label>
       <div class="seg" id="watersel">${Object.entries(WATER).map(([k, w]) => `<button data-water="${k}" class="${(f.water || 'ro') === k ? 'on' : ''}">${w.name}</button>`).join('')}</div>
       <h3>Tank <small>mL per litre · tap a product to learn about it</small></h3>
       <div id="tank"></div>
-      <button class="btn ghost wide" data-info="addnut">+ Add a product <small>(${NUTS().length} in the catalog)</small></button>
+      <div class="row"><button class="btn ghost" style="flex:1" data-info="addnut">+ Add a product</button><button class="btn ghost" style="flex:1" data-act="savemix">${ic('star')} Save to recipe book</button></div>
       <div id="tanksum"></div>
       ${range('fph', 'Adjust pH to', 4.5, 7.8, 0.1, fmt(f.ph, 1), '', 'stat:ph')}
       <div class="actions">
@@ -995,7 +1036,7 @@
     if (shopCat === 'nurs') return nursGear(false);
     if (shopCat === 'nutrients') {
       const brands = [...new Set(NUTS().map(n => n.brand))];
-      return `<p class="sub">Nutrients are charged per litre you mix, so there's nothing to stock up on.</p><select id="nbrand"><option>All</option>${brands.map(b => `<option ${b === nutBrand ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>` + NUTS().filter(n => nutBrand === 'All' || n.brand === nutBrand).map(n => row({ title: esc(n.name), sub: `${esc(n.brand)} · ${n.type}${n.effect && n.effect !== 'none' ? ' · ' + n.effect : ''}`, right: '$' + fmt(n.price * 1000) + '/L', data: { info: 'nut:' + n.id } })).join('');
+      return `${goalBar()}<select id="nbrand"><option>All</option>${brands.map(b => `<option ${b === nutBrand ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>` + (nutGoal && nutBrand === 'All' ? goalList(nutGoal, presetBrand) : NUTS().filter(n => (nutBrand === 'All' || n.brand === nutBrand) && (!nutGoal || nutGoals(n).includes(nutGoal))).sort((a, b) => nutGoal ? goalRank(a, nutGoal) - goalRank(b, nutGoal) : 0).map(n => ({ n, c: 1 }))).map(({ n, c }) => row({ title: esc(n.name), sub: `${c > 1 ? c + ' makers' : esc(n.brand)} · ${n.type} ${goalTags(n)}`, right: '$' + fmt(n.price * 1000) + '/L', data: { info: 'nut:' + n.id } })).join('');
     }
     return '';
   }
@@ -1105,7 +1146,58 @@
 
   /* ----- library & log ----- */
   function notesView() {
-    return `<div class="seg segtop">${[['journal', 'Journal'], ['plants', `Plant guide · ${PLANTS.length}`]].map(([k, n]) => `<button data-notes="${k}" class="${notesTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${notesTab === 'plants' ? dbView() : logView()}`;
+    return `<div class="seg segtop">${[['journal', 'Journal'], ['book', 'Recipe book'], ['plants', `Plant guide · ${PLANTS.length}`]].map(([k, n]) => `<button data-notes="${k}" class="${notesTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${notesTab === 'plants' ? dbView() : notesTab === 'book' ? bookView() : logView()}`;
+  }
+  /* ---------- recipe book: everything the kitchen can make, and nutrient mixes (built-in and your own) ---------- */
+  let bookTab = 'kitchen', bookQ = '';
+  const RWORKS = new Map();
+  function recWorks(r) {
+    if (RWORKS.has(r.id)) return RWORKS.get(r.id);
+    const raw = [], seen = new Set(), prods = [];
+    for (const S of PLANTS) { const fake = { sp: S.id, prod: null, tags: [...PROC.tagsOf(S)], q: 0.8, g: 1000, src: S.name }; let ok = false; try { ok = !!r.in(fake); } catch (e) { }
+      if (ok) { const nm = shortName(S).toLowerCase(), k = nm.split(' ').pop(); if (!seen.has(k)) { seen.add(k); raw.push(nm); } } }
+    for (const P of PROC.R) { if (P.id === r.id || P.as) continue; let ok = false; try { ok = !!r.in({ prod: P.id, tags: [], q: 0.8, g: 1000, sp: '', src: '' }); } catch (e) { } if (ok && !prods.includes(P.name)) prods.push(P.name); }
+    const out = { raw, prods }; RWORKS.set(r.id, out); return out;
+  }
+  const hrsTxt = h => h >= 48 ? `${Math.round(h / 24)} days` : `${Math.round(h)} h`;
+  function bookView() {
+    const seg = `<div class="seg">${[['kitchen', 'Kitchen'], ['feed', 'Nutrient mixes']].map(([k, n]) => `<button data-book="${k}" class="${bookTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    if (bookTab === 'feed') {
+      const my = MAIN.mixes || [];
+      const mixRow = (key, name, tank, note) => { const c = tankCalc(tank, 'ro'), goals = [...new Set(c.used.flatMap(nutGoals))].slice(0, 3);
+        return row({ icon: 'flask', title: esc(name), sub: `${tank.map(t => { const n = byId(NUTS(), t.id); return n ? `${esc(n.name.split(' (')[0])} ${fmt(t.ml, 1)}` : ''; }).filter(Boolean).join(' · ')} mL/L${note ? ' · ' + esc(note) : ''}<br>${goals.map(k => `<em class="wtag">${esc(NUT_GOALS.find(x => x[0] === k)[1])}</em>`).join(' ')}`, right: `EC ${fmt(c.ec, 1)}`, cls: 'brow', data: { info: 'mix:' + key } }); };
+      return `${seg}<p class="sub">Tap a mix to see what's in it and load it into a plant's tank. Save your own from any plant's Feed tab.</p>
+        ${my.length ? `<h3>Your mixes</h3><div class="list">${my.map((m, i) => mixRow('my:' + i, m.name, m.tank, m.forSp ? 'made for ' + m.forSp : '')).join('')}</div>` : ''}
+        <h3>Standard mixes</h3><div class="list">${PRESETS.map(P => mixRow('pre:' + P.id, P.name, presetTank(P.id, presetBrand))).join('')}</div>`;
+    }
+    const q = bookQ.trim().toLowerCase(), grps = [...new Set(PROC.R.map(r => r.grp))];
+    const list = grps.map(gname => {
+      const rs = PROC.R.filter(r => r.grp === gname && !r.as && !hidR(r)).filter(r => { if (!q) return true; const w = recWorks(r); return (r.name + ' ' + gname + ' ' + w.raw.join(' ') + ' ' + w.prods.join(' ')).toLowerCase().includes(q); });
+      if (!rs.length) return '';
+      return `<h4 class="lh">${esc(gname)} <small>${rs.length}</small></h4><div class="list">${rs.map(r => { const w = recWorks(r), st = recState(r), eqN = r.eq.map(g => PROC.eq(g[0]).name.split(',')[0]).join(' + ');
+        const uses = w.prods.length && !w.raw.length ? 'from ' + w.prods.slice(0, 3).join(', ') : w.raw.length ? w.raw.slice(0, 4).join(', ') + (w.raw.length > 4 ? ` +${w.raw.length - 4} more` : '') : '';
+        return row({ title: esc(r.name) + (r.in2 ? ' ' + pill('combo', 'mid') : ''), sub: `${esc(eqN)} · ${hrsTxt(r.hrs)} · keeps ${r.shelf >= 60 ? Math.round(r.shelf / 30) + ' months' : r.shelf + ' days'}${uses ? `<br>${ic('leaf')} ${esc(uses)}${r.in2 ? ` + ${esc(r.in2.label)}` : ''}` : ''}`, right: st[0] === 'good' ? pill('Make now', 'good') : st[2] === 'lock' ? pill(ic('lock') + ' machine', '') : '', cls: 'brow', data: { info: 'rec:' + r.id } }); }).join('')}</div>`;
+    }).join('');
+    const n = PROC.R.filter(r => !r.as && !hidR(r)).length;
+    return `${seg}<input id="bookq" class="search" type="search" placeholder="Search ${n} recipes: jam, chilli, tea, wine…" value="${esc(bookQ)}" autocomplete="off"><div id="bookl">${list || '<p class="sub">No match.</p>'}</div>`;
+  }
+  function sheetMix(key) {
+    const [k, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+    const P = k === 'pre' ? PRESETS.find(x => x.id === id) : null, M = k === 'my' ? (MAIN.mixes || [])[+id] : null; if (!P && !M) return '';
+    const tank = P ? presetTank(P.id, presetBrand) : M.tank, water = P ? 'ro' : M.water || 'ro', c = tankCalc(tank, water), p = sel();
+    const goals = [...new Set(c.used.flatMap(nutGoals))];
+    return `${sheetHead('flask', esc(P ? P.name : M.name), P ? `Standard mix · ${P.kind === 'org' ? 'organic' : P.kind === 'min' ? esc(presetBrand) : 'single product'}` : `Your mix · ${esc(WATER[water].name)}`)}
+      ${goals.length ? `<div class="chips">${goals.map(g => (x => `<span>${ic(x[2])} ${esc(x[1])}</span>`)(NUT_GOALS.find(y => y[0] === g))).join('')}</div>` : ''}
+      <div class="list tight">${tank.map(t => { const n = byId(NUTS(), t.id); return n ? row({ icon: 'drop', title: esc(n.name), sub: esc(n.brand), right: `${fmt(t.ml, 1)} mL/L`, data: { info: 'nut:' + n.id } }) : ''; }).join('')}</div>
+      <div class="specs"><div><span>Strength in ${esc(WATER[water].name)}</span><b>EC ${fmt(c.ec, 2)}</b></div><div><span>pH before adjusting</span><b>${fmt(c.rawPh, 1)}</b></div><div><span>Cost</span><b>$${fmt(c.cost * 10, 2)} per 10 L</b></div><div><span>N · P · K · Ca/Mg</span><b>${['n', 'p', 'k', 'ca'].map(x => fmt(c.mix[x] * 100)).join(' · ')}%</b></div></div>
+      ${P ? '<p class="sub">Loading scales the base nutrients to the strength the plant wants right now.</p>' : ''}
+      ${p ? `<button class="btn pri wide" data-loadmix="${esc(key)}">Load into ${esc(shortName(SIM.species(p.sp)))} (site ${p.slot + 1})</button>` : '<p class="sub">Select a plant to load this into its tank.</p>'}
+      ${M ? `<button class="btn ghost wide warnb" data-delmix="${+id}">Delete this mix</button>` : ''}`;
+  }
+  function loadMix(key, p) {
+    const f = ensureTank(p), env = SIM.stageEnv(p), k = key.slice(0, key.indexOf(':')), id = key.slice(key.indexOf(':') + 1);
+    if (k === 'pre') { f.tank = presetTank(id, presetBrand); scaleTank(f, (env.ec[0] + env.ec[1]) / 2); return PRESETS.find(x => x.id === id).name; }
+    const M = (MAIN.mixes || [])[+id]; if (!M) return null; f.tank = M.tank.map(t => ({ ...t })); f.water = M.water || f.water; if (M.ph) f.ph = M.ph; return M.name;
   }
   function dbView() {
     const list = filterPlants(dbCat, dbQ);
@@ -1323,6 +1415,7 @@
       ${n.note ? `<p class="lead">${esc(n.note)}</p>` : ''}
       <div class="specs"><div><span>Strength</span><b>+${fmt(n.ec, 2)} EC per mL/L</b></div><div><span>Price</span><b>$${fmt(n.price * 1000)} per litre bottle</b></div>${perEc(n) ? `<div><span>Cost to add 0.1 EC to 10 L</span><b>$${fmt(perEc(n), 3)}</b></div>` : ''}${n.phShift ? `<div><span>pH shift</span><b>${n.phShift > 0 ? '+' : ''}${n.phShift} per mL/L</b></div>` : ''}</div>
       ${fr ? `<div class="npk">${['n', 'p', 'k', 'ca'].map(k => `<i class="${k}" style="width:${fmt(fr[k] * 100)}%"></i>`).join('')}</div><div class="npkl"><span class="n">N ${fmt(fr.n * 100)}%</span><span class="p">P ${fmt(fr.p * 100)}%</span><span class="k">K ${fmt(fr.k * 100)}%</span><span class="ca">Ca/Mg ${fmt(fr.ca * 100)}%</span></div>` : ''}
+      ${nutGoals(n).length ? `<div class="chips">${nutGoals(n).map(k => (g => `<span>${ic(g[2])} ${esc(g[1])}</span>`)(NUT_GOALS.find(x => x[0] === k))).join('')}</div>` : ''}
       ${whyHTML('n', n)}
       ${sec('What this type does', esc(GD.nut[n.type] || ''))}
       ${n.effect ? sec('Effect', esc(GD.nut.effects[n.effect] || '')) : ''}
@@ -1331,14 +1424,16 @@
   }
   function nutList() {
     const q = nutQ.trim().toLowerCase();
-    return NUTS().filter(n => q ? (n.brand + ' ' + n.name + ' ' + (n.effect || '')).toLowerCase().includes(q) : (nutType === 'organic' ? n.type === 'organic' || (n.org && n.type === 'base') : n.type === nutType && !(nutType === 'base' && n.org))).slice(0, 60);
+    if (!q && nutGoal) return goalList(nutGoal, presetBrand).map(x => x.n);
+    return NUTS().filter(n => q ? (n.brand + ' ' + n.name + ' ' + (n.effect || '') + ' ' + nutGoals(n).map(k => NUT_GOALS.find(x => x[0] === k)[1]).join(' ')).toLowerCase().includes(q) : (nutType === 'organic' ? n.type === 'organic' || (n.org && n.type === 'base') : n.type === nutType && !(nutType === 'base' && n.org))).slice(0, 60);
   }
-  const nutRows = list => list.map(n => `<div class="lrow"><button class="ltx linky" data-info="nut:${n.id}"><b>${esc(n.name)}</b><small>${esc(n.brand)} · +${fmt(n.ec, 2)} EC/mL · $${fmt(n.price * 1000)}/L${n.effect && n.effect !== 'none' ? ' · ' + n.effect : ''}</small></button><button class="btn sm" data-addnut="${n.id}">Add</button></div>`).join('') || '<p class="sub">No match.</p>';
+  const nutRows = list => list.map(n => `<div class="lrow"><button class="ltx linky" data-info="nut:${n.id}"><b>${esc(n.name)}</b><small>${esc(n.brand)} · +${fmt(n.ec, 2)} EC/mL · $${fmt(n.price * 1000)}/L ${goalTags(n)}</small></button><button class="btn sm" data-addnut="${n.id}">Add</button></div>`).join('') || '<p class="sub">No match.</p>';
   function sheetAddNut() {
     return `${sheetHead('flask', 'Add a product', `${NUTS().length} products from ${new Set(NUTS().map(n => n.brand)).size} makers`)}
       <input id="nq" class="search" type="search" placeholder="Search: cal-mag, silica, kelp, bloom…" value="${esc(nutQ)}" autocomplete="off">
-      <div class="seg">${[['base', 'Base'], ['additive', 'Additives'], ['organic', 'Organic'], ['ph', 'pH']].map(([k, n]) => `<button data-ntype="${k}" class="${nutType === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <p class="sub">${esc(GD.nut[nutType] || '')}</p>
+      <h4 class="lh">What do you want to improve?</h4>${goalBar()}
+      ${nutGoal ? '' : `<div class="seg">${[['base', 'Base'], ['additive', 'Additives'], ['organic', 'Organic'], ['ph', 'pH']].map(([k, n]) => `<button data-ntype="${k}" class="${nutType === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <p class="sub">${esc(GD.nut[nutType] || '')}</p>`}
       <div class="list" id="nres">${nutRows(nutList())}</div>`;
   }
   function sheetPlant(id) {
@@ -1382,6 +1477,7 @@
   }
   function sheetInfo(key) {
     if (key.startsWith('gi:')) return sheetGItem(key.slice(3));
+    if (key.startsWith('mix:')) return sheetMix(key.slice(4));
     if (key === 'gclim') return sheetClimate();
     if (key === 'gcal') return sheetCal();
     if (key === 'sow') return sheetSow();
@@ -1527,7 +1623,7 @@
         if (!rs.length) return '';
         return `<h4 class="lh">${esc(gname)}</h4><div class="list">${rs.map(([r, s]) => row({ title: esc(r.name) + (r.in2 ? ' ' + pill('combo', 'mid') : ''), sub: (s[2] ? ic('lock') + ' ' : '') + esc(s[1]), right: s[0] === 'good' ? pill('Make', 'good') : '', tone: s[0], data: { info: 'rec:' + r.id } })).join('')}</div>`;
       }).join('');
-      return `${(G.batches || []).length ? `<h3>In progress</h3>${batchCards()}` : ''}<button class="btn ghost wide" data-shopat="kitchen" style="margin-bottom:8px">${ic('box')} Kitchen machines: ${PROC.EQ.filter(e => PROC.owned(G, e.id)).length} owned · shop</button><div class="chipbar"><button data-ponly="0" class="${procOnlyReady ? '' : 'on'}">All recipes</button><button data-ponly="1" class="${procOnlyReady ? 'on' : ''}">Can make now</button></div>${list || '<p class="sub">Nothing you can make right now. Harvest something, or buy equipment.</p>'}`;
+      return `${(G.batches || []).length ? `<h3>In progress</h3>${batchCards()}` : ''}<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" data-shopat="kitchen">${ic('box')} Machines · ${PROC.EQ.filter(e => PROC.owned(G, e.id)).length} owned</button><button class="btn ghost" style="flex:1" data-openbook="kitchen">${ic('star')} Recipe book</button></div><div class="chipbar"><button data-ponly="0" class="${procOnlyReady ? '' : 'on'}">All recipes</button><button data-ponly="1" class="${procOnlyReady ? 'on' : ''}">Can make now</button></div>${list || '<p class="sub">Nothing you can make right now. Harvest something, or buy equipment.</p>'}`;
     }
     const tiers = ['Budget', 'Mid-range', 'Pro'];
     return `<p class="sub">Each machine runs one batch at a time. Tap for what it makes.</p>` + tiers.map(t => `<h4 class="lh">${t}</h4><div class="list">${PROC.EQ.filter(e => e.tier === t && (!e.street || (window.STREET && STREET.visible(MAIN)))).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name), sub: esc(e.desc.split('. ')[0]), right: own ? pill('Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('')}</div>`).join('');
@@ -2250,6 +2346,7 @@
       const pos = t.selectionStart; view(); const n = document.getElementById(t.id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return;
     }
     if (t.id === 'sowq') { sowQ = t.value; const pos = t.selectionStart; renderSheet(true); const n = document.getElementById('sowq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+    if (t.id === 'bookq') { bookQ = t.value; const el = $('#bookl'), d = document.createElement('div'); d.innerHTML = bookView(); const nl = d.querySelector('#bookl'); if (el && nl) el.innerHTML = nl.innerHTML; return; }
     if (t.id === 'nq') { nutQ = t.value; const el = $('#nres'); if (el) el.innerHTML = nutRows(nutList()); return; }
     if (t.dataset.ml != null && p) { const f = ensureTank(p), i = +t.dataset.ml; if (f.tank[i]) f.tank[i].ml = Math.max(0, Math.min(20, +t.value || 0)); tankSum(); return; }
     if (t.type !== 'range') return;
@@ -2280,6 +2377,7 @@
     if (t.id === 'gstruct') { GARDEN.setStruct(GW(), t.value); toast(t.value ? `${GARDEN.ITEM(t.value).name} is now in use.` : 'Plants are out in the open.'); view(); }
     if (t.id === 'gstart') { const W = GW(); if (W.plants.length) return; GARDEN.setStart(W, +t.value); GARDEN.refresh(MAIN); toast(`Your garden season now starts in ${GARDEN.MONTHS[+t.value]}.`); renderSheet(true); view(); return; }
     if (t.id === 'gclim') { const W = GW(); if (W.plants.length) { toast('Harvest or remove the garden plants before you move.', 'bad'); view(); return; } W.climate = t.value; W.days = {}; if (GARDEN.START[t.value] != null) GARDEN.setStart(W, Math.floor(GARDEN.START[t.value] / 30.42)); GARDEN.refresh(MAIN); renderSheet(true); toast(`Your garden is now in ${GARDEN.climate(W).name}.`); view(); }
+    if (t.id === 'presetsel' && p && t.value && t.value.startsWith('my:')) { const nm = loadMix(t.value, p); toast(`Loaded your mix: ${nm}.`); tankView(); t.value = ''; return; }
     if (t.id === 'presetsel' && p && t.value) {
       const f = ensureTank(p), env = SIM.stageEnv(p);
       f.tank = presetTank(t.value, presetBrand); scaleTank(f, (env.ec[0] + env.ec[1]) / 2);
@@ -2304,7 +2402,7 @@
     const shades = GARDEN.owned(W, 'shade'), mulches = GARDEN.owned(W, 'mulch'), feeds = GARDEN.owned(W, 'feed');
     const L = GARDEN.layoutOf(W), NS = L.slots, spotW = L.id === 'pots' ? 'Pot' : 'Spot';
     const lay = `<h3>Layout <small>${esc(L.name)}</small></h3><div class="list">${Object.values(GARDEN.LAYOUTS).map(x => { const owned = (W.layouts || { pots: 1 })[x.id], using = L.id === x.id, lk = !G.opt.sandbox && x.lvl > level() ? x.lvl : 0;
-      return `<div class="lrow"><span class="lic ${using ? 'good' : ''}">${ic(x.id === 'pots' ? 'box' : x.id === 'bed' ? 'layers' : 'leaf')}</span><span class="ltx"><b>${esc(x.name)} · ${x.slots} spots</b><small>${esc(x.desc)}${lk ? ` Unlocks at grower level ${lk}.` : ''}</small></span><button class="btn sm ${using ? 'pri' : owned ? 'ghost' : 'pri'}" data-glayout="${x.id}" ${using || lk ? 'disabled' : ''}>${using ? 'In use' : owned ? 'Use' : money(x.cost)}</button></div>`; }).join('')}</div>${W.plants.length && L.id === 'pots' ? '' : ''}`;
+      return `<div class="lrow"><span class="lic ${using ? 'good' : ''}">${ic(x.id === 'pots' ? 'box' : x.id === 'bed' ? 'layers' : 'leaf')}</span><span class="ltx"><b>${esc(x.name)} · ${x.slots} spots</b><small>${esc(x.desc)}${lk ? ` Unlocks at grower level ${lk}.` : ''}</small></span><button class="btn sm ${using ? 'pri' : owned ? 'ghost' : 'pri'}" data-glayout="${x.id}" ${using ? 'disabled' : ''}>${using ? 'In use' : lk ? `${ic('lock')} Level ${lk}` : owned ? 'Use' : money(x.cost)}</button></div>`; }).join('')}</div>${W.plants.length && L.id === 'pots' ? '' : ''}`;
     const soilB = L.L ? (() => { const sl = L.native ? GARDEN.soilOf(W) : { name: 'Raised-bed mix (compost, loam, grit)', ph: 6.5, drain: 0.6, note: 'Bought-in mix: rich, loose and well drained.' }, om = L.native ? (W.om || sl.om) : 7;
       const rot = Array.from({ length: NS }, (_, i) => { const h = (W.hist || {})[i] || [], last = h[h.length - 1]; return last ? `${i + 1}: ${esc(last.fam || '?')}` : null; }).filter(Boolean);
       return `<h3>Soil <small>${esc(sl.name)}</small></h3><div class="list">${row({ icon: 'layers', title: `pH ${fmt(sl.ph, 1)} · organic matter ${fmt(om, 1)}% · ${sl.drain > 0.8 ? 'drains fast' : sl.drain > 0.55 ? 'drains well' : sl.drain > 0.4 ? 'drains slowly' : 'heavy and wet'}`, sub: esc(sl.note) })}
@@ -2641,7 +2739,9 @@
     if (d.rsel2) { recSel.u2 = +d.rsel2; renderSheet(true); return; }
     if (d.gshop) { gCat = d.gshop === '1' ? gCat : d.gshop; openShop('garden'); return; }
     if (d.gspray) { const W = GW(), x = GARDEN.ITEM(d.gspray), err = GARDEN.use(W, d.gspray); if (err) toast(err, 'bad'); else { toast(x.bene ? `Released ${x.name.toLowerCase()} into the garden.` : `Sprayed the garden with ${x.name.toLowerCase()}.`, 'good'); if (window.SFX) SFX.play('spray'); } view(); return; }
-    if (d.glayout) { const W = GW(), x = GARDEN.LAYOUTS[d.glayout]; const err = GARDEN.setLayout(W, d.glayout); if (err) toast(err, 'bad'); else { snd('buy'); toast(`Garden is now: ${x.name}.`, 'good'); SIM.log(W, `Garden: switched to ${x.name.toLowerCase()} (${x.slots} spots).`); focus = 0; } view(); return; }
+    if (d.glayout) { const W = GW(), x = GARDEN.LAYOUTS[d.glayout];
+      if (!G.opt.sandbox && x.lvl > level()) { toast(`${x.name} unlocks at grower level ${x.lvl}. You're level ${level()}: harvests, orders and goals earn XP.`, 'bad'); return; }
+      if (W.plants.length) { toast(`Harvest or move your ${W.plants.length} garden plant${W.plants.length > 1 ? 's' : ''} first (move them indoors from their Plants panel), then switch layout.`, 'bad'); return; } const err = GARDEN.setLayout(W, d.glayout); if (err) toast(err, 'bad'); else { snd('buy'); toast(`Garden is now: ${x.name}.`, 'good'); SIM.log(W, `Garden: switched to ${x.name.toLowerCase()} (${x.slots} spots).`); focus = 0; } view(); return; }
     if (d.diff) { MAIN.opt.diff = d.diff; toast(`Difficulty: ${SIM.DIFF[d.diff].name}.`); renderSheet(true); return; }
     if (d.logf != null) { logF = d.logf; view(); return; }
     if (d.nsheet) { sowQ = ''; info(d.nsheet); return; }
@@ -2711,6 +2811,11 @@
       if (fromStrip) { const again = i === focus && cam === 'pot'; cam = 'pot'; if (has && again && !drawer) { tab = 'plant'; plantingSlot = null; drawer = true; } if (!has) { tab = 'plant'; drawer = true; } }
       if (has) setFocus(i, true); else { focus = i; G.sel = null; plantingSlot = i; pickSp = null; view(); } return;
     }
+    if (d.openbook) { if (sheetFn) closeSheet(); tab = 'notes'; notesTab = 'book'; bookTab = d.openbook; drawer = true; $('#view').scrollTop = 0; view(); return; }
+    if (d.book) { bookTab = d.book; view(); return; }
+    if (d.loadmix) { const q = sel(); if (!q) return; const nm = loadMix(d.loadmix, q); closeSheet(); tab = 'plant'; ptab = 'feed'; plantingSlot = null; drawer = true; view(); toast(`Loaded ${nm} into the tank. Check the strength, then water and feed.`, 'good'); return; }
+    if (d.delmix != null) { const M = MAIN.mixes || []; const m = M.splice(+d.delmix, 1)[0]; closeSheet(); view(); if (m) toast(`Deleted ${m.name}.`); return; }
+    if (d.ngoal != null) { nutGoal = d.ngoal; nutQ = ''; if (sheetFn) renderSheet(true); if (tab === 'shop') view(); return; }
     if (d.ntype) { nutType = d.ntype; nutQ = ''; renderSheet(true); return; }
     if (d.water && p) { ensureTank(p).water = d.water; document.querySelectorAll('#watersel button').forEach(x => x.classList.toggle('on', x === b)); tankSum(); return; }
     if (d.addnut) {
@@ -2801,6 +2906,10 @@
       }
       case 'cancelplant': plantingSlot = null; pickSp = null; view(); break;
       case 'unpick': pickSp = null; view(); break;
+      case 'savemix': { if (!p) break; const f = ensureTank(p), M = MAIN.mixes = MAIN.mixes || []; if (!f.tank.length) { toast('The tank is empty. Add some products first.', 'bad'); break; }
+        if (M.length >= 12) { toast('Your recipe book holds 12 mixes. Delete one in Notebook › Recipe book first.', 'bad'); break; }
+        const S = SIM.species(p.sp), nm = `${shortName(S)} · ${stName(p).toLowerCase()} · EC ${fmt(tankCalc(f.tank, f.water).ec, 1)}`;
+        M.push({ name: nm, tank: f.tank.map(t => ({ ...t })), water: f.water, ph: f.ph, forSp: shortName(S) }); view(); toast(`Saved "${nm}" to your recipe book. Load it from the recipe list on any plant.`, 'good'); break; }
       case 'shoplights': openShop('tent', 'lights'); break;
       case 'shopcat': closeSheet(); openShop(catPlace(d.cat), d.cat); break;
       case 'lightrec': if (p && !G.outdoor) { const r = lightRec(p), c = r.c, S = SIM.species(p.sp); const fee = recFee(); if (c && fee && MAIN.money < fee) { toast(`The advisor charges $${fee}. Set the light yourself for free.`, 'bad'); break; } if (c) { if (fee) { MAIN.money -= fee; MAIN.spent = (MAIN.spent || 0) + fee; } sflag('lightrec'); c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`${fee ? `Advisor ($${fee}): ` : ''}Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
