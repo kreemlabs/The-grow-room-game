@@ -744,6 +744,29 @@
       pray: clamp((HX.ema - 0.85) * 1.4, -0.3, 0.45),
     };
     const H = Math.max(1.2, p.height), nodes = Math.max(1, p.nodes);
+    // Defoliation is remembered by which part of the plant existed when it was done (f = share of today's nodes
+    // and height grown by then). Leaves on that old growth stay stripped for good, whatever training reshapes later;
+    // only growth made since then is leafy. Small axillary leaves push back over about two weeks, as real side shoots do.
+    const DEFOLS = (() => {
+      const T0 = p.train || {}, hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH;
+      let L = T0.defols; if (!L && T0.defolH != null && T0.defolH > -900) L = [{ h: T0.defolH }]; // saves from before v0.70
+      if (!L) return [];
+      const nH = Math.max(1.2, p.natH || p.height);
+      return L.filter(d => d.h <= hr).map(d => {
+        const ageAt = p.ageH - (hr - d.h);
+        let f = d.n != null ? d.n / nodes : ageAt / Math.max(1, p.ageH);
+        if (d.H) f = Math.min(f, d.H / nH);
+        return { f: clamp(f, 0, 1), days: (hr - d.h) / 24 };
+      });
+    })();
+    const defolGone = (b, id, top, kind) => { 
+      for (let i = 0; i < DEFOLS.length; i++) {
+        const D = DEFOLS[i]; if (b >= D.f + 0.02) continue; // grown after this defoliation
+        const q = kind === 'axil' ? 0.6 * (1 - clamp(D.days / 14, 0, 1) * 0.85) : kind === 'regrow' ? 0.42 * (1 - clamp(D.days / 21, 0, 1) * 0.8) : (top || b > D.f * 0.82 ? 0.4 : 0.85);
+        if (R(31 + i * 11, id) < q) return true;
+      }
+      return false;
+    };
     const drought = p.stress.drought ? clamp(p.stress.drought, 0, 1) : 0;
     const droop = clamp(FM.droop - CARE.pray * 0.5 + drought * 0.9 + (sym.wilt || 0) * 0.9 + (p.stress.overwater || 0) * 1.2 + (sym.over || 0) * 0.5 + (p.health < 40 ? 0.4 : 0) - (sym.heat || 0) * 0.35, -0.4, 1.2);
     const burn = clamp((p.stress.salt || 0) * 0.8 + (sym.salt || 0) * 0.75 + (sym.k || 0) * 0.25, 0, 1);
@@ -993,7 +1016,7 @@
       } else {
         const n = Math.min(22, 3 + nodes * 1.3), paddle = M.leaf === 'paddle';
         const palmTrunk = paddle || /papaya/.test(S.id), crownY = palmTrunk ? H * (paddle ? 0.62 : 0.7) : 0;
-        const Trr = p.train || {}, hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, defolR = hr - (Trr.defolH == null ? -9999 : Trr.defolH) < 24 * 14;
+        const Trr = p.train || {}, hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH;
         const trR = Math.max(1.5, Math.pow(p.biomass, 0.33) * (paddle ? 0.8 : 0.62), palmTrunk ? H * (paddle ? 0.055 : 0.05) : 0);
         const crowns = /papaya/.test(S.id) && Trr.topped ? Math.min(3, 1 + Trr.topped) : 1, cro = [];
         if (palmTrunk && crowns > 1) { // topped papaya: the trunk is cut and two or three new trunks grow from below the cut
@@ -1008,7 +1031,7 @@
             for (let q = 0; q < 4; q++) { const a2 = az + q * 2.39996, el = 1.25 - q * 0.12; blade('strap', base.clone().add(V(0, ph2, 0)), V(Math.cos(a2) * Math.cos(el), Math.sin(el), Math.sin(a2) * Math.cos(el)), UP, ph2 * 0.9, 0.5, true, 0.45, 0.15, 0, { frac: 0.6, kind: 'top' }); } }
         }
         for (const C0 of cro) for (let i = 0; i < n; i++) {
-          if (defolR && i / n < 0.35 && !(M.leaf === 'strap')) continue; // old lower leaves cut off
+          if (M.leaf !== 'strap' && DEFOLS.some(D => i / n < D.f * 0.4)) continue; // old outer leaves cut off stay gone; new ones come from the centre
           const frac = i / n, az = i * 2.39996;
           const el = M.leaf === 'strap' ? lerp(0.5, 1.35, frac) : paddle ? lerp(0.55, 1.42, frac) : palmTrunk ? lerp(-0.25, 0.95, frac) : lerp(0.15, 1.0, frac); // papaya: old leaves hang, young ones stand up
           const d = V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
@@ -1182,9 +1205,8 @@
       const flushTw = (j) => LK.flush && R(99, j) < 0.35;
       // how it has been grown: topped or pinched tips, tied-down limbs, a recent defoliation, a seedling not yet branching
       const Tr = p.train || {}, cuts = Math.min(3, (Tr.topped || 0) + (Tr.pinched || 0) + (Tr.fim ? 1 : 0)), tied = !!Tr.lst;
-      const hourNow = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, defol = hourNow - (Tr.defolH == null ? -9999 : Tr.defolH) < 24 * 14;
       const seedl = p.germ != null && (p.stage === 'seedling' || p.ageH < 24 * 24); let lfN = 0; // only young sown plants are single whips: by the time it is established it branches like the real plant
-      const leafH = (P, d, sz, idx, frac, top) => { if (defol && !top && R(121, lfN++) < 0.42) return; leafAt(P, d, sz, idx, frac, top); };
+      const leafH = (P, d, sz, idx, frac, top) => { lfN++; if (!top && DEFOLS.length && defolGone(clamp(frac, 0, 1), 121 + lfN, false, 'regrow')) return; leafAt(P, d, sz, idx, frac, top); };
       const tieM = solid('tie', () => new T.MeshStandardMaterial({ color: col3([60, 140, 70]), roughness: 0.6 }));
       const tieTo = (P) => { // a soft garden tie from a limb down to the pot rim
         const o = V(P.x, 0, P.z); if (o.lengthSq() < 0.01) o.set(1, 0, 0); o.normalize();
@@ -1344,7 +1366,6 @@
       const lst = !!Tr.lst, scrog = !!Tr.scrog, m8 = !!Tr.mainline;
       const pruneL = p.prune == null ? 1 : p.prune;
       const G_hour = (window.GAME && GAME.get && GAME.get().hour) || p.ageH;
-      const defolRecent = G_hour - (Tr.defolH || -9999) < 24 * 14;
       const bareBelow = Math.max(Tr.lollipop ? 0.27 : 0, m8 ? 0.2 : 0, pruneL === 2 ? 0.3 : pruneL === 3 ? 0.4 : 0);
       let mains = 1;
       if (m8) mains = 8;
@@ -1357,20 +1378,24 @@
       { const Gm = window.GAME && GAME.get && GAME.get(); if (Gm && Gm.plants && Gm.plants.includes(p) && window.SIM) width = Math.min(width, Math.max(H * 0.62, Math.sqrt(SIM.cellArea(Gm)) * 100 * 1.15)); }
       const NK = palm ? 1.35 : 1; // a real cannabis stem has more, closer nodes than the sim counts: tighter nodes fill the canopy
       const single = mains === 1 && !lst;
-      const splitH = H * (scrog ? 0.1 : lst ? 0.13 : m8 ? 0.16 : mains > 1 ? 0.34 : 1);
+      // a plain topped plant splits where it was cut: topped late, the trunk below the cut keeps its old nodes and branches
+      const topSplit = Tr.topAt && Tr.topAt.n ? clamp(Tr.topAt.n / nodes * 0.92, 0.34, 0.72) : 0.34;
+      const splitH = H * (scrog ? 0.1 : lst ? 0.13 : m8 ? 0.16 : mains > 1 ? topSplit : 1);
       const stemR = Math.max(0.14, Math.pow(p.biomass, 0.33) * 0.2);
       const flop = p.flopped && !Tr.staked && p.stage === 'flower';
       const flowering = p.stage === 'flower' || p.stage === 'fruit';
       const suckD = Tr.suckerH > 0 ? (G_hour - Tr.suckerH) / 24 : 99, brScale = (M.branchiness || 0.5) * (suckD < 8 ? 0.2 : suckD < 20 ? 0.2 + (suckD - 8) / 12 * 0.8 : 1) * (M.tree ? 1.2 : 1); // pruned suckers regrow over a couple of weeks
-      const fanSkip = (k) => (defolRecent && R(31, k) < 0.4) || (pruneL === 3 && R(32, k) < 0.5) || (pruneL === 2 && R(33, k) < 0.2);
+      const fanSkip = (k) => (pruneL === 3 && R(32, k) < 0.5) || (pruneL === 2 && R(33, k) < 0.2);
       const knot = (P, r, dir, el) => { // a node is only a slight, smooth swelling along the stem, never a ring
         const q = new T.Quaternion().setFromUnitVectors(UP, (dir || UP).clone().normalize()), m = new T.Matrix4().compose(P, q, V(r * 1.04, r * (el || 2.4), r * 1.04)); B.add('stem', stemMat, null, HI ? hiSphere : lowSphere, m, [0.98, 0.99, 0.96]); };
 
-      function axis(curve, n, r0, r1, sizeMul, isMain, depth, az0, cut) {
+      function axis(curve, n, r0, r1, sizeMul, isMain, depth, az0, cut, b0, b1) {
+        const cy0 = curve.getPoint(0).y, cy1 = curve.getPoint(1).y;
+        if (b0 == null) { b0 = 0; b1 = 1; } // b: when along the plant's life this stretch of stem grew (0 first node, 1 today's tip)
         stemTube(curve, r0, r1, 12, isMain ? 10 : 7, depth === 0 && isMain && p.ageH > 24 * 40 ? [1.06, 0.95, 0.78] : [1, 1, 1]);
         for (let i = 0; i < n; i++) {
           const u = Math.min(0.97, Math.max(0.02, Math.pow((i + 1) / (n + 0.7), (isMain ? 0.9 : 1) / Math.sqrt(FM.inter)) + (R(300, depth * 131 + i) - 0.5) * 0.05 * FM.inter));
-          const P = curve.getPointAt(u), tan = curve.getTangentAt(u), fy = clamp(P.y / H, 0, 1), rHere = lerp(r0, r1, u);
+          const P = curve.getPointAt(u), tan = curve.getTangentAt(u), fy = clamp(P.y / H, 0, 1), rHere = lerp(r0, r1, u), bN = b0 + (b1 - b0) * (isMain && depth ? Math.min(u, clamp((P.y - cy0) / Math.max(0.5, cy1 - cy0), 0, 1)) : u); // trained leaders: the old part is what was bent down low, new growth rises
           if (isMain && fy < bareBelow) continue; // lollipopped / stripped: bare lower stems
           if (isMain) knot(P, rHere, tan);
           // opposite pairs rotate roughly a quarter turn per node, but never exactly: the stem twists, each pair is
@@ -1384,7 +1409,7 @@
             nodeSites.push({ P: P.clone().addScaledVector(out, rHere * 0.9).addScaledVector(UP, rHere * 0.6), out: out.clone(), tan: tan.clone(), fy, u, isMain, depth, r: rHere });
             // the leaf
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
-            if (!dropped && !fanSkip(id)) {
+            if (!dropped && !fanSkip(id) && !(DEFOLS.length && defolGone(bN, id, fy > 0.85, 'fan'))) {
               const budZone = palm && flowering && S.yield.part === 'flower' && tFlower > 0.12 && (isMain ? fy > 0.8 : u > 0.58);
               const sag = palm && flowering && S.yield.part === 'flower' ? clamp(tFlower * 2, 0, 1) * (Tr.lollipop ? 0.16 : 0.1) : 0;
               const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25 - sag - (budZone ? 0.3 : 0);
@@ -1394,7 +1419,7 @@
               const idx = Math.round((isMain ? (depth === 0 ? i : i + 3) : i + 2) / (isMain ? NK : 1)); // leaflet count rises with node number
               leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, budZone ? Math.min(idx, 2 + (R(12, id) < 0.5 ? 1 : 0)) : palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8 || budZone);
               // real peppers, eggplants, basils and mints carry a smaller leaf (an axillary shoot) beside the main one at most nodes: it is what makes them look full
-              if (((!palm && (M.leaf === 'ovate' || M.leaf === 'lobed' || M.leaf === 'fern')) || (palm && !budZone && !(flowering && fy > 0.78))) && !(isMain && fy < 0.12) && R(36, id) < (palm ? 0.9 : 0.85) * (LOWMEM && !INSP ? 0.6 : 1)) { // fewer on weak phones in the room view
+              if (((!palm && (M.leaf === 'ovate' || M.leaf === 'lobed' || M.leaf === 'fern')) || (palm && !budZone && !(flowering && fy > 0.78))) && !(isMain && fy < 0.12) && R(36, id) < (palm ? 0.9 : 0.85) * (LOWMEM && !INSP ? 0.6 : 1) && !(DEFOLS.length && defolGone(bN, id + 5, false, 'axil'))) { // fewer on weak phones in the room view
                 const d2 = out.clone().multiplyScalar(0.7).addScaledVector(tan, 0.55).addScaledVector(UP, 0.15).normalize();
                 leafAt(P.clone().addScaledVector(out, rHere * 0.8).addScaledVector(tan, Math.max(0.3, sz * 0.12)), d2, sz * (palm ? 0.42 + R(37, id) * 0.16 : 0.38 + R(37, id) * 0.14), palm ? 3 : 1, fy, false); // cannabis: the small fan leaves that sprout from each node's axil
               }
@@ -1420,7 +1445,7 @@
                   c = bez(S0, S0.clone().addScaledVector(d1, bl * 0.36), E.clone().addScaledVector(d2, -bl * 0.3), E);
                 }
                 const bn = Math.max(1, Math.round(bl / (palm ? 3.1 * sizeK + 1.5 : 3.8 * sizeK + 1.9)));
-                axis(c, bn, Math.max(0.07, rHere * (palm ? 0.6 : 0.5)), palm && flowering ? Math.max(0.09, stemR * 0.22) : 0.05, 0.62, false, depth + 1, az + Math.PI / 2); // bud-laden branches thicken
+                axis(c, bn, Math.max(0.07, rHere * (palm ? 0.6 : 0.5)), palm && flowering ? Math.max(0.09, stemR * 0.22) : 0.05, 0.62, false, depth + 1, az + Math.PI / 2, false, bN, 1); // bud-laden branches thicken
                 tips.push({ c, main: false, frac: fy });
               }
             }
@@ -1451,10 +1476,10 @@
       if (single) {
         let tc = trunk;
         if (Tr.supercrop) { const k0 = trunk.getPoint(0.62), kd = V(Math.cos(az0), 0, Math.sin(az0)), k1 = k0.clone().addScaledVector(kd, H * 0.14).add(V(0, H * 0.02, 0)); tc = new T.CatmullRomCurve3([trunk.getPoint(0), trunk.getPoint(0.35), k0, k1, k1.clone().add(V(0, H * 0.24, 0)).addScaledVector(kd, H * 0.03)]); knot(k0, stemR * 0.6, kd, 1.8); }
-        axis(tc, Math.round(nodes * NK), stemR, stemR * 0.2, 1, true, 0, az0); tips.push({ c: tc, main: true, frac: 0, trunk: true });
+        axis(tc, Math.round(nodes * NK), stemR, stemR * 0.2, 1, true, 0, az0, false, 0, 1); tips.push({ c: tc, main: true, frac: 0, trunk: true });
       }
       else {
-        axis(trunk, Math.max(1, Math.round(nodes * NK * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true);
+        axis(trunk, Math.max(1, Math.round(nodes * NK * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true, 0, splitH / H);
         const sp = trunk.getPoint(1).addScaledVector(trunk.getTangent(1), -stemR * 0.6), mn = Math.max(2, Math.round(nodes * NK * (1 - splitH / H) * 0.8));
         knot(sp, stemR * 0.82, UP, 2);
         // training layouts vary from plant to plant: a star, a flat fan along one line, or a spiral
@@ -1487,7 +1512,7 @@
             cc = new T.CatmullRomCurve3([c.getPoint(0), c.getPoint(0.3), k0, k1, k1.clone().add(V(0, H * 0.18, 0)).addScaledVector(kd, H * 0.03)]);
             knot(k0, stemR * 0.5, c.getTangent(0.55), 1.8);
           }
-          axis(cc, mn, stemR * 0.6, stemR * 0.16, 0.92, true, 1, az + Math.PI / 2);
+          axis(cc, mn, stemR * 0.6, stemR * 0.16, 0.92, true, 1, az + Math.PI / 2, false, splitH / H, 1);
           tips.push({ c: cc, main: true, frac: 0 });
         }
       }

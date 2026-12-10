@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.69';
+  const APP_VERSION = 'v0.70';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1844,10 +1844,10 @@
     { say: 'Welcome to Halcyon. One basil plant, start to finish. I\'ll guide you.', next: 'Let\'s start' },
     { say: 'Plant the basil. Pot and coco are ready. Tap Plant.', show: () => { tab = 'plant'; drawer = true; plantingSlot = 0; focus = 0; pickSp = TUT_PLANT; pickMed = 'coco'; pickPot = 'fabric_pot_3_gal_11_l'; view(); }, hl: '[data-act=doplant]', done: () => G.plants.length > 0 },
     { say: 'That lamp burns seedlings. Light tab, then the recommended setting.', show: () => { tab = 'plant'; ptab = 'light'; drawer = true; plantingSlot = null; view(); }, hl: '[data-act=lightrec]', done: () => story().flags.lightrec },
-    { say: 'Now start time. Tap Play.', show: () => setDrawer(false), hl: '#speed [data-s="1"]', done: () => speed > 0 },
+    { say: 'Now start time. Tap Play.', show: () => setDrawer(false), hl: '#speed [data-s="1.2"]', done: () => speed > 0 },
     { say: 'Humidity is in the red. Open Climate, tap Humidity.', show: () => { tab = 'room'; drawer = true; view(); }, hl: '[data-pview=room], [data-ctl=rh]', done: () => story().flags.rh, pause: true },
     { say: 'No humidifier in here. Buy the ultrasonic one. The lab pays.', show: () => { closeSheet(); openShop('tent', 'climate'); }, hl: '[data-buy="g:humidifier"], [data-info="item:g:humidifier"]', done: () => !!G.gear.humidifier },
-    { say: 'Installed. The controller aims for about 66% itself. Watch RH climb.', show: () => { closeSheet(); setDrawer(false); }, hl: '#hud [data-info*=rh], #speed [data-s="1"]', done: () => G.room.rh >= 58 },
+    { say: 'Installed. The controller aims for about 66% itself. Watch RH climb.', show: () => { closeSheet(); setDrawer(false); }, hl: '#hud [data-info*=rh], #speed [data-s="1.2"]', done: () => G.room.rh >= 58 },
     { say: 'Speed up and let it grow. I\'ll stop you when it matters.', show: () => { closeSheet(); setDrawer(false); }, hl: '#speed [data-s="6"]', done: () => tp() && tp().ageH > 24 * 9 },
     { say: 'Feeding time. Feed tab, tap Feed now.', show: () => { tab = 'plant'; ptab = 'feed'; drawer = true; view(); }, hl: '[data-act=feed]', done: () => story().flags.fed, pause: true },
     { say: 'Look closely. Tap Inspect, then a leaf. Glossy green means healthy.', show: () => { setDrawer(false); cam = 'pot'; hud(); }, hl: '[data-inspect]', done: () => story().flags.inspected },
@@ -2502,7 +2502,7 @@
     if (sheetFn || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if (e.key === 'ArrowRight') setFocus(focus + 1, true); if (e.key === 'ArrowLeft') setFocus(focus - 1, true);
     const k = e.key.toLowerCase(), sp = [...document.querySelectorAll('#speed button')].filter(b => +b.dataset.s > 0);
-    if (k === ' ') { e.preventDefault(); if (speed > 0) { G._ls = speed; speed = 0; } else speed = G._ls || 1; markSpeed(); return; }
+    if (k === ' ') { e.preventDefault(); if (speed > 0) { G._ls = speed; speed = 0; } else speed = G._ls || 1.2; markSpeed(); return; }
     if (/^[1-5]$/.test(k) && sp[+k - 1]) { speed = +sp[+k - 1].dataset.s; markSpeed(); return; }
     const click = sel => { const b = document.querySelector(sel); if (b) b.click(); };
     if (k === 'w') click('#qbar [data-act=feed]'); if (k === 'a') click('#qbar [data-act=waterall]'); if (k === 'n') nextMorning();
