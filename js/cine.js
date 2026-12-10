@@ -73,7 +73,7 @@
     const sc0 = st.scene; el.classList.toggle('art', !!sc0);
     if (!sc0 || !window.COMIC) { box.innerHTML = ''; st.sKey = st.bKey = ''; return; }
     const W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight, kc = Math.max(W / 400, H / 240);
-    const port = W / H < 1.2, k = port ? Math.min(kc, W / 230) : kc, sw = 400 * k, sh = 240 * k, sc = fit(sc0, port);
+    const port = W / H < 1.2, k = port ? Math.min(kc, W / (sc0.bg === 'screen' ? 330 : 230)) : kc, /* a terminal close-up holds text: show all of it */ sw = 400 * k, sh = 240 * k, sc = fit(sc0, port);
     const sp = (sc.chars || []).find(q => q[0] === b.who), fx = sc.fx_x != null ? sc.fx_x : sp ? sp[1] : 200;
     const left = Math.max(W - sw, Math.min(0, W / 2 - fx * k)), top = port ? Math.max(0, (H - sh) / 2 - H * .07) : (H - sh) / 2;
     box.style.setProperty('--bgk', kc / k * 1.25);

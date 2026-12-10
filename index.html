@@ -1590,20 +1590,20 @@ html body .srow{padding:9px 10px;margin:6px 0;border:1px solid rgba(255,255,255,
 .ocard.favour .ohd{align-items:center}
 /* photo mode */
 body.photo-on .bar,body.photo-on #slots,body.photo-on .slotbtn,body.photo-on .labtags,body.photo-on .hud,body.photo-on .dock,body.photo-on .tabs,body.photo-on .panel,body.photo-on .strip,body.photo-on .camnav,body.photo-on .reticle,body.photo-on .obj,body.photo-on .coach,body.photo-on #qbar,body.photo-on .toast,body.photo-on #areaal,body.photo-on #hcall,body.photo-on .hudfx{opacity:0!important;pointer-events:none!important;transition:opacity .3s}
-#photo{position:fixed;inset:0;z-index:180;pointer-events:none}
-#photo[hidden]{display:none}
-#photo .pbar{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center;pointer-events:auto;padding:8px 10px;background:rgba(0,10,15,.72);border:1px solid rgba(63,243,255,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
-#photo .pbar button{white-space:nowrap;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#cfe;background:transparent;border:1px solid rgba(63,243,255,.3);padding:8px 10px;cursor:pointer}
-#photo .pbar button.on{border-color:#3ff3ff;color:#3ff3ff;box-shadow:inset 0 0 12px rgba(63,243,255,.25)}
-#photo .pshut{width:58px;height:58px;border-radius:50%!important;border:3px solid #eaffff!important;background:radial-gradient(#eaffff 52%,transparent 54%)!important;padding:0!important}
-#photo .pshut:active{transform:scale(.92)}
-#photo .pclose{white-space:nowrap;width:auto!important;min-width:90px;max-width:none!important;overflow:visible;text-align:center;position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top,0px));pointer-events:auto;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.12em;color:#cfe;background:rgba(0,10,15,.7);border:1px solid rgba(63,243,255,.35);padding:8px 12px;cursor:pointer}
-#photo .phint{position:absolute;left:14px;top:calc(22px + env(safe-area-inset-top,0px));max-width:calc(100% - 130px);white-space:normal!important;font:10px 'Share Tech Mono',monospace;letter-spacing:.18em;color:rgba(207,238,255,.75);text-transform:uppercase;white-space:nowrap}
-#photo .pflash{position:absolute;inset:0;background:#fff;opacity:0}
-#photo .pflash.go{animation:pflash .5s ease-out}@keyframes pflash{0%{opacity:.85}100%{opacity:0}}
-#photo .pprev{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(86vw,720px);pointer-events:auto;background:rgba(0,10,15,.92);border:1px solid #3ff3ff;padding:10px;display:flex;flex-direction:column;gap:8px}
-#photo .pprev img{max-width:100%;max-height:62vh;display:block}
-#photo .pprev div{display:flex;gap:8px}#photo .pprev button,#photo .pprev a{flex:1;text-align:center;font:600 13px 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:10px;border:1px solid #3ff3ff;color:#eaffff;background:rgba(63,243,255,.1);text-decoration:none;cursor:pointer}
+#photomode{position:fixed;inset:0;z-index:180;pointer-events:none}
+#photomode[hidden]{display:none}
+#photomode .pbar{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center;pointer-events:auto;padding:8px 10px;background:rgba(0,10,15,.72);border:1px solid rgba(63,243,255,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+#photomode .pbar button{white-space:nowrap;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#cfe;background:transparent;border:1px solid rgba(63,243,255,.3);padding:8px 10px;cursor:pointer}
+#photomode .pbar button.on{border-color:#3ff3ff;color:#3ff3ff;box-shadow:inset 0 0 12px rgba(63,243,255,.25)}
+#photomode .pshut{width:58px;height:58px;border-radius:50%!important;border:3px solid #eaffff!important;background:radial-gradient(#eaffff 52%,transparent 54%)!important;padding:0!important}
+#photomode .pshut:active{transform:scale(.92)}
+#photomode .pclose{white-space:nowrap;width:auto!important;min-width:90px;max-width:none!important;overflow:visible;text-align:center;position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top,0px));pointer-events:auto;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.12em;color:#cfe;background:rgba(0,10,15,.7);border:1px solid rgba(63,243,255,.35);padding:8px 12px;cursor:pointer}
+#photomode .phint{position:absolute;left:14px;top:calc(22px + env(safe-area-inset-top,0px));max-width:calc(100% - 130px);white-space:normal!important;font:10px 'Share Tech Mono',monospace;letter-spacing:.18em;color:rgba(207,238,255,.75);text-transform:uppercase;white-space:nowrap}
+#photomode .pflash{position:absolute;inset:0;background:#fff;opacity:0}
+#photomode .pflash.go{animation:pflash .5s ease-out}@keyframes pflash{0%{opacity:.85}100%{opacity:0}}
+#photomode .pprev{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(86vw,720px);pointer-events:auto;background:rgba(0,10,15,.92);border:1px solid #3ff3ff;padding:10px;display:flex;flex-direction:column;gap:8px}
+#photomode .pprev img{max-width:100%;max-height:62vh;display:block}
+#photomode .pprev div{display:flex;gap:8px}#photomode .pprev button,#photomode .pprev a{flex:1;text-align:center;font:600 13px 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:10px;border:1px solid #3ff3ff;color:#eaffff;background:rgba(63,243,255,.1);text-decoration:none;cursor:pointer}
 #scene.f-warm{filter:sepia(.25) saturate(1.25) contrast(1.05)}#scene.f-cool{filter:hue-rotate(-12deg) saturate(1.1) brightness(1.04)}#scene.f-noir{filter:grayscale(1) contrast(1.25)}#scene.f-vivid{filter:saturate(1.6) contrast(1.1)}
 /* v0.58 story UI: decision cards, auto play, chapter pips, story sheet */
 #cine .cbtns{position:absolute;right:16px;top:calc(13vh + 12px);z-index:4;display:flex;gap:6px}
@@ -1644,6 +1644,25 @@ body.photo-on .bar,body.photo-on #slots,body.photo-on .slotbtn,body.photo-on .la
 .sgend{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 12px}
 .sgend span{padding:8px;text-align:center;font:600 12px 'Chakra Petch',sans-serif!important;letter-spacing:.08em;text-transform:uppercase;border:1px dashed rgba(127,163,179,.35);color:#48636f}
 .sgend span.on{border:1px solid #ffc23d;color:#ffc23d;background:rgba(255,194,61,.06)}
+
+/* v0.67 review fixes */
+@media (max-width:860px){
+#inspect .itop{flex-wrap:wrap;row-gap:4px;padding-bottom:6px}
+#inspect .itop .ititle{order:3;flex:1 0 100%;min-width:0}
+#inspect .itop [data-act=insphome]{margin-left:auto}
+html body #inspect .ititle b{font-size:18px}
+html body #inspect .ititle small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dayc{top:calc(max(8px,env(safe-area-inset-top,0px)) + 130px)!important}
+}
+@media (max-width:400px){
+#photobtn{display:none!important}
+html body .bar .chip.money,html body #money{flex-shrink:0!important;min-width:max-content}
+html body .bar .clockc{flex-shrink:1!important;min-width:0;overflow:hidden}html body .bar .speed{flex-shrink:0!important}
+html body .bar .speed button{width:22px!important}html body .clock,html body .clockc .clock{font-size:13.5px!important;letter-spacing:-.03em!important}
+html body .bar .setc{padding:0 5px!important}
+}
+@media (min-width:861px){.bar .chips{flex-wrap:nowrap!important}}
+html body .dtrack span small{letter-spacing:0!important;font-size:10.5px!important;white-space:nowrap}
 </style>
 </head>
 <body>
