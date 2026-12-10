@@ -3334,7 +3334,7 @@
       const yaw = aspect > 1.1 ? 0.5 : 0.25, r = 0.5 * Math.hypot(w * 1.2, vis * 1.1) + d * 0.15;
       const dist = r / Math.sin(Math.min(vf, hf) / 2) * (aspect > 1.1 ? 0.8 : 0.95);
       target = V(0, vis * 0.42, 0); pos = V(Math.sin(yaw) * dist, vis * 0.42 + dist * 0.28, Math.cos(yaw) * dist);
-      { const half = dist * Math.tan(hf / 2) * 0.92, ext = Math.max(w, d * 0.7) / 2 + 30 - half; panShift('garden', target, pos, yaw, half, -ext, ext); }
+      { const half = dist * Math.tan(hf / 2) * 0.92; panShift('garden', target, pos, yaw, half, Math.min(0, -w / 2 - 270 + half), Math.max(0, w / 2 + 190 - half)); } // drag across the whole set: lounge on the left to the olive on the right
     }
     if (!gCam || opts.snap || !camOK(gCam)) gCam = { t: target.clone(), p: pos.clone() };
     const dt = gCam.t.distanceTo(target) + gCam.p.distanceTo(pos);
