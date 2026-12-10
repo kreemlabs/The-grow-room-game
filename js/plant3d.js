@@ -2962,13 +2962,6 @@
   function gardenInit() {
     gscene = new T.Scene(); gscene.environment = rscene.environment;
   }
-  function grassTex() {
-    return canvasTex(512, (g, N) => {
-      g.fillStyle = '#4d7a33'; g.fillRect(0, 0, N, N);
-      for (let i = 0; i < 26000; i++) { const x = Math.random() * N, y = Math.random() * N, l = 30 + Math.random() * 40, h = 80 + Math.random() * 35; g.strokeStyle = `hsla(${h},${40 + Math.random() * 25}%,${l}%,.55)`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 3 - Math.random() * 6); g.stroke(); }
-      for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,240,120' : '250,250,250'},.7)`; g.beginPath(); g.arc(Math.random() * N, Math.random() * N, 1.4, 0, 7); g.fill(); }
-    }, [14, 14]);
-  }
   function paverTex() {
     return canvasTex(512, (g, N) => {
       g.fillStyle = '#6f6a62'; g.fillRect(0, 0, N, N);
@@ -2995,101 +2988,248 @@
     return canvasTex(256, (g, N) => { const gr = g.createLinearGradient(0, 0, 0, N); gr.addColorStop(0, `rgb(${top.map(v => v | 0)})`); gr.addColorStop(0.75, `rgb(${hor.map(v => v | 0)})`); gr.addColorStop(1, `rgb(${hor.map(v => v | 0)})`); g.fillStyle = gr; g.fillRect(0, 0, N, N);
       if (cloud > 0.2 && el > -0.1) for (let i = 0; i < 60 * cloud; i++) { const x = Math.random() * N, y = Math.random() * N * 0.6, r = 10 + Math.random() * 30; const cg = g.createRadialGradient(x, y, 0, x, y, r); const cv = raining ? 150 : 245 * (0.4 + day * 0.6); cg.addColorStop(0, `rgba(${cv},${cv},${cv + 5},${0.25 * cloud})`); cg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cg; g.fillRect(x - r, y - r, r * 2, r * 2); } });
   }
-  function bush(parent, x, z, r, col) {
-    const m = new T.MeshStandardMaterial({ color: col3(col), roughness: 0.9 });
-    for (let i = 0; i < 6; i++) { const s = new T.Mesh(new T.IcosahedronGeometry(r * (0.55 + GR(400 + i, x | 0) * 0.4), 1), m); s.position.set(x + (GR(410 + i, z | 0) - 0.5) * r * 1.2, r * (0.5 + GR(420 + i, x | 0) * 0.6), z + (GR(430 + i, x | 0) - 0.5) * r); s.castShadow = s.receiveShadow = true; parent.add(s); }
+  /* landscaped garden set: porcelain terrace, striped lawn, clipped hedges, a charcoal feature wall with a hardwood screen,
+     a layered border of box, lavender and grasses, multi-stem olives, a reflecting pool with a water blade and low lighting.
+     Textures are built once and shared, so rebuilding the set never leaks GPU memory. */
+  const GTX = {}, gtx = (k, f) => GTX[k] || (GTX[k] = f());
+  const GN = LOWMEM ? 256 : 512;
+  const gnoise = (x, y, z, s) => Math.sin(x * 0.071 + s) * Math.sin(y * 0.083 + s * 1.7) * Math.sin(z * 0.067 + s * 2.3) + 0.5 * Math.sin(x * 0.19 + z * 0.13 + s * 3.1) * Math.sin(y * 0.21 + s) + 0.3 * Math.sin(x * 0.47 + y * 0.39 + z * 0.43 + s * 5);
+  let gWash = [];
+  function lawnTex() {
+    return gtx('lawn', () => canvasTex(GN, (g, N) => {
+      for (let s = 0; s < 2; s++) { g.fillStyle = s ? '#3d5a2b' : '#476932'; g.fillRect(0, s * N / 2, N, N / 2); } // two mowing stripes per tile
+      const n = N * N / 9, u = N / 512;
+      for (let i = 0; i < n; i++) { const x = Math.random() * N, y = Math.random() * N, dk = y > N / 2, l = (dk ? 19 : 24) + Math.random() * 17, h = 76 + Math.random() * 24; g.strokeStyle = `hsla(${h},${30 + Math.random() * 22}%,${l}%,.5)`; g.lineWidth = u; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3 * u, y - u * (2 + Math.random() * 4)); g.stroke(); }
+    }, [10, 10]));
   }
-  function fountain(parent, x, z, k) { // tiered stone fountain with water surfaces
+  function slabTex() { // large-format porcelain in a half bond, 120 x 60 cm, hairline joints
+    return gtx('slab', () => canvasTex(GN, (g, N) => {
+      g.fillStyle = '#77736c'; g.fillRect(0, 0, N, N);
+      const sw = N / 2, sh = N / 4, j = Math.max(1, N / 300);
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
+        const x = c * sw - (r % 2 ? sw / 2 : 0), y = r * sh, v = 200 + (hash(c + r * 7, 5) - 0.5) * 12;
+        g.fillStyle = `rgb(${v + 3 | 0},${v | 0},${v - 7 | 0})`; g.fillRect(x + j, y + j, sw - 2 * j, sh - 2 * j);
+        for (let k = 0; k < 700; k++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '96,90,82' : '255,255,250'},${0.03 + Math.random() * 0.05})`; g.fillRect(x + j + Math.random() * (sw - 2 * j), y + j + Math.random() * (sh - 2 * j), 1.5, 1.5); }
+      }
+    }));
+  }
+  function renderTex() { // smooth charcoal render
+    return gtx('render', () => canvasTex(GN, (g, N) => { g.fillStyle = '#4a4c4f'; g.fillRect(0, 0, N, N); for (let i = 0; i < N * 40; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '20,20,22' : '200,200,205'},${0.025 + Math.random() * 0.03})`; g.fillRect(Math.random() * N, Math.random() * N, 2, 2); } }));
+  }
+  function cortenTex() { // weathered steel: deep rust with darker blooms
+    return gtx('corten', () => canvasTex(GN, (g, N) => {
+      g.fillStyle = '#62301a'; g.fillRect(0, 0, N, N);
+      for (let i = 0; i < 160; i++) { const x = Math.random() * N, y = Math.random() * N, r = N * (0.02 + Math.random() * 0.08), c = [[146, 72, 32], [92, 44, 24], [62, 34, 24], [170, 92, 44]][i % 4], gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${c},.35)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+      for (let i = 0; i < N * 30; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '40,20,10' : '200,110,60'},.12)`; g.fillRect(Math.random() * N, Math.random() * N, 1.5, 1.5); }
+    }));
+  }
+  function gravelTex() {
+    return gtx('gravel', () => canvasTex(GN, (g, N) => { g.fillStyle = '#a49c8e'; g.fillRect(0, 0, N, N); for (let i = 0; i < N * 22; i++) { const v = 120 + Math.random() * 110 | 0, r = N / 512 * (0.8 + Math.random() * 1.8); g.fillStyle = `rgb(${v + 6},${v},${v - 10})`; g.beginPath(); g.ellipse(Math.random() * N, Math.random() * N, r * 1.3, r, Math.random() * 3, 0, TAU); g.fill(); } }, [4, 4]));
+  }
+  function barkMulchTex() {
+    return gtx('mulch', () => canvasTex(GN, (g, N) => { g.fillStyle = '#2a1d15'; g.fillRect(0, 0, N, N); for (let i = 0; i < N * 9; i++) { const v = 40 + Math.random() * 45 | 0; g.fillStyle = `rgba(${v + 25},${v + 8},${v - 6},.85)`; g.save(); g.translate(Math.random() * N, Math.random() * N); g.rotate(Math.random() * 3); g.fillRect(0, 0, N / 512 * (3 + Math.random() * 6), N / 512 * (1.2 + Math.random() * 2)); g.restore(); } }, [3, 1]));
+  }
+  function leafMassTex(k, base, lo, hi) { // dense clipped foliage: thousands of small overlapping leaves
+    return gtx('lm' + k, () => canvasTex(GN, (g, N) => {
+      g.fillStyle = `rgb(${base})`; g.fillRect(0, 0, N, N);
+      const n = N * N / 55, u = N / 512;
+      for (let i = 0; i < n; i++) {
+        const t = i / n, c = mix(lo, hi, Math.min(1, t * 0.7 + Math.random() * 0.5)), x = Math.random() * N, y = Math.random() * N, a = Math.random() * TAU, L = u * (3.2 + Math.random() * 2.6);
+        g.save(); g.translate(x, y); g.rotate(a);
+        g.fillStyle = `rgba(0,0,0,.25)`; g.beginPath(); g.ellipse(u * 0.8, u * 0.8, L, L * 0.48, 0, 0, TAU); g.fill();
+        g.fillStyle = `rgb(${c.map(v => v | 0)})`; g.beginPath(); g.ellipse(0, 0, L, L * 0.48, 0, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,255,240,.10)'; g.beginPath(); g.ellipse(-L * 0.2, -L * 0.12, L * 0.55, L * 0.2, 0, 0, TAU); g.fill();
+        g.restore();
+      }
+    }));
+  }
+  const yewMat = () => gtx('m_yew', () => { const t = leafMassTex('yew', [18, 34, 18], [24, 48, 24], [70, 104, 50]); return new T.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.4, roughness: 0.85 }); });
+  const boxMat = () => gtx('m_box', () => { const t = leafMassTex('box', [26, 46, 20], [36, 66, 28], [96, 132, 58]); return new T.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.2, roughness: 0.75 }); });
+  const cypMat = () => gtx('m_cyp', () => { const t = leafMassTex('cyp', [16, 30, 20], [22, 44, 28], [58, 86, 52]); return new T.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.6, roughness: 0.9 }); });
+  function roundBox(w, h, d, r, amp, seed, us) { // rounded box with a clipped-hedge wobble and world-scale uvs
+    r = Math.min(r, w / 2 - 0.01, h / 2 - 0.01, d / 2 - 0.01); us = us || 60;
+    const g = new T.BoxGeometry(w, h, d, Math.min(60, Math.max(2, Math.round(w / 10))), Math.min(30, Math.max(2, Math.round(h / 10))), Math.min(30, Math.max(2, Math.round(d / 10))));
+    const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r, v = new T.Vector3(), c = new T.Vector3(), n = new T.Vector3();
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i); c.set(clamp(v.x, -hx, hx), clamp(v.y, -hy, hy), clamp(v.z, -hz, hz));
+      n.subVectors(v, c); if (n.lengthSq() < 1e-8) n.fromBufferAttribute(Nn, i); n.normalize();
+      const q = amp ? gnoise(v.x, v.y, v.z, seed) * amp * (v.y < -h / 2 + 2 ? 0 : 1) : 0;
+      v.copy(c).addScaledVector(n, r + q); P.setXYZ(i, v.x, v.y, v.z); Nn.setXYZ(i, n.x, n.y, n.z);
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      if (ay > ax && ay > az) U.setXY(i, v.x / us, v.z / us); else if (ax > az) U.setXY(i, v.z / us, v.y / us); else U.setXY(i, v.x / us, v.y / us);
+    }
+    return g;
+  }
+  function blob(rx, ry, rz, amp, seed, taper) { // clipped topiary ball or cypress column
+    const g = new T.SphereGeometry(1, 36, 28), P = g.attributes.position, U = g.attributes.uv, v = new T.Vector3();
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i); const t = (v.y + 1) / 2, k = taper ? 1 - taper * Math.pow(t, 1.6) : 1;
+      const n = v.clone(), q = 1 + gnoise(v.x * rx, v.y * ry, v.z * rz, seed) * amp;
+      P.setXYZ(i, n.x * rx * k * q, n.y * ry * q, n.z * rz * k * q);
+      U.setXY(i, U.getX(i) * TAU * rx / 60, U.getY(i) * Math.PI * ry / 60);
+    }
+    g.computeVertexNormals(); return g;
+  }
+  function uvScale(g, su, sv) { const U = g.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * su, U.getY(i) * sv); return g; }
+  function gmesh(geo, mat, x, y, z, parent, cast) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = cast !== false; parent.add(m); return m; }
+  function clumpGeo(kind) { // one clump of blades as a single mesh with vertex colours
+    return gtx('cg' + kind, () => {
+      const pos = [], col = [], R = (i, k) => hash(i * 17 + k, kind === 'grass' ? 3 : 9);
+      const blade = (x0, z0, a, H, lean, wb, colf, i, wf) => {
+        const segs = 5, dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx; let prev = null;
+        for (let s = 0; s <= segs; s++) {
+          const t = s / segs, r = lean * t * t * H, y = H * (t - 0.18 * lean * t * t), wd = wb * (wf ? wf(t) : 1 - t * 0.92), cx = x0 + dx * r, cz = z0 + dz * r; let c = colf(t);
+          const L = [cx - px * wd, y, cz - pz * wd], Rr = [cx + px * wd, y, cz + pz * wd];
+          c = c.map(v => Math.pow(v, 2.2)); // vertex colours are linear
+          if (prev) { pos.push(...prev[0], ...prev[1], ...L, ...prev[1], ...Rr, ...L); col.push(...prev[2], ...prev[2], ...c, ...prev[2], ...c, ...c); }
+          prev = [L, Rr, c];
+        }
+      };
+      if (kind === 'grass') { // feather-reed style grass: upright, arching tips, straw-green with buff plumes
+        for (let i = 0; i < 70; i++) { const a = R(i, 1) * TAU, rr = R(i, 2) * 9, H = 60 + R(i, 3) * 45, lean = 0.3 + R(i, 4) * 0.6, g0 = mix([50, 74, 34], [78, 98, 46], R(i, 5)); blade(Math.cos(a) * rr, Math.sin(a) * rr, a, H, lean, 0.9, t => mix(mix([30, 46, 22], g0, Math.min(1, t * 2.5)), [138, 132, 92], Math.max(0, t - 0.7) * 1.4).map(v => v / 255), i); }
+        for (let i = 0; i < 12; i++) { const a = R(i, 6) * TAU, rr = R(i, 7) * 6, H = 95 + R(i, 8) * 30; blade(Math.cos(a) * rr, Math.sin(a) * rr, a, H, 0.08 + R(i, 9) * 0.15, 1.2, t => (t < 0.7 ? [104, 100, 70] : [150, 134, 104]).map(v => v / 255), i, t => t < 0.7 ? 0.25 : 1.4 * (1 - (t - 0.7) / 0.3) + 0.2); }
+      } else { // lavender: grey-green tufts with violet spikes
+        for (let i = 0; i < 60; i++) { const a = R(i, 1) * TAU, rr = R(i, 2) * 12, H = 18 + R(i, 3) * 14; blade(Math.cos(a) * rr, Math.sin(a) * rr, a, H, 0.5 + R(i, 4) * 0.6, 0.7, t => mix([92, 112, 86], [140, 156, 130], t).map(v => v / 255), i); }
+        for (let i = 0; i < 46; i++) { const a = R(i, 6) * TAU, rr = R(i, 7) * 13, H = 40 + R(i, 8) * 16, c0 = mix([96, 70, 160], [130, 96, 190], R(i, 9)); blade(Math.cos(a) * rr, Math.sin(a) * rr, a, H, 0.12 + R(i, 5) * 0.25, 1.1, t => (t < 0.62 ? [100, 120, 90] : c0).map(v => v / 255), i, t => t < 0.62 ? 0.28 : 1 - (t - 0.62) * 1.4); }
+      }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+      return g;
+    });
+  }
+  const clumpMat = () => gtx('m_clump', () => new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.8 }));
+  function clumps(parent, kind, pts) {
+    const im = new T.InstancedMesh(clumpGeo(kind), clumpMat(), pts.length), M4 = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3();
+    pts.forEach(([x, z, k], i) => { q.setFromAxisAngle(UP, hash(i, x | 0) * TAU); s.setScalar(k || 1); M4.compose(V(x, 0, z), q, s); im.setMatrixAt(i, M4); });
+    im.castShadow = true; im.receiveShadow = true; parent.add(im); im.userData.shared = true; return im;
+  }
+  function oliveLeafTex() { // a twig of narrow silver-green leaves on a transparent card
+    return gtx('olive', () => { const t = canvasTex(256, (g, N) => {
+      g.clearRect(0, 0, N, N);
+      for (let s = 0; s < 5; s++) {
+        const a = -Math.PI / 2 + (s - 2) * 0.45, x0 = N / 2, y0 = N * 0.95, L = N * (0.55 + hash(s, 3) * 0.3);
+        g.strokeStyle = '#5b5040'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + Math.cos(a) * L, y0 + Math.sin(a) * L); g.stroke();
+        for (let k = 0; k < 9; k++) {
+          const t = 0.2 + k / 9 * 0.8, x = x0 + Math.cos(a) * L * t, y = y0 + Math.sin(a) * L * t, side = k % 2 ? 1 : -1, la = a + side * (0.6 + hash(s * 9 + k, 4) * 0.4), ll = N * 0.13;
+          const top = hash(s * 9 + k, 7) < 0.7; g.fillStyle = top ? `rgb(${56 + hash(k, s) * 16 | 0},${70 + hash(k, s) * 14 | 0},${48})` : '#77806b';
+          g.save(); g.translate(x + Math.cos(la) * ll * 0.5, y + Math.sin(la) * ll * 0.5); g.rotate(la); g.beginPath(); g.ellipse(0, 0, ll * 0.5, ll * 0.09, 0, 0, TAU); g.fill(); g.restore();
+        }
+      }
+    }); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t; });
+  }
+  function oliveTree(parent, x, z, k, seed) { // multi-stem olive: gnarled grey trunks and an airy silver canopy of leaf cards
     const g = new T.Group(); g.position.set(x, 0, z); g.scale.setScalar(k); parent.add(g);
-    const st = new T.MeshStandardMaterial({ color: col3([186, 178, 164]), roughness: 0.85 }), wt = new T.MeshPhysicalMaterial({ color: col3([70, 120, 140]), roughness: 0.05, metalness: 0.1, transmission: 0.2, clearcoat: 1, transparent: true, opacity: 0.85 });
-    cyl(62, 66, 26, st, 0, 13, 0, g, 36); cyl(56, 56, 2, wt, 0, 24, 0, g, 36);
-    cyl(8, 11, 58, st, 0, 50, 0, g, 16); cyl(30, 18, 10, st, 0, 82, 0, g, 28); cyl(26, 26, 1.5, wt, 0, 86.5, 0, g, 28);
-    cyl(4, 6, 22, st, 0, 97, 0, g, 12); cyl(13, 8, 6, st, 0, 110, 0, g, 20); cyl(10, 10, 1, wt, 0, 112.6, 0, g, 20);
-    const sm = new T.MeshStandardMaterial({ color: col3([200, 225, 235]), transparent: true, opacity: 0.45, roughness: 0.1 });
-    const jet = cyl(1.2, 1.8, 16, sm, 0, 120, 0, g, 8); jet.castShadow = false;
-    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, c = new T.Mesh(new T.CylinderGeometry(0.8, 1.6, 34, 6, 1, true), sm); c.position.set(Math.cos(a) * 27, 70, Math.sin(a) * 27); c.castShadow = false; g.add(c); }
-    for (let i = 0; i < 3; i++) { const lp = new T.Mesh(new T.CircleGeometry(5 + i * 2, 20), new T.MeshStandardMaterial({ color: col3([60, 120, 50]), roughness: 0.6 })); lp.rotation.x = -Math.PI / 2; const a = i * 2.1; lp.position.set(Math.cos(a) * 36, 25.3, Math.sin(a) * 36); g.add(lp); }
-  }
-  function flowerBorder(parent, x0, x1, z, dep) { // mulched border bed packed with mixed flowers
-    const ml = new T.Mesh(new T.BoxGeometry(x1 - x0, 6, dep), new T.MeshStandardMaterial({ map: soilTex(), color: col3([150, 110, 90]), roughness: 1 })); ml.position.set((x0 + x1) / 2, 2, z); ml.receiveShadow = true; parent.add(ml);
-    const edge = new T.MeshStandardMaterial({ color: col3([170, 160, 145]), roughness: 0.9 }); box(x1 - x0, 8, 6, edge, (x0 + x1) / 2, 4, z + dep / 2, parent);
-    const pal = [[220, 70, 90], [250, 200, 70], [160, 110, 220], [245, 245, 240], [255, 140, 60], [230, 120, 180], [90, 130, 230]];
-    const mats = pal.map(c => new T.MeshStandardMaterial({ color: col3(c), roughness: 0.6 })), stem = new T.MeshStandardMaterial({ color: col3([60, 110, 45]), roughness: 0.8 });
-    const bl = new T.IcosahedronGeometry(3.4, 0), fg = new T.IcosahedronGeometry(9, 0);
-    const n = Math.round((x1 - x0) / 9);
+    const bark = gtx('m_obark', () => new T.MeshStandardMaterial({ color: col3([112, 106, 96]), roughness: 1 }));
+    const tips = [];
+    for (let s = 0; s < 3; s++) {
+      const a = seed + s * 2.1, lean = 0.3 + hash(s, seed * 7 | 0) * 0.25, H = 190 + hash(s, 5) * 60, pts = [];
+      for (let i = 0; i <= 5; i++) { const t = i / 5; pts.push(V(Math.cos(a) * lean * H * t * 0.6 + Math.sin(t * 5 + s) * 6, H * t, Math.sin(a) * lean * H * t * 0.6 + Math.cos(t * 4 + s) * 6)); }
+      const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 16, 5.2 - s * 0.7, 7), bark); tube.castShadow = tube.receiveShadow = true; g.add(tube);
+      tips.push(pts[5], pts[3]);
+    }
+    const n = LOWMEM ? 160 : 380, mat = gtx('m_oleaf', () => new T.MeshStandardMaterial({ map: oliveLeafTex(), alphaTest: 0.45, side: T.DoubleSide, roughness: 0.85 }));
+    const im = new T.InstancedMesh(gtx('g_card', () => new T.PlaneGeometry(38, 38)), mat, n), M4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
     for (let i = 0; i < n; i++) {
-      const x = x0 + 6 + (i + GR(470, i) * 0.8) * (x1 - x0 - 12) / n, zz = z + (GR(471, i) - 0.5) * dep * 0.8, h = 14 + GR(472, i) * 34;
-      const f = new T.Mesh(fg, stem); f.position.set(x, 8, zz); f.scale.set(1, 0.7, 1); parent.add(f);
-      const c = cyl(0.8, 0.8, h, stem, x, h / 2, zz, parent, 5); c.castShadow = false;
-      const m = mats[(GR(473, i) * mats.length) | 0], k = 3 + (GR(474, i) * 4 | 0);
-      for (let j = 0; j < k; j++) { const b = new T.Mesh(bl, m); b.position.set(x + (GR(475 + j, i) - 0.5) * 7, h - j * 2.4, zz + (GR(480 + j, i) - 0.5) * 7); b.castShadow = true; parent.add(b); }
+      const tp = tips[i % tips.length], r1 = hash(i, 11), r2 = hash(i, 12), r3 = hash(i, 13), big = i % tips.length % 2 === 0;
+      const rad = (big ? 70 : 45) * Math.cbrt(r1), th = r2 * TAU, ph = Math.acos(2 * r3 - 1);
+      const p = V(tp.x + Math.sin(ph) * Math.cos(th) * rad, tp.y + Math.cos(ph) * rad * 0.55 + (big ? 10 : 0), tp.z + Math.sin(ph) * Math.sin(th) * rad);
+      e.set(-0.6 + hash(i, 14) * 1.2, hash(i, 15) * TAU, hash(i, 16) * 0.8); q.setFromEuler(e); M4.compose(p, q, V(1, 1, 1).multiplyScalar(0.8 + hash(i, 17) * 0.5)); im.setMatrixAt(i, M4);
+      c.setRGB(0.75 + hash(i, 18) * 0.2, 0.8 + hash(i, 19) * 0.2, 0.75 + hash(i, 20) * 0.2); im.setColorAt(i, c);
+    }
+    im.castShadow = true; im.receiveShadow = true; g.add(im); im.userData.shared = true;
+  }
+  function pool(parent, x, z, lx, lz, blade, h) { // basalt-edged pool or flush rill with a stainless water blade
+    const g = new T.Group(); g.position.set(x, 0, z); parent.add(g); h = h || 30;
+    const st = gtx('m_basalt', () => new T.MeshStandardMaterial({ color: col3([58, 58, 60]), roughness: 0.55, map: renderTex() })), t = Math.min(12, lz * 0.22);
+    const wall = (W, D, px, pz) => box(W, h, D, st, px, h / 2, pz, g);
+    wall(lx, t, 0, lz / 2 - t / 2); wall(lx, t, 0, -lz / 2 + t / 2); wall(t, lz - 2 * t, lx / 2 - t / 2, 0); wall(t, lz - 2 * t, -lx / 2 + t / 2, 0);
+    const cap = gtx('m_cope', () => new T.MeshStandardMaterial({ color: col3([196, 192, 184]), roughness: 0.6, map: slabTex() })), c = t + 4;
+    for (const [W, D, px, pz] of [[lx + 4, c, 0, lz / 2 - t / 2], [lx + 4, c, 0, -lz / 2 + t / 2], [c, lz - 2 * t - 2, lx / 2 - t / 2, 0], [c, lz - 2 * t - 2, -lx / 2 + t / 2, 0]]) box(W, 3, D, cap, px, h + 1.5, pz, g);
+    const water = new T.Mesh(new T.PlaneGeometry(lx - 2 * t, lz - 2 * t), gtx('m_water', () => new T.MeshPhysicalMaterial({ color: col3([10, 18, 20]), roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.45 })));
+    water.rotation.x = -Math.PI / 2; water.position.y = h - 3; water.receiveShadow = true; g.add(water);
+    if (blade) {
+      const ss = gtx('m_steel', () => new T.MeshStandardMaterial({ color: col3([200, 202, 204]), metalness: 0.9, roughness: 0.25 }));
+      const bz = -lz / 2 + 4; box(Math.min(60, lx * 0.5), 70, 14, st, 0, h + 35, bz - 4, g); box(Math.min(44, lx * 0.38), 2, 12, ss, 0, h + 52, bz + 8, g);
+      const sheet = new T.Mesh(new T.PlaneGeometry(Math.min(42, lx * 0.36), 22, 1, 6), gtx('m_sheet', () => new T.MeshStandardMaterial({ color: col3([210, 228, 236]), transparent: true, opacity: 0.42, roughness: 0.05, metalness: 0.1, side: T.DoubleSide, depthWrite: false })));
+      const P = sheet.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const t = (11 - P.getY(i)) / 22; P.setZ(i, t * t * 9); } sheet.geometry.computeVertexNormals();
+      sheet.position.set(0, h + 40, bz + 14); sheet.castShadow = false; g.add(sheet);
     }
   }
-  function stones(parent, x0, z0, x1, z1) { // stepping-stone path
-    const m = new T.MeshStandardMaterial({ color: col3([160, 154, 142]), roughness: 0.9 }), n = Math.max(3, Math.round(Math.hypot(x1 - x0, z1 - z0) / 45));
-    for (let i = 0; i <= n; i++) { const t = i / n, s = new T.Mesh(new T.CylinderGeometry(15 + GR(490, i) * 6, 16 + GR(490, i) * 6, 3, 9), m); s.position.set(x0 + (x1 - x0) * t + (GR(491, i) - 0.5) * 12, 0.6, z0 + (z1 - z0) * t); s.rotation.y = GR(492, i) * 3; s.scale.z = 0.75; s.receiveShadow = true; parent.add(s); }
+  function lounge(parent, x, z, ry) { // low teak sofa with stone-coloured cushions and a concrete coffee table
+    const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ry; parent.add(g);
+    const teak = gtx('m_teak', () => new T.MeshStandardMaterial({ map: plankTex(), color: col3([176, 128, 92]), roughness: 0.6 })), cush = gtx('m_cush', () => new T.MeshStandardMaterial({ color: col3([214, 208, 196]), roughness: 0.95 })), dk = gtx('m_cush2', () => new T.MeshStandardMaterial({ color: col3([70, 74, 78]), roughness: 0.95 }));
+    gmesh(roundBox(210, 26, 88, 3, 0, 0), teak, 0, 22, 0, g); for (const sx of [-1, 1]) gmesh(roundBox(10, 50, 88, 3, 0, 0), teak, sx * 100, 30, 0, g);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(6, 10, 6, teak, sx * 98, 5, sz * 38, g);
+    for (const sx of [-1, 0, 1]) { gmesh(roundBox(62, 16, 72, 6, 0, 0), cush, sx * 64, 43, 6, g); gmesh(roundBox(60, 44, 16, 7, 0, 0), cush, sx * 64, 62, -34, g); }
+    gmesh(roundBox(38, 30, 12, 6, 0, 0), dk, -60, 62, -22, g).rotation.z = 0.15; gmesh(roundBox(38, 30, 12, 6, 0, 0), cush, 64, 62, -22, g).rotation.z = -0.12;
+    const conc = gtx('m_conc', () => new T.MeshStandardMaterial({ color: col3([190, 186, 178]), roughness: 0.7, map: slabTex() }));
+    gmesh(roundBox(90, 32, 60, 2, 0, 0), conc, 0, 16, 95, g);
+    cyl(7, 5, 22, gtx('m_vase', () => new T.MeshStandardMaterial({ color: col3([30, 30, 32]), roughness: 0.4 })), 22, 43, 92, g, 18);
   }
-  function benchMesh(parent, x, z) { // slatted timber bench with a watering can
-    const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = 0.35; parent.add(g);
-    const wd = new T.MeshStandardMaterial({ map: plankTex(), color: col3([190, 150, 110]), roughness: 0.75 }), ir = new T.MeshStandardMaterial({ color: col3([40, 42, 44]), metalness: 0.6, roughness: 0.4 });
-    for (let i = 0; i < 4; i++) box(130, 3, 8, wd, 0, 44, -12 + i * 9, g);
-    for (let i = 0; i < 3; i++) box(130, 7, 2.5, wd, 0, 60 + i * 10, -19, g);
-    for (const sx of [-58, 58]) { box(4, 44, 4, ir, sx, 22, 14, g); box(4, 86, 4, ir, sx, 43, -18, g); box(4, 4, 36, ir, sx, 54, -2, g); }
-    const can = new T.MeshStandardMaterial({ color: col3([60, 130, 110]), metalness: 0.5, roughness: 0.35 });
-    cyl(10, 11, 22, can, 34, 57, 0, g, 18); cyl(1.4, 1.4, 30, can, 50, 62, 0, g, 8, 0, -0.9);
+  function bollard(parent, x, z) {
+    const bm = gtx('m_boll', () => new T.MeshStandardMaterial({ color: col3([34, 35, 37]), metalness: 0.5, roughness: 0.45 })), lm = gtx('m_bollL', () => new T.MeshStandardMaterial({ color: col3([255, 226, 180]), emissive: col3([255, 196, 130]), emissiveIntensity: 1.6 }));
+    box(10, 55, 10, bm, x, 27.5, z, parent); box(10.4, 6, 10.4, lm, x, 48, z, parent).castShadow = false; box(12, 2, 12, bm, x, 55, z, parent);
   }
-  function stringLights(parent, x0, x1, z, y) { // festoon bulbs strung along the back fence
-    const wire = new T.MeshStandardMaterial({ color: col3([30, 30, 30]), roughness: 0.6 }), bm = new T.MeshStandardMaterial({ color: col3([255, 220, 160]), emissive: col3([255, 190, 110]), emissiveIntensity: 1.4, roughness: 0.3 });
-    const seg = 4, L = (x1 - x0) / seg, bg = new T.SphereGeometry(2.6, 10, 8);
-    for (let s = 0; s < seg; s++) {
-      let prev = null;
-      for (let i = 0; i <= 12; i++) { const t = i / 12, xx = x0 + (s + t) * L, yy = y - Math.sin(t * Math.PI) * 26, p = V(xx, yy, z + 4); if (prev) rod(prev, p, 0.5, wire, parent); prev = p; if (i % 2 === 1) { const b = new T.Mesh(bg, bm); b.position.set(xx, yy - 4, z + 4); parent.add(b); } }
-    }
+  function cubePlanter(parent, x, z, s) { // charcoal fibreclay cube with a clipped box ball
+    box(s, s, s, gtx('m_fibre', () => new T.MeshStandardMaterial({ color: col3([52, 54, 56]), roughness: 0.7, map: renderTex() })), x, s / 2, z, parent);
+    gmesh(blob(s * 0.5, s * 0.46, s * 0.5, 0.05, x * 0.1), boxMat(), x, s + s * 0.38, z, parent);
   }
   function gardenStatic(G, w, d) {
-    if (gstat) { gscene.remove(gstat); gstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
-    const grp = gstat = new T.Group(); gscene.add(grp);
-    const grass = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.MeshStandardMaterial({ map: grassTex(), roughness: 0.95 })); grass.rotation.x = -Math.PI / 2; grass.position.y = -1; grass.receiveShadow = true; grp.add(grass);
-    const LY = GARDEN.layoutOf(G);
-    if (LY.id !== 'plot') { const pav = new T.Mesh(new T.BoxGeometry(w + 60, 4, d + 60), new T.MeshStandardMaterial({ map: paverTex(), roughness: 0.85 })); pav.position.y = -2; pav.receiveShadow = true; grp.add(pav); }
-    if (LY.id === 'bed') { // cedar frame filled with dark mix
-      const pm = new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.8, color: col3([200, 150, 110]) }), bh = LY.bedH, t = 5;
-      box(w * 0.98, bh, t, pm, 0, bh / 2, d * 0.48, grp); box(w * 0.98, bh, t, pm, 0, bh / 2, -d * 0.48, grp); box(t, bh, d * 0.98, pm, w * 0.49, bh / 2, 0, grp); box(t, bh, d * 0.98, pm, -w * 0.49, bh / 2, 0, grp);
-      const soil = new T.Mesh(new T.BoxGeometry(w * 0.96, bh - 2, d * 0.94), new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 })); soil.position.y = (bh - 2) / 2; soil.receiveShadow = true; grp.add(soil);
+    if (gstat) { gscene.remove(gstat); gstat.traverse(o => { if (o.isMesh && o.geometry && !(o.userData.shared)) o.geometry.dispose(); }); }
+    const grp = gstat = new T.Group(); gscene.add(grp); gWash = [];
+    const LY = GARDEN.layoutOf(G), zb = -d / 2 - 230;
+    const lawn = new T.Mesh(new T.PlaneGeometry(3000, 3000), gtx('m_lawn', () => new T.MeshStandardMaterial({ map: lawnTex(), roughness: 0.95 }))); lawn.rotation.x = -Math.PI / 2; lawn.position.y = -1; lawn.receiveShadow = true; grp.add(lawn);
+    const slabM = gtx('m_slab', () => new T.MeshStandardMaterial({ map: slabTex(), roughness: 0.55 })), steel = gtx('m_edge', () => new T.MeshStandardMaterial({ color: col3([40, 40, 42]), metalness: 0.6, roughness: 0.5 }));
+    const cort = gtx('m_corten', () => new T.MeshStandardMaterial({ map: cortenTex(), roughness: 0.85, metalness: 0.15 })), soilM = gtx('m_soil', () => new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 }));
+    // terrace: porcelain slabs, extended to the left for the lounge
+    const tx0 = -w / 2 - 240, tx1 = w / 2 + 50, tz0 = -d / 2 - 50, tz1 = d / 2 + 50;
+    if (LY.id !== 'plot') { const geo = uvScale(new T.BoxGeometry(tx1 - tx0, 4, tz1 - tz0), (tx1 - tx0) / 240, (tz1 - tz0) / 240); gmesh(geo, slabM, (tx0 + tx1) / 2, -2, (tz0 + tz1) / 2, grp, false); }
+    else { const geo = uvScale(new T.BoxGeometry(260, 4, tz1 - tz0), 260 / 240, (tz1 - tz0) / 240); gmesh(geo, slabM, -w / 2 - 150, -2, 0, grp, false); }
+    const cBed = (cx, cz, bw, bd, bh) => { // corten raised bed filled with dark mix
+      const t = 2.5; box(bw, bh, t, cort, cx, bh / 2, cz + bd / 2, grp); box(bw, bh, t, cort, cx, bh / 2, cz - bd / 2, grp); box(t, bh, bd, cort, cx + bw / 2, bh / 2, cz, grp); box(t, bh, bd, cort, cx - bw / 2, bh / 2, cz, grp);
+      const so = new T.Mesh(uvScale(new T.BoxGeometry(bw - 2 * t, bh - 2, bd - 2 * t), 2, 1), soilM); so.position.set(cx, (bh - 2) / 2, cz); so.receiveShadow = true; grp.add(so);
+    };
+    if (LY.id === 'bed') cBed(0, 0, w * 0.98, d * 0.96, LY.bedH);
+    if (LY.id === 'estate') { // front bed, a gravel court with a square water basin, two long beds behind
+      for (const [zc, dd] of [[d * 0.36, d * 0.2], [-d * 0.12, d * 0.17], [-d * 0.36, d * 0.17]]) cBed(0, zc, w * 0.98, dd, LY.bedH);
+      const gr = new T.Mesh(new T.BoxGeometry(w * 0.98, 1.2, d * 0.16), gtx('m_gravel', () => new T.MeshStandardMaterial({ map: gravelTex(), roughness: 1 }))); gr.position.set(0, 0, d * 0.12); gr.receiveShadow = true; grp.add(gr);
+      pool(grp, -w * 0.32, d * 0.12, 70, 64, true);
     }
-    if (LY.id === 'estate') { // front raised bed, a gravel court with a stone fountain, two long flower beds behind
-      const pm = new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.8, color: col3([200, 150, 110]) }), bh = LY.bedH, t = 5, sm = new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 });
-      for (const [zc, dd] of [[d * 0.36, d * 0.2], [-d * 0.12, d * 0.17], [-d * 0.36, d * 0.17]]) {
-        box(w * 0.98, bh, t, pm, 0, bh / 2, zc + dd / 2, grp); box(w * 0.98, bh, t, pm, 0, bh / 2, zc - dd / 2, grp); box(t, bh, dd, pm, w * 0.49, bh / 2, zc, grp); box(t, bh, dd, pm, -w * 0.49, bh / 2, zc, grp);
-        const so = new T.Mesh(new T.BoxGeometry(w * 0.96, bh - 2, dd * 0.92), sm); so.position.set(0, (bh - 2) / 2, zc); so.receiveShadow = true; grp.add(so);
+    if (LY.id === 'plot') { // two dug rows edged in steel, with a fine gravel path between
+      for (const zr of [d * 0.23, -d * 0.23]) {
+        const g = new T.BoxGeometry(w * 0.98, LY.bedH, d * 0.4, 24, 1, 6), pos = g.attributes.position; for (let k = 0; k < pos.count; k++) if (pos.getY(k) > 0) pos.setY(k, pos.getY(k) - Math.pow(Math.abs(pos.getZ(k)) / (d * 0.2), 2) * LY.bedH * 0.6 + Math.sin(pos.getX(k) * 0.08) * 0.6); g.computeVertexNormals(); const m = new T.Mesh(g, soilM); m.position.set(0, LY.bedH / 2 - 1, zr); m.receiveShadow = true; grp.add(m);
+        for (const ez of [zr + d * 0.2, zr - d * 0.2]) box(w * 0.99, 8, 0.8, steel, 0, 2, ez, grp);
+        for (const ex of [w * 0.495, -w * 0.495]) box(0.8, 8, d * 0.4, steel, ex, 2, zr, grp);
       }
-      const gr = new T.Mesh(new T.BoxGeometry(w * 0.98, 1.2, d * 0.16), new T.MeshStandardMaterial({ color: col3([196, 186, 166]), roughness: 1 })); gr.position.set(0, 0, d * 0.12); gr.receiveShadow = true; grp.add(gr);
-      fountain(grp, -w * 0.32, d * 0.12, 0.7);
+      const path = new T.Mesh(new T.BoxGeometry(w * 0.98, 1.5, d * 0.06), gtx('m_gravel', () => new T.MeshStandardMaterial({ map: gravelTex(), roughness: 1 }))); path.receiveShadow = true; grp.add(path);
     }
-    if (LY.id === 'plot') { // two dug rows with a path between, edged into the lawn
-      const sm = new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 });
-      for (const zr of [d * 0.23, -d * 0.23]) { const g = new T.BoxGeometry(w * 0.98, LY.bedH, d * 0.4, 24, 1, 6), pos = g.attributes.position; for (let k = 0; k < pos.count; k++) if (pos.getY(k) > 0) pos.setY(k, pos.getY(k) - Math.pow(Math.abs(pos.getZ(k)) / (d * 0.2), 2) * LY.bedH * 0.6 + Math.sin(pos.getX(k) * 0.08) * 0.6); g.computeVertexNormals(); const m = new T.Mesh(g, sm); m.position.set(0, LY.bedH / 2 - 1, zr); m.receiveShadow = true; grp.add(m); }
-      const path = new T.Mesh(new T.BoxGeometry(w * 0.98, 1.5, d * 0.12), new T.MeshStandardMaterial({ color: col3([150, 135, 105]), roughness: 1 })); path.position.y = 0; path.receiveShadow = true; grp.add(path);
+    // feature wall: charcoal render, stone coping, three hardwood slat screens with wall-washers below
+    const L = 1300, wh = 210, renderM = gtx('m_render', () => new T.MeshStandardMaterial({ map: renderTex(), roughness: 0.92 }));
+    gmesh(uvScale(new T.BoxGeometry(L, wh, 22), L / 200, wh / 200), renderM, 0, wh / 2, zb - 11, grp);
+    gmesh(uvScale(new T.BoxGeometry(L + 6, 5, 30), L / 240, 0.2), gtx('m_cope', () => new T.MeshStandardMaterial({ color: col3([196, 192, 184]), roughness: 0.6, map: slabTex() })), 0, wh + 2.5, zb - 11, grp);
+    const slatM = gtx('m_slat', () => new T.MeshStandardMaterial({ map: plankTex(), color: col3([168, 118, 80]), roughness: 0.55 }));
+    for (const px of [-w / 2 - 130, 0, w / 2 + 170]) {
+      const pw = 230; for (let i = 0; i < 15; i++) { const s = new T.Mesh(uvScale(new T.BoxGeometry(pw, 6.5, 3), 0.15, 2), slatM); s.rotation.z = Math.PI / 2; s.rotation.z = 0; s.position.set(px, 34 + i * 10, zb + 2); s.castShadow = s.receiveShadow = true; grp.add(s); }
+      gWash.push([px - 60, zb], [px + 60, zb]);
     }
-    // timber fence along the back and one side, with posts
-    const fm = new T.MeshStandardMaterial({ map: plankTex(), roughness: 0.8 }), fh = 180;
-    const fence = (len, x, z, ry) => { const f = new T.Mesh(new T.BoxGeometry(len, fh, 3), fm); f.position.set(x, fh / 2, z); f.rotation.y = ry; f.castShadow = f.receiveShadow = true; grp.add(f); };
-    fence(1100, 0, -d / 2 - 260, 0); fence(900, -w / 2 - 300, -10, Math.PI / 2);
-    const postM = new T.MeshStandardMaterial({ color: col3([92, 66, 44]), roughness: 0.8 });
-    for (let x = -550; x <= 550; x += 150) box(9, fh + 10, 9, postM, x, (fh + 10) / 2, -d / 2 - 256, grp);
-    // planting border, shrubs and a tree behind the fence
-    for (let i = 0; i < 11; i++) bush(grp, -500 + i * 100 + GR(440, i) * 30, -d / 2 - 225, 26 + GR(441, i) * 18, mix([46, 92, 40], [80, 120, 50], GR(442, i)));
-    flowerBorder(grp, -w / 2 - 40, w / 2 + 300, -d / 2 - 170, 70);
-    if (LY.id !== 'estate') fountain(grp, w / 2 + 150, -d / 2 - 60, 1);
-    stones(grp, w / 2 + 40, d / 2 + 60, w / 2 + 150, -d / 2 + 10);
-    benchMesh(grp, -w / 2 - 150, -d / 2 - 140);
-    stringLights(grp, -w / 2 - 290, w / 2 + 300, -d / 2 - 255, fh + 20);
-    for (let i = 0; i < 5; i++) bush(grp, -w / 2 - 220, -200 + i * 110, 30 + GR(443, i) * 16, mix([40, 84, 36], [70, 112, 46], GR(444, i)));
-    const trunk = cyl(9, 14, 300, new T.MeshStandardMaterial({ color: col3([88, 70, 52]), roughness: 0.9 }), 330, 150, -d / 2 - 360, grp, 10);
-    for (let i = 0; i < 9; i++) { const s = new T.Mesh(new T.IcosahedronGeometry(70 + GR(450, i) * 40, 1), new T.MeshStandardMaterial({ color: col3(mix([44, 90, 38], [70, 120, 50], GR(451, i))), roughness: 0.9 })); s.position.set(330 + (GR(452, i) - 0.5) * 160, 330 + GR(453, i) * 90, -d / 2 - 360 + (GR(454, i) - 0.5) * 120); s.castShadow = true; grp.add(s); }
-    // a garden tap and coiled hose by the fence
-    cyl(2, 2, 60, new T.MeshStandardMaterial({ color: col3([150, 150, 150]), metalness: 0.8, roughness: 0.3 }), -w / 2 - 20, 30, -d / 2 - 150, grp, 8);
-    const hose = new T.Mesh(new T.TorusGeometry(18, 2.2, 8, 32), new T.MeshStandardMaterial({ color: col3([40, 120, 60]), roughness: 0.5 })); hose.rotation.x = Math.PI / 2; hose.position.set(-w / 2 - 20, 3, -d / 2 - 120); hose.castShadow = true; grp.add(hose);
+    // layered border in front of the wall: bark mulch, steel edge, box ribbon, lavender, tall grasses and two olives
+    const bz0 = zb + 2, bz1 = zb + 120, bx0 = -L / 2 + 20, bx1 = L / 2 - 20;
+    { const m = new T.Mesh(new T.BoxGeometry(bx1 - bx0, 4, bz1 - bz0), gtx('m_mulch', () => new T.MeshStandardMaterial({ map: barkMulchTex(), roughness: 1 }))); m.position.set((bx0 + bx1) / 2, 0.5, (bz0 + bz1) / 2); m.receiveShadow = true; grp.add(m); box(bx1 - bx0, 6, 0.8, steel, (bx0 + bx1) / 2, 2, bz1, grp); }
+    gmesh(roundBox(bx1 - bx0 - 20, 36, 30, 9, 2.2, 1), boxMat(), (bx0 + bx1) / 2, 18, bz1 - 22, grp);
+    const olives = [[-w / 2 - 150, zb + 62], [w / 2 + 230, zb + 62]], nearTree = x => olives.some(o => Math.abs(o[0] - x) < 70);
+    const lav = [], grs = [];
+    for (let x = bx0 + 30; x < bx1 - 20; x += 46) if (!nearTree(x)) lav.push([x + (hash(x | 0, 1) - 0.5) * 10, bz1 - 58 + (hash(x | 0, 2) - 0.5) * 8, 0.9 + hash(x | 0, 3) * 0.3]);
+    for (let x = bx0 + 40; x < bx1 - 30; x += 62) if (!nearTree(x)) grs.push([x + (hash(x | 0, 4) - 0.5) * 16, zb + 26, 0.9 + hash(x | 0, 5) * 0.35]);
+    clumps(grp, 'lav', lav); clumps(grp, 'grass', grs);
+    olives.forEach(([x, z], i) => oliveTree(grp, x, z, 1 + i * 0.12, 0.7 + i * 1.9));
+    // Italian cypress columns behind the wall and a tall clipped yew hedge down the left side
+    for (let i = 0, x = -L / 2 + 40; x < L / 2; x += 120 + hash(i, 9) * 30, i++) { const H = 430 + hash(i, 8) * 110; gmesh(blob(36 + hash(i, 7) * 8, H / 2, 36 + hash(i, 7) * 8, 0.06, i * 1.3, 0.75), cypMat(), x, H / 2 - 10, zb - 70 - hash(i, 6) * 30, grp); }
+    gmesh(roundBox(70, 190, 900, 14, 3, 2), yewMat(), -w / 2 - 300, 95, zb + 450, grp);
+    gmesh(roundBox(70, 190, 560, 14, 3, 3), yewMat(), L / 2 + 10, 95, zb + 280, grp);
+    // lounge, reflecting pool, planters and low lights
+    lounge(grp, -w / 2 - 205, -10, Math.PI / 2);
+    if (LY.id !== 'estate') pool(grp, (tx0 + w / 2 + 160) / 2, -d / 2 - 82, w / 2 + 160 - tx0, 36, false, 7); // a flush black rill along the border
+    cubePlanter(grp, tx0 + 32, tz0 + 32, 46);
+    for (const [bx, bzz] of [[tx0 - 18, tz1 + 18], [tx1 + 18, tz0 + 14]]) bollard(grp, bx, bzz);
     return grp;
   }
   function structMesh(W, w, d, parent) {
@@ -3125,7 +3265,7 @@
     const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(',')].join('|');
     if (dKey !== gKeyD) {
       gKeyD = dKey; gNeed = true;
-      if (gdyn) { gscene.remove(gdyn); gdyn.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
+      if (gdyn) { gscene.remove(gdyn); gdyn.traverse(o => { if (o.isMesh && o.geometry && !o.userData.shared) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
       gdyn = new T.Group(); gscene.add(gdyn);
       const el = wx.el, up = el > 0, sunK = up ? clamp(Math.sin(el) * 1.6, 0.15, 1) * (1 - 0.6 * wx.cloud) : 0;
       const warm = mix([255, 170, 110], [255, 246, 232], clamp(Math.sin(el) * 2.5, 0, 1));
@@ -3137,7 +3277,11 @@
       }
       const hemi = new T.HemisphereLight(col3(up ? mix([150, 190, 235], [190, 195, 200], wx.cloud) : [40, 60, 110]), col3(up ? [70, 90, 50] : [10, 12, 16]), up ? 0.55 + sunK * 0.35 : 0.12);
       gdyn.add(hemi);
-      if (!up) { const moon = new T.DirectionalLight(col3([140, 170, 255]), 0.18); moon.position.set(300, 700, 400); gdyn.add(moon); const porch = new T.PointLight(col3([255, 200, 140]), 0.6, 700, 1.6); porch.position.set(-w / 2 - 60, 200, -d / 2 - 120); gdyn.add(porch); }
+      if (!up) { const moon = new T.DirectionalLight(col3([140, 170, 255]), 0.18); moon.position.set(300, 700, 400); gdyn.add(moon); const zb = -d / 2 - 230; // warm wall-washers graze the feature wall; low terrace glow
+        for (const x of [-w / 2 - 130, w / 2 + 170]) { const pl = new T.PointLight(col3([255, 196, 130]), 1.3, 560, 1.6); pl.position.set(x, 30, zb + 40); gdyn.add(pl); }
+        const tg = new T.PointLight(col3([255, 205, 150]), 0.35, 600, 1.6); tg.position.set(-w / 2 - 150, 90, 60); gdyn.add(tg);
+        const wm = gtx('m_wash', () => new T.MeshBasicMaterial({ map: canvasTex(128, (g, N) => { const gr = g.createRadialGradient(N / 2, N, 0, N / 2, N, N); gr.addColorStop(0, 'rgba(255,200,140,.85)'); gr.addColorStop(0.45, 'rgba(255,180,110,.25)'); gr.addColorStop(1, 'rgba(255,160,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, N, N); }), transparent: true, blending: T.AdditiveBlending, depthWrite: false })), wg = gtx('g_wash', () => new T.PlaneGeometry(90, 200));
+        for (const [x, z] of gWash) { const m = new T.Mesh(wg, wm); m.position.set(x, 100, z + 0.6); m.userData.shared = true; gdyn.add(m); } }
       gscene.environment = up ? rscene.environment : null; gExp = up ? 0.95 : 0.55;
       for (const p of G.plants) { if (p.ground) continue; const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); gdyn.add(pot); }
       // mulch disc on top of each mulched pot
