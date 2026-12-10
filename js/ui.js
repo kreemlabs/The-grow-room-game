@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.66';
+  const APP_VERSION = 'v0.68';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -65,7 +65,7 @@
   }
   let lSort = 'price', lBrandSel = 'All';
   let shopCat = 'lights', shopTier = 'All', nutQ = '', nutType = 'base', nutBrand = 'All', presetBrand = 'Verdant Labs';
-  let pickCat = PLANT_CATEGORIES[0], pickQ = '', dbCat = PLANT_CATEGORIES[0], dbQ = '';
+  let pickCat = 'Quick starts', pickQ = '', dbCat = PLANT_CATEGORIES[0], dbQ = '';
   let knownAlerts = new Set();
 
   /* ---------- icons (24px stroke glyphs) ---------- */
@@ -363,7 +363,7 @@
     ];
     const TR = trendOf(G), TP = p ? trendOf(G, p) : {}, ser = { temp: TR.t, rh: TR.rh, co2: TR.co2, vpd: TP.vpd, ppfd: TP.ppfd };
     $('#hud').innerHTML = cells.map(c => `<button class="lcd ${c[2]}" data-info="stat:${c[3]}"><b>${c[0]}</b><span>${c[1]}</span>${ser[c[3]] ? tline(ser[c[3]]) : ''}</button>`).join('');
-    $('#clock').innerHTML = `Day ${day(G.hour)} · ${hhmm(G.hour)}<small>${speed === 0 ? 'paused · ' : ''}${G.outdoor ? `garden · ${R.on ? 'sun up' : 'night'} · ${fmt((focusCell() || {}).hours || 12, 1)} h day` : `site ${focus + 1}: ${focusCell() ? `${SIM.cellOn(G, focus) ? 'light on' : 'light off'} · ${focusCell().hours}/${24 - focusCell().hours}` : 'no light'}`}</small>`;
+    $('#clock').innerHTML = `${innerWidth <= 400 ? `D${day(G.hour)} ${hhmm(G.hour)}` : `Day ${day(G.hour)} · ${hhmm(G.hour)}`}<small>${speed === 0 ? 'paused · ' : ''}${G.outdoor ? `garden · ${R.on ? 'sun up' : 'night'} · ${fmt((focusCell() || {}).hours || 12, 1)} h day` : `site ${focus + 1}: ${focusCell() ? `${SIM.cellOn(G, focus) ? 'light on' : 'light off'} · ${focusCell().hours}/${24 - focusCell().hours}` : 'no light'}`}</small>`;
     $('#money').textContent = money(G.money);
     { const L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((G.xp || 0) - lo) / (hi - lo) * 100); const lh = `<span class="lv">${L}</span><span class="xp"><i style="width:${pct.toFixed(0)}%"></i></span>`; const le = $('#lvl'); if (le.dataset.h !== lh) { le.dataset.h = lh; le.innerHTML = lh; le.title = `Grower level ${L} · ${G.xp || 0} / ${hi} XP`; } }
     dailyChip();
@@ -485,9 +485,13 @@
   function filterPlants(cat, q) {
     q = q.trim().toLowerCase();
     const ci = s => { const i = PLANT_CATEGORIES.indexOf(s.category); return i < 0 ? 99 : i; };
+    if (!q && cat === QUICK) return quickStarts();
     return PLANTS.filter(s => q ? (s.name + ' ' + s.latin + ' ' + (s.category || '') + ' ' + traitLine(s)).toLowerCase().includes(q) : cat === 'all' || s.category === cat).sort((a, b) => ci(a) - ci(b));
   }
-  function catBar(cur, attr) { return `<div class="chipbar">${PLANT_CATEGORIES.filter(c => PLANTS.some(p => p.category === c)).map(c => `<button data-${attr}="${esc(c)}" class="${cur === c ? 'on' : ''}">${esc(c)} <small>${PLANTS.filter(p => p.category === c).length}</small></button>`).join('')}</div>`; }
+  // new players opened the list on 90 peppers that take four months: lead with crops that come in within about six weeks
+  const QUICK = 'Quick starts';
+  function quickStarts() { const T = window.TIMING || {}; let mg = 0; return PLANTS.filter(s => T[s.id] && T[s.id] <= 50 && !s.start && !(window.ORDERS && ORDERS.backOnly(s)) && s.category !== 'Cannabis').sort((a, b) => T[a.id] - T[b.id]).filter(s => s.lifecycle !== 'micro' || ++mg <= 3); } // a taste of microgreens, then herbs, greens and roots
+  function catBar(cur, attr) { const qn = quickStarts().length; return `<div class="chipbar">${qn ? `<button data-${attr}="${QUICK}" class="${cur === QUICK ? 'on' : ''}">${QUICK} <small>${qn}</small></button>` : ''}${PLANT_CATEGORIES.filter(c => PLANTS.some(p => p.category === c)).map(c => `<button data-${attr}="${esc(c)}" class="${cur === c ? 'on' : ''}">${esc(c)} <small>${PLANTS.filter(p => p.category === c).length}</small></button>`).join('')}</div>`; }
   function vaultRows(ok, attr) {
     const B = BREED.bank(MAIN); if (!B.length) return '';
     return `<h4 class="lh">Your seed vault</h4><div class="list tight">${B.slice(0, 8).map(e => row({ icon: 'sprout', title: esc(e.name), sub: e.caps && window.CAPS ? CAPS.vaultSub(e) : `F${e.gen} · ${e.fem ? "♀ feminized" : "regular, male or female"}`, right: pill(`${e.n} seed${e.n > 1 ? 's' : ''}`, 'good'), data: ok ? { [attr]: e.id } : {} })).join('')}</div>`;
@@ -504,7 +508,7 @@
       ${!G.outdoor && !pickQ && MAIN.nursery && MAIN.nursery.plants.some(q => q.health > 0 && !q.cut) ? `<h4 class="lh">From your nursery</h4><div class="list tight">${MAIN.nursery.plants.filter(q => q.health > 0 && !q.cut).map(q => row({ icon: 'tray', title: esc(shortName(SIM.species(q.sp))), sub: `${fmt(q.height, 1)} cm · ${q.nodes} node${q.nodes > 1 ? 's' : ''} · ${esc(NURSERY.status(NW(), q).txt)}`, right: pill('Move here', 'good'), data: { ntpslot: q.id } })).join('')}</div>` : ''}
       ${pickQ ? '' : vaultRows(true, 'vault')}
       ${pickQ ? '' : catBar(pickCat, 'pcat')}
-      <div class="list plist">${list.map(s => { const [dl, dt] = G.outdoor ? (sz => [sz.tag, sz.lvl])(GARDEN.season(G, s)) : difficulty(s); return `<button class="lrow ${pickSp === s.id ? 'on' : ''}" data-pick="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin)} · ${esc(timeToHarvest(s))}</small></span><span class="lrt">${pill(dl, dt)}<em>$${s.seedCost}</em></span></button>`; }).join('') || '<p class="sub">No match.</p>'}</div>
+      <div class="list plist">${list.map(s => { const [dl, dt] = G.outdoor ? (sz => [sz.tag, sz.lvl])(GARDEN.season(G, s)) : difficulty(s); return `<button class="lrow ${pickSp === s.id ? 'on' : ''}" data-pick="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc([traitLine(s) || s.latin, timeToHarvest(s)].filter(Boolean).join(' · '))}</small></span><span class="lrt">${pill(dl, dt)}<em>$${s.seedCost}</em></span></button>`; }).join('') || '<p class="sub">No match.</p>'}</div>
       ${S ? `<div class="pickbar">
         <div class="pickhead"><div><b>${esc(S.name)}</b><div class="sub"><i>${esc(S.latin)}</i></div></div><div class="row"><button class="btn ghost sm" data-info="plant:${S.id}">${ic('info')} About</button><button class="btn ghost sm" data-act="unpick" aria-label="Close">×</button></div></div>
         ${G.outdoor ? (sz => `<div class="step ${sz.lvl === 'good' ? 'good' : sz.lvl === 'warn' ? 'warn' : 'bad'}"><b>${esc(sz.tag)} in ${esc(GARDEN.MONTHS[Math.floor(GARDEN.doy(G) / 30.42) % 12])}</b><p>${esc(sz.txt)}</p></div>`)(GARDEN.season(G, S)) : ''}
@@ -1319,7 +1323,7 @@
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
     const slider = (id, title, sub, v) => `<div class="lrow"><span class="ltx"><b>${title}</b><small>${sub}</small></span><input type="range" id="${id}" min="0" max="100" step="5" value="${v}" style="width:42%"></div>`;
     return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
-      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: verMsg || 'Tap to check for updates', data: { act: 'ver' } })}</div>
+      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: verMsg || 'Tap to check for updates', data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Graphics</h4></div>
@@ -1853,7 +1857,19 @@
     { say: 'Ready. Harvest tab, cut it.', show: () => { tab = 'plant'; ptab = 'harvest'; drawer = true; view(); }, hl: '[data-act=harvest]', done: () => G.harvests.length > 0, pause: true },
     { say: 'Clean work. You read the room and cut on time. You\'re ready.', next: 'Start my own grow', end: true },
   ];
-  function storyStep() { const s = story(); return s ? STEPS[s.step] : null; }
+  // a tall plant can grow into the lamp during a long wait: Mara steps in instead of leaving the player stuck on an alarm
+  const LIGHT_ASIDE = { aside: 1, say: 'It grew toward the lamp and the tops are bleaching. Light tab, recommended setting again.', show: () => { tab = 'plant'; ptab = 'light'; drawer = true; plantingSlot = null; view(); }, hl: '[data-act=lightrec]' };
+  function storyStep() { const s = story(); if (!s) return null; const st = STEPS[s.step]; if (st && !st.next && !st.pause && s.step > 2 && tp() && tp().health > 0 && tp().stress && tp().stress.light) return LIGHT_ASIDE; return st; }
+  // the highlighted control that is actually on screen (the quick bar can hold a copy scrolled out of view)
+  function coachTarget(st) {
+    const els = [...document.querySelectorAll(st.hl)].map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width && r.height);
+    const inView = els.find(([, r]) => r.left >= -2 && r.right <= innerWidth + 2); return (inView || els[0] || [])[1] || null;
+  }
+  function coachShow(st) {
+    st.show();
+    setTimeout(() => { const e = [...document.querySelectorAll(st.hl)].find(x => { const r = x.getBoundingClientRect(); return r.width && r.height && r.left >= -2 && r.right <= innerWidth + 2; }) || document.querySelector(st.hl);
+      if (e) { try { e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (er) { e.scrollIntoView(); } } setTimeout(() => renderCoach(true), 420); }, 60);
+  }
   function storyAdvance() { const s = story(); if (!s) return; s.step++; const st = STEPS[s.step]; if (st && st.pause && speed > 0) { speed = 0; markSpeed(); } if (st && st.end) { closeSheet(); setDrawer(false); } renderCoach(true); }
   function storyEnd() {
     const xp = G.xp || 0, goals = G.goals || {}, mode = (G.story && G.story.mode) || G.opt.mode;
@@ -2329,19 +2345,20 @@
     const el = $('#coach'), st = storyStep();
     document.querySelectorAll('.coach-hl').forEach(e => e.classList.remove('coach-hl'));
     if (!st) { if (!el.hidden) el.hidden = true; return; }
-    const s = story(), html = `<div class="cav">${window.CINE ? CINE.portrait('mara') : 'M'}</div><div class="ctx"><div class="chd"><b>Mara</b><small>Head grower · step ${s.step + 1} of ${STEPS.length}</small></div><p>${esc(st.say)}</p><div class="cact">${st.next ? `<button class="btn pri sm" data-coach="next">${esc(st.next)}</button>` : st.show ? `<button class="btn sm" data-coach="show">Show me</button>` : ''}${st.end ? '' : '<button class="clink" data-coach="skip">Skip tutorial</button>'}</div></div>`;
-    if (force || html !== coachHtml) { coachHtml = html; el.innerHTML = html; }
-    el.hidden = false;
+    const s = story(), key = (st.aside ? 'a:' : s.step + ':') + st.say, html = `<div class="cav">${window.CINE ? CINE.portrait('mara') : 'M'}</div><div class="ctx"><div class="chd"><b>Mara</b><small>Head grower · step ${s.step + 1} of ${STEPS.length}</small></div><p>${esc(st.say)}</p><div class="cact">${st.next ? `<button class="btn pri sm" data-coach="next">${esc(st.next)}</button>` : st.show ? `<button class="btn sm" data-coach="show">Show me</button>` : ''}${st.end ? '' : '<button class="clink" data-coach="skip">Skip tutorial</button>'}</div></div>`;
+    // the portrait gets fresh SVG ids on every call, so compare a key instead: re-rendering each tick swallowed taps and reset "Tap again to skip"
+    if (force || key !== coachHtml) { coachHtml = key; el.innerHTML = html; }
+    { const ie = $("#inspect"); el.hidden = !!(ie && !ie.hidden); } // out of the way while the close-up is open
     if (st.hl) document.querySelectorAll(st.hl).forEach(e => e.classList.add('coach-hl'));
     // phone: the coach sits at the bottom, but moves to the top when it would cover the thing it points at
     let top = false;
-    if (innerWidth <= 860 && drawer && st.hl) { const h = [...document.querySelectorAll(st.hl)].map(e => e.getBoundingClientRect()).find(r => r.width && r.height);
+    if (innerWidth <= 860 && drawer && st.hl) { const h = coachTarget(st);
       if (h) { const dock = $('#tabs').getBoundingClientRect().top, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
     el.classList.toggle('coach-top', top);
   }
   function storyTick() {
     const st = storyStep(); if (!st) { if (!$('#coach').hidden) renderCoach(); return; }
-    let ok = false; try { ok = !st.next && st.done && st.done(); } catch (e) { }
+    let ok = false; try { ok = !st.aside && !st.next && st.done && st.done(); } catch (e) { }
     if (ok) storyAdvance(); else renderCoach();
   }
 
@@ -2361,7 +2378,7 @@
   $('#areaal').addEventListener('click', onClick);
   $('#coach').addEventListener('click', e => { const b = e.target.closest('[data-coach]'); if (!b) return; const st = storyStep(), k = b.dataset.coach;
     if (k === 'next') { if (st && st.end) storyEnd(); else storyAdvance(); }
-    if (k === 'show' && st && st.show) st.show();
+    if (k === 'show' && st && st.show) coachShow(st);
     if (k === 'skip') { if (b.dataset.confirm) storyEnd(); else { b.dataset.confirm = 1; b.textContent = 'Tap again to skip'; } } });
   $('#lvl').addEventListener('click', onClick); $('#daychip').addEventListener('click', onClick);
   /* ---------- photo mode: hide the interface, pick a look, save or share a picture of the grow ---------- */
@@ -2370,16 +2387,16 @@
   function photoOpen() {
     if (photo || (window.CINE && CINE.busy())) return; closeSheet(); setDrawer(false);
     photo = { sp: speed, f: '', stamp: true }; speed = 0; markSpeed();
-    let el = $('#photo'); if (!el) { el = document.createElement('div'); el.id = 'photo'; document.body.appendChild(el); el.addEventListener('click', photoClick); }
+    let el = $('#photomode'); if (!el) { el = document.createElement('div'); el.id = 'photomode'; document.body.appendChild(el); el.addEventListener('click', photoClick); }
     photoDraw(); el.hidden = false; document.body.classList.add('photo-on'); snd('open');
   }
   function photoDraw() {
-    const el = $('#photo'); if (!el || !photo) return;
-    el.innerHTML = `<div class="pflash"></div><div class="phint">Swipe to change plant · drag to pan</div><button class="pclose" data-ph="close">Done ✕</button>
-      <div class="pbar"><button data-ph="view">${place === 'grow' && cam === 'pot' ? 'Close-up' : 'Wide'}</button><button data-ph="filter" class="${photo.f ? 'on' : ''}">${PFN[photo.f]}</button><button class="pshut" data-ph="shoot" aria-label="Take photo"></button><button data-ph="stamp" class="${photo.stamp ? 'on' : ''}">Label</button></div>`;
+    const el = $('#photomode'); if (!el || !photo) return;
+    el.innerHTML = `<div class="pflash"></div><div class="phint">Swipe to change plant · drag to pan</div><button class="pclose" data-pm="close">Done ✕</button>
+      <div class="pbar"><button data-pm="view">${place === 'grow' && cam === 'pot' ? 'Close-up' : 'Wide'}</button><button data-pm="filter" class="${photo.f ? 'on' : ''}">${PFN[photo.f]}</button><button class="pshut" data-pm="shoot" aria-label="Take photo"></button><button data-pm="stamp" class="${photo.stamp ? 'on' : ''}">Label</button></div>`;
     $('#scene').className = photo.f ? 'f-' + photo.f : '';
   }
-  function photoClose() { if (!photo) return; speed = photo.sp; markSpeed(); photo = null; const el = $('#photo'); if (el) el.hidden = true; document.body.classList.remove('photo-on'); $('#scene').className = ''; }
+  function photoClose() { if (!photo) return; speed = photo.sp; markSpeed(); photo = null; const el = $('#photomode'); if (el) el.hidden = true; document.body.classList.remove('photo-on'); $('#scene').className = ''; }
   function photoShoot() {
     const src = $('#scene'); if (!src) return; const W = src.width, H = src.height;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
@@ -2393,10 +2410,10 @@
       g.fillStyle = '#ffffff'; g.font = `700 ${Math.round(30 * k)}px "Chakra Petch", sans-serif`; g.fillText(t2, 44 * k, H - 52 * k);
       g.fillStyle = 'rgba(220,240,250,.85)'; g.font = `${Math.round(17 * k)}px "Share Tech Mono", monospace`; g.fillText(t3, 44 * k, H - 26 * k);
     }
-    const fl = $('#photo .pflash'); if (fl) { fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); } snd('top');
+    const fl = $('#photomode .pflash'); if (fl) { fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); } snd('top');
     const url = cv.toDataURL('image/jpeg', 0.92), name = `growroom-day${day(MAIN.hour)}.jpg`;
-    const el = $('#photo'), pv = document.createElement('div'); pv.className = 'pprev';
-    pv.innerHTML = `<img src="${url}" alt="Your photo"><div>${navigator.canShare ? '<button data-ph="share">Share</button>' : ''}<a href="${url}" download="${name}">Save</a><button data-ph="again">Back</button></div>`;
+    const el = $('#photomode'), pv = document.createElement('div'); pv.className = 'pprev';
+    pv.innerHTML = `<img src="${url}" alt="Your photo"><div>${navigator.canShare ? '<button data-pm="share">Share</button>' : ''}<a href="${url}" download="${name}">Save</a><button data-pm="again">Back</button></div>`;
     el.querySelectorAll('.pprev').forEach(n => n.remove()); el.appendChild(pv); photo.url = url; photo.name = name;
     MAIN.photos = (MAIN.photos || 0) + 1; save();
   }
@@ -2406,14 +2423,14 @@
       else toast('Sharing isn\'t available here. Use Save instead.'); } catch (e) { }
   }
   function photoClick(e) {
-    const b = e.target.closest('[data-ph]'); if (!b) return; const a = b.dataset.ph;
+    const b = e.target.closest('[data-pm]'); if (!b) return; const a = b.dataset.pm;
     if (a === 'close') photoClose();
     else if (a === 'filter') { photo.f = PF[(PF.indexOf(photo.f) + 1) % PF.length]; photoDraw(); }
     else if (a === 'stamp') { photo.stamp = !photo.stamp; photoDraw(); }
     else if (a === 'view') { if (place === 'grow') { cam = cam === 'pot' ? 'tent' : 'pot'; hud(); } photoDraw(); }
     else if (a === 'shoot') photoShoot();
     else if (a === 'share') photoShare();
-    else if (a === 'again') { const pv = $('#photo .pprev'); if (pv) pv.remove(); }
+    else if (a === 'again') { const pv = $('#photomode .pprev'); if (pv) pv.remove(); }
   }
   $('#photobtn').addEventListener('click', () => photoOpen());
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && photo) photoClose(); });
@@ -2786,6 +2803,7 @@
     const flowering = p.stage === 'flower' || p.stage === 'fruit';
     el.querySelector('.iviews').innerHTML = Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || flowering).map(([k, v]) => `<button class="ichip" data-iview="${k}">${v[4]}</button>`).join('') + `<button class="ichip hc" data-isense="1">${ic('drop')} Smell & feel</button><button class="ichip hc" data-ihealth="1">${ic('heart')} Health check</button><button class="ichip hc" data-itime="1">${ic('clock')} Timeline</button>`;
     el.querySelector('.ihealth').hidden = true;
+    { const t = el.querySelector('.itop'), v = el.querySelector('.iviews'); v.style.top = t.offsetHeight + 'px'; } // a long name wraps on phones: keep the view chips below the header, not over Close
     el.querySelector('.icard').hidden = true; el.querySelector('.ihint').hidden = false;
     if (!PLANT3D.inspectOpen(el.querySelector('.ihost'), p, S, leafCard)) { closeInspect(); toast('Inspect could not start on this device.', 'warn'); }
   }
@@ -2828,7 +2846,7 @@
     if (p.health <= 0) return `<div class="ihd"><b>Health check</b><button class="ibtn sm" data-ihealth="0">Close</button></div><p class="sub">This plant has died: brown, brittle leaves that crumble. Remove it from the Harvest tab to free the site.</p>`;
     return `<div class="ihd"><b>Health check</b><button class="ibtn sm" data-ihealth="0">Close</button></div>${rows.length ? rows.map(([k, seen, cause, ty]) => `<button class="isign" data-ilook="${ty}"><span class="ib ${(Y[k] || 0) > 0.5 ? 'bad' : 'warn'}"></span><span><b>${esc(seen)}</b><small>${guided() ? esc(cause) : 'Tap to look closer'}${(Y[k] || 0) < 0.3 ? ' · faint' : ''}</small></span></button>`).join('') : `<p class="sub">No visible problems. Leaves are even in colour, firm and flat.</p>`}<p class="sub" style="margin-top:8px">${guided() ? 'Signs show on the plant before any warning appears.' : 'Grower mode: you see the signs, not the cause. Your notebook learns what they mean.'}</p>`;
   }
-  function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); $('#inspect').hidden = true; insp = null; }
+  function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); $('#inspect').hidden = true; insp = null; renderCoach(); }
   function inspLive() {
     if (!insp) return;
     const p = G.plants.find(x => x.id === insp.id) || (MAIN.nursery && MAIN.nursery.plants.find(x => x.id === insp.id));
@@ -2869,6 +2887,8 @@
       add(Y.over || 0, 'heavy, dark, drooping leaves.', 'roots sitting wet');
       add(Y.pm || 0, 'white powdery spots that wipe off.', 'powdery mildew');
       add(Y.cold || 0, 'a purple cast in the leaf.', 'too cold');
+      const old = SIM.scarAt(p, f), OLD = { n: 'still a little pale from an earlier nitrogen shortage', mg: 'faded yellow between the veins from an earlier magnesium shortage', ca: 'old rust-brown spots from an earlier calcium shortage', k: 'dry, scorched edges from an earlier potassium shortage', p: 'dull, bronzed blotches from an earlier phosphorus shortage', salt: 'burnt tips from an earlier overfeed', light: 'pale bleached patches from earlier light stress', heat: 'crisped tips from an earlier heat spell' };
+      if (old) seen.push(`Old damage that has not healed: ${OLD[old.k]}.${top || f > 0.8 ? '' : ' New growth above is clean.'}`);
       if (!seen.length) seen.push('Firm, even green. No spots, curling or discoloured edges.');
     }
     card.innerHTML = `<h4>${title}</h4><ul>${seen.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
@@ -3035,19 +3055,23 @@
       const item = byId(list, id);
       if (!item || G.money < item.cost) return;
       if (locked(k, item)) { toast(`Unlocks at grower level ${locked(k, item)}. Complete goals and harvest to level up.`, 'bad'); return; }
-      G.money -= item.cost; G.spent += item.cost;
-      let msg = `Bought ${item.name}`;
+      const labPays = !!story(); // Mara: "The lab pays." Halcyon covers kit bought during the tutorial
+      if (!labPays) { G.money -= item.cost; G.spent += item.cost; }
+      let msg = `${labPays ? 'Halcyon bought' : 'Bought'} ${item.name}`;
       if (k === 'l') { G.spareLights[id] = (G.spareLights[id] || 0) + 1; if (!focusCell()) { hangLight(focus, id); msg += ` and hung it over site ${focus + 1}`; } else msg += '. It is in your spares: hang it from any plant\'s Light tab'; }
       if (k === 'f') { G.ownedFans.push(id); G.fan.id = id; msg += ' and ducted it'; }
       if (k === 'g') G.gear[id] = true;
       if (k === 's') { (G.ownedSupp = G.ownedSupp || []).push(id); G.supp[id] = true; msg += ' and switched it on'; }
       if (k === 't') { G.ownedTents.push(id); if (!G.plants.some(q => q.slot >= item.slots)) { G.tent = id; SIM.syncCells(G); msg += ` and moved in. New sites need their own light (Shop › Lights)`; } else msg += '. Switch to it in Tent › Climate once the extra plants are out'; }
       G.C = SIM.cap(G);
-      G.log.unshift({ h: G.hour, text: `${msg} (${money(item.cost)}).`, level: 'info' });
-      snd(k === 'l' ? 'light' : 'buy'); toast(msg + '.', 'good'); renderSheet(true); view(); return;
+      G.log.unshift({ h: G.hour, text: `${msg} (${labPays ? 'on the lab\'s account' : money(item.cost)}).`, level: 'info' });
+      snd(k === 'l' ? 'light' : 'buy'); toast(msg + '.', 'good');
+      if (labPays && ((storyStep() || {}).hl || '').includes(`"${d.buy}"`)) { sheetBack = null; closeSheet(); setDrawer(false); } // bought what Mara asked for: back to the tent to watch it work
+      renderSheet(true); view(); return;
     }
     switch (d.act) {
       case 'startstory': startStory(); break;
+      case 'photomode': closeSheet(); setTimeout(photoOpen, 250); break;
       case 'mainmenu': save(); showTitle('game'); break;
       case 'meetup': closeSheet(); meetup(true); break;
       case 'campsheet': campSheet(); break;

@@ -31,14 +31,14 @@
   /* ---------- the acts ---------- */
   const S = (bg, chars, extra) => Object.assign({ bg, chars: chars || [] }, extra || {});
   const ACTS = [
-    { kick: 'ACT II', title: 'Going solo', sub: 'One tent. $500. No safety net.', home: 0,
+    { kick: 'ACT II', title: 'Going solo', sub: 'One tent. $2,000 to your name. No safety net.', home: 0,
       intro: () => [
         { scene: S('city', [], { fx: 'rain', seed: 5 }), line: 'Three weeks later.', fx: 'rain', cam: { tent: true, zoom: 1.15, x: 2, y: 1 } },
         { scene: S('screen', null, { head: 'SYSTEM', lines: ['OWNERSHIP TRANSFER COMPLETE', 'New owner: VERDANT CORP', 'All Halcyon staff report to HR'] }), who: 'sys', line: 'OWNERSHIP TRANSFER COMPLETE. NEW OWNER: VERDANT CORP.', fx: 'glitch' },
         { scene: S('office', [['verdant', 200, 'smirk', { s: .95 }]]), who: 'verdant', line: 'Halcyon belongs to Verdant now. Thank you for your service.' },
         { scene: S('city', [['mara', 210, 'sad', { s: .9 }]], { fx: 'rain', seed: 9 }), who: 'mara', line: 'They bought every room, every strain. I\'m out.', cam: { focus: 0, zoom: 1.12, x: -2, y: 0 } },
         { scene: S('door', [['you', 300, 'neutral', { s: .66 }], ['mara', 140, 'smile', { s: .9 }]], { seed: 2 }), who: 'mara', line: 'Don\'t look so worried. I kept one thing for you.' },
-        { scene: S('hangout', [['mara', 300, 'smile', { s: .85 }]]), who: 'mara', line: 'A 4×4 tent, four lights and $500. Grow anything.' },
+        { scene: S('hangout', [['mara', 300, 'smile', { s: .85 }]]), who: 'mara', line: 'A 4×4 tent, four lights and $500 on top of your savings. Grow anything.' },
         { scene: S('hangout', [['you', 110, 'serious', { s: .75 }], ['mara', 300, 'serious', { s: .85 }]]), who: 'mara', line: 'Sell it well. Build something they can\'t buy.' },
       ],
       obj: A => [['Plant your first crop', () => A.M().plants.length > 0 || A.hvs().length > 0], ['Bring in a harvest', () => A.hvs().length >= 1], ['Deliver a buyer order', () => (A.M().ordDone || 0) >= 1]],

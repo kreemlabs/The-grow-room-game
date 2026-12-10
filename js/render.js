@@ -1156,6 +1156,30 @@
   }
 
   // used by plant3d.js so 3D leaves carry exactly the same symptoms as the flat renderer
-  function leafPaint(g, L, Wd, frac, seed, burn) { CURF = frac; LEAFN = seed; symptoms(g, L, Wd); tipBurn(g, L, Wd, burn || 0); }
+  // old damage that stays after the cause is fixed: yellow bands, rust spots, scorched edges, burnt tips, bleached patches
+  function scarPaint(g, L, Wd, sc, seed) {
+    const keep = SYM, kf = CURF, kn = LEAFN, a = sc.l / 3, z = { n: 0, p: 0, k: 0, ca: 0, pm: 0, salt: 0, heat: 0, over: 0, wilt: 0, cold: 0, light: 0 };
+    CURF = 0.1; LEAFN = seed + 5;
+    if (sc.k === 'mg') { SYM = Object.assign({}, z, { ca: a * 0.8 }); symptoms(g, L, Wd); }
+    else if (sc.k === 'ca') { // dry brown necrotic flecks, each with a faint yellow halo: small and dark, not bright blobs
+      g.save(); g.clip();
+      for (let i = 0, m = 5 + sc.l * 5; i < m; i++) { const t = 0.15 + hash(seed + i, 11) * 0.75, x = (hash(seed + i, 13) - 0.5) * Wd * 1.5 * Math.sin(Math.PI * t), y = -L * t, r = Math.max(0.5, Wd * (0.05 + hash(seed + i, 17) * 0.07));
+        g.fillStyle = 'rgba(176,160,64,0.30)'; g.beginPath(); g.arc(x, y, r * 2.1, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(86,52,28,0.92)'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+      g.restore();
+    }
+    else if (sc.k === 'k') { SYM = Object.assign({}, z, { k: a * 0.85 }); symptoms(g, L, Wd); }
+    else if (sc.k === 'p') { SYM = Object.assign({}, z, { p: a }); symptoms(g, L, Wd); }
+    else if (sc.k === 'salt') tipBurn(g, L, Wd, a * 0.8);
+    else if (sc.k === 'heat') tipBurn(g, L, Wd, a * 0.45);
+    else if (sc.k === 'light') {
+      g.save(); g.clip();
+      for (let i = 0; i < 3 + sc.l * 3; i++) { const t = 0.35 + hash(seed + i, 3) * 0.6, x = (hash(seed + i, 5) - 0.5) * Wd * 1.2 * Math.sin(Math.PI * t), y = -L * t, r = Wd * (0.18 + hash(seed + i, 7) * 0.22), gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, `rgba(236,230,178,${0.45 + a * 0.4})`); gr.addColorStop(0.6, `rgba(214,200,130,${0.3 * a})`); gr.addColorStop(1, 'rgba(214,200,130,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+      g.restore();
+    }
+    SYM = keep; CURF = kf; LEAFN = kn;
+  }
+  function leafPaint(g, L, Wd, frac, seed, burn, scar) { CURF = frac; LEAFN = seed; symptoms(g, L, Wd); tipBurn(g, L, Wd, burn || 0); if (scar) scarPaint(g, L, Wd, scar, seed); CURF = frac; LEAFN = seed; }
   window.RENDER = { labAnchors: () => render.labAnchors, render, sprite: plantSprite, computeSym, leafColor, leafPaint, sym: () => SYM, hitSlot, slotX: i => render.slotXY ? render.slotXY(i)[0] : render.toScreen(slotX(render.gm, i), 0)[0], slotY: i => render.slotXY ? render.slotXY(i)[1] : render.toScreen(0, render.gm.floorY)[1], floorY: () => render.toScreen(0, render.gm.floorY)[1], geom: () => render.gm };
 })();

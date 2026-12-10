@@ -156,7 +156,7 @@
     g.restore();
     // symptoms painted by the flat renderer's own routine, so both views agree
     outline(g, k, L, Wd);
-    if (window.RENDER && RENDER.leafPaint) RENDER.leafPaint(g, L, Wd, frac, 7 + Math.round(frac * 13), burn);
+    { const sm = /\|s([a-z]+)(\d)$/.exec(sig); if (window.RENDER && RENDER.leafPaint) RENDER.leafPaint(g, L, Wd, frac, 7 + Math.round(frac * 13), burn, sm ? { k: sm[1], l: +sm[2] } : null); }
     if (k === 'sugar') { // resin: sugar leaves are crusted with trichomes, heaviest near the base where they meet the bud
       outline(g, k, L, Wd); g.save(); g.clip();
       for (let i = 0; i < 11000 * sc; i++) { const t = Math.pow(hash(i, 41), 1.15), x = (hash(i, 43) - 0.5) * Wd * 2, y = -t * L; if (hash(i, 45) > 1.25 - t * 0.6) continue; const r = (0.4 + hash(i, 47) * 0.55) * sc, w = 214 + hash(i, 49) * 41; g.fillStyle = 'rgba(30,44,28,0.3)'; g.beginPath(); g.arc(x + r * 0.3, y + r * 0.4, r * 1.2, 0, TAU); g.fill(); g.fillStyle = `rgba(${w},${w},${w - 6},${0.75 + hash(i, 51) * 0.25})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); } // separate resin heads, thick right out to the tips
@@ -720,9 +720,11 @@
     return { banana: 'banana', pineapple: 'pine', bean: 'pod', berry_round: 'bloom', dragon: 'dragon', durian: 'durian', cacao: 'cacao', fig: 'fig', cherry: 'gloss', round: 'gloss' }[F.shape] || 'lent';
   }
   const roomLo = () => { const g = window.GAME && GAME.get && GAME.get(); return !!(g && g.opt && g.opt.roomLo); };
+  const STAT = { n: 0, a: 0 }; // debug: leaf blades and rough leaf area of the last build
   function build(p, S, opt) {
     opt = opt || {};
     HI = !!opt.hi; const INSP = !!opt.inspect;
+    STAT.n = 0; STAT.a = 0;
     const sym = window.RENDER && RENDER.computeSym ? RENDER.computeSym(p, S) : {};
     if (window.PHENO && !(p.ph && p.ph.form)) PHENO.ensure(p, S);
     const SD = p.ph && p.ph.seed != null ? Math.floor(p.ph.seed * 999983) : p.id * 97;
@@ -805,7 +807,9 @@
       if (!colOver && PD0 && PD0.pf && k !== 'cotyl') c = mix(c, [38, 20, 44], 0.74).map(v => Math.round(v / 6) * 6);
       if (!colOver && M.flower === 'cola') { c = mix(c, [24, 50, 28], 0.58); c = mix(c, [58, 64, 54], 0.12); if (k !== 'cotyl') c = leafTone(c); } // real fan leaves are a deep, matte green
       const fr = !colOver && leafFrost > 0 && (top || frac > 0.55) ? Math.round(Math.min(1.5, leafFrost * 1.5 * clamp((frac - 0.45) * 2.2, 0, 1)) * 4) / 4 : 0; // leaves up among the colas carry real resin
-      return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join(''), burn * (top ? 0.6 : 1), gloss, k === 'cotyl' ? null : LKT);
+      const sc = k === 'cotyl' || !window.SIM || !SIM.scarAt ? null : SIM.scarAt(p, frac); // old damage that has not healed: only leaves that were there at the time
+      if (sc && sc.k === 'n') c = mix(c, [190, 184, 84], 0.16 * sc.l).map(v => Math.round(v / 6) * 6); // nitrogen yellowing greens back only part-way
+      return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join('') + (sc ? '|s' + sc.k + sc.l : ''), burn * (top ? 0.6 : 1), gloss, k === 'cotyl' ? null : LKT);
     };
     let leafN = 0;
     // one blade
@@ -818,6 +822,7 @@
       const fk = !young && MU.has('freak') && R(61, leafN) < 0.7, g = leafGeo(t.aspect * (fk ? 0.7 + R(62, leafN) * 0.8 : 1), clamp((fold || 0.22) + hot * 1.1 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0), -1.2, 1.6), clamp((bend || 0.2) + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + (fk ? 0.6 : 0));
       const rxz = Math.hypot(O.x, O.z) + L * 0.5, ao = clamp(0.42 + 0.45 * rxz / Math.max(6, H * 0.4) + 0.3 * O.y / H, 0.42, 1.04);
       const tn = tints(40, leafN++);
+      STAT.n++; STAT.a += L * L * (t.aspect || 0.5);
       B.add(t.key, t.mat, t.depth, g, basis(O, d, up, L * PH.leaf, M.leaf === 'palmate' ? PH.wide : 1), [tn[0] * ao, tn[1] * ao, tn[2] * ao], info || { frac, kind: top ? 'top' : 'fan' });
     };
     const stemTube = (curve, r0, r1, segs, sides, tint) => B.add('stem', stemMat, null, tube(curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? 56 : 28))), r0, r1, sides), ID, tint || [1, 1, 1]);
@@ -1173,12 +1178,12 @@
       const green = H < 30, wood = (c, r0, r1, segs, sides) => green ? stemTube(c, r0, r1, 10, sides || 7) : B.add('bark' + bark.join() + bk, barkMat, null, tube(c.getPoints(Math.round(clamp(c.getLength() / (HI ? 0.8 : 1.6), 4, HI ? 48 : 24))), r0, r1, sides || 8), ID, [0.94 + R(98, segs | 0) * 0.1, 1, 1]);
       const trunkR = Math.max(0.35, Math.pow(p.biomass, 0.33) * (hb === 'bush' ? 0.18 : 0.28));
       const wob = (k) => (R(70, k) - 0.5) * H * 0.03;
-      const sp = Math.max(0.6, leafSz * 0.32 / Math.sqrt(dens)); // spacing of leaves along a twig
+      const sp = Math.max(0.5, leafSz * 0.25 / Math.sqrt(dens)); // spacing of leaves along a twig
       const flushTw = (j) => LK.flush && R(99, j) < 0.35;
       // how it has been grown: topped or pinched tips, tied-down limbs, a recent defoliation, a seedling not yet branching
       const Tr = p.train || {}, cuts = Math.min(3, (Tr.topped || 0) + (Tr.pinched || 0) + (Tr.fim ? 1 : 0)), tied = !!Tr.lst;
       const hourNow = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, defol = hourNow - (Tr.defolH == null ? -9999 : Tr.defolH) < 24 * 14;
-      const seedl = p.germ != null; let lfN = 0;
+      const seedl = p.germ != null && (p.stage === 'seedling' || p.ageH < 24 * 24); let lfN = 0; // only young sown plants are single whips: by the time it is established it branches like the real plant
       const leafH = (P, d, sz, idx, frac, top) => { if (defol && !top && R(121, lfN++) < 0.42) return; leafAt(P, d, sz, idx, frac, top); };
       const tieM = solid('tie', () => new T.MeshStandardMaterial({ color: col3([60, 140, 70]), roughness: 0.6 }));
       const tieTo = (P) => { // a soft garden tie from a limb down to the pot rim
@@ -1384,9 +1389,14 @@
               const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25 - sag - (budZone ? 0.3 : 0);
               const d = out.clone().multiplyScalar(Math.cos(el)).addScaledVector(UP, Math.sin(el));
               const age = 1 - u;
-              const sz = leafSz * sizeMul * (isMain ? 0.55 + 0.6 * Math.sin(Math.PI * clamp(0.2 + age * 0.8, 0, 1)) : 0.5 + age * 0.45) * (0.9 + R(11, id) * 0.2) * (flowering && fy > 0.75 ? 0.75 : 1) * (budZone ? 0.62 : 1);
+              const sz = leafSz * sizeMul * (isMain ? 0.55 + 0.6 * Math.sin(Math.PI * clamp(0.2 + age * 0.8, 0, 1)) : 0.58 + age * 0.5) * (0.9 + R(11, id) * 0.2) * (flowering && fy > 0.75 ? 0.75 : 1) * (budZone ? 0.62 : 1);
               const idx = isMain ? (depth === 0 ? i : i + 3) : i + 2; // leaflet count rises with node number
               leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, budZone ? Math.min(idx, 2 + (R(12, id) < 0.5 ? 1 : 0)) : palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8 || budZone);
+              // real peppers, eggplants, basils and mints carry a smaller leaf (an axillary shoot) beside the main one at most nodes: it is what makes them look full
+              if (!palm && (M.leaf === 'ovate' || M.leaf === 'lobed' || M.leaf === 'fern') && !(isMain && fy < 0.12) && R(36, id) < 0.85) {
+                const d2 = out.clone().multiplyScalar(0.7).addScaledVector(tan, 0.55).addScaledVector(UP, 0.15).normalize();
+                leafAt(P.clone().addScaledVector(out, rHere * 0.8).addScaledVector(tan, Math.max(0.3, sz * 0.12)), d2, sz * (0.38 + R(37, id) * 0.14), 1, fy, false);
+              }
             }
             // the side branch in the leaf's axil
             if (isMain && depth < 2 && !m8 && !scrog && i < n - 1 && brScale > 0.05 && !(R(301, id) < FM.skip + (FM.shape === 'lanky' ? 0.15 : 0))) {
@@ -1408,7 +1418,7 @@
                   E = S0.clone().addScaledVector(o2, Math.sin(ang) * bl).addScaledVector(UP, Math.cos(ang) * bl + bl * 0.08).addScaledVector(side, (R(311, id) - 0.5) * 0.22 * bl);
                   c = bez(S0, S0.clone().addScaledVector(d1, bl * 0.36), E.clone().addScaledVector(d2, -bl * 0.3), E);
                 }
-                const bn = Math.max(1, Math.round(bl / (5 * sizeK + 2.5)));
+                const bn = Math.max(1, Math.round(bl / (3.8 * sizeK + 1.9)));
                 axis(c, bn, Math.max(0.07, rHere * (palm ? 0.6 : 0.5)), palm && flowering ? Math.max(0.09, stemR * 0.22) : 0.05, 0.62, false, depth + 1, az + Math.PI / 2); // bud-laden branches thicken
                 tips.push({ c, main: false, frac: fy });
               }
@@ -3680,5 +3690,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
