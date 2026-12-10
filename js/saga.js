@@ -73,7 +73,7 @@
         { scene: S('lobby', [['ines', 200, 'serious', { s: .95 }]]), who: 'ines', line: 'Reach Trusted and ten deliveries. The contract is yours.' },
         { scene: S('unit', [['mara', 280, 'serious', { s: .88 }]], { seed: 8 }), who: 'mara', line: 'Push for quality. One A+ harvest gets you noticed.' },
       ],
-      obj: A => [['Harvest an A+ crop', () => A.hvs().some(h => h.grade === 'A+')], ['Reach Trusted reputation (55)', () => (A.M().rep || 0) >= 55], ['Deliver 10 orders', () => (A.M().ordDone || 0) >= 10], ['Earn $25,000 in sales', () => (A.M().earned || 0) >= 25000]],
+      obj: A => [['Harvest an A+ crop', () => A.hvs().some(h => h.grade === 'A+')], ['Reach Trusted reputation (55)', () => (A.M().rep || 0) >= 55], ['Deliver 10 orders', () => (A.M().ordDone || 0) >= 10], ['Earn $15,000 in sales', () => (A.M().earned || 0) >= 15000]],
       outro: () => ['ines', ['Contract signed. You supply the hotels now.', 'Someone else noticed. Verdant called Mara.']] },
 
     { kick: 'ACT V', title: 'Pressure', sub: 'Verdant stops asking nicely.', home: 3,
@@ -90,7 +90,7 @@
         { scene: S('floor', [['lim', 230, 'neutral', { s: .95 }]], { seed: 6 }), who: 'lim', line: 'Hana Lim, council inspections. Your floor is on my list.' },
         { scene: S('floor', [['lim', 230, 'serious', { s: .95 }]], { seed: 6 }), who: 'lim', line: 'Healthy plants, clean records. That\'s all I check.' },
       ],
-      obj: A => [['Pass inspection: 4+ plants, all above 80% health', () => { const P = A.M().plants.filter(p => p.health > 0); return P.length >= 4 && P.every(p => p.health >= 80); }], ['Reach Renowned reputation (80)', () => (A.M().rep || 0) >= 80], ['Deliver 20 orders', () => (A.M().ordDone || 0) >= 20], ['Earn $60,000 in sales', () => (A.M().earned || 0) >= 60000]],
+      obj: A => [['Pass inspection: 4+ plants, all above 80% health', () => { const P = A.M().plants.filter(p => p.health > 0); return P.length >= 4 && P.every(p => p.health >= 80); }], ['Reach Renowned reputation (80)', () => (A.M().rep || 0) >= 80], ['Deliver 20 orders', () => (A.M().ordDone || 0) >= 20], ['Earn $35,000 in sales', () => (A.M().earned || 0) >= 35000]],
       outro: () => ['lim', ['Clean floor. Healthy plants. You pass.', 'The licence hearing is next week. Your voice would carry.']] },
 
     { kick: 'ACT VI', title: 'The hearing', sub: 'Small growers, one voice.', home: 4,
@@ -108,7 +108,7 @@
           { scene: S('warehouse', [['ines', 200, 'smile', { s: .95 }]]), who: 'ines', line: 'Now fill that bay. Big harvests, more friends, more buyers.' },
         ];
       },
-      obj: A => [['Be close friends with 3 people', () => A.close() >= 3], ['Bring in 3 harvests at grade A or better', () => A.hvs().filter(h => h.grade === 'A' || h.grade === 'A+').length >= 3], ['Deliver 30 orders', () => (A.M().ordDone || 0) >= 30], ['Earn $120,000 in sales', () => (A.M().earned || 0) >= 120000]],
+      obj: A => [['Be close friends with 3 people', () => A.close() >= 3], ['Bring in 3 harvests at grade A or better', () => A.hvs().filter(h => h.grade === 'A' || h.grade === 'A+').length >= 3], ['Deliver 30 orders', () => (A.M().ordDone || 0) >= 30], ['Earn $70,000 in sales', () => (A.M().earned || 0) >= 70000]],
       outro: () => ['verdant', ['Mr Kessler here. Let\'s stop fighting.', 'Come to the tower. Bring a pen.']] },
 
     { kick: 'FINALE', title: 'The offer', sub: 'Everything has a price. Or does it?', finale: true, home: 4,

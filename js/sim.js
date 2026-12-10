@@ -47,7 +47,7 @@
 
   function newGame() {
     return {
-      v: 3, hour: 6, money: 650, kwh: 0, spent: 0, earned: 0,
+      v: 3, econ: window.ECON ? ECON.v : 0, hour: 6, money: 650, kwh: 0, spent: 0, earned: 0,
       room: { t: 22, ah: satAH(22) * 0.55, rh: 55, co2: AMB_CO2, fan: 0.5, vpd: 1 },
       tent: 't120', supp: {}, nut: { owned: [] },
       cells: [newCell(), newCell(), newCell(), newCell()], spareLights: {},
@@ -67,13 +67,34 @@
   function stageEnvKey(p) { return p.stage === 'bolt' ? 'flower' : p.stage; }
   function stageEnv(p) { const S = species(p.sp); return S.stages[stageEnvKey(p)] || S.stages.veg; }
 
-  function plant(G, spId, medium, slot, potId, seed) {
+  /* v0.77: pots, trays and buckets are kept. Each world remembers how many of each it owns (G.inv.pot) and how many
+     lots of used mix are sitting in empty pots (G.inv.mix); planting reuses a free pot at no cost, and either the old
+     mix (free, but its nutrients are spent, so feed sooner; living soil keeps most of its charge) or a fresh bag. */
+  function invSync(G) {
+    const inv = G.inv || (G.inv = { pot: {}, mix: {} }), np = {}, nm = {};
+    for (const q of G.plants || []) { if (q.pot) np[q.pot] = (np[q.pot] || 0) + 1; if (q.medium) nm[q.medium] = (nm[q.medium] || 0) + 1; }
+    for (const k in np) inv.pot[k] = Math.max(inv.pot[k] || 0, np[k]);
+    for (const k in nm) inv.mix[k] = Math.max(inv.mix[k] || 0, nm[k]);
+    return { inv, np, nm };
+  }
+  // what a planting costs with what you already own: { potFree, mixOld (used mix you could reuse), mixFree, potCost, mixCost }
+  function kit(G, medium, potId, fresh) {
+    const M = byId(EQUIPMENT.media, medium) || EQUIPMENT.media[0], P = M.kind === 'hydro' ? null : byId(EQUIPMENT.pots, potId);
+    const { inv, np, nm } = invSync(G);
+    const potFree = !P || (inv.pot[P.id] || 0) > (np[P.id] || 0), mixOld = (inv.mix[M.id] || 0) > (nm[M.id] || 0);
+    const mixFree = mixOld && (!fresh || M.kind === 'hydro');
+    return { M, P, potFree, mixOld, mixFree, potCost: P && !potFree ? P.cost : 0, mixCost: mixFree ? 0 : M.cost };
+  }
+  function plant(G, spId, medium, slot, potId, seed, o) {
     const S = species(spId), M = byId(EQUIPMENT.media, medium) || EQUIPMENT.media[0];
     const P = M.kind === 'hydro' ? null : byId(EQUIPMENT.pots, potId || (S.lifecycle === 'micro' ? 'microgreen_tray_10_20' : 'fabric_pot_5_gal_19_l')) || EQUIPMENT.pots[1];
-    const cost = (window.BREED ? BREED.seedCost(G, S, seed) : S.seedCost) + M.cost + (P ? P.cost : 0);
+    const K = kit(G, M.id, P && P.id, o && o.fresh);
+    const cost = (window.BREED ? BREED.seedCost(G, S, seed) : S.seedCost) + K.mixCost + K.potCost;
     if (G.money < cost) return 'Not enough money';
     if (M.kind === 'hydro' && !cap(G).air_rz) log(G, 'Deep water culture without an air pump: roots will suffocate. Buy one in the shop.', 'warn');
     G.money -= cost; G.spent += cost;
+    if (P && !K.potFree) G.inv.pot[P.id] = (G.inv.pot[P.id] || 0) + 1;
+    if (!K.mixOld) G.inv.mix[M.id] = (G.inv.mix[M.id] || 0) + 1; // a fresh bag into an empty pot; a bag that replaces old mix leaves the count as it is
     const holdL = M.kind === 'hydro' ? M.res : P.L * M.whc;
     const water = holdL * 0.85;
     const startEc = M.charge;
@@ -88,6 +109,7 @@
       flowerHealth: 0, flowerHours: 0, lastFeed: { ec: M.kind === 'soil' ? 0 : 1.0, ph: M.kind === 'soil' ? 6.5 : 5.9, formula: 'grow' },
       ppfd: 0, dli: 0, dliAcc: 0, leafT: 22, vpd: 1, issues: [], harvests: 0, rev: 0
     };
+    if (K.mixFree && M.kind !== 'hydro') { p.reusedMix = 1; const f = /^soil(_organic)?$/.test(M.id) ? 0.95 : 0.7; for (const k of ['n', 'p', 'k', 'ca']) p.rz[k] *= f; } // used mix is spent: feed sooner (living soil holds up)
     // every plant starts as a seed (or a clove, tuber or cutting) in the soil; only nursery stock (trees, suckers, rooted cuttings) arrives grown
     const raw = !S.start || (window.BREED && BREED.isRaw ? BREED.isRaw(G, S, seed) : seed === 'raw');
     if (raw) { sow(p, S); if (S.start && S.raw) { p.raw = S.raw.kind; p.juv = S.raw.add; } } else stock(p, S);
@@ -95,7 +117,7 @@
     if (window.BREED) BREED.assign(G, p, S, seed); // regular seeds: male or female
     if (window.CAPS) CAPS.assign(G, p, S, seed); // saved chilli seed: genes from both parents
     G.plants.push(p);
-    log(G, `Planted ${S.name} in ${P ? P.name.toLowerCase() + ', ' : ''}${M.name.toLowerCase()} (slot ${slot + 1}).`);
+    log(G, `Planted ${S.name} in ${P ? (K.potFree ? 'a reused ' : '') + P.name.toLowerCase() + ', ' : ''}${K.mixFree && M.kind !== 'hydro' ? 'reused ' : ''}${M.name.toLowerCase()} (slot ${slot + 1}).`);
     return p;
   }
 
@@ -673,6 +695,7 @@
   }
 
   function harvest(G, p) {
+    invSync(G); // the pot and its mix stay with you when the plant goes
     const S = species(p.sp), h = harvestInfo(G, p);
     if (!h.can) return;
     if (h.dead || h.male) { G.plants = G.plants.filter(x => x !== p); G.sel = null; if (h.male) log(G, `Pulled the male ${S.name} out of ${G.outdoor ? 'the garden' : 'the tent'}.`); return; }
@@ -702,6 +725,7 @@
   }
 
   function step(G) {
+    if (G.hour % 24 === 0) invSync(G);
     const on = stepRoom(G);
     for (const p of G.plants) { const c = cellOf(G, p.slot), lit = cellOn(G, p.slot); p.lit = lit; p.ppfd45 = lit ? cellPPFD45(G, c) : 0; stepPlant(G, p, lit, p.ppfd45); }
     if (G.garden && window.GARDEN) GARDEN.step(G);
@@ -784,5 +808,5 @@
     return p;
   }
   const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  window.SIM = { scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
