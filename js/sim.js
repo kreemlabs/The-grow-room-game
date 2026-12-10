@@ -697,7 +697,9 @@
   function harvest(G, p) {
     invSync(G); // the pot and its mix stay with you when the plant goes
     const S = species(p.sp), h = harvestInfo(G, p);
+    const leavesOnly = !!p.pickOnly; delete p.pickOnly;
     if (!h.can) return;
+    if (leavesOnly && S.yield.part === 'leaf') { h.grams *= 0.5; h.take *= 0.5; }
     if (h.dead || h.male) { G.plants = G.plants.filter(x => x !== p); G.sel = null; if (h.male) log(G, `Pulled the male ${S.name} out of ${G.outdoor ? 'the garden' : 'the tent'}.`); return; }
     const grade = h.q > 0.9 ? 'A+' : h.q > 0.8 ? 'A' : h.q > 0.65 ? 'B' : h.q > 0.45 ? 'C' : 'D';
     const rv = window.PHENO && p.ph ? PHENO.valOf(p) : 1, rare = rv > 1 && PHENO.rareOf(p.ph.rare);
@@ -713,7 +715,9 @@
     if (window.CAPS && CAPS.is(S)) { const cs = CAPS.crossState(G, p); if ((cs && cs.k === 'ripe') || (p.capBag && !CAPS.canSave(G, p, G))) CAPS.saveSeeds(G, p, G); } // the tagged or bagged pods are kept for seed
     if (seeds && seeds.n < 1) log(G, `The seeds in these buds were still pale and soft: harvested ${Math.round(seeds.age)} days after pollination, they needed about five weeks.`, 'warn');
     p.harvests++;
-    if (S.yield.part === 'leaf') { p.leaf -= h.take; p.biomass -= h.take; p.recoverH = 24; p.colas = Math.min(16, p.colas * 2); }
+    if (S.yield.part === 'leaf') { p.leaf -= h.take; p.biomass -= h.take; p.recoverH = leavesOnly ? 12 : 36;
+      if (!leavesOnly && !/chives|lemongrass|parsley|cilantro|dill|chard|kale|collard|arugula|mizuna|watercress/.test(S.id)) { p.height *= 0.72; p.nodes = Math.max(3, p.nodes - 2); p.colas = Math.min(6, (p.colas || 1) + 1); }
+      else if (!leavesOnly) p.height *= 0.6; }
     else if (S.yield.part === 'fruit' && p.health > 30 && p.harvests < (S.photo.harvests || 4)) { p.biomass -= p.yieldMass; p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'flower'; p.stageH = 0; p.pollen = 0; p.setFail = 0; }
     else if (G.outdoor && perennial(S) && p.health > 30) {
       p.biomass = Math.max(p.leaf + 1, p.biomass - p.yieldMass); p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'veg'; p.stageH = 0; p.rest = true; p.restH = 0;

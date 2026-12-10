@@ -899,6 +899,12 @@
         const Q = O.clone().addScaledVector(d, size * 0.5);
         stemTube(bez(O, O.clone().addScaledVector(d, size * 0.2).addScaledVector(UP, size * 0.1), Q.clone().addScaledVector(d, -size * 0.1), Q), Math.max(0.06, size * 0.025), Math.max(0.04, size * 0.015), 5, 5);
         blade('lobed', Q, rotAround(d, side, -0.2 - droop * 0.5), up, size * 1.1, frac, top, 0.15, 0.25 + droop * 0.4, 0.15, info);
+      } else if (/rosemary|lavender/.test(S.id)) {
+        // needle leaves in opposite pairs, packed along the shoot and angled upward
+        for (let j = 0; j < 4; j++) {
+          const Q = O.clone().addScaledVector(UP, size * 0.16 * j);
+          for (const a of [-1, 1]) blade('linear', Q, rotAround(d, UP, a * 0.5 + j * 1.57).addScaledVector(UP, 0.7).normalize(), up, size * 0.55, frac, top, 0.45, 0.08, 0, info);
+        }
       } else {
         const k = M.narrow ? 'linear' : LK.leaf || (M.leaf === 'ovate' ? 'ovate' : kindOf);
         if (M.narrow) size *= 0.8;
@@ -1370,6 +1376,7 @@
       let mains = 1;
       if (m8) mains = 8;
       else { mains = Math.pow(2, Math.min(3, Tr.topped || 0)); if (Tr.fim) mains = Math.min(8, mains * 3); if (!palm) mains = Math.max(mains, Math.min(8, Math.round(p.colas || 1))); }
+      if (/rosemary|thyme|lavender/.test(S.id)) mains = Math.max(mains, 5);
       if (scrog) mains = Math.min(18, Math.max(mains * 2, 10));
       // trained plants trade height for width: the canopy spreads to the size the plant would have reached untrained
       // (natH), held inside its own tent site so neighbours don't grow into each other
