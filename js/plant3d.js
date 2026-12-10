@@ -159,13 +159,13 @@
     if (window.RENDER && RENDER.leafPaint) RENDER.leafPaint(g, L, Wd, frac, 7 + Math.round(frac * 13), burn);
     if (k === 'sugar') { // resin: sugar leaves are crusted with trichomes, heaviest near the base where they meet the bud
       outline(g, k, L, Wd); g.save(); g.clip();
-      for (let i = 0; i < 4200 * sc; i++) { const t = Math.pow(hash(i, 41), 1.6), x = (hash(i, 43) - 0.5) * Wd * 2, y = -t * L; if (hash(i, 45) > 1.05 - t) continue; const r = (0.35 + hash(i, 47) * 0.6) * sc, w = 200 + hash(i, 49) * 55; g.fillStyle = `rgba(${w},${w},${w - 8},${0.55 + hash(i, 51) * 0.4})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+      for (let i = 0; i < 11000 * sc; i++) { const t = Math.pow(hash(i, 41), 1.15), x = (hash(i, 43) - 0.5) * Wd * 2, y = -t * L; if (hash(i, 45) > 1.25 - t * 0.6) continue; const r = (0.4 + hash(i, 47) * 0.55) * sc, w = 214 + hash(i, 49) * 41; g.fillStyle = 'rgba(30,44,28,0.3)'; g.beginPath(); g.arc(x + r * 0.3, y + r * 0.4, r * 1.2, 0, TAU); g.fill(); g.fillStyle = `rgba(${w},${w},${w - 6},${0.75 + hash(i, 51) * 0.25})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); } // separate resin heads, thick right out to the tips
       g.restore();
     }
     const fz = /^f([\d.]+)/.exec(sig);
     if (fz && k !== 'sugar') { // late bloom: resin dusts the upper fan leaves, thickest along the midrib and near the stem
       const fa = Math.min(1.5, +fz[1] || 0); // capped: a frost level of 1 once ran into the symptom digits and froze the game outline(g, k, L, Wd); g.save(); g.clip();
-      for (let i = 0; i < 2000 * sc * fa; i++) { const t = Math.pow(hash(i, 61), 1.3), x = (hash(i, 63) - 0.5) * Wd * 2 * Math.pow(hash(i, 65), 0.7), y = -t * L; if (hash(i, 67) > 1.1 - t * 0.7) continue; const r = (0.22 + hash(i, 69) * 0.35) * sc, w = 205 + hash(i, 71) * 50; g.fillStyle = `rgba(${w},${w},${w - 6},${0.45 + hash(i, 73) * 0.4})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+      for (let i = 0; i < 5200 * sc * fa; i++) { const t = Math.pow(hash(i, 61), 1.3), x = (hash(i, 63) - 0.5) * Wd * 2 * Math.pow(hash(i, 65), 0.7), y = -t * L; if (hash(i, 67) > 1.1 - t * 0.7) continue; const r = (0.26 + hash(i, 69) * 0.38) * sc, w = 212 + hash(i, 71) * 43; g.fillStyle = `rgba(${w},${w},${w - 6},${0.6 + hash(i, 73) * 0.35})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
       g.restore();
     }
     outline(g, k, L, Wd); g.strokeStyle = css(shade(col, -0.25), 0.35); g.lineWidth = 0.8 * sc; g.stroke();
@@ -804,7 +804,7 @@
       let c = colOver || (window.RENDER ? RENDER.leafColor(S, p, fb, top) : M.leafColor);
       if (!colOver && PD0 && PD0.pf && k !== 'cotyl') c = mix(c, [38, 20, 44], 0.74).map(v => Math.round(v / 6) * 6);
       if (!colOver && M.flower === 'cola') { c = mix(c, [24, 50, 28], 0.58); c = mix(c, [58, 64, 54], 0.12); if (k !== 'cotyl') c = leafTone(c); } // real fan leaves are a deep, matte green
-      const fr = !colOver && leafFrost > 0 && (top || frac > 0.7) ? Math.round(leafFrost * clamp((frac - 0.55) * 2.5, 0, 1) * 4) / 4 : 0;
+      const fr = !colOver && leafFrost > 0 && (top || frac > 0.55) ? Math.round(Math.min(1.5, leafFrost * 1.5 * clamp((frac - 0.45) * 2.2, 0, 1)) * 4) / 4 : 0; // leaves up among the colas carry real resin
       return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join(''), burn * (top ? 0.6 : 1), gloss, k === 'cotyl' ? null : LKT);
     };
     let leafN = 0;
