@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.73';
+  const APP_VERSION = 'v0.74';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -558,7 +558,7 @@
     if (ptab === 'train') body = trainView(p);
     if (ptab === 'harvest') body = `<div id="harvest"></div>`;
     return `<div class="phead"><button class="pname" data-info="plant:${S.id}"><small>${ic('info')} ${traitLine(S) ? esc(traitLine(S)) + ' · ' : ''}site ${p.slot + 1}</small></button>${(sx => sx ? `<button class="pill sexp ${sx.tone}" data-ptab="harvest" title="${esc(sx.txt)}">${sx.k} ${esc(sx.txt.split(' · ')[0])}</button>` : '')(BREED.sexLabel(p, S))}<button class="pill ${p.stage}" id="stagepill" data-nodes="${p.nodes}" data-info="stage:${p.stage}">${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}</button></div>
-      <div class="pstick"><div class="qbar" id="qbar">${qbarHTML(p)}</div><div class="subtabs">${tabs.map(([k, n]) => `<button data-ptab="${k}" class="${ptab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>${body}`;
+      <div class="pstick"><div class="qbar" id="qbar">${qbarHTML(p)}</div><div class="subtabs">${tabs.map(([k, n]) => `<button data-ptab="${k}" class="${ptab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>${G.outdoor ? compStrip(p, G) : ''}${body}`;
   }
   // one-tap care: the things a grower does every day, always at the top of the plant panel
   function qbarHTML(p) {
@@ -2603,6 +2603,7 @@
         <label>Shade <select data-gshade="${i}"><option value="">None (full sun)</option>${shades.map(x => `<option value="${x.id}" ${c.shade === x.id ? 'selected' : ''}>${esc(x.name.replace(' shade cloth', ''))}</option>`).join('')}</select></label>
         <label>Mulch <select data-gmulch="${i}"><option value="">${mu ? esc(mu.name) : 'None'}</option>${mulches.map(x => `<option value="${x.id}">${esc(x.name)} (${W.items[x.id]} left)</option>`).join('')}</select></label>
         ${p ? `<label>Top-dress <select data-gfeed="${i}"><option value="">${p.slow && p.slow.length ? 'Feeding: ' + p.slow.map(s => esc(GARDEN.ITEM(s.id).name.split(' ')[0])).join(', ') : 'Choose a slow feed'}</option>${feeds.map(x => `<option value="${x.id}">${esc(x.name)} (${W.items[x.id]} left)</option>`).join('')}</select></label>` : ''}
+        ${p ? compStrip(p, W) : ''}
         ${pests.length ? `<p class="gpest">${ic('info')} ${esc(pests[0])}${pests.length > 1 ? ` (+${pests.length - 1} more)` : ''}</p>` : ''}
 </div>`;
     }).join('')}</div>${!shades.length && !mulches.length && !feeds.length ? `<button class="btn ghost wide" data-gshop="shade">${ic('box')} Get shade cloth, mulch or feeds</button>` : ''}`;
@@ -2764,20 +2765,38 @@
     if (e.pest) { const E = GARDEN.effects(W), ks = Object.keys(e.pest).filter(k => GARDEN.PESTS[k]); if (!ks.length) return ''; return `<div class="step info"><b>vs your current protection</b><p>${ks.map(k => `${GARDEN.PESTS[k].name}: ${fmt(E.pest[k] * 100)}% → about ${fmt((1 - (1 - E.pest[k]) * (1 - Math.max(0, e.pest[k]))) * 100)}%`).join(' · ')}</p></div>`; }
     return '';
   }
+  /* ----- companion plants: compact help / hurt chips ----- */
+  const CCOL = { marigold: '#e8821c', nasturtium: '#e0561c', basilc: '#4f9a34', borage: '#5f86d8', lavenderc: '#8a6cc8', alyssum: '#eeeeea', dill: '#d8c43a', chivesc: '#e6e6dc', phacelia: '#8c84d6', sunflower: '#f0b828', lemongrassc: '#8fb07a', tansy: '#e0b020', buckwheat: '#f0e2e2' };
+  const cWhy = c => esc(c.why.map(o => o.t).join(' · ') || 'Little effect on this plant');
+  function compChip(c, kind) { const id = c.id.replace('comp_', ''); return `<button class="cchip ${kind}" data-info="gi:${c.id}" title="${cWhy(c)}"><i style="--cc:${CCOL[id] || '#9c9'}"></i>${esc(GARDEN.compShort(c.id))}<em>${kind === 'hurt' ? '▼' : kind === 'tip' ? '+' : '▲'}</em></button>`; }
+  function compStrip(p, W) { // owned companions that help (best 3) or hurt this plant; if none help, two it would like
+    W = W || GW(); if (!window.GARDEN || !GARDEN.compFor) return '';
+    const all = GARDEN.compFor(W, p, true), own = id => GARDEN.own(W, id), help = all.filter(c => own(c.id) && c.rel === 'help').slice(0, 3), hurt = all.filter(c => own(c.id) && c.rel === 'hurt');
+    const tip = help.length ? [] : all.filter(c => !own(c.id) && c.rel === 'help').slice(0, 2);
+    if (!help.length && !hurt.length && !tip.length) return '';
+    return `<div class="cstrip" title="Companion plants">${ic('sprout')}${help.map(c => compChip(c, 'help')).join('')}${hurt.map(c => compChip(c, 'hurt')).join('')}${tip.map(c => compChip(c, 'tip')).join('')}</div>`;
+  }
+  function compCount(x) { const W = GW(); if (!W || !W.plants.length) return ''; let up = 0, dn = 0; for (const p of W.plants) { const r = GARDEN.compRel(x, SIM.species(p.sp)).rel; if (r === 'help') up++; else if (r === 'hurt') dn++; } return up || dn ? `<span class="ccount">${up ? `<em class="up">▲${up}</em>` : ''}${dn ? `<em class="dn">▼${dn}</em>` : ''}</span>` : ''; }
+  function compVs(x) {
+    const W = GW(), rows = W.plants.map(p => ({ p, c: GARDEN.compRel(x, SIM.species(p.sp)) })), cl = GARDEN.CLASH[x.id.replace('comp_', '')];
+    const chips = rows.map(({ p, c }) => `<span class="cchip ${c.rel === 'help' ? 'help' : c.rel === 'hurt' ? 'hurt' : 'mid'}" title="${cWhy(c)}">${esc(shortName(SIM.species(p.sp)))}<em>${c.rel === 'hurt' ? '▼' : c.rel === 'help' ? '▲' : '·'}</em></span>`).join('');
+    const why = [...new Set(rows.flatMap(({ c }) => c.why.filter(o => o.v > 0).slice(0, 2).map(o => o.t)))].slice(0, 3);
+    return `<div class="step ${rows.some(r => r.c.rel === 'hurt') ? 'warn' : 'info'}"><b>Next to your plants</b>${chips ? `<div class="cstrip">${chips}</div>` : '<p>Nothing planted outside yet.</p>'}${why.length ? `<p>${why.map(esc).join(' · ')}</p>` : ''}${cl ? `<p>▼ ${esc(cl.why)}: it slows their growth a little.</p>` : ''}<p class="sub">You'll see it planted round the patio and beside the plants it helps.</p></div>`;
+  }
   function sheetGItem(id) {
     const x = GARDEN.ITEM(id), W = GW(), n = (W.items || {})[id] || 0, br = GARDEN.BR[x.brand], cat = GARDEN.CATS.find(c => c[0] === x.cat), lk = !G.opt.sandbox && (x.tier || 1) > level() ? x.tier : 0;
     const specs = gEff(x);
     return `${sheetHead(cat ? cat[2] : 'leaf', esc(x.name), `${br ? `<span class="brand" style="--bc:${br[1]}">${esc(br[0])}</span> ` : ''}${esc(cat ? cat[1] : '')}`)}
       <p class="lead">${esc(x.desc)}</p>
       ${specs.length ? `<div class="specs">${specs.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>` : ''}
-      ${gVs(x)}
+      ${x.cat === 'companion' ? compVs(x) : ''}${gVs(x)}
       ${x.slot ? sec('How to use it', x.cat === 'shade' ? 'Pick it for any pot in the Garden panel. One cloth can cover each pot.' : x.cat === 'mulch' ? 'Choose it for a pot in the Garden panel. One bag mulches one pot.' : 'Top-dress a pot from the Garden panel. Organic feeds need warm, moist soil and soil life to release; they act slowly and are hard to overdo.') : x.spray ? sec('How to use it', `Tap ${x.bene ? 'Release' : 'Spray'} in the Garden panel. One ${x.bene ? 'release' : 'spray'} protects all four pots for about ${x.eff.days} days, fading toward the end.${x.bene ? ' Insecticides like pyrethrin, spinosad or soap kill them.' : ''}`) : sec('How it works', 'Works as soon as you own it. Covers stack: one greenhouse or shelter, plus fleece, nets and windbreaks.')}
       <div class="sbuy">${lk ? `<p class="sub lockmsg">${ic('lock')} Unlocks at grower level ${lk}.</p>` : ''}${n ? `<span class="pill good">${x.uses > 1 || x.spray ? n + ' left' : 'Owned'}</span>` : ''}${!n || x.uses ? `<button class="btn pri wide" data-gbuy="${id}" ${G.money >= x.cost && !lk ? '' : 'disabled'}>Buy${x.uses > 1 ? ` (${x.uses} uses)` : ''} for ${money(x.cost)}</button>` : ''}</div>`;
   }
   function gardenShop() {
     const W = GW(), list = GARDEN.ITEMS.filter(x => x.cat === gCat);
     return `<div class="chipbar">${GARDEN.CATS.map(([k, n, icn]) => `<button data-gcat="${k}" class="${gCat === k ? 'on' : ''}">${ic(icn)} ${n} <small>${GARDEN.ITEMS.filter(x => x.cat === k).length}</small></button>`).join('')}</div>
-      ${list.map(x => { const n = (W.items || {})[x.id] || 0, lk = !G.opt.sandbox && (x.tier || 1) > level(); return `<button class="lrow" data-info="gi:${x.id}">${brandDot(x.brand)}<span class="ltx"><b>${esc(x.name)}${x.tier > 1 ? ' ' + pill(x.tier >= 5 ? 'Pro' : 'Mid-range', x.tier >= 5 ? 'pro' : 'mid') : ''}</b><small>${esc((GARDEN.BR[x.brand] || ['Garden'])[0])} · ${esc(x.desc.split('. ')[0])}</small></span><span class="lrt ${n ? '' : G.money >= x.cost ? 'price' : 'price dim'}">${n ? pill(x.uses > 1 || x.spray ? n + ' left' : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${x.tier}`, '') : money(x.cost)}</span><span class="chev">›</span></button>`; }).join('')}`;
+      ${list.map(x => { const n = (W.items || {})[x.id] || 0, lk = !G.opt.sandbox && (x.tier || 1) > level(); return `<button class="lrow" data-info="gi:${x.id}">${brandDot(x.brand)}<span class="ltx"><b>${esc(x.name)}${x.tier > 1 ? ' ' + pill(x.tier >= 5 ? 'Pro' : 'Mid-range', x.tier >= 5 ? 'pro' : 'mid') : ''}</b><small>${esc((GARDEN.BR[x.brand] || ['Garden'])[0])} · ${esc(x.desc.split('. ')[0])}</small></span>${x.cat === 'companion' ? compCount(x) : ''}<span class="lrt ${n ? '' : G.money >= x.cost ? 'price' : 'price dim'}">${n ? pill(x.uses > 1 || x.spray ? n + ' left' : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${x.tier}`, '') : money(x.cost)}</span><span class="chev">›</span></button>`; }).join('')}`;
   }
   /* ----- the Sun tab for a garden plant ----- */
   function sunView(p) { return `<div id="sunbox">${sunBody(p)}</div>`; }
