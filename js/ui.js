@@ -695,8 +695,10 @@
   }
 
   /* ---------- career: grower level, goals, unlocks ---------- */
-  // v0.77: levels follow harvests, quality and deliveries, not daily chores (first harvest is about level 2)
-  const LEVELS = [0, 150, 400, 800, 1400, 2200, 3300, 4800, 6800, 9500, 13000];
+  // v0.77: a slow, long curve. XP comes from everything you do (harvests, deliveries, goals, friends, a little from
+  // daily goals), but levels take months of game time: level 2 in the first month, level 3 around the first big
+  // harvest, Pro gear (level 5) after about half a year, level 10 is a two-year goal.
+  const LEVELS = [0, 300, 900, 1800, 3200, 5000, 7500, 11000, 15500, 21000, 28000];
   const LEVELS_V75 = [0, 100, 250, 500, 900, 1500, 2400, 3600, 5200, 7500, 10000];
   function xpV76(x) { // older saves keep the level they had, at the same point of it, on the new curve
     let i = 0; while (i < LEVELS_V75.length - 1 && x >= LEVELS_V75[i + 1]) i++;
@@ -766,7 +768,7 @@
       const rows = d.list.map(g => { const x = DAILY.byK(g.k) || {}, pv = Math.min(g.n, DAILY.prog(MAIN, g)), f = g.done ? 1 : pv / g.n;
         return `<div class="dgoal ${g.done ? 'done' : ''}"><span class="lic">${ic(g.done ? 'check' : x.icon || 'star')}</span><span class="ltx"><b>${esc(g.t)}</b><small>${g.done ? 'Done' : g.n > 1 ? (x.money ? `${money(pv)} of ${money(g.n)}` : `${Math.floor(pv)} of ${g.n}`) : 'Not yet'}${g.cash ? ` · +${money(g.cash)}` : ''}${g.xp ? ` · +${g.xp} XP` : ''}</small><i class="dbar"><u style="width:${(f * 100).toFixed(0)}%"></u></i></span>${g.done ? '' : `<span class="dact"><button class="btn sm pri" data-dgo="${g.k}">Go</button>${d.swaps > 0 ? `<button class="btn sm ghost" data-dswap="${g.k}" title="Swap for another goal (once a day)">Swap</button>` : ''}</span>`}</div>`; }).join('');
       return `${sheetHead('star', 'Today', `New goals in ${left} h · at 06:00`)}<div class="dlist">${rows}</div>
-        <div class="dbonus ${d.all ? 'done' : ''}"><b>${d.all ? 'Bonus collected' : 'Finish all three'}</b><span>${d.all ? 'Come back after 06:00 for new goals.' : `+${money(5 + Math.min(5, st.n))}`}</span><small>Streak ${st.n} day${st.n === 1 ? '' : 's'}${st.best > st.n ? ` · best ${st.best}` : ''} · each full day in a row adds $1, up to $10. Harvests and deliveries are where the money and XP are.</small></div>`;
+        <div class="dbonus ${d.all ? 'done' : ''}"><b>${d.all ? 'Bonus collected' : 'Finish all three'}</b><span>${d.all ? 'Come back after 06:00 for new goals.' : `+${money(5 + Math.min(5, st.n))} · +3 XP`}</span><small>Streak ${st.n} day${st.n === 1 ? '' : 's'}${st.best > st.n ? ` · best ${st.best}` : ''} · each full day in a row adds $1, up to $10. Harvests and deliveries are where the money is.</small></div>`;
     }, { live: true }));
   }
   function dailyGo(k) {
