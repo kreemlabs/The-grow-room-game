@@ -3372,6 +3372,39 @@
     for (const [bx, bzz] of [[tx0 - 18, tz1 + 18], [tx1 + 18, tz0 + 14]]) bollard(grp, bx, bzz);
     return grp;
   }
+  function glightMesh(G, w, d, LY, sz, nrow, ncol, parent) { // the garden light in use: bulb strings, floods on posts or LED bars on poles
+    const GL = GARDEN.glightOf(G); if (!GL) return;
+    const id = GL.x.id, lit = GARDEN.glAt(G, G.hour).ppfd > 0, dark = !(G.wx && G.wx.el > 0);
+    const steel = gtx('m_glpole', () => new T.MeshStandardMaterial({ color: col3([34, 35, 37]), metalness: 0.6, roughness: 0.45 }));
+    const glow = (c, on) => gtx('m_glow' + c + on, () => new T.MeshStandardMaterial({ color: col3(on ? c : [60, 60, 58]), emissive: col3(c), emissiveIntensity: on ? 4 : 0, roughness: 0.3 }));
+    let top = 120; for (const p of G.plants) top = Math.max(top, SIM.potH(p) + p.height + (LY.bedH || 0));
+    const rowsZ = Array.from({ length: nrow }, (_, r) => sz(r * ncol));
+    if (/nightbreak/.test(id)) { // a festoon line over each row between two slim posts, warm filament bulbs
+      const H = top + 45, bulbM = glow([255, 186, 110], lit), capM = steel;
+      for (const z of rowsZ) {
+        const x0 = -w / 2 - 14, x1 = w / 2 + 14; for (const x of [x0, x1]) cyl(1.6, 2, H + 8, steel, x, (H + 8) / 2, z, parent, 8);
+        const pts = []; for (let i = 0; i <= 20; i++) { const t = i / 20; pts.push(V(x0 + (x1 - x0) * t, H - Math.sin(Math.PI * t) * 18, z)); } cable(parent, pts, 0.35);
+        for (let i = 1; i < 10; i++) { const t = i / 10, x = x0 + (x1 - x0) * t, y = H - Math.sin(Math.PI * t) * 18; cyl(0.7, 0.7, 2.2, capM, x, y - 1.6, z, parent, 8); const b = new T.Mesh(gtx('g_bulb', () => { const g = new T.LatheGeometry([[0, -4.2], [1.5, -3.6], [2.1, -2], [1.6, 0], [0.8, 0.6], [0, 0.6]].map(([a, c]) => new T.Vector2(a, c)), 12); g.userData = { shared: true }; return g; }), bulbM); b.position.set(x, y - 2.6, z); b.userData.shared = true; parent.add(b); }
+        if (lit && dark) { const pl = new T.PointLight(col3([255, 180, 110]), 1.1, 420, 1.4); pl.position.set(0, H - 25, z); parent.add(pl); }
+      }
+    } else if (/floodext/.test(id)) { // two floods on posts at the back corners, aimed across the beds
+      for (const sx of [-1, 1]) {
+        const x = sx * (w / 2 + 22), z = -d / 2 - 14, H = Math.max(200, top + 50); cyl(2.4, 2.8, H, steel, x, H / 2, z, parent, 10);
+        const head = new T.Group(); head.position.set(x, H + 4, z); head.lookAt(V(0, 0, d * 0.15)); parent.add(head);
+        box(22, 15, 6, steel, 0, 0, -1, head); for (let k = 0; k < 6; k++) box(21, 0.6, 3, steel, 0, -6 + k * 2.4, -5.5, head);
+        const lens = new T.Mesh(new T.PlaneGeometry(19, 12), glow([235, 240, 255], lit)); lens.position.z = 2.05; head.add(lens);
+        if (lit && dark) { const sp = new T.SpotLight(col3([235, 242, 255]), 4.5, 1400, 0.8, 0.6, 1); sp.position.set(x, H + 4, z); sp.target.position.set(0, 0, d * 0.15); parent.add(sp, sp.target); }
+      }
+    } else { // full-spectrum LED bars on a gantry above each row
+      const H = top + 38, span = w + 30;
+      for (const z of rowsZ) {
+        for (const sx of [-1, 1]) cyl(2.6, 3, H + 10, steel, sx * span / 2, (H + 10) / 2, z, parent, 10);
+        box(span + 6, 4, 4, steel, 0, H + 8, z, parent);
+        for (const dz of [-14, 0, 14]) { box(span * 0.86, 2.2, 5.5, steel, 0, H, z + dz, parent); const strip = new T.Mesh(new T.PlaneGeometry(span * 0.84, 4.2), glow([255, 236, 226], lit)); strip.rotation.x = Math.PI / 2; strip.position.set(0, H - 1.15, z + dz); parent.add(strip); }
+        if (lit && dark) { const sp = new T.SpotLight(col3([255, 238, 228]), 5, 700, 1.15, 0.65, 1); sp.position.set(0, H - 2, z); sp.target.position.set(0, 0, z); parent.add(sp, sp.target); }
+      }
+    }
+  }
   function structMesh(W, w, d, parent) {
     const st = GARDEN.structOf(W); if (!st) return;
     const glass = new T.MeshStandardMaterial({ color: col3([220, 235, 240]), transparent: true, opacity: 0.12, roughness: 0.1, metalness: 0, depthWrite: false, side: T.DoubleSide });
@@ -3402,7 +3435,7 @@
     const skyKey = [Math.round(wx.el * 20), Math.round(wx.cloud * 5), wx.raining ? 1 : 0].join(':');
     if (skyKey !== gSky) { gSky = skyKey; if (gscene.background && gscene.background.dispose) gscene.background.dispose(); gscene.background = skyTex(wx.el, wx.cloud, wx.raining); const fc = mix([20, 26, 44], [175, 205, 230], clamp(Math.sin(wx.el) * 3, 0, 1)); gscene.fog = new T.Fog(col3(fc), 900, 3200); gNeed = true; }
     const E = GARDEN.effects(G);
-    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(','), LY.id, GARDEN.owned(G, 'companion').map(x => x.id).join('.')].join('|');
+    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(','), LY.id, GARDEN.owned(G, 'companion').map(x => x.id).join('.'), JSON.stringify(G.glight || 0) + (GARDEN.glAt(G, G.hour).ppfd > 0 ? 'L' : '')].join('|');
     if (dKey !== gKeyD) {
       gKeyD = dKey; gNeed = true;
       if (gdyn) { gscene.remove(gdyn); gdyn.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); if (o.isMesh && o.geometry && !o.userData.shared) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
@@ -3438,6 +3471,7 @@
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(1, 1, top, pm, slotX3(i) + sx * hw, top / 2, slotZ3(i) + sz * hd, gdyn, 6);
       });
       compPlant(G, w, d, LY, slotX3, slotZ3, cwid, cdep, gdyn);
+      glightMesh(G, w, d, LY, slotZ3, nrow, ncol, gdyn);
       structMesh(G, w, d, gdyn);
       // rain: streaks that fall a little further each frame
       gRain = null;

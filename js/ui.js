@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.74';
+  const APP_VERSION = 'v0.75';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -2563,6 +2563,8 @@
     if (t.dataset.gshade != null) { const W = GW(), c = W.cells[+t.dataset.gshade]; c.shade = t.value || null; toast(t.value ? `${GARDEN.ITEM(t.value).name} over pot ${+t.dataset.gshade + 1}.` : `Shade removed from pot ${+t.dataset.gshade + 1}.`); view(); }
     if (t.dataset.gmulch != null && t.value) { const err = GARDEN.use(GW(), t.value, +t.dataset.gmulch); toast(err || `Mulched pot ${+t.dataset.gmulch + 1} with ${GARDEN.ITEM(t.value).name.toLowerCase()}.`, err ? 'bad' : 'good'); view(); }
     if (t.dataset.gfeed != null && t.value) { const err = GARDEN.use(GW(), t.value, +t.dataset.gfeed); toast(err || `Top-dressed pot ${+t.dataset.gfeed + 1} with ${GARDEN.ITEM(t.value).name.toLowerCase()}. It releases slowly with warmth and water.`, err ? 'bad' : 'good'); view(); }
+    if (t.id === 'glight') { GARDEN.setGlight(GW(), t.value ? { id: t.value, on: true } : { on: false }); toast(t.value ? `${GARDEN.ITEM(t.value).name} switched on.` : 'Garden lights off: plants follow the real day length.'); view(); }
+    if (t.id === 'glhours') { GARDEN.setGlight(GW(), { hours: +t.value }); view(); }
     if (t.id === 'gstruct') { GARDEN.setStruct(GW(), t.value); toast(t.value ? `${GARDEN.ITEM(t.value).name} is now in use.` : 'Plants are out in the open.'); view(); }
     if (t.id === 'gstart') { const W = GW(); if (W.plants.length) return; GARDEN.setStart(W, +t.value); GARDEN.refresh(MAIN); toast(`Your garden season now starts in ${GARDEN.MONTHS[+t.value]}.`); renderSheet(true); view(); return; }
     if (t.id === 'gclim') { const W = GW(); if (W.plants.length) { toast('Harvest or remove the garden plants before you move.', 'bad'); view(); return; } W.climate = t.value; W.days = {}; if (GARDEN.START[t.value] != null) GARDEN.setStart(W, Math.floor(GARDEN.START[t.value] / 30.42)); GARDEN.refresh(MAIN); renderSheet(true); toast(`Your garden is now in ${GARDEN.climate(W).name}.`); view(); }
@@ -2615,6 +2617,8 @@
       ${sprays.map(x => `<div class="lrow"><span class="lic">${ic(x.bene ? 'leaf' : 'drop')}</span><button class="ltx linky" data-info="gi:${x.id}"><b>${esc(x.name)}</b><small>${W.items[x.id]} ${x.bene ? 'release' : 'spray'}${W.items[x.id] > 1 ? 's' : ''} left · lasts ${x.eff.days} days</small></button><button class="btn sm pri" data-gspray="${x.id}">${x.bene ? 'Release' : 'Spray'}</button></div>`).join('')}
       ${!sprays.length ? row({ icon: 'leaf', title: 'Pest and disease control', sub: 'Neem, Bt, soap, biofungicides and beneficial insects', data: { gshop: 'pest' } }) : ''}
     </div>`;
+    const gls = GARDEN.owned(W, 'light'), glNow = GARDEN.glightOf(W), glOn = glNow && GARDEN.glAt(W, W.hour).ppfd > 0;
+    const glb = `<h3>Garden lights <small>keep short-day plants in veg</small></h3><div class="list">${gls.length ? `<label class="lrow">${ic('sun')}<span class="ltx"><b>Lights</b><small>${glNow ? (glNow.x.eff.mode === 'break' ? 'An hour of light at midnight breaks up the night' : `On from sunset until the day reaches ${glNow.hours} h`) : 'Off: plants follow the real day length'}</small></span><select id="glight" style="max-width:52%"><option value="">Off</option>${gls.map(x => `<option value="${x.id}" ${glNow && glNow.x.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${glNow && glNow.x.eff.mode === 'extend' ? `<label class="lrow">${ic('clock')}<span class="ltx"><b>Day length</b><small>Cannabis stays in veg above about 14 h · natural day ${fmt(si.dl, 1)} h</small></span><select id="glhours" style="max-width:34%">${[14, 15, 16, 17, 18, 19, 20].map(hh => `<option value="${hh}" ${glNow.hours === hh ? 'selected' : ''}>${hh} h</option>`).join('')}</select></label>` : ''}${glNow ? row({ icon: 'bolt', title: `${glOn ? 'On now' : 'Waiting for dark'} · ${glNow.x.eff.watts} W`, sub: 'Switch off when you want short-day plants to flower.', tone: glOn ? 'good' : '' }) : ''}` : row({ icon: 'sun', title: 'No garden lights', sub: 'Lights after dusk, or a midnight night-break, keep cannabis in veg when the days get short.', data: { gshop: 'light' } })}</div>`;
     const pk = GARDEN.PKEYS.filter(k => E.pest[k] > 0.05).sort((a, b) => E.pest[b] - E.pest[a]);
     const fx = [];
     if (E.heat) fx.push(`+${fmt(E.heat)} °C warmer by day`); if (E.frost) fx.push(`${fmt(E.frost, 1)} °C frost protection`); if (E.rain) fx.push(`${fmt(E.rain * 100)}% of rain kept off`); if (E.wind) fx.push(`wind cut by ${fmt(E.wind * 100)}%`); if (E.light < 0.99) fx.push(`covers pass ${fmt(E.light * 100)}% of the light`);
@@ -2622,7 +2626,7 @@
     const work = `<h3>What your gear is doing</h3><p class="sub">${fx.length ? fx.join(' · ') : 'Nothing yet: your pots are in the open.'}</p>${pk.length ? `<p class="sub">Pest protection: ${pk.map(k => `${GARDEN.PESTS[k].name.toLowerCase()} ${fmt(E.pest[k] * 100)}%`).join(' · ')}</p>` : ''}<button class="btn ghost wide" data-gshop="1">${ic('box')} Garden shop: ${GARDEN.ITEMS.length} outdoor items</button>`;
     const m0 = Math.floor(GARDEN.doy(W) / 30.42) % 12, cal = `<div class="list">${row({ icon: 'clock', title: `${GARDEN.MONTHS[m0]} in the garden`, sub: 'Planting calendar: what can go out now and what to start in the nursery', data: { info: 'gcal' } })}</div>`;
     const gl = MAIN.log.filter(l => logWhere(l) === 'g').slice(0, 5), glog = gl.length ? `<h3>Garden diary</h3><div class="log">${gl.map(l => `<p class="${l.level}"><time>D${day(l.h)} ${hhmm(l.h)}</time>${esc(l.text)}</p>`).join('')}</div>` : '';
-    return now + fcs + pots + cal + soilB + prot + sun + lay + glog + work; // daily things first, set-up things last
+    return now + fcs + pots + cal + soilB + prot + glb + sun + lay + glog + work; // daily things first, set-up things last
   }
   /* ---------- Nursery: seedlings and cuttings ---------- */
   const NW = () => NURSERY.get(MAIN);
@@ -2790,7 +2794,7 @@
       <p class="lead">${esc(x.desc)}</p>
       ${specs.length ? `<div class="specs">${specs.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>` : ''}
       ${x.cat === 'companion' ? compVs(x) : ''}${gVs(x)}
-      ${x.slot ? sec('How to use it', x.cat === 'shade' ? 'Pick it for any pot in the Garden panel. One cloth can cover each pot.' : x.cat === 'mulch' ? 'Choose it for a pot in the Garden panel. One bag mulches one pot.' : 'Top-dress a pot from the Garden panel. Organic feeds need warm, moist soil and soil life to release; they act slowly and are hard to overdo.') : x.spray ? sec('How to use it', `Tap ${x.bene ? 'Release' : 'Spray'} in the Garden panel. One ${x.bene ? 'release' : 'spray'} protects all four pots for about ${x.eff.days} days, fading toward the end.${x.bene ? ' Insecticides like pyrethrin, spinosad or soap kill them.' : ''}`) : sec('How it works', 'Works as soon as you own it. Covers stack: one greenhouse or shelter, plus fleece, nets and windbreaks.')}
+      ${x.slot ? sec('How to use it', x.cat === 'shade' ? 'Pick it for any pot in the Garden panel. One cloth can cover each pot.' : x.cat === 'mulch' ? 'Choose it for a pot in the Garden panel. One bag mulches one pot.' : 'Top-dress a pot from the Garden panel. Organic feeds need warm, moist soil and soil life to release; they act slowly and are hard to overdo.') : x.spray ? sec('How to use it', `Tap ${x.bene ? 'Release' : 'Spray'} in the Garden panel. One ${x.bene ? 'release' : 'spray'} protects all four pots for about ${x.eff.days} days, fading toward the end.${x.bene ? ' Insecticides like pyrethrin, spinosad or soap kill them.' : ''}`) : x.cat === 'light' ? sec('How to use it', `Choose it under Garden lights in the Site & weather panel.${x.eff.mode === 'extend' ? ' Set a day length: the lights come on at sunset and stay on until the day reaches it.' : ' It lights up for an hour at midnight.'} Switch it off when you want short-day plants like cannabis to flower. Uses ${x.eff.watts} W while on.`) : sec('How it works', 'Works as soon as you own it. Covers stack: one greenhouse or shelter, plus fleece, nets and windbreaks.')}
       <div class="sbuy">${lk ? `<p class="sub lockmsg">${ic('lock')} Unlocks at grower level ${lk}.</p>` : ''}${n ? `<span class="pill good">${x.uses > 1 || x.spray ? n + ' left' : 'Owned'}</span>` : ''}${!n || x.uses ? `<button class="btn pri wide" data-gbuy="${id}" ${G.money >= x.cost && !lk ? '' : 'disabled'}>Buy${x.uses > 1 ? ` (${x.uses} uses)` : ''} for ${money(x.cost)}</button>` : ''}</div>`;
   }
   function gardenShop() {
