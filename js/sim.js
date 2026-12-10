@@ -47,7 +47,7 @@
 
   function newGame() {
     return {
-      v: 3, hour: 6, money: 650, kwh: 0, spent: 0, earned: 0,
+      v: 3, econ: window.ECON ? ECON.v : 0, hour: 6, money: 650, kwh: 0, spent: 0, earned: 0,
       room: { t: 22, ah: satAH(22) * 0.55, rh: 55, co2: AMB_CO2, fan: 0.5, vpd: 1 },
       tent: 't120', supp: {}, nut: { owned: [] },
       cells: [newCell(), newCell(), newCell(), newCell()], spareLights: {},

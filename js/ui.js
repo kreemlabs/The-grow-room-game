@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.75';
+  const APP_VERSION = 'v0.76';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -254,7 +254,7 @@
   const SLOTS = 3, slotKey = i => i === 1 ? SAVE_KEY : SAVE_KEY + '.s' + i;
   let curSlot = (() => { try { return Math.min(SLOTS, Math.max(1, +localStorage.getItem('growroom.slot') || 1)); } catch (e) { return 1; } })();
   function load() {
-    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) return g; } } catch (e) { }
+    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) { if (window.ECON && (g.econ || 0) < ECON.v) { g.xp = xpV76(g.xp || 0); ECON.migrate(g); } return g; } } } catch (e) { }
     return null;
   }
   let holdSave = false;
@@ -695,35 +695,42 @@
   }
 
   /* ---------- career: grower level, goals, unlocks ---------- */
-  const LEVELS = [0, 100, 250, 500, 900, 1500, 2400, 3600, 5200, 7500, 10000];
+  // v0.76: levels follow harvests, quality and deliveries, not daily chores (first harvest is about level 2)
+  const LEVELS = [0, 150, 400, 800, 1400, 2200, 3300, 4800, 6800, 9500, 13000];
+  const LEVELS_V75 = [0, 100, 250, 500, 900, 1500, 2400, 3600, 5200, 7500, 10000];
+  function xpV76(x) { // older saves keep the level they had, at the same point of it, on the new curve
+    let i = 0; while (i < LEVELS_V75.length - 1 && x >= LEVELS_V75[i + 1]) i++;
+    if (i >= LEVELS_V75.length - 1) return Math.round(LEVELS[i] + (x - LEVELS_V75[i]) * 1.3);
+    const f = (x - LEVELS_V75[i]) / (LEVELS_V75[i + 1] - LEVELS_V75[i]); return Math.round(LEVELS[i] + f * (LEVELS[i + 1] - LEVELS[i]));
+  }
   const level = () => { let l = 1; for (let i = 1; i < LEVELS.length; i++) if ((G.xp || 0) >= LEVELS[i]) l = i + 1; return l; };
   const harvested = f => (G.harvests || []).some(f);
   const ownsLightTier = t => G.cells.some(c => c && (SIM.lightModel(c) || {}).tier === t) || Object.keys(G.spareLights).some(id => G.spareLights[id] > 0 && (byId(EQUIPMENT.lights, id) || {}).tier === t);
   const GOALS = [
-    ['first_plant', 'Plant your first seed', 'Tap + on any site and pick something to grow.', 20, 0, () => G.plants.length > 0 || G.harvests.length > 0],
-    ['tune_light', 'Tune a light for its plant', 'Open a plant\'s Light tab and set the height, dimmer or day length.', 25, 0, () => G.cells.some(c => c && (c.dim !== 50 || c.height !== 170))],
-    ['healthy_week', 'Keep a plant healthy for a week', 'Any plant at least 7 days old with health above 90%.', 40, 50, () => G.plants.some(p => p.ageH >= 168 && p.health >= 90)],
-    ['full_tent', 'Fill every site', 'Have a plant growing in every site at once.', 60, 0, () => G.plants.length >= SIM.slots(G)],
-    ['trained', 'Train a plant', 'Top, LST, prune suckers or any technique from the Train tab.', 40, 0, () => G.plants.some(p => Object.values(p.train || {}).some(v => v === true || v > 0))],
-    ['climate_gear', 'Take control of the climate', 'Buy a heater, AC, humidifier or dehumidifier.', 40, 0, () => EQUIPMENT.gear.some(g => g.id in G.gear && (g.eff.heat || g.eff.ac || g.eff.hum || g.eff.dehum))],
-    ['first_harvest', 'First harvest', 'Bring any crop to harvest.', 80, 100, () => G.harvests.length > 0],
-    ['grade_a', 'Grade A crop', 'Harvest something at grade A or better.', 100, 150, () => harvested(h => /^A/.test(h.grade))],
-    ['pepper', 'Hot stuff', 'Harvest any pepper.', 100, 100, () => harvested(h => h.cat === 'Peppers')],
-    ['upgrade_light', 'Better light', 'Own a mid-range or pro light.', 60, 0, () => ownsLightTier('Mid-range') || ownsLightTier('Pro')],
-    ['three_species', 'Variety grower', 'Harvest three different plants.', 150, 250, () => new Set(G.harvests.map(h => h.id || h.sp)).size >= 3],
-    ['first_batch', 'Value added', 'Process a harvest into a product in the Market tab (Make).', 80, 0, () => (G.made || 0) > 0],
-    ['earn_1k', 'Paying hobby', 'Earn $1,000 from sales.', 150, 0, () => G.earned >= 1000],
-    ['grade_aplus5', 'Master grower', 'Five harvests at grade A+.', 300, 500, () => G.harvests.filter(h => h.grade === 'A+').length >= 5],
-    ['earn_10k', 'Commercial', 'Earn $10,000 from sales.', 400, 0, () => G.earned >= 10000],
+    ['first_plant', 'Plant your first seed', 'Tap + on any site and pick something to grow.', 5, 0, () => G.plants.length > 0 || G.harvests.length > 0],
+    ['tune_light', 'Tune a light for its plant', 'Open a plant\'s Light tab and set the height, dimmer or day length.', 5, 0, () => G.cells.some(c => c && (c.dim !== 50 || c.height !== 170))],
+    ['healthy_week', 'Keep a plant healthy for a week', 'Any plant at least 7 days old with health above 90%.', 15, 50, () => G.plants.some(p => p.ageH >= 168 && p.health >= 90)],
+    ['full_tent', 'Fill every site', 'Have a plant growing in every site at once.', 15, 0, () => G.plants.length >= SIM.slots(G)],
+    ['trained', 'Train a plant', 'Top, LST, prune suckers or any technique from the Train tab.', 15, 0, () => G.plants.some(p => Object.values(p.train || {}).some(v => v === true || v > 0))],
+    ['climate_gear', 'Take control of the climate', 'Buy a heater, AC, humidifier or dehumidifier.', 15, 0, () => EQUIPMENT.gear.some(g => g.id in G.gear && (g.eff.heat || g.eff.ac || g.eff.hum || g.eff.dehum))],
+    ['first_harvest', 'First harvest', 'Bring any crop to harvest.', 60, 100, () => G.harvests.length > 0],
+    ['grade_a', 'Grade A crop', 'Harvest something at grade A or better.', 80, 150, () => harvested(h => /^A/.test(h.grade))],
+    ['pepper', 'Hot stuff', 'Harvest any pepper.', 60, 100, () => harvested(h => h.cat === 'Peppers')],
+    ['upgrade_light', 'Better light', 'Own a mid-range or pro light.', 20, 0, () => ownsLightTier('Mid-range') || ownsLightTier('Pro')],
+    ['three_species', 'Variety grower', 'Harvest three different plants.', 120, 250, () => new Set(G.harvests.map(h => h.id || h.sp)).size >= 3],
+    ['first_batch', 'Value added', 'Process a harvest into a product in the Market tab (Make).', 50, 0, () => (G.made || 0) > 0],
+    ['earn_1k', 'Paying hobby', 'Earn $2,500 from sales.', 100, 0, () => G.earned >= 2500],
+    ['grade_aplus5', 'Master grower', 'Five harvests at grade A+.', 250, 500, () => G.harvests.filter(h => h.grade === 'A+').length >= 5],
+    ['earn_10k', 'Commercial', 'Earn $25,000 from sales.', 300, 0, () => G.earned >= 25000],
     ['cannabis', 'Full cycle', 'Grow cannabis from seed to harvest.', 120, 150, () => harvested(h => h.cat === 'Cannabis')],
     // garden goals (checked against the garden, shown while you are outside)
-    ['g_plant', 'Plant out', 'Plant something in the garden.', 20, 0, () => (MAIN.garden && MAIN.garden.plants.length > 0) || MAIN.harvests.some(h => h.w === 'g'), 'g'],
-    ['g_season', 'Right on time', 'Plant a crop in the garden in its season (check the planting calendar).', 40, 30, () => !!((MAIN.garden || {}).flags || {}).inseason, 'g'],
-    ['g_nursery', 'From the nursery', 'Raise a seedling or a cutting in the Nursery and transplant it.', 50, 50, () => !!(MAIN.nursery && MAIN.nursery.done), 'g'],
-    ['g_harden', 'Hardened off', 'Take a lamp-grown plant through hardening off in the garden.', 60, 0, () => !!((MAIN.garden || {}).flags || {}).hardened, 'g'],
-    ['g_frost', 'Frost survivor', 'Keep a garden plant alive through a night below 0 °C.', 80, 0, () => !!((MAIN.garden || {}).flags || {}).frost, 'g'],
-    ['g_harvest', 'From the garden', 'Harvest a crop grown outdoors.', 80, 100, () => MAIN.harvests.some(h => h.w === 'g'), 'g'],
-    ['g_clone', 'True to the mother', 'Harvest a plant you grew from a cutting.', 120, 150, () => MAIN.harvests.some(h => h.clone), 'g']
+    ['g_plant', 'Plant out', 'Plant something in the garden.', 5, 0, () => (MAIN.garden && MAIN.garden.plants.length > 0) || MAIN.harvests.some(h => h.w === 'g'), 'g'],
+    ['g_season', 'Right on time', 'Plant a crop in the garden in its season (check the planting calendar).', 15, 30, () => !!((MAIN.garden || {}).flags || {}).inseason, 'g'],
+    ['g_nursery', 'From the nursery', 'Raise a seedling or a cutting in the Nursery and transplant it.', 30, 50, () => !!(MAIN.nursery && MAIN.nursery.done), 'g'],
+    ['g_harden', 'Hardened off', 'Take a lamp-grown plant through hardening off in the garden.', 30, 0, () => !!((MAIN.garden || {}).flags || {}).hardened, 'g'],
+    ['g_frost', 'Frost survivor', 'Keep a garden plant alive through a night below 0 °C.', 40, 0, () => !!((MAIN.garden || {}).flags || {}).frost, 'g'],
+    ['g_harvest', 'From the garden', 'Harvest a crop grown outdoors.', 60, 100, () => MAIN.harvests.some(h => h.w === 'g'), 'g'],
+    ['g_clone', 'True to the mother', 'Harvest a plant you grew from a cutting.', 100, 150, () => MAIN.harvests.some(h => h.clone), 'g']
   ];
   function reqLevel(kind, x) {
     if (x.tier === 'Pro') return 5; if (x.tier === 'Mid-range') return 3;
@@ -739,8 +746,8 @@
     if (!dailyOn()) return; const got = DAILY.check(MAIN); if (!got) return;
     for (const g of got) {
       MAIN.money += g.cash; MAIN.earned = (MAIN.earned || 0) + 0;
-      if (g.bonus) { SIM.log(MAIN, `All of today's goals done. Bonus ${money(g.cash)}${g.streak > 1 ? `, ${g.streak}-day streak` : ''}.`, 'good'); queueFx(() => celebrate({ kind: 'daily', title: g.streak > 1 ? `${g.streak} full days in a row` : 'Day complete', sub: `+${money(g.cash)} · +${g.xp} XP. New goals at 06:00.${g.streak < 6 ? ' Keep the streak for a bigger bonus.' : ''}`, btn: 'Collect' })); gainXP(g.xp); }
-      else { SIM.log(MAIN, `Daily goal: ${g.t}. +${money(g.cash)}.`, 'good'); toast(`Daily goal done: ${g.t}. +${money(g.cash)}`, 'good'); gainXP(g.xp); buzz(15); }
+      if (g.bonus) { SIM.log(MAIN, `All of today's goals done. Bonus ${money(g.cash)}${g.streak > 1 ? `, ${g.streak}-day streak` : ''}.`, 'good'); queueFx(() => celebrate({ kind: 'daily', title: g.streak > 1 ? `${g.streak} full days in a row` : 'Day complete', sub: `+${money(g.cash)}${g.xp ? ` · +${g.xp} XP` : ''}. New goals at 06:00.${g.streak < 6 ? ' Keep the streak for a bigger bonus.' : ''}`, btn: 'Collect' })); gainXP(g.xp); }
+      else { const rw = g.cash ? ` +${money(g.cash)}` : ''; SIM.log(MAIN, `Daily goal: ${g.t}.${rw}`, 'good'); toast(`Daily goal done: ${g.t}.${rw}`, 'good'); gainXP(g.xp); buzz(15); }
     }
     save(); dailyChip();
   }
@@ -757,9 +764,9 @@
       const d = DAILY.today(MAIN); if (!d) return `${sheetHead('star', 'Today')}<p class="sub">Plant something first: goals follow what you are growing.</p>`;
       const st = MAIN.dstreak || { n: 0 }, mul = 1 + Math.min(0.5, st.n * 0.1), left = 24 - (((MAIN.hour - 6) % 24) + 24) % 24;
       const rows = d.list.map(g => { const x = DAILY.byK(g.k) || {}, pv = Math.min(g.n, DAILY.prog(MAIN, g)), f = g.done ? 1 : pv / g.n;
-        return `<div class="dgoal ${g.done ? 'done' : ''}"><span class="lic">${ic(g.done ? 'check' : x.icon || 'star')}</span><span class="ltx"><b>${esc(g.t)}</b><small>${g.done ? 'Done' : g.n > 1 ? (x.money ? `${money(pv)} of ${money(g.n)}` : `${Math.floor(pv)} of ${g.n}`) : 'Not yet'} · +${money(g.cash)} · +${g.xp} XP</small><i class="dbar"><u style="width:${(f * 100).toFixed(0)}%"></u></i></span>${g.done ? '' : `<span class="dact"><button class="btn sm pri" data-dgo="${g.k}">Go</button>${d.swaps > 0 ? `<button class="btn sm ghost" data-dswap="${g.k}" title="Swap for another goal (once a day)">Swap</button>` : ''}</span>`}</div>`; }).join('');
+        return `<div class="dgoal ${g.done ? 'done' : ''}"><span class="lic">${ic(g.done ? 'check' : x.icon || 'star')}</span><span class="ltx"><b>${esc(g.t)}</b><small>${g.done ? 'Done' : g.n > 1 ? (x.money ? `${money(pv)} of ${money(g.n)}` : `${Math.floor(pv)} of ${g.n}`) : 'Not yet'}${g.cash ? ` · +${money(g.cash)}` : ''}${g.xp ? ` · +${g.xp} XP` : ''}</small><i class="dbar"><u style="width:${(f * 100).toFixed(0)}%"></u></i></span>${g.done ? '' : `<span class="dact"><button class="btn sm pri" data-dgo="${g.k}">Go</button>${d.swaps > 0 ? `<button class="btn sm ghost" data-dswap="${g.k}" title="Swap for another goal (once a day)">Swap</button>` : ''}</span>`}</div>`; }).join('');
       return `${sheetHead('star', 'Today', `New goals in ${left} h · at 06:00`)}<div class="dlist">${rows}</div>
-        <div class="dbonus ${d.all ? 'done' : ''}"><b>${d.all ? 'Bonus collected' : 'Finish all three'}</b><span>${d.all ? 'Come back after 06:00 for new goals.' : `+${money(Math.round(100 * mul / 5) * 5)} · +${Math.round(40 * mul)} XP`}</span><small>Streak ${st.n} day${st.n === 1 ? '' : 's'}${st.best > st.n ? ` · best ${st.best}` : ''} · each full day in a row adds 10%, up to 50%</small></div>`;
+        <div class="dbonus ${d.all ? 'done' : ''}"><b>${d.all ? 'Bonus collected' : 'Finish all three'}</b><span>${d.all ? 'Come back after 06:00 for new goals.' : `+${money(5 + Math.min(5, st.n))}`}</span><small>Streak ${st.n} day${st.n === 1 ? '' : 's'}${st.best > st.n ? ` · best ${st.best}` : ''} · each full day in a row adds $1, up to $10. Harvests and deliveries are where the money and XP are.</small></div>`;
     }, { live: true }));
   }
   function dailyGo(k) {
@@ -823,7 +830,8 @@
   }
   function closeCel() { const el = $('#celebrate'); if (!el || el.hidden) return; clearTimeout(el._t); el.classList.remove('on'); setTimeout(() => { el.hidden = true; nextFx(); }, 220); }
   document.addEventListener('click', e => { if (e.target.closest('[data-celok]') || (e.target.id === 'celebrate')) closeCel(); });
-  function harvestXP(r) { return { 'A+': 30, A: 22, B: 15, C: 10, D: 6 }[r.grade] || 8; }
+  // v0.76: harvests are the main source of XP, scaled by grade and by how long the crop took (a re-pick counts the days since the last pick)
+  function harvestXP(r) { const gk = { 'A+': 1, A: 0.85, B: 0.65, C: 0.45, D: 0.3 }[r.grade] || 0.3, d = Math.max(3, Math.min(200, r.days || 30)); return Math.round(gk * (8 + 1.25 * d)); }
   function revealHarvest(S, r) {
     const xp = harvestXP(r), store = window.PROC && !MAIN.opt.autosell;
     const fill = window.ORDERS ? (MAIN.orders || []).filter(o => o.sp === S.id && ORDERS.canDeliver(MAIN, o)) : [];
@@ -2072,7 +2080,7 @@
     o = o || {}; const S = SIM.species(spId), W = newRoom(), p = SIM.plant(W, S.id, o.med || 'coco', 0); if (!p || typeof p === 'string') return { err: p };
     if (p.sex) p.sex = 'f'; p.lastFeed = { ec: 1.4, ph: 6, formula: 'grow' };
     W.gear = Object.assign({}, W.gear, { humidifier: true, heater_m: true, controller_pro: true }, o.gear || {}); const ev = (S.stages && (S.stages.veg || S.stages.seedling)) || {}; W.set = Object.assign({}, W.set, { day: ev.temp ? ev.temp[1] : 25, night: ev.night || 21, rh: ev.rh ? Math.round((ev.rh[0] + ev.rh[1]) / 2) : 62 }); if (ev.temp && ev.temp[1] < 22) W.gear.ac_s = true; W.C = SIM.cap(W);
-    const r = { id: S.id, lc: S.lifecycle, cat: S.category }, g0 = G; G = W;
+    const r = { id: S.id, lc: S.lifecycle, cat: S.category }, g0 = G, m0 = W.money; G = W;
     try { for (let h = 0; h < maxDays * 24; h++) {
       if (!W.plants.includes(p)) break;
       if (h % 6 === 0 && p.rz && p.rz.water / p.rz.cap < 0.45) SIM.water(W, p, recipeOf(p));
@@ -2083,9 +2091,35 @@
       if (r.flower == null && /flower|stretch|bolt/.test(p.stage)) r.flower = d;
       if (h % 6 === 0) { const hi = SIM.harvestInfo(W, p); if (hi.can && r.can == null) r.can = d;
         const ideal = hi.can && (hi.t != null ? hi.t >= 0.95 : hi.ripe != null ? hi.ripe >= 0.95 : hi.size != null ? hi.size >= 1 : S.lifecycle === 'micro' ? p.ageH / 24 >= S.photo.harvestDay : true);
-        if (ideal && r.ideal == null) { r.ideal = d; r.g = Math.round(hi.grams); r.q = +(hi.q || 0).toFixed(2); r.hp = Math.round(p.health); r.cm = Math.round(p.height); if (!o.full) break; } }
+        if (ideal && r.ideal == null) { r.ideal = d; r.g = Math.round(hi.grams); r.gx = hi.grams; r.q = +(hi.q || 0).toFixed(2); r.hp = Math.round(p.health); r.cm = Math.round(p.height); if (!o.full) break; } }
     } } finally { G = g0; }
+    r.run = Math.round(m0 - W.money); r.price = S.yield.price; if (r.g != null) r.val = Math.round(r.g * S.yield.price * (0.4 + 0.9 * r.q)); r.seed = S.seedCost || 0;
     r.stage = p.stage; r.hpEnd = Math.round(p.health); r.cmEnd = Math.round(p.height); r.nodes = p.nodes;
+    return r;
+  }
+  // dev/balance harness (v0.76): fill every site of a fresh tent with one crop, give good daily care, sell each harvest
+  // at market and replant, for `days`. Reports money in and out (power, feed and seeds included) and harvest XP.
+  function econTest(spId, days, o) {
+    o = o || {}; const S = SIM.species(spId), W = newRoom(); W.opt.autosell = true; W.gear = Object.assign({}, W.gear, o.good ? { humidifier: true, heater_m: true, controller_pro: true } : {}, o.gear || {});
+    if (o.good) { const ev = (S.stages && (S.stages.veg || S.stages.seedling)) || {}; W.set = Object.assign({}, W.set, { day: ev.temp ? ev.temp[1] : 25, night: ev.night || 21, rh: ev.rh ? Math.round((ev.rh[0] + ev.rh[1]) / 2) : 62 }); if (ev.temp && ev.temp[1] < 22) W.gear.ac_s = true; }
+    W.C = SIM.cap(W);
+    const g0 = G; G = W; const m0 = W.money, r = { id: S.id, harvests: 0, sales: 0, xp: 0, first: null, seeds: 0 }, n = SIM.slots(W);
+    const sow = i => { const before = W.money, p = SIM.plant(W, S.id, o.med || 'coco', i); if (p && typeof p !== 'string') { if (p.sex) p.sex = 'f'; p.lastFeed = { ec: 1.4, ph: 6, formula: 'grow' }; r.seeds += before - W.money; } };
+    try {
+      for (let i = 0; i < n; i++) sow(i);
+      for (let h = 0; h < days * 24; h++) {
+        for (const p of W.plants.slice()) {
+          if (h % 6 === 0 && p.rz && p.rz.water / p.rz.cap < 0.45) SIM.water(W, p, recipeOf(p));
+          if (h % 24 === 0) { const L = lightRec(p), c = L.c; if (c) { c.height = L.recHeight; c.dim = L.recDim; c.hours = S.lifecycle === 'shortday' && p.stage === 'veg' && p.ageH >= 24 * (o.veg || 28) ? 12 : L.hours; } }
+          if (h % 24 === 10 && p.stage === 'flower' && S.lifecycle === 'fruiting' && p.pollen < 1) SIM.train(W, p, 'pollinate');
+          if (h % 6 === 0) { const hi = SIM.harvestInfo(W, p);
+            const ideal = hi.can && (hi.t != null ? hi.t >= 0.95 : hi.ripe != null ? hi.ripe >= 0.95 : hi.size != null ? hi.size >= 1 : S.lifecycle === 'micro' ? p.ageH / 24 >= S.photo.harvestDay : true);
+            if (ideal) { const span = (p.ageH - (p.hvAgeH || 0)) / 24, slot = p.slot, x = SIM.harvest(W, p); if (x) { x.days = span; p.hvAgeH = p.ageH; r.harvests++; r.sales += x.value; r.xp += harvestXP(x); if (r.first == null) r.first = +(h / 24).toFixed(1); if (!W.plants.includes(p)) sow(slot); } } }
+        }
+        SIM.step(W);
+      }
+    } finally { G = g0; }
+    r.net = Math.round(W.money - m0); r.sales = Math.round(r.sales); r.costs = r.sales - r.net; r.perDay = +(r.net / days).toFixed(2); r.seeds = Math.round(r.seeds);
     return r;
   }
   const nm = S => shortName(S);
@@ -2148,7 +2182,7 @@
       } else beats.push({ who: F[0].who, line: 'Empty tent? Next time, show us something.', scene: { bg: 'hangout', chars: [['you', 90, 'sad', { s: .66, dy: 6 }], [F[0].who, 290, 'smirk', { s: .9 }]], props } });
       F.forEach(f => { const g = befriend(f.who, 1, beats, f); if (g) gifts.push(g); });
       beats.push({ line: 'Good night. Everyone heads home with a few cuttings and new ideas.', scene: { bg: 'city', fx: 'rain', seed: 14 } });
-      cut(beats, () => { const xp = 30 + F.length * 10; gainXP(xp); MAIN.rep = Math.min(100, (MAIN.rep || 0) + 1); gifts.forEach(g => g()); MAIN.log.unshift({ h: MAIN.hour, text: `Grow night with ${F.map(f => CINE.CAST[f.who].name).join(', ')}. +${xp} XP.`, level: 'good' }); save(); });
+      cut(beats, () => { const xp = 10 + F.length * 5; gainXP(xp); MAIN.rep = Math.min(100, (MAIN.rep || 0) + 1); gifts.forEach(g => g()); MAIN.log.unshift({ h: MAIN.hour, text: `Grow night with ${F.map(f => CINE.CAST[f.who].name).join(', ')}. +${xp} XP.`, level: 'good' }); save(); });
     }, 60);
   }
   /* ---------- friend requests: one favour at a time from a friend; delivering it brings you closer than a visit ---------- */
@@ -3170,7 +3204,7 @@
       case 'capcross': if (p) { const r = CAPS.cross(G, p, +d.pid); if (r) toast(r, 'bad'); else { snd('snip'); toast('Crossed and tagged. Watch for the pod to swell.', 'good'); } live(); } break;
       case 'keepmom': if (p) { const r = MROOM.keep(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Kept as a ${r.role}. It roots in the mother room (Nursery).`, 'good'); } view(); } break;
       case 'mroom': openSheet(mroomSheet); break;
-      case 'harvest': if (p) { const S = SIM.species(p.sp), r = SIM.harvest(G, p); if (r) { snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
+      case 'harvest': if (p) { const S = SIM.species(p.sp), span = (p.ageH - (p.hvAgeH || 0)) / 24, r = SIM.harvest(G, p); if (r) { r.days = span; p.hvAgeH = p.ageH; snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
       case 'exportsave': exportSave(); break;
       case 'ver': checkVersion(true); break;
       case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'Grow Room', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in Grow Room. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
@@ -3521,5 +3555,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, growTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
+  window.GAME = { get: () => MAIN, info, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }

@@ -312,7 +312,7 @@
     if (backOnly(it)) return 0; // back-room goods (and cannabis) only move through contacts
     amt = amt == null ? it.g : Math.min(it.g, amt);
     const v = value(G, it, amt);
-    { const k = marketKey(it), d = G.hour / H; G.press = G.press || {}; G.press[k] = [press(G, k, d) + v / 900, d]; } // selling a lot at once pushes the price down for a while
+    { const k = marketKey(it), d = G.hour / H; G.press = G.press || {}; G.press[k] = [press(G, k, d) + v / 3000, d]; } // selling a lot at once pushes the price down for a while (v0.76: game prices are higher, so it takes more)
     G.money += v; G.earned = (G.earned || 0) + v; G.sold = (G.sold || 0) + v;
     it.g -= amt; if (it.g <= 0.01) G.stock = G.stock.filter(x => x !== it);
     return v;

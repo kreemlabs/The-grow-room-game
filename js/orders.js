@@ -14,7 +14,7 @@
   const FRIENDS = ['Aunt Rosa', 'Jun next door', 'Mike from the gym', 'Your landlord', 'Priya from book club', 'Old Tan at the market', 'Your cousin Sam', 'Lena (street food stall)', 'Coach Ravi', 'Mrs Lim upstairs'];
   // raw plant material that holds value on its own; everything else sells to businesses as a made product
   const VALUABLE = /cannabis|hemp|kratom|kava|tobacco|mapacho|coca|saffron|vanilla|ginseng|hops|coffee|cacao/;
-  const valuable = S => VALUABLE.test(S.id) || (S.yield && S.yield.price >= 0.5);
+  const valuable = S => VALUABLE.test(S.id) || (S.yield && (S.yield.real != null ? S.yield.real : S.yield.price) >= 0.5);
   // cannabis has no legal buyers here: only the back-room contacts (street.js) ask for it
   const backOnly = S => !!S && /cannabis/i.test(S.category || '');
   function prodRecipes(S) {

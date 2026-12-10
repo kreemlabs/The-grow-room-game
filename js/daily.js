@@ -1,6 +1,7 @@
 /* Daily goals: three small jobs each game day (fresh at 06:00), picked from what your grow needs right now,
-   so there is always a next step. Each pays a little cash and XP; finishing all three pays a bonus that grows
-   with your streak of full days. Progress is counted by wrapping the game's own actions (water, train, sell...). */
+   so there is always a next step. v0.76: a game day passes in 20 seconds of Play, so the goals are guidance, not
+   income: single goals pay nothing and finishing all three pays a small bonus ($5, growing to $10 with a streak).
+   XP comes from harvests, quality and deliveries instead. Progress is counted by wrapping the game's own actions (water, train, sell...). */
 (function () {
   const H = 24;
   const dayOf = G => Math.floor((G.hour - 6) / H);
@@ -58,7 +59,7 @@
     return out;
   }
   const mk = (m, x) => { let n = 1; try { n = Math.max(1, x.need(m)); } catch (e) { } const rk = 1 + Math.min(0.6, (m.rep || 0) / 160);
-    return { k: x.k, n, t: x.t(n), cash: Math.round(x.cash * rk / 5) * 5, xp: x.xp, done: false }; };
+    return { k: x.k, n, t: x.t(n), cash: 0, xp: 0, done: false }; }; // v0.76: no pay per goal (x.cash/x.xp kept for reference)
 
   // today's three goals (rolls over at 06:00); returns null when there is nothing to grow yet
   function today(m) {
@@ -85,7 +86,7 @@
     if (!d.all && d.list.length && d.list.every(g => g.done)) {
       d.all = true; const st = m.dstreak || (m.dstreak = { n: 0, best: 0 }); st.n++; st.best = Math.max(st.best, st.n);
       const mul = 1 + Math.min(0.5, (st.n - 1) * 0.1);
-      out.push({ bonus: true, cash: Math.round(100 * mul / 5) * 5, xp: Math.round(40 * mul), streak: st.n });
+      out.push({ bonus: true, cash: Math.round(5 + Math.min(5, st.n - 1)), xp: 0, streak: st.n }); void mul;
     }
     return out.length ? out : null;
   }
