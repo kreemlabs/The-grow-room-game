@@ -380,7 +380,7 @@
     p.height += dBase * coef * tKeep; p.natH += dBase * coef;
     if (p.hLeft > 0) { const dh = Math.min(p.hLeft, p.hRate * fT * fH); p.height += dh; p.natH += dh; p.hLeft -= dh; } // a new sprout stretches up over its first week
     if (p.stage !== 'flower' || S.lifecycle === 'fruiting') {
-      p.nodeProg += fT * fH * clamp(ppfd / env.ppfd[0], 0, 1) * (on ? 1 : 0) / gr.internodeHours * 1.4;
+      p.nodeProg += fT * fH * (on ? clamp(ppfd / env.ppfd[0], 0, 1) : G.outdoor ? 0.85 : 0) / gr.internodeHours * 1.4; // outdoors new nodes keep forming through the warm night (thermal time), so garden plants aren't leggy
       p.nodes = Math.min(Math.round(gr.maxNodes * gSize), Math.floor(p.nodeProg));
     }
 
