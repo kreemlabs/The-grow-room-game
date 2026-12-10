@@ -610,10 +610,10 @@
     if (!T || !T.ok(p, G)) return;
     tlEv(G, p, T.label, 'act');
     const snip = cap(G).snips ? 0.75 : 1;
-    if (act === 'top') { t.topped++; p.colas *= 2; p.recoverH = Math.round((S.lifecycle === 'auto' ? 120 : 72) * snip); p.height *= 0.85; p.nodeProg -= 1; }
+    if (act === 'top') { if (!t.topped) t.topAt = { n: p.nodes, h: G.hour }; t.topped++; p.colas *= 2; p.recoverH = Math.round((S.lifecycle === 'auto' ? 120 : 72) * snip); p.height *= 0.85; p.nodeProg -= 1; }
     if (act === 'lst') { t.lst = true; p.height *= 0.88; }
     if (act === 'scrog') { t.scrog = true; p.height *= 0.9; }
-    if (act === 'defoliate') { p.leaf *= 0.8; p.biomass -= p.leaf * 0.05; t.defolH = G.hour; p.recoverH = Math.max(p.recoverH, 24); }
+    if (act === 'defoliate') { p.leaf *= 0.8; p.biomass -= p.leaf * 0.05; t.defolH = G.hour; t.defols = (t.defols || []).concat([{ h: G.hour, n: p.nodes, H: Math.round((p.natH || p.height) * 10) / 10 }]).slice(-4); /* which nodes were stripped: the 3D plant keeps them bare */ p.recoverH = Math.max(p.recoverH, 24); }
     if (act === 'fim') { t.fim = true; p.colas = Math.min(16, p.colas * 3); p.recoverH = Math.round(48 * snip); p.height *= 0.92; }
     if (act === 'mainline') { t.mainline = true; t.topped = 3; p.colas = 8; p.recoverH = Math.round(168 * snip); p.height *= 0.6; p.leaf *= 0.75; p.biomass *= 0.85; }
     if (act === 'supercrop') { t.supercrop = true; t.superH = G.hour; p.height *= 0.9; p.recoverH = Math.max(p.recoverH, Math.round(48 * snip)); p.health -= 2; }

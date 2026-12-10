@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.71';
+  const APP_VERSION = 'v0.72';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1793,12 +1793,21 @@
   function placeSync() { const a = document.getElementById('app'); a.classList.toggle('in-lab', place === 'lab'); a.classList.toggle('in-garden', place === 'garden'); }
   // targeting reticle on the plant in focus, with live callouts (HUD)
   let retH = '';
+  // the phone layout (bottom drawer) is for portrait-ish phones; a phone held sideways gets the wide layout, as CSS does
+  function phoneLay() { return matchMedia('(max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait)').matches; }
   function reticle() {
     const el = $('#reticle'); if (!el) return;
     const p = cam === 'pot' && place !== 'lab' && !insp ? G.plants.find(q => q.slot === focus) : null;
     if (!p || !window.RENDER || !RENDER.geom || !RENDER.geom()) { if (!el.hidden) el.hidden = true; return; }
-    const gm = RENDER.geom(), tentPx = Math.max(80, gm.floorY - gm.ceilY), x = RENDER.slotX(focus), y = RENDER.slotY(focus) - tentPx * 0.17;
-    const h = Math.max(120, Math.min(tentPx * 0.8, p.height / (gm.th || 200) * tentPx * 1.1 + 50)), w = Math.max(130, Math.min(h * 0.85, 280));
+    const gm = RENDER.geom(), tentPx = Math.max(80, gm.floorY - gm.ceilY); let x = RENDER.slotX(focus), y = RENDER.slotY(focus) - tentPx * 0.17;
+    let h = Math.max(120, Math.min(tentPx * 0.8, p.height / (gm.th || 200) * tentPx * 1.1 + 50)), w = Math.max(130, Math.min(h * 0.85, 280));
+    const pb = RENDER.plantBox && RENDER.plantBox(p);
+    if (pb && isFinite(pb.rim) && isFinite(pb.top)) { // follow the plant itself: from just under the pot rim to a little above its top
+      const bot = pb.rim + Math.max(10, (pb.floor - pb.rim) * 0.12), top = Math.max(-40, pb.top - 34);
+      h = Math.max(120, bot - top); w = Math.max(130, Math.min(Math.max(pb.half * 2.6, h * 0.55), Math.min(320, innerWidth * 0.8)));
+      x = pb.x; y = top + h;
+      const sc = $('#scene'), op = el.offsetParent; if (sc && op) { const a = sc.getBoundingClientRect(), o = op.getBoundingClientRect(); x += a.left - o.left; y += a.top - o.top; } // 3D coordinates are relative to the scene canvas
+    }
     if (!isFinite(x) || !isFinite(y)) { el.hidden = true; return; }
     el.hidden = false; el.style.transform = `translate(${(x - w / 2).toFixed(0)}px,${(y - h).toFixed(0)}px)`; el.style.width = w.toFixed(0) + 'px'; el.style.height = h.toFixed(0) + 'px';
     const S = SIM.species(p.sp), env = SIM.stageEnv(p), r = p.rz || {}, wf = r.cap ? r.water / r.cap : 0;
@@ -1844,10 +1853,10 @@
     { say: 'Welcome to Halcyon. One basil plant, start to finish. I\'ll guide you.', next: 'Let\'s start' },
     { say: 'Plant the basil. Pot and coco are ready. Tap Plant.', show: () => { tab = 'plant'; drawer = true; plantingSlot = 0; focus = 0; pickSp = TUT_PLANT; pickMed = 'coco'; pickPot = 'fabric_pot_3_gal_11_l'; view(); }, hl: '[data-act=doplant]', done: () => G.plants.length > 0 },
     { say: 'That lamp burns seedlings. Light tab, then the recommended setting.', show: () => { tab = 'plant'; ptab = 'light'; drawer = true; plantingSlot = null; view(); }, hl: '[data-act=lightrec]', done: () => story().flags.lightrec },
-    { say: 'Now start time. Tap Play.', show: () => setDrawer(false), hl: '#speed [data-s="1"]', done: () => speed > 0 },
+    { say: 'Now start time. Tap Play.', show: () => setDrawer(false), hl: '#speed [data-s="1.2"]', done: () => speed > 0 },
     { say: 'Humidity is in the red. Open Climate, tap Humidity.', show: () => { tab = 'room'; drawer = true; view(); }, hl: '[data-pview=room], [data-ctl=rh]', done: () => story().flags.rh, pause: true },
     { say: 'No humidifier in here. Buy the ultrasonic one. The lab pays.', show: () => { closeSheet(); openShop('tent', 'climate'); }, hl: '[data-buy="g:humidifier"], [data-info="item:g:humidifier"]', done: () => !!G.gear.humidifier },
-    { say: 'Installed. The controller aims for about 66% itself. Watch RH climb.', show: () => { closeSheet(); setDrawer(false); }, hl: '#hud [data-info*=rh], #speed [data-s="1"]', done: () => G.room.rh >= 58 },
+    { say: 'Installed. The controller aims for about 66% itself. Watch RH climb.', show: () => { closeSheet(); setDrawer(false); }, hl: '#hud [data-info*=rh], #speed [data-s="1.2"]', done: () => G.room.rh >= 58 },
     { say: 'Speed up and let it grow. I\'ll stop you when it matters.', show: () => { closeSheet(); setDrawer(false); }, hl: '#speed [data-s="6"]', done: () => tp() && tp().ageH > 24 * 9 },
     { say: 'Feeding time. Feed tab, tap Feed now.', show: () => { tab = 'plant'; ptab = 'feed'; drawer = true; view(); }, hl: '[data-act=feed]', done: () => story().flags.fed, pause: true },
     { say: 'Look closely. Tap Inspect, then a leaf. Glossy green means healthy.', show: () => { setDrawer(false); cam = 'pot'; hud(); }, hl: '[data-inspect]', done: () => story().flags.inspected },
@@ -2352,7 +2361,7 @@
     if (st.hl) document.querySelectorAll(st.hl).forEach(e => e.classList.add('coach-hl'));
     // phone: the coach sits at the bottom, but moves to the top when it would cover the thing it points at
     let top = false;
-    if (innerWidth <= 860 && drawer && st.hl) { const h = coachTarget(st);
+    if (phoneLay() && drawer && st.hl) { const h = coachTarget(st);
       if (h) { const dock = $('#tabs').getBoundingClientRect().top, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
     el.classList.toggle('coach-top', top);
   }
@@ -2451,7 +2460,7 @@
   // phone: tap the scene edge to close; swipe the panel sideways: right closes (or goes back a sub-tab), left goes to the next sub-tab
   $('#scrim').addEventListener('click', () => setDrawer(false));
   { let sw = null; const pn = $('#panel');
-    pn.addEventListener('touchstart', e => { if (innerWidth > 860 || e.touches.length > 1 || e.target.closest('input,select,textarea,.trow,.strip,.ticker,.gfc,.chipbar,.seg,.qbar,svg')) { sw = null; return; } const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, t: Date.now() }; }, { passive: true });
+    pn.addEventListener('touchstart', e => { if (!phoneLay() || e.touches.length > 1 || e.target.closest('input,select,textarea,.trow,.strip,.ticker,.gfc,.chipbar,.seg,.qbar,svg')) { sw = null; return; } const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, t: Date.now() }; }, { passive: true });
     pn.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, fromHead = sw.y < pn.getBoundingClientRect().top + 60; sw = null;
       if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
       const subs = [...pn.querySelectorAll('.subtabs button')], on = subs.findIndex(b => b.classList.contains('on'));
@@ -2502,7 +2511,7 @@
     if (sheetFn || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if (e.key === 'ArrowRight') setFocus(focus + 1, true); if (e.key === 'ArrowLeft') setFocus(focus - 1, true);
     const k = e.key.toLowerCase(), sp = [...document.querySelectorAll('#speed button')].filter(b => +b.dataset.s > 0);
-    if (k === ' ') { e.preventDefault(); if (speed > 0) { G._ls = speed; speed = 0; } else speed = G._ls || 1; markSpeed(); return; }
+    if (k === ' ') { e.preventDefault(); if (speed > 0) { G._ls = speed; speed = 0; } else speed = G._ls || 1.2; markSpeed(); return; }
     if (/^[1-5]$/.test(k) && sp[+k - 1]) { speed = +sp[+k - 1].dataset.s; markSpeed(); return; }
     const click = sel => { const b = document.querySelector(sel); if (b) b.click(); };
     if (k === 'w') click('#qbar [data-act=feed]'); if (k === 'a') click('#qbar [data-act=waterall]'); if (k === 'n') nextMorning();
@@ -3157,7 +3166,7 @@
       const S = SIM.species(p.sp);
       for (const d of SIM.diagnose(G, p)) if (d.lvl === 'bad' || ['Overwatered', 'Powdery mildew', 'Hermaphrodite', 'Cold stress'].includes(d.title)) out.push([`${p.id}:${d.title}`, `${shortName(S)}: ${d.title.toLowerCase()}`, p.id]);
       const h = SIM.harvestInfo(G, p); if (h.can && !h.dead && !h.male) out.push([`${p.id}:harvest`, `${shortName(S)} is ready to harvest`, p.id]);
-      if (!c.drip && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.3) out.push([`${p.id}:water`, `${shortName(S)} needs water`, p.id]);
+      if (!c.drip && p.mk !== 'hydro' && p.rz.water / p.rz.cap < (guided() ? 0.4 : 0.3)) out.push([`${p.id}:water`, `${shortName(S)} needs water`, p.id]);
     }
     return out;
   }
@@ -3209,6 +3218,21 @@
     if (k === 'garden') gardenSub = 'plant'; else tentSub = 'plant';
     view();
   }
+  // guided games look ahead: if a new problem is coming within the next 12 game hours, pause before the plant is hurt
+  let earlyT = 0, earlyH = -99; const earlySeen = new Set();
+  function earlyWarn() {
+    if (!guided() || !G.opt.autopause || speed <= 0 || G !== MAIN || (window.CINE && CINE.busy())) return false;
+    const now = performance.now(); if (now - earlyT < 1500 || MAIN.hour - earlyH < 3) return false;
+    earlyT = now; earlyH = MAIN.hour;
+    const f = forecastCare(12, true); if (!f) return false;
+    const key = f.pid + ':' + f.title + ':' + Math.floor(MAIN.hour / 24); if (earlySeen.has(key) || knownAlerts.has(f.pid + ':' + (f.diag || 'water'))) return false;
+    earlySeen.add(key); if (earlySeen.size > 60) earlySeen.clear();
+    speed = 0; markSpeed();
+    const p = G.plants.find(q => q.id === f.pid); if (p) { G.sel = p.id; focus = p.slot; }
+    lastFix = f.kind === 'water' ? 'ptab:feed' : (fixFor(f.title.split(': ').slice(1).join(': ')) || '');
+    toast(`Heads up: ${f.title.replace(': ', ' may get ')} in about ${f.h} h. Paused so you can act now.${lastFix ? ' Tap to fix.' : ''}`, 'bad');
+    return true;
+  }
   function checkAlerts() {
     areaCheck();
     const now = alertsNow(), keys = new Set(now.map(a => a[0]));
@@ -3219,7 +3243,9 @@
       G.sel = fresh[0][2];
       if (tab === 'plant' && plantingSlot == null) { ptab = fresh[0][0].endsWith('harvest') ? 'harvest' : fresh[0][0].endsWith('water') ? 'feed' : 'care'; view(); }
       lastFix = fixFor(fresh[0][1]) || (fresh[0][0].endsWith('water') ? 'ptab:feed' : ''); toast(`Paused: ${fresh[0][1]}.${lastFix ? ' Tap to fix.' : ''}`, 'bad');
+      return;
     }
+    earlyWarn();
   }
 
   /* ---------- next morning: a once-a-day routine. Jump to 9:00 tomorrow, stop early only for real trouble, then show what changed ---------- */
@@ -3288,7 +3314,7 @@
   function liveTick(dt) { if (!liveOn() || liveBusy || titleOn) return; if (Date.now() - (MAIN.liveAt || 0) > 120000) { catchUp(); return; } if (speed === 0) acc += dt / 3600; MAIN.liveAt = Date.now(); }
 
   /* ---------- care reminders: look ahead in a copy of the game and remind before trouble ---------- */
-  function forecastCare() {
+  function forecastCare(hrs, skipHarvest) {
     if (!MAIN || !MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : []).some(p => p.health > 0)) return null;
     let W; try { W = JSON.parse(JSON.stringify(MAIN)); if (W.garden && window.GARDEN && GARDEN.link) GARDEN.link(W); } catch (e) { return null; }
     const all = () => W.plants.concat(W.garden ? W.garden.plants : []);
@@ -3296,12 +3322,12 @@
     const g0 = G; let hit = null;
     try {
       G = W;
-      for (let h = 1; h <= 48 && !hit; h++) {
+      for (let h = 1; h <= (hrs || 48) && !hit; h++) {
         SIM.step(W);
         for (const p of all()) { if (p.health <= 0) continue; const w = W.garden && W.garden.plants.includes(p) ? W.garden : W, S = SIM.species(p.sp), nm = shortName(S);
-          if (p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.2) { hit = { h, title: `${nm} needs water`, body: `The ${w.outdoor ? 'garden' : 'tent'} pot is nearly dry. Water it soon or it will wilt.` }; break; }
-          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open Grow Room and check on it.' }; break; }
-          const hv = SIM.harvestInfo(w, p); if (hv.can && !hv.dead) { hit = { h, title: `${nm} is ready to harvest`, body: 'Harvest it at its peak.' }; break; } }
+          if (p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.2) { hit = { h, pid: p.id, kind: 'water', title: `${nm} needs water`, body: `The ${w.outdoor ? 'garden' : 'tent'} pot is nearly dry. Water it soon or it will wilt.` }; break; }
+          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open Grow Room and check on it.' }; break; }
+          const hv = skipHarvest ? {} : SIM.harvestInfo(w, p); if (hv.can && !hv.dead) { hit = { h, title: `${nm} is ready to harvest`, body: 'Harvest it at its peak.' }; break; } }
       }
     } catch (e) { hit = null; } finally { G = g0; }
     return hit;
