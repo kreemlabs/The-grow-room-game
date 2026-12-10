@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.77';
+  const APP_VERSION = 'v0.78';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -238,6 +238,7 @@
     return f;
   }
   function recipeOf(p, opts) {
+    if (expertOnFor('feed') && p.mk) expertFeed(p);
     const f = ensureTank(p), c = tankCalc(f.tank, f.water);
     return Object.assign({ ec: c.ec, ph: f.ph, mix: c.mix, fx: c.fx, cost: c.cost + (Math.abs(c.rawPh - f.ph) > 0.05 ? 0.002 : 0), tank: f.tank.map(t => ({ ...t })), water: f.water, formula: f.formula || 'grow' }, opts || {});
   }
@@ -572,7 +573,7 @@
       q('data-act="feed"', 'drop', hyd ? 'Top up' : 'Water + feed', hyd ? 'reservoir' : `soil ${Math.round(wf * 100)}%`, !hyd && wf < 0.3 ? 'urgent' : ''),
       hyd ? '' : q('data-act="plain"', 'drop', 'Plain water', 'no nutrients'),
       live > 1 ? q('data-act="waterall"', 'drop', 'Water all', `${live} plants`) : '',
-      G.outdoor ? '' : q('data-act="lightrec"', 'sun', 'Auto light', recFee() ? `advisor $${recFee()}` : 'best setting'),
+      G.outdoor ? '' : q('data-act="lightrec"', 'sun', 'Auto light', recFee() ? `expert $${recFee()}` : expertOnFor('light') ? 'expert on' : 'best setting'),
       hi.can && !hi.male ? q('data-ptab="harvest"', 'leaf', 'Harvest', 'ready', 'good') : '',
     ].join('');
   }
@@ -638,7 +639,7 @@
   function feedView(p) {
     const env = SIM.stageEnv(p), S = SIM.species(p.sp), f = ensureTank(p), hydro = p.mk === 'hydro';
     const [plo, phi] = S.ph[p.mk];
-    return `<div class="card hint">${ic('flask')} <span>${guided() ? `Target for this stage: <b>EC ${env.ec[0]}–${env.ec[1]}</b>, <b>pH ${plo}–${phi}</b>.` : `Grower mode: find the strength by watching the leaves. Pale lower leaves mean hungry; burnt, clawed tips mean too strong.${noteRange(p, 'ec') ? ` Your notes: did well at root EC ${fmt(noteRange(p, 'ec')[0], 1)}–${fmt(noteRange(p, 'ec')[1], 1)}.` : ''}`} <button class="link" data-info="stat:ec">What's EC?</button> <button class="link" data-info="stat:ph">Why pH?</button></span></div>
+    return `${expertCard('feed')}${expertOnFor('feed') ? `<p class="hint">Recipe set by your feed expert for this plant and stage. Your edits last until its needs change.</p>` : ''}<div class="card hint">${ic('flask')} <span>${guided() ? `Target for this stage: <b>EC ${env.ec[0]}–${env.ec[1]}</b>, <b>pH ${plo}–${phi}</b>.` : `Grower mode: find the strength by watching the leaves. Pale lower leaves mean hungry; burnt, clawed tips mean too strong.${noteRange(p, 'ec') ? ` Your notes: did well at root EC ${fmt(noteRange(p, 'ec')[0], 1)}–${fmt(noteRange(p, 'ec')[1], 1)}.` : ''}`} <button class="link" data-info="stat:ec">What's EC?</button> <button class="link" data-info="stat:ph">Why pH?</button></span></div>
       <h3>Recipe</h3>
       <div class="grid2">
         <div><label class="f" for="presetsel">Load a recipe</label><select id="presetsel"><option value="">Choose…</option>${(MAIN.mixes || []).length ? `<optgroup label="Your mixes">${MAIN.mixes.map((m, i) => `<option value="my:${i}">${esc(m.name)}</option>`).join('')}</optgroup><optgroup label="Standard">` : ''}${PRESETS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}${(MAIN.mixes || []).length ? '</optgroup>' : ''}</select></div>
@@ -907,7 +908,7 @@
       ${range('lh', 'Hanging height from the floor', 40, T.h, 1, Math.min(c.height, T.h), ' cm', 'stat:dist')}
       <label class="f">Day length <button class="qi" data-info="photoperiod" aria-label="Explain">${ic('info')}</button></label>
       <div class="seg" id="photo">${[24, 20, 18, 16, 14, 13, 12, 11].map(h => `<button data-ph="${h}" class="${c.hours === h ? 'on' : ''}">${h}/${24 - h}${guided() && h === r.hours ? ' ★' : ''}</button>`).join('')}</div>
-      ${guided() ? `<div class="actions"><button class="btn pri wide" data-act="lightrec">Apply recommended settings${recFee() ? ` · $${recFee()}` : ''}</button>${recFee() ? '<p class="hint">Paying the advisor is quick. Trying settings yourself is free.</p>' : ''}</div>` : `<p class="hint">Grower mode: no recommendations. Try settings, watch the plant, and your notebook fills in.</p>`}
+      ${expertCard('light')}${hired('light') || story() ? `<div class="actions"><button class="btn ${story() ? 'pri ' : ''}wide" data-act="lightrec">Apply recommended settings</button></div>` : guided() ? '<p class="hint">Setting it yourself is free. The expert does it for you, for good.</p>' : `<p class="hint">Grower mode: no recommendations. Try settings, watch the plant, and your notebook fills in.</p>`}
       <div class="list tight">${row({ icon: 'cart', title: 'Compare other lights for this pot', sub: 'each site can have a different fixture', data: { act: 'shoplights' } })}</div>`;
   }
   function lightLive() {
@@ -1861,7 +1862,58 @@
     return g;
   }
   const story = () => G.story && G.story.ch === 'lab' ? G.story : null;
-  const REC_FEE = 25; const recFee = () => story() ? 0 : REC_FEE;
+  /* ---------- experts (v0.78): hire once for $125 each. The light expert tunes lights free and keeps them tuned as
+     plants grow; the feed expert writes each plant's recipe for its species, medium and stage, and adjusts it for
+     deficiencies, so every feed (by hand, Water all or drip) follows what the plant needs right now. ---------- */
+  const EXPERT_FEE = 125;
+  const XP_INFO = { light: ['Light expert', 'Sets height, dimmer and day length for each plant, then keeps them right as it grows. Your flip to flower stays your call.'], feed: ['Feed expert', 'Writes each plant\'s recipe for its species, medium and stage, fixes deficiencies, and updates it as the plant grows.'] };
+  const hired = k => !!(MAIN.experts && MAIN.experts[k]);
+  const expertOnFor = k => story() ? k === 'light' : hired(k) && !(MAIN.experts.off || {})[k];
+  const recFee = () => story() || hired('light') ? 0 : EXPERT_FEE;
+  function hireExpert(k) {
+    if (hired(k)) return true;
+    if (MAIN.money < EXPERT_FEE) { toast(`The ${XP_INFO[k][0].toLowerCase()} costs $${EXPERT_FEE}. You have $${Math.floor(MAIN.money)}.`, 'bad'); return false; }
+    MAIN.money -= EXPERT_FEE; MAIN.spent = (MAIN.spent || 0) + EXPERT_FEE;
+    MAIN.experts = MAIN.experts || {}; MAIN.experts[k] = 1;
+    SIM.log(MAIN, `Hired the ${XP_INFO[k][0].toLowerCase()} for $${EXPERT_FEE}.`); return true;
+  }
+  /* the feed expert's recipe for one plant; only rewritten when the plant's needs change (stage, deficiency, medium) */
+  function expertFeed(p) {
+    const S = SIM.species(p.sp), f = p.lastFeed || (p.lastFeed = {}), env = SIM.stageEnv(p);
+    const [plo, phi] = (S.ph && S.ph[p.mk]) || [5.8, 6.5];
+    const med = byId(EQUIPMENT.media, p.medium), hot = p.mk === 'soil' && med && /super|amended|organic|worm/i.test(med.name);
+    const lowN = ['n', 'p', 'k', 'ca'].filter(x => p.st && p.st[x] < 0.8), locked = lowN.some(x => SIM.phAvail(p, x) < 0.8);
+    const fl = p.stage === 'flower' && p.stageH >= 24 * 14 && p.stageH < 24 * 42 && p.mk !== 'soil' && (S.yield.part === 'flower' || S.yield.part === 'fruit');
+    let pre = defaultPreset(p); if (fl && !/acid|leafy|micro/.test(pre)) pre = 'pk';
+    const young = hot && p.ageH < 24 * 21, seed = p.mk === 'soil' && p.ageH < 24 * 30;
+    const key = [pre, p.stage, p.mk, young ? 'y' : seed ? 's' : '', locked ? 'L' : lowN.join(''), presetBrand].join('|');
+    if (f.xk === key && f.tank) return f;
+    f.xk = key; f.water = f.water || 'ro'; f.formula = 'expert';
+    if (young) f.tank = []; /* hot soil already feeds a young plant: plain water, no burn */
+    else {
+      f.tank = presetTank(pre, presetBrand);
+      let target = seed ? Math.max(0.4, env.ec[0] * 0.6) : (env.ec[0] + env.ec[1]) / 2;
+      if (lowN.length && !locked) target = Math.min(env.ec[1], target + 0.3);
+      if (lowN.includes('ca') && !locked && !f.tank.some(t => /cal-?mag/i.test((byId(NUTS(), t.id) || {}).name || ''))) { const cm = nutFind(presetBrand, 'Cal-Mag Plus'); if (cm) f.tank.push({ id: cm.id, ml: 0.6 }); }
+      scaleTank(f, target);
+    }
+    f.ph = Math.round((plo + phi) / 2 * 10) / 10;
+    return f;
+  }
+  /* the light expert keeps tent lights tuned every 6 game hours */
+  function expertTick() {
+    if (!expertOnFor('light') || story()) return;
+    const g0 = G; G = MAIN;
+    try { for (const p of MAIN.plants) { if (p.health <= 0) continue; const r = lightRec(p), c = r.c; if (!c) continue; c.height = r.recHeight; c.dim = r.recDim; if (SIM.species(p.sp).lifecycle !== 'shortday') c.hours = r.hours; } }
+    catch (e) { } finally { G = g0; }
+  }
+  function expertCard(k) {
+    const [nm, txt] = XP_INFO[k], icn = ic(k === 'light' ? 'sun' : 'flask');
+    if (story()) return '';
+    if (!hired(k)) return `<div class="xpc"><div><b>${icn} ${nm}</b><small>${txt}</small></div><button class="btn pri" data-hire="${k}">Hire · $${EXPERT_FEE}</button></div>`;
+    const on = expertOnFor(k);
+    return `<div class="xpc on"><div><b>${icn} ${nm} ${on ? '<em>on</em>' : '<em class="off">paused</em>'}</b><small>${on ? (k === 'light' ? 'Keeping every tent light tuned.' : 'Each plant gets its own recipe, updated as it grows.') : 'Paused: you set things yourself.'}</small></div><button class="btn" data-xptog="${k}">${on ? 'Pause' : 'Resume'}</button></div>`;
+  }
   const sflag = k => { const s = story(); if (s) s.flags[k] = 1; };
   const tp = () => G.plants[0];
   const STEPS = [
@@ -2976,6 +3028,8 @@
     if (d.info) { if (d.info.startsWith('rec:')) recSel = null; info(d.info); return; }
     if (d.visit) { closeSheet(); friendVisit(d.visit); return; }
     if (d.next) { closeSheet(); nextMorning(); return; }
+    if (d.hire) { if (hireExpert(d.hire)) { if (d.hire === 'light') expertTick(); else for (const q of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (q.lastFeed) Object.assign(q.lastFeed, recipeOf(q)); toast(`${XP_INFO[d.hire][0]} hired. ${d.hire === 'light' ? 'Every tent light is tuned.' : 'Every plant now feeds to its own recipe.'}`, 'good'); save(); view(); } return; }
+    if (d.xptog) { const o = MAIN.experts.off = MAIN.experts.off || {}; o[d.xptog] = !o[d.xptog]; if (!o[d.xptog] && d.xptog === 'light') expertTick(); toast(`${XP_INFO[d.xptog][0]} ${o[d.xptog] ? 'paused' : 'back on'}.`); save(); view(); return; }
     if (d.mwater) { const W = d.mwater === 'g' ? GW() : MAIN; let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; SIM.water(W, q, recipeOf(q), true); n++; } snd('water'); if (n) buzz(12); toast(n ? `Watered and fed ${n} plant${n > 1 ? 's' : ''}.` : 'Every plant is still moist.', n ? 'good' : ''); if (n) SIM.log(W, `${W.outdoor ? 'Garden' : 'Tent'}: watered and fed ${n} plant${n > 1 ? 's' : ''}.`); b.disabled = true; view(); return; }
     if (d.proctab) { procTab = d.proctab; if (tab !== 'proc') { tab = 'proc'; place = 'lab'; setDrawer(true); } if (sheetFn) closeSheet(); view(); return; }
     if (d.sdeal) { const r = STREET.deliver(MAIN, +d.sdeal); if (typeof r === 'string') { toast(r, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} in cash`, sub: `${r.d.amt} ${r.d.unit} of ${r.d.name} handed over.${r.msg}` })); gainXP(20 + r.d.stage * 10); save(); view(); return; }
@@ -3179,7 +3233,7 @@
         M.push({ name: nm, tank: f.tank.map(t => ({ ...t })), water: f.water, ph: f.ph, forSp: shortName(S) }); view(); toast(`Saved "${nm}" to your recipe book. Load it from the recipe list on any plant.`, 'good'); break; }
       case 'shoplights': openShop('tent', 'lights'); break;
       case 'shopcat': closeSheet(); openShop(catPlace(d.cat), d.cat); break;
-      case 'lightrec': if (p && !G.outdoor) { const r = lightRec(p), c = r.c, S = SIM.species(p.sp); const fee = recFee(); if (c && fee && MAIN.money < fee) { toast(`The advisor charges $${fee}. Set the light yourself for free.`, 'bad'); break; } if (c) { if (fee) { MAIN.money -= fee; MAIN.spent = (MAIN.spent || 0) + fee; } sflag('lightrec'); c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`${fee ? `Advisor ($${fee}): ` : ''}Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
+      case 'lightrec': if (p && !G.outdoor) { const r = lightRec(p), c = r.c, S = SIM.species(p.sp); const fee = recFee(); if (fee) { ptab = 'light'; drawer = true; view(); toast(`Hire the light expert ($${fee}, once) and it sets every light for you. Setting it yourself is free.`); break; } if (c) { sflag('lightrec'); c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
       case 'scale': if (p) { const env = SIM.stageEnv(p); scaleTank(ensureTank(p), (env.ec[0] + env.ec[1]) / 2); tankView(); } break;
       case 'feed': if (p) { snd('water'); sflag('fed'); const u = story() ? null : snap([p]); const r = recipeOf(p); SIM.water(G, p, r); buzz(12); toast(`${p.mk === 'hydro' ? 'Reservoir topped up' : 'Watered to runoff'} at EC ${fmt(r.ec, 1)}, pH ${fmt(r.ph, 1)}.`, 'good', u); live(); } break;
       case 'gcompost': { const err = GARDEN.compost(GW()); if (err) toast(err, 'bad'); else { snd('plant'); toast('Compost spread.', 'good'); } view(); break; }
@@ -3328,7 +3382,7 @@
     try {
       while (MAIN.hour < target && n < 48) {
         for (const p of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (p.lastFeed && p.lastFeed.tank) Object.assign(p.lastFeed, recipeOf(p));
-        SIM.step(MAIN); n++; if (G.hour % 6 === 0) observe(); trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
+        SIM.step(MAIN); n++; if (G.hour % 6 === 0) { observe(); expertTick(); } trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
         if (n % 2 === 0 || MAIN.hour >= target) { const now = alertsNow(), fresh = now.filter(a => !known.has(a[0]) && !a[0].endsWith(':harvest') && !a[0].endsWith(':water')); known = new Set(now.map(a => a[0]));
           // a pot at 30% can wait for the morning; only a pot that is nearly bone dry wakes you
           const dry = MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : []).find(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.12 && !dry0.has(p.id));
@@ -3359,7 +3413,7 @@
   const liveOn = () => !!(MAIN && MAIN.opt && MAIN.opt.live && MAIN.opt.welcomed && !story());
   function stepOnce() {
     for (const p of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (p.lastFeed && p.lastFeed.tank) Object.assign(p.lastFeed, recipeOf(p));
-    SIM.step(MAIN); if (G.hour % 6 === 0) observe(); trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
+    SIM.step(MAIN); if (G.hour % 6 === 0) { observe(); expertTick(); } trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
   }
   let liveBusy = false;
   function catchUp() {
@@ -3515,7 +3569,7 @@
       if (acc >= 1) for (const p of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (p.lastFeed && p.lastFeed.tank) Object.assign(p.lastFeed, recipeOf(p));
       while (acc >= 1 && n < 120) {
         const before = G.log.length ? G.log[0] : null;
-        SIM.step(MAIN); acc -= 1; n++; if (G.hour % 6 === 0) observe(); trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
+        SIM.step(MAIN); acc -= 1; n++; if (G.hour % 6 === 0) { observe(); expertTick(); } trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
         const top = G.log[0];
         if (top && top !== before && top.level === 'bad') { toast(top.text, 'bad'); if (G.opt.autopause) { speed = 0; markSpeed(); acc = 0; break; } }
         else if (top && top !== before && /flowering|stretch|bolting|bolted|re-vegged|set fruit|flowers set/i.test(top.text)) toast(top.text);
