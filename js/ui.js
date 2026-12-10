@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.78';
+  const APP_VERSION = 'v0.79';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -197,18 +197,52 @@
     return { ec, mix, cost, fx: [...fx], rawPh, used };
   }
   const PRESETS = [
-    { id: 'tri_veg', name: '3-part, veg', kind: 'min', items: [['Micro (', 1], ['Grow (', 2], ['Bloom (', 0.5]] },
-    { id: 'tri_bloom', name: '3-part, bloom', kind: 'min', items: [['Micro (', 1], ['Grow (', 0.6], ['Bloom (', 2]] },
-    { id: 'coco', name: 'Coco A+B + Cal-Mag', kind: 'min', items: [['Coco A', 2], ['Coco B', 2], ['Cal-Mag Plus', 0.6]] },
-    { id: 'hydro', name: 'Hydro A+B + silica + enzymes', kind: 'min', items: [['Liquid silica', 0.5], ['Hydro A', 2], ['Hydro B', 2], ['Enzyme root cleaner', 1]] },
-    { id: 'pk', name: 'Bloom + PK boost (wk 3–6)', kind: 'min', items: [['One-Part Bloom', 3], ['PK 13/14', 0.6], ['Cal-Mag Plus', 0.4]] },
-    { id: 'leafy', name: 'Leafy greens', kind: 'min', items: [['Leafy Greens', 3]] },
-    { id: 'tomato', name: 'Tomato & fruit + Cal-Mag', kind: 'min', items: [['Tomato & Fruit', 3], ['Cal-Mag Plus', 0.8]] },
-    { id: 'org_veg', name: 'Organic veg (fish, kelp, fungi)', kind: 'org', items: [['Organic Veg', 4], ['Fish emulsion', 1.5], ['Kelp extract', 1], ['Mycorrhizal', 0.5]] },
-    { id: 'org_bloom', name: 'Organic bloom (guano, kelp, molasses)', kind: 'org', items: [['Organic Bloom', 4], ['Liquid bat guano', 2], ['Kelp extract', 1], ['Molasses', 1]] },
-    { id: 'acid', name: 'Acid-lover (blueberry, tea)', kind: 'fixed', items: [['Acid-Lover', 3]] },
-    { id: 'micro', name: 'Microgreen starter', kind: 'fixed', items: [['Microgreen Starter', 2]] }
+    { id: 'tri_veg', name: '3-part, veg', kind: 'min', why: 'Veg, any medium. More Grow than Bloom, for leaves and stems.', items: [['Micro (', 1], ['Grow (', 2], ['Bloom (', 0.5]] },
+    { id: 'tri_bloom', name: '3-part, bloom', kind: 'min', why: 'Flower and fruit, any medium. More Bloom, for phosphorus and potassium.', items: [['Micro (', 1], ['Grow (', 0.6], ['Bloom (', 2]] },
+    { id: 'coco', name: 'Coco A+B + Cal-Mag', kind: 'min', why: 'Coco and other inert media. Coco holds on to calcium, so Cal-Mag tops it up.', items: [['Coco A', 2], ['Coco B', 2], ['Cal-Mag', 0.6]] },
+    { id: 'hydro', name: 'Hydro A+B + silica + enzymes', kind: 'min', why: 'Roots in water. Silica for strong stems, enzymes keep roots clean.', items: [['Liquid silica', 0.5], ['Hydro A', 2], ['Hydro B', 2], ['Enzyme root cleaner', 1]] },
+    { id: 'pk', name: 'Bloom + PK boost (wk 3–6)', kind: 'min', why: 'Weeks 3–6 of flower only. The PK boost bulks up buds and fruit.', items: [['One-Part Bloom', 3], ['PK bloom booster', 0.6], ['Cal-Mag', 0.4]] },
+    { id: 'leafy', name: 'Leafy greens', kind: 'min', why: 'Lettuce, herbs and greens. Nitrogen-rich and gentle.', items: [['Leafy Greens', 3]] },
+    { id: 'tomato', name: 'Tomato & fruit + Cal-Mag', kind: 'min', why: 'Tomatoes, peppers, berries. Extra potassium for fruit, Cal-Mag stops blossom-end rot.', items: [['Tomato & Fruit', 3], ['Cal-Mag', 0.8]] },
+    { id: 'org_veg', name: 'Organic veg (fish, kelp, fungi)', kind: 'org', why: 'Soil in veg. Fish for nitrogen, kelp for stress, fungi grow the roots.', items: [['Organic Veg', 4], ['Fish emulsion', 1.5], ['Kelp extract', 1], ['Mycorrhizal', 0.5]] },
+    { id: 'org_bloom', name: 'Organic bloom (guano, kelp, molasses)', kind: 'org', why: 'Soil in flower. Guano for phosphorus, molasses feeds the soil life.', items: [['Organic Bloom', 4], ['Liquid bat guano', 2], ['Kelp extract', 1], ['Molasses', 1]] },
+    { id: 'acid', name: 'Acid-lover (blueberry, tea)', kind: 'fixed', why: 'Blueberries, tea, citrus. Keeps pH low so they can take up iron.', items: [['Acid-Lover', 3]] },
+    { id: 'micro', name: 'Microgreen starter', kind: 'fixed', why: 'Microgreens. Very mild: they are cut within days.', items: [['Microgreen Starter', 2]] }
   ];
+  // one plain line on what each product does in the tank
+  const NUT_ROLE = [
+    [/^Micro \(/, 'Calcium, nitrogen and trace elements. Goes in first.'],
+    [/^Grow \(/, 'Nitrogen and potassium for leaves and stems.'],
+    [/^Bloom \(/, 'Phosphorus and potassium for flowers and fruit.'],
+    [/ A$/, 'Part A: nitrogen, calcium, iron. Add to water before B.'],
+    [/ B$/, 'Part B: phosphorus, potassium, magnesium.'],
+    [/^One-Part Veg/, 'Complete food in one bottle, set up for growth.'],
+    [/^One-Part Bloom/, 'Complete food in one bottle, set up for flowering.'],
+    [/^Leafy Greens|^Lettuce & Herb/, 'Complete food for leaves: high nitrogen.'],
+    [/^Tomato & Fruit/, 'Complete food for fruit: extra potassium.'],
+    [/^Acid-Lover/, 'Acidifying food for plants that want low pH.'],
+    [/^Citrus Gold/, 'Iron-rich food against yellow citrus leaves.'],
+    [/^Orchid/, 'Mild food for orchids and vanilla.'],
+    [/^Microgreen/, 'Very mild starter food.'],
+    [/^Cal-Mag|^Gypsum/, 'Calcium and magnesium. Stops rusty spots and fruit rot.'],
+    [/^PK /, 'Extra phosphorus and potassium. Flower weeks 3–6 only.'],
+    [/^Liquid silica/, 'Stronger cell walls. Add first.'],
+    [/^Enzyme/, 'Clears dead roots so rot can\'t start.'],
+    [/^Root stimulator/, 'Sold as a root booster. Does little.'],
+    [/^pH Down/, 'Lowers pH so roots can take up food.'],
+    [/^pH Up/, 'Raises pH so roots can take up food.'],
+    [/^Fish/, 'Fast organic nitrogen for growth.'],
+    [/guano/, 'Organic phosphorus for flowers.'],
+    [/^Kelp/, 'Natural growth hormones. Faster stress recovery.'],
+    [/^Compost tea|^Worm casting/, 'Feeds the soil life that feeds the plant.'],
+    [/^Mycorrhizal/, 'Root fungi: a bigger root system.'],
+    [/^Humic/, 'Holds food in reach of the roots.'],
+    [/^Amino/, 'Quick pick-me-up after stress.'],
+    [/^Molasses/, 'Sugar for soil microbes.'],
+    [/^Organic Veg/, 'Organic base food for growth.'],
+    [/^Organic Bloom/, 'Organic base food for flowering.']
+  ];
+  const nutRole = n => (NUT_ROLE.find(([re]) => re.test(n.name)) || [, n.note || ''])[1];
   function presetTank(id, brand) {
     const P = PRESETS.find(x => x.id === id); if (!P) return [];
     const b = P.kind === 'org' ? (ORG_BRANDS().includes(brand) ? brand : 'TerraMater') : P.kind === 'min' ? (MIN_BRANDS().includes(brand) ? brand : 'Verdant Labs') : null;
@@ -234,7 +268,7 @@
   }
   function ensureTank(p) {
     const f = p.lastFeed;
-    if (!f.tank) { f.water = f.water || 'ro'; f.tank = presetTank(defaultPreset(p), presetBrand); const e = SIM.stageEnv(p); if (p.mk !== 'soil' || p.ageH > 24 * 30) scaleTank(f, (e.ec[0] + e.ec[1]) / 2); else scaleTank(f, Math.max(0.4, e.ec[0] * 0.6)); }
+    if (!f.tank) { f.water = f.water || 'ro'; f.pre = defaultPreset(p); f.tank = presetTank(f.pre, presetBrand); const e = SIM.stageEnv(p); if (p.mk !== 'soil' || p.ageH > 24 * 30) scaleTank(f, (e.ec[0] + e.ec[1]) / 2); else scaleTank(f, Math.max(0.4, e.ec[0] * 0.6)); }
     return f;
   }
   function recipeOf(p, opts) {
@@ -637,6 +671,7 @@
     </div>`;
   }
   function feedView(p) {
+    if (expertOnFor('feed') && p.mk) expertFeed(p);
     const env = SIM.stageEnv(p), S = SIM.species(p.sp), f = ensureTank(p), hydro = p.mk === 'hydro';
     const [plo, phi] = S.ph[p.mk];
     return `${expertCard('feed')}${expertOnFor('feed') ? `<p class="hint">Recipe set by your feed expert for this plant and stage. Your edits last until its needs change.</p>` : ''}<div class="card hint">${ic('flask')} <span>${guided() ? `Target for this stage: <b>EC ${env.ec[0]}–${env.ec[1]}</b>, <b>pH ${plo}–${phi}</b>.` : `Grower mode: find the strength by watching the leaves. Pale lower leaves mean hungry; burnt, clawed tips mean too strong.${noteRange(p, 'ec') ? ` Your notes: did well at root EC ${fmt(noteRange(p, 'ec')[0], 1)}–${fmt(noteRange(p, 'ec')[1], 1)}.` : ''}`} <button class="link" data-info="stat:ec">What's EC?</button> <button class="link" data-info="stat:ph">Why pH?</button></span></div>
@@ -664,8 +699,18 @@
   function tankView() {
     const p = sel(); if (!p) return;
     const f = ensureTank(p), el = $('#tank'); if (!el) return;
-    el.innerHTML = f.tank.length ? `<div class="tank">${f.tank.map((t, i) => { const n = byId(NUTS(), t.id); return n ? `<div class="trow"><button class="tname" data-info="nut:${n.id}"><b>${esc(n.name)}</b><span>${esc(n.brand)}${n.effect && n.effect !== 'none' ? ' · ' + n.effect : ''}</span></button><input type="number" inputmode="decimal" min="0" max="20" step="0.1" value="${t.ml}" data-ml="${i}" aria-label="mL per litre"><em>mL/L</em><button class="x" data-rm="${i}" aria-label="Remove">×</button></div>` : ''; }).join('')}</div>` : '<p class="sub">The tank is empty, so this is plain water. Load a recipe or add products.</p>';
+    el.innerHTML = mixWhy(p, f) + (f.tank.length ? `<div class="tank">${f.tank.map((t, i) => { const n = byId(NUTS(), t.id); return n ? `<div class="trow"><button class="tname" data-info="nut:${n.id}"><b>${esc(n.name)}</b><span>${esc(nutRole(n) || n.brand)}</span></button><input type="number" inputmode="decimal" min="0" max="20" step="0.1" value="${t.ml}" data-ml="${i}" aria-label="mL per litre"><em>mL/L</em><button class="x" data-rm="${i}" aria-label="Remove">×</button></div>` : ''; }).join('')}</div>` : '<p class="sub">The tank is empty, so this is plain water. Load a recipe or add products.</p>');
     tankSum();
+  }
+  // what the loaded recipe is for, and why the feed expert changed it
+  function mixWhy(p, f) {
+    const P = f.pre && PRESETS.find(x => x.id === f.pre);
+    const lines = (f.why || []).map(w => `<li>${esc(w)}</li>`).join('');
+    if (P) return `<div class="mixwhy"><b>${ic('flask')} ${esc(P.name)}</b><span>${esc(P.why)}</span>${lines ? `<ul>${lines}</ul>` : ''}</div>`;
+    if (lines) return `<div class="mixwhy"><b>${ic('flask')} Expert's call</b><ul>${lines}</ul></div>`;
+    if (f.tank.length) return '';
+    const D = PRESETS.find(x => x.id === defaultPreset(p));
+    return D ? `<div class="mixwhy"><b>${ic('flask')} Suggested: ${esc(D.name)}</b><span>${esc(D.why)}</span></div>` : '';
   }
   function tankSum() {
     const p = sel(), el = $('#tanksum'); if (!p || !el) return;
@@ -1275,11 +1320,11 @@
     const seg = `<div class="seg">${[['kitchen', 'Kitchen'], ['feed', 'Nutrient mixes']].map(([k, n]) => `<button data-book="${k}" class="${bookTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
     if (bookTab === 'feed') {
       const my = MAIN.mixes || [];
-      const mixRow = (key, name, tank, note) => { const c = tankCalc(tank, 'ro'), goals = [...new Set(c.used.flatMap(nutGoals))].slice(0, 3);
-        return row({ icon: 'flask', title: esc(name), sub: `${tank.map(t => { const n = byId(NUTS(), t.id); return n ? `${esc(n.name.split(' (')[0])} ${fmt(t.ml, 1)}` : ''; }).filter(Boolean).join(' · ')} mL/L${note ? ' · ' + esc(note) : ''}<br>${goals.map(k => `<em class="wtag">${esc(NUT_GOALS.find(x => x[0] === k)[1])}</em>`).join(' ')}`, right: `EC ${fmt(c.ec, 1)}`, cls: 'brow', data: { info: 'mix:' + key } }); };
+      const mixRow = (key, name, tank, note, why) => { const c = tankCalc(tank, 'ro'), goals = [...new Set(c.used.flatMap(nutGoals))].slice(0, 3);
+        return row({ icon: 'flask', title: esc(name), sub: why ? `${esc(why)}<br>${goals.map(k => `<em class="wtag">${esc(NUT_GOALS.find(x => x[0] === k)[1])}</em>`).join(' ')}` : `${tank.map(t => { const n = byId(NUTS(), t.id); return n ? `${esc(n.name.split(' (')[0])} ${fmt(t.ml, 1)}` : ''; }).filter(Boolean).join(' · ')} mL/L${note ? ' · ' + esc(note) : ''}<br>${goals.map(k => `<em class="wtag">${esc(NUT_GOALS.find(x => x[0] === k)[1])}</em>`).join(' ')}`, right: `EC ${fmt(c.ec, 1)}`, cls: 'brow', data: { info: 'mix:' + key } }); };
       return `${seg}<p class="sub">Tap a mix to see what's in it and load it into a plant's tank. Save your own from any plant's Feed tab.</p>
         ${my.length ? `<h3>Your mixes</h3><div class="list">${my.map((m, i) => mixRow('my:' + i, m.name, m.tank, m.forSp ? 'made for ' + m.forSp : '')).join('')}</div>` : ''}
-        <h3>Standard mixes</h3><div class="list">${PRESETS.map(P => mixRow('pre:' + P.id, P.name, presetTank(P.id, presetBrand))).join('')}</div>`;
+        <h3>Standard mixes</h3><div class="list">${PRESETS.map(P => mixRow('pre:' + P.id, P.name, presetTank(P.id, presetBrand), '', P.why)).join('')}</div>`;
     }
     const q = bookQ.trim().toLowerCase(), grps = [...new Set(PROC.R.map(r => r.grp))];
     const list = grps.map(gname => {
@@ -1298,8 +1343,9 @@
     const tank = P ? presetTank(P.id, presetBrand) : M.tank, water = P ? 'ro' : M.water || 'ro', c = tankCalc(tank, water), p = sel();
     const goals = [...new Set(c.used.flatMap(nutGoals))];
     return `${sheetHead('flask', esc(P ? P.name : M.name), P ? `Standard mix · ${P.kind === 'org' ? 'organic' : P.kind === 'min' ? esc(presetBrand) : 'single product'}` : `Your mix · ${esc(WATER[water].name)}`)}
+      ${P ? `<p class="mixwhy1">${esc(P.why)}</p>` : ''}
       ${goals.length ? `<div class="chips">${goals.map(g => (x => `<span>${ic(x[2])} ${esc(x[1])}</span>`)(NUT_GOALS.find(y => y[0] === g))).join('')}</div>` : ''}
-      <div class="list tight">${tank.map(t => { const n = byId(NUTS(), t.id); return n ? row({ icon: 'drop', title: esc(n.name), sub: esc(n.brand), right: `${fmt(t.ml, 1)} mL/L`, data: { info: 'nut:' + n.id } }) : ''; }).join('')}</div>
+      <div class="list tight">${tank.map(t => { const n = byId(NUTS(), t.id); return n ? row({ icon: 'drop', title: esc(n.name), sub: esc(nutRole(n) || n.brand), right: `${fmt(t.ml, 1)} mL/L`, data: { info: 'nut:' + n.id } }) : ''; }).join('')}</div>
       <div class="specs"><div><span>Strength in ${esc(WATER[water].name)}</span><b>EC ${fmt(c.ec, 2)}</b></div><div><span>pH before adjusting</span><b>${fmt(c.rawPh, 1)}</b></div><div><span>Cost</span><b>$${fmt(c.cost * 10, 2)} per 10 L</b></div><div><span>N · P · K · Ca/Mg</span><b>${['n', 'p', 'k', 'ca'].map(x => fmt(c.mix[x] * 100)).join(' · ')}%</b></div></div>
       ${P ? '<p class="sub">Loading scales the base nutrients to the strength the plant wants right now.</p>' : ''}
       ${p ? `<button class="btn pri wide" data-loadmix="${esc(key)}">Load into ${esc(shortName(SIM.species(p.sp)))} (site ${p.slot + 1})</button>` : '<p class="sub">Select a plant to load this into its tank.</p>'}
@@ -1307,6 +1353,7 @@
   }
   function loadMix(key, p) {
     const f = ensureTank(p), env = SIM.stageEnv(p), k = key.slice(0, key.indexOf(':')), id = key.slice(key.indexOf(':') + 1);
+    f.why = null; f.pre = k === 'pre' ? id : null;
     if (k === 'pre') { f.tank = presetTank(id, presetBrand); scaleTank(f, (env.ec[0] + env.ec[1]) / 2); return PRESETS.find(x => x.id === id).name; }
     const M = (MAIN.mixes || [])[+id]; if (!M) return null; f.tank = M.tank.map(t => ({ ...t })); f.water = M.water || f.water; if (M.ph) f.ph = M.ph; return M.name;
   }
@@ -1523,7 +1570,7 @@
     const perEc = o => o.ec > 0.01 ? o.price / o.ec : null;
     const fr = n.frac;
     return `${sheetHead('flask', esc(n.name), esc(n.brand) + ' · ' + n.type)}
-      ${n.note ? `<p class="lead">${esc(n.note)}</p>` : ''}
+      ${nutRole(n) && nutRole(n) !== n.note ? `<p class="lead">${esc(nutRole(n))}</p>` : ''}${n.note ? `<p class="sub">${esc(n.note)}</p>` : ''}
       <div class="specs"><div><span>Strength</span><b>+${fmt(n.ec, 2)} EC per mL/L</b></div><div><span>Price</span><b>$${fmt(n.price * 1000)} per litre bottle</b></div>${perEc(n) ? `<div><span>Cost to add 0.1 EC to 10 L</span><b>$${fmt(perEc(n), 3)}</b></div>` : ''}${n.phShift ? `<div><span>pH shift</span><b>${n.phShift > 0 ? '+' : ''}${n.phShift} per mL/L</b></div>` : ''}</div>
       ${fr ? `<div class="npk">${['n', 'p', 'k', 'ca'].map(k => `<i class="${k}" style="width:${fmt(fr[k] * 100)}%"></i>`).join('')}</div><div class="npkl"><span class="n">N ${fmt(fr.n * 100)}%</span><span class="p">P ${fmt(fr.p * 100)}%</span><span class="k">K ${fmt(fr.k * 100)}%</span><span class="ca">Ca/Mg ${fmt(fr.ca * 100)}%</span></div>` : ''}
       ${nutGoals(n).length ? `<div class="chips">${nutGoals(n).map(k => (g => `<span>${ic(g[2])} ${esc(g[1])}</span>`)(NUT_GOALS.find(x => x[0] === k))).join('')}</div>` : ''}
@@ -1889,12 +1936,16 @@
     const key = [pre, p.stage, p.mk, young ? 'y' : seed ? 's' : '', locked ? 'L' : lowN.join(''), presetBrand].join('|');
     if (f.xk === key && f.tank) return f;
     f.xk = key; f.water = f.water || 'ro'; f.formula = 'expert';
-    if (young) f.tank = []; /* hot soil already feeds a young plant: plain water, no burn */
+    const why = f.why = [];
+    if (young) { f.tank = []; f.pre = null; why.push('Plain water: rich soil already feeds a young plant. Feed now would burn it.'); }
     else {
-      f.tank = presetTank(pre, presetBrand);
+      f.tank = presetTank(pre, presetBrand); f.pre = pre;
+      if (fl && pre === 'pk') why.push('Flower weeks 3–6, so it gets the PK boost.');
       let target = seed ? Math.max(0.4, env.ec[0] * 0.6) : (env.ec[0] + env.ec[1]) / 2;
-      if (lowN.length && !locked) target = Math.min(env.ec[1], target + 0.3);
-      if (lowN.includes('ca') && !locked && !f.tank.some(t => /cal-?mag/i.test((byId(NUTS(), t.id) || {}).name || ''))) { const cm = nutFind(presetBrand, 'Cal-Mag Plus'); if (cm) f.tank.push({ id: cm.id, ml: 0.6 }); }
+      if (seed) why.push('Gentle strength while it\'s young.');
+      if (lowN.length && !locked) { target = Math.min(env.ec[1], target + 0.3); why.push('A bit stronger: it\'s running low on food.'); }
+      if (locked) why.push('Normal strength: pH is blocking food, so the fix is pH, not more feed.');
+      if (lowN.includes('ca') && !locked && !f.tank.some(t => /cal-?mag/i.test((byId(NUTS(), t.id) || {}).name || ''))) { const cm = nutFind(presetBrand, 'Cal-Mag'); if (cm) { f.tank.push({ id: cm.id, ml: 0.6 }); why.push('Cal-Mag added: calcium is low.'); } }
       scaleTank(f, target);
     }
     f.ph = Math.round((plo + phi) / 2 * 10) / 10;
@@ -2664,7 +2715,7 @@
     if (t.id === 'presetsel' && p && t.value && t.value.startsWith('my:')) { const nm = loadMix(t.value, p); toast(`Loaded your mix: ${nm}.`); tankView(); t.value = ''; return; }
     if (t.id === 'presetsel' && p && t.value) {
       const f = ensureTank(p), env = SIM.stageEnv(p);
-      f.tank = presetTank(t.value, presetBrand); scaleTank(f, (env.ec[0] + env.ec[1]) / 2);
+      f.tank = presetTank(t.value, presetBrand); f.pre = t.value; f.why = null; scaleTank(f, (env.ec[0] + env.ec[1]) / 2);
       toast(`Loaded ${PRESETS.find(x => x.id === t.value).name}, scaled to EC ${fmt((env.ec[0] + env.ec[1]) / 2, 1)}.`); tankView(); t.value = '';
     }
   }
@@ -3137,12 +3188,12 @@
       if (!p) { toast('Select a plant first.'); return; }
       const f = ensureTank(p), n = byId(NUTS(), d.addnut);
       if (f.tank.some(t => t.id === n.id)) { toast(`${n.name} is already in the tank.`); return; }
-      f.tank.push({ id: n.id, ml: n.type === 'base' ? 2 : n.type === 'ph' ? 0.2 : n.effect === 'pk' ? 0.5 : 1 });
+      f.pre = null; f.why = null; f.tank.push({ id: n.id, ml: n.type === 'base' ? 2 : n.type === 'ph' ? 0.2 : n.effect === 'pk' ? 0.5 : 1 });
       toast(`Added ${n.name}.`, 'good');
       if (tab === 'plant' && ptab === 'feed') tankView();
       return;
     }
-    if (d.rm != null && p) { ensureTank(p).tank.splice(+d.rm, 1); tankView(); return; }
+    if (d.rm != null && p) { const f = ensureTank(p); f.tank.splice(+d.rm, 1); f.pre = null; f.why = null; tankView(); return; }
     if (d.prune != null && p) { SIM.setPrune(G, p, +d.prune); snd('prune'); view(); return; }
     if (d.ph) { if (focusCell()) focusCell().hours = +d.ph; view(); toast(`Site ${focus + 1} day length set to ${d.ph}/${24 - d.ph}.`); return; }
     if (d.site != null) { setFocus(+d.site); ptab = 'light'; view(); return; }

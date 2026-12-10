@@ -27,7 +27,7 @@
     const a = pick(weighted, r(1)), b = pick(weighted.filter(t => t.k !== a.k), r(2));
     const ty = (S.traits && S.traits.type) || 'Hybrid';
     const lean = pick([{ k: 'i', name: 'broad-leaf, squat (indica-leaning)', w: /Indica/.test(ty) ? 6 : 2 }, { k: 'b', name: 'balanced', w: 4 }, { k: 's', name: 'narrow-leaf, tall (sativa-leaning)', w: /Sativa/.test(ty) ? 6 : 2 }], r(3));
-    const purpleBias = /purple|grape|blue|gsc|cookies|punch|granddaddy|black|dark/i.test(S.name) ? 0.6 : 0.14;
+    const purpleBias = /purple|grape|blue|gsc|cookies|biscuit|punch|granddaddy|black|dark/i.test(S.name) ? 0.6 : 0.14;
     const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = /cherry|red|strawberr|ruby|pink|watermelon/i.test(S.name) ? 0.45 : 0.08;
     const colour = r(4) < purpleBias ? (r(12) < blackBias ? 'black' : 'purple') : r(13) < redBias ? 'red' : r(5) < 0.22 ? 'lime' : r(6) < 0.33 ? 'frosty' : 'green';
     const dens = pick([{ k: 'dense', name: 'rock-hard, dense', w: lean.k === 'i' ? 5 : 2 }, { k: 'medium', name: 'medium', w: 4 }, { k: 'airy', name: 'airy and foxtailing', w: lean.k === 's' ? 4 : 1 }], r(7));

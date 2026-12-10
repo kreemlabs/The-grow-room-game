@@ -68,11 +68,11 @@
     if (/jolokia|naga|ghost/.test(n)) set({ W: 0.3, SH: 0.7, TIP: 0.6, WR: 0.85, BU: 0.25, CU: 0.35 });
     if (/douglah|7 pot/.test(n)) set({ W: 0.75, TIP: 0.25, BU: 0.75, WR: 0.5, LOB: 0.5 });
     if (/scorpion/.test(n)) set({ W: 0.78, TIP: 0.95, BU: 0.6, WR: 0.45, LOB: 0.45 });
-    if (/reaper/.test(n)) set({ W: 0.8, TIP: 1.05, BU: 0.85, WR: 0.5, LOB: 0.5, CU: 0.15 });
+    if (/reaper|stinger/.test(n)) set({ W: 0.8, TIP: 1.05, BU: 0.85, WR: 0.5, LOB: 0.5, CU: 0.15 });
     if (/bishop/.test(n)) set({ W: 0.85, CR: 1, TIP: 0.3, LOB: 0.3, SH: 0.6 });
     if (/lemon drop|amarillo|sugar rush/.test(n)) set({ W: /lemon/.test(n) ? 0.24 : 0.2, WR: 0.35, TIP: 0.5 });
     if (/chiltepin|charapita/.test(n)) set({ RD: 0.95, W: 1, TIP: 0.1, L: Math.max(0.7, F.size), HB: 1.15, BR: 1.3, PODS: 1.6 });
-    if (/pepper x/.test(n)) set({ W: 0.58, SH: 0.7, TIP: 0.75, BU: 0.6, WR: 0.9, PL: 1.05, LOB: 0.55, CU: 0.3 });
+    if (/pepper x|inferno x/.test(n)) set({ W: 0.58, SH: 0.7, TIP: 0.75, BU: 0.6, WR: 0.9, PL: 1.05, LOB: 0.55, CU: 0.3 });
     if (/primo/.test(n)) set({ W: 0.62, TIP: 1.1, BU: 0.75, WR: 0.5, LOB: 0.4 });
     if (/brain/.test(n)) set({ W: 0.8, TIP: 0.2, BU: 0.8, WR: 0.6, PL: 1.15, LOB: 0.45 });
     if (/barrackpore|yellow 7/.test(n)) set({ W: 0.72, TIP: 0.35, BU: 0.65, WR: 0.5, PL: 0.45, LOB: 0.45 });
@@ -126,7 +126,7 @@
     if (/candy cane/.test(n)) { g.VAR = 0; g.ST = 0; }
     if (/stripey|tangerine tiger/.test(n)) g.ST = 0;
     if (/sugar rush|peppapeach/.test(n)) q.HUE = 0.7;
-    if (/pepper x/.test(n)) q.HUE = -0.5; // a mustardy, green-tinged yellow
+    if (/pepper x|inferno x/.test(n)) q.HUE = -0.5; // a mustardy, green-tinged yellow
     let ar = grp === 'chinense' ? 'apricot' : grp === 'baccatum' ? 'citrus' : grp === 'pubescens' ? 'apple' : 'grassy';
     if (/chocolate|douglah|guajillo|pasilla|ancho|panca|bhutlah|brain/.test(n)) ar = 'smoky';
     if (/datil|scotch|jeanette|sugar|bell|cubanelle|banana|biquinho|candy|pickle|habanada|perfume|mango|pineapple/.test(n)) ar = /mango|pineapple|perfume|habanada/.test(n) ? 'apricot' : 'sweet';
@@ -200,7 +200,7 @@
     if (ck === 'cream' && q('HUE') > 0.35) ck = 'peach';
     const hue = q('HUE');
     let ripe = COL[ck].rgb.slice();
-    if (ck === 'yellow' && hue < -0.2) ripe = mix(ripe, [196, 196, 46], clamp(-hue * 1.4, 0, 1)); // mustard yellow with a green cast (Pepper X)
+    if (ck === 'yellow' && hue < -0.2) ripe = mix(ripe, [196, 196, 46], clamp(-hue * 1.4, 0, 1)); // mustard yellow with a green cast (Inferno X)
     ripe = hue > 0 ? mix(ripe, ck === 'red' ? [214, 30, 24] : ripe.map(v => Math.min(255, v + 18)), hue * 0.6) : mix(ripe, ripe.map(v => v * 0.72), -hue * 0.6);
     const purp = g('A'), pf = g('PF'), keepP = purp && !G.g.AP[0] && !G.g.AP[1];
     const base = ripe.slice(), baseName = COL[ck].name;
@@ -705,7 +705,7 @@
   const NAME_A = { purple: ['Violet', 'Midnight', 'Amethyst'], red: ['Crimson', 'Ember', 'Scarlet'], orange: ['Sunset', 'Tangerine', 'Blaze'], yellow: ['Solar', 'Citrine', 'Golden'], cream: ['Ghost', 'Ivory', 'Pearl'], brown: ['Mocha', 'Cocoa', 'Bronze'], caramel: ['Copper', 'Toffee', 'Rust'], olive: ['Jade', 'Olive', 'Moss'], lime: ['Frost', 'Mint', 'Glacier'], peach: ['Peach', 'Coral', 'Apricot'] };
   function suggestName(p, n) {
     const P = p.ph.pod, r = hashN(p.id * 7 + (n || 0) * 131, 9), a = (NAME_A[P.ck] || NAME_A.red)[Math.floor(r * 3)];
-    const b = P.PL > 0.75 ? 'Brain' : P.TIP > 0.85 ? (P.BU > 0.5 ? 'Reaper' : 'Scorpion') : P.CR > 0.55 ? 'Crown' : P.TW > 0.7 ? 'Spiral' : P.RD > 0.6 ? 'Pearl' : P.W > 0.82 ? 'Bell' : P.W > 0.58 ? 'Lantern' : P.WR > 0.6 ? 'Ghost' : 'Fang';
+    const b = P.PL > 0.75 ? 'Brain' : P.TIP > 0.85 ? (P.BU > 0.5 ? 'Stinger' : 'Scorpion') : P.CR > 0.55 ? 'Crown' : P.TW > 0.7 ? 'Spiral' : P.RD > 0.6 ? 'Pearl' : P.W > 0.82 ? 'Bell' : P.W > 0.58 ? 'Lantern' : P.WR > 0.6 ? 'Ghost' : 'Fang';
     return `${P.striped ? 'Tiger ' : ''}${a} ${b}${P.shu > 1e6 ? ' X' : ''}`;
   }
   function canName(p) { const P = p.ph && p.ph.pod; if (!P || !p.ph.cross) return 'Only plants you bred can found a line.'; if (p.ph.cross.named) return null; if (P.stab < 0.85) return `Not stable yet (${Math.round(P.stab * 100)}% of genes fixed). Self it a few more generations, keeping the best each time.`; return null; }

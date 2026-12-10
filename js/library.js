@@ -10,9 +10,18 @@
   const T = {};
   const base = id => T[id] || PLANTS.find(p => p.id === id);
   const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  // varieties renamed away from other companies' trademarks keep their old ids, so saves still load
+  const KEEP_ID = {
+    'cannabis_photo|Scout Biscuit': 'cannabis_photo_gsc_girl_scout_cookies', 'cannabis_photo|GG4': 'cannabis_photo_gorilla_glue_4',
+    'cannabis_photo|Rainbow Zest': 'cannabis_photo_zkittlez', 'cannabis_photo|Chewy Fruit': 'cannabis_photo_runtz',
+    'cannabis_photo|Silk Web': 'cannabis_photo_charlotte_s_web', 'cannabis_auto|GG4 Auto': 'cannabis_auto_gorilla_glue_auto',
+    'cannabis_auto|Rainbow Zest Auto': 'cannabis_auto_zkittlez_auto', 'cannabis_auto|Silk Web Auto': 'cannabis_auto_cbd_charlotte_auto',
+    'pepper_chinense|Carolina Stinger': 'pepper_chinense_carolina_reaper', 'pepper_chinense|Carolina Stinger (yellow)': 'pepper_chinense_carolina_reaper_yellow',
+    'pepper_chinense|Chocolate Stinger': 'pepper_chinense_chocolate_reaper', 'pepper_chinense|Inferno X': 'pepper_chinense_pepper_x'
+  };
   function add(tplId, name, over, cat) {
     const s = merge(clone(base(tplId)), over || {});
-    s.id = s.id && over && over.id ? over.id : slug(tplId + '_' + name);
+    s.id = s.id && over && over.id ? over.id : KEEP_ID[tplId + '|' + name] || slug(tplId + '_' + name);
     s.name = name; s.template = tplId;
     if (cat) s.category = cat;
     if (over && over.note) s.notes = [over.note].concat(base(tplId).notes || []);
@@ -165,8 +174,8 @@
   const weed = [
     ['OG Kush', 'h', 60, 22, 0.2, 1.0, 1.0, 'Fuel, pine and lemon. Myrcene/limonene. Classic West Coast hybrid.'],
     ['Blue Dream', 'h', 65, 19, 0.2, 1.25, 1.2, 'Sweet berry. Sativa-leaning, tall and heavy-yielding.'],
-    ['GSC (Girl Scout Cookies)', 'h', 63, 25, 0.1, 0.9, 0.85, 'Sweet, earthy. Caryophyllene. Dense, purple-tinged buds.'],
-    ['Gorilla Glue #4', 'h', 60, 26, 0.1, 1.05, 1.15, 'Diesel and chocolate. Extremely resinous.'],
+    ['Scout Biscuit', 'h', 63, 25, 0.1, 0.9, 0.85, 'Sweet, earthy. Caryophyllene. Dense, purple-tinged buds.'],
+    ['GG4', 'h', 60, 26, 0.1, 1.05, 1.15, 'Diesel and chocolate. Extremely resinous.'],
     ['Northern Lights', 'i', 50, 18, 0.1, 0.8, 1.05, 'Earthy, sweet. Fast, forgiving, compact. Beginner favourite.'],
     ['White Widow', 'h', 58, 20, 0.2, 1.0, 1.05, 'Earthy, woody. Heavily frosted. Mould-resistant.'],
     ['Sour Diesel', 's', 77, 22, 0.2, 1.4, 1.05, 'Pungent diesel. Long, stretchy sativa.'],
@@ -175,7 +184,7 @@
     ['Durban Poison', 's', 60, 19, 0.2, 1.35, 0.95, 'Sweet anise. Pure South African sativa.'],
     ['Gelato', 'h', 58, 24, 0.1, 0.9, 0.95, 'Dessert-sweet, citrus. Limonene/caryophyllene.'],
     ['Wedding Cake', 'h', 60, 25, 0.1, 0.95, 1.1, 'Vanilla, pepper. Dense, heavy colas.'],
-    ['Zkittlez', 'i', 56, 19, 0.1, 0.85, 0.95, 'Tropical candy. Indica-dominant.'],
+    ['Rainbow Zest', 'i', 56, 19, 0.1, 0.85, 0.95, 'Tropical candy. Indica-dominant.'],
     ['Super Lemon Haze', 's', 70, 21, 0.1, 1.3, 1.1, 'Zesty lemon. Terpinolene. Tall.'],
     ['AK-47', 'h', 60, 19, 0.5, 1.0, 1.05, 'Earthy, floral. Short flowering for a sativa-leaner.'],
     ['Amnesia Haze', 's', 75, 22, 0.1, 1.4, 1.15, 'Citrus and earth. Long-flowering haze.'],
@@ -190,7 +199,7 @@
     ['Purple Haze', 's', 63, 18, 0.1, 1.2, 0.95, 'Earthy, sweet berry. Purple hues.'],
     ['Chemdawg', 'h', 63, 22, 0.1, 1.1, 0.95, 'Diesel, chemical. Parent of Sour Diesel and OG lines.'],
     ['Mimosa', 'h', 58, 22, 0.1, 1.0, 1.05, 'Citrus and tropical. Limonene.'],
-    ['Runtz', 'h', 58, 24, 0.1, 0.9, 0.9, 'Sweet fruity candy.'],
+    ['Chewy Fruit', 'h', 58, 24, 0.1, 0.9, 0.9, 'Sweet fruity candy.'],
     ['Big Bud', 'i', 55, 17, 0.2, 0.9, 1.35, 'Sweet, earthy. Bred for sheer weight.'],
     ['Blueberry', 'i', 60, 18, 0.2, 0.85, 1.0, 'Blueberry. Purples late in flower.'],
     ['Cheese', 'i', 60, 17, 0.2, 0.9, 1.05, 'Sharp cheesy funk. UK Skunk #1 phenotype.'],
@@ -211,7 +220,7 @@
   }, 'Cannabis'));
   // Medicinal CBD cultivars
   const cbd = [
-    ["Charlotte's Web", 63, 0.3, 15, 'Bred for very high CBD and almost no THC. Hemp-legal.'],
+    ['Silk Web', 63, 0.3, 15, 'Bred for very high CBD and almost no THC. Hemp-legal.'],
     ['ACDC', 63, 1, 19, 'About 20:1 CBD:THC. Grown for medicinal use where clear-headedness matters.'],
     ['Harlequin', 63, 5, 10, 'About 2:1 CBD:THC. Sativa-leaning, mango and earth.'],
     ['Cannatonic', 60, 6, 12, 'Balanced CBD:THC; one of the first deliberately bred CBD strains.'],
@@ -224,8 +233,8 @@
   ];
   cbd.forEach(([n, fd, thc, cb, note]) => add('cannabis_photo', n, { photo: { flowerDays: fd }, yield: { price: 3.2, label: 'Dried CBD-rich flower' }, traits: { thc, cbd: cb, type: 'Medicinal CBD' }, note }, 'Cannabis'));
   [['Hemp: Cherry Wine', 'CBD hemp; cherry and pepper.'], ['Hemp: Lifter', 'CBD hemp; funky cheese.'], ['Hemp: Suver Haze', 'CBD hemp; tall, sweet.'], ['Hemp: Finola (grain)', 'Short autoflowering grain hemp.']].forEach(([n, note]) => add('hemp', n, { traits: { thc: 0.25, cbd: 14, type: 'Hemp' }, note }, 'Cannabis'));
-  const autos = [['Northern Lights Auto', 70, 17, 0.9], ['Gorilla Glue Auto', 75, 20, 1.05], ['Amnesia Haze Auto', 85, 19, 1.0], ['Blue Dream Auto', 80, 18, 1.05], ['Gelato Auto', 75, 21, 0.95], ['Wedding Cake Auto', 75, 21, 1.0], ['Critical Auto', 65, 16, 1.1], ['Lowryder', 60, 13, 0.6], ['CBD Charlotte Auto', 70, 0.5, 0.85], ['Zkittlez Auto', 70, 18, 0.9], ['Purple Punch Auto', 70, 18, 0.9], ['Sour Diesel Auto', 85, 18, 1.0]];
-  autos.forEach(([n, total, thc, y]) => add('cannabis_auto', n, { photo: { flowerAtDay: Math.round(total * 0.32), flowerDays: Math.round(total * 0.55) }, yield: { hi: 0.6 * y }, traits: { thc, cbd: n.includes('CBD') ? 15 : 0.2, type: 'Autoflower' } }, 'Cannabis'));
+  const autos = [['Northern Lights Auto', 70, 17, 0.9], ['GG4 Auto', 75, 20, 1.05], ['Amnesia Haze Auto', 85, 19, 1.0], ['Blue Dream Auto', 80, 18, 1.05], ['Gelato Auto', 75, 21, 0.95], ['Wedding Cake Auto', 75, 21, 1.0], ['Critical Auto', 65, 16, 1.1], ['Lowryder', 60, 13, 0.6], ['Silk Web Auto', 70, 0.5, 0.85], ['Rainbow Zest Auto', 70, 18, 0.9], ['Purple Punch Auto', 70, 18, 0.9], ['Sour Diesel Auto', 85, 18, 1.0]];
+  autos.forEach(([n, total, thc, y]) => add('cannabis_auto', n, { photo: { flowerAtDay: Math.round(total * 0.32), flowerDays: Math.round(total * 0.55) }, yield: { hi: 0.6 * y }, traits: { thc, cbd: n.includes('CBD') || n.includes('Silk') ? 15 : 0.2, type: 'Autoflower' } }, 'Cannabis'));
 
   // Peppers: [name, template, SHU, ripenDays, heightMul, yieldMul, shape, size cm, ripe colour, note]
   const R = [196, 24, 18], Y = [240, 200, 40], O = [236, 120, 24], C = [96, 52, 30], P = [90, 30, 70], G = [70, 130, 50];
@@ -261,7 +270,7 @@
     ['Naga Morich', 'pepper_chinense', 1000000, 100, 1.1, 0.85, 'long', 6, R, ''],
     ['7 Pot Douglah', 'pepper_chinense', 1800000, 110, 1.1, 0.8, 'lantern', 5, C, 'Brown superhot from Trinidad.'],
     ['Trinidad Moruga Scorpion', 'pepper_chinense', 2000000, 110, 1.1, 0.8, 'lantern', 5, R, 'Scorpion-tailed pod.'],
-    ['Carolina Reaper', 'pepper_chinense', 1600000, 110, 1.1, 0.8, 'lantern', 5, R, 'Bumpy pod with a stinger tail.'],
+    ['Carolina Stinger', 'pepper_chinense', 1600000, 110, 1.1, 0.8, 'lantern', 5, R, 'Bumpy pod with a stinger tail.'],
     ['Aji Charapita', 'pepper_chinense', 50000, 90, 1.2, 0.6, 'round', 0.8, Y, 'Tiny wild Peruvian berry pepper.'],
     ['Aji Amarillo', 'pepper_baccatum', 40000, 90, 1.3, 1.0, 'long', 11, O, 'The staple of Peruvian cooking.'],
     ['Aji Lemon Drop', 'pepper_baccatum', 25000, 85, 1.2, 1.1, 'long', 6, Y, 'Citrus aroma.'],
@@ -271,7 +280,7 @@
     ['Rocoto (yellow)', 'pepper_pubescens', 50000, 90, 1.0, 1.0, 'round', 5, Y, ''],
     ['Manzano', 'pepper_pubescens', 30000, 90, 1.0, 1.0, 'round', 4.5, O, ''],
     // superhots
-    ['Pepper X', 'pepper_chinense', 2690000, 120, 1.1, 0.7, 'lantern', 6, [214, 196, 52], 'The record holder: gnarled, deeply creased yellow pods.'],
+    ['Inferno X', 'pepper_chinense', 2690000, 120, 1.1, 0.7, 'lantern', 6, [214, 196, 52], 'The record holder: gnarled, deeply creased yellow pods.'],
     ['7 Pot Primo', 'pepper_chinense', 1470000, 110, 1.1, 0.8, 'lantern', 5, R, 'Bumpy pod with a long, thin tail.'],
     ['7 Pot Brain Strain', 'pepper_chinense', 1350000, 110, 1.1, 0.8, 'lantern', 5, R, 'Convoluted skin like a brain.'],
     ['7 Pot Barrackpore', 'pepper_chinense', 1000000, 105, 1.2, 0.85, 'lantern', 6, R, ''],
@@ -321,8 +330,8 @@
     ['Monkey Face', 'pepper_chinense', 1000000, 110, 1.1, 0.8, 'lantern', 6, R, 'Gnarled, deeply folded pods with a tail.'],
     ['Bubblegum 7 Pot', 'pepper_chinense', 1000000, 110, 1.1, 0.8, 'lantern', 5, R, 'The red bleeds up into the calyx and stem.'],
     ['Jay\'s Peach Ghost Scorpion', 'pepper_chinense', 1000000, 110, 1.2, 0.8, 'long', 7, [242, 172, 120], 'Wrinkled peach ghost pods with a scorpion tail.'],
-    ['Carolina Reaper (yellow)', 'pepper_chinense', 1500000, 110, 1.1, 0.8, 'lantern', 5, Y, ''],
-    ['Chocolate Reaper', 'pepper_chinense', 1500000, 115, 1.1, 0.8, 'lantern', 5, C, '']
+    ['Carolina Stinger (yellow)', 'pepper_chinense', 1500000, 110, 1.1, 0.8, 'lantern', 5, Y, ''],
+    ['Chocolate Stinger', 'pepper_chinense', 1500000, 115, 1.1, 0.8, 'lantern', 5, C, '']
   ];
   peps.forEach(([n, t, shu, rd, h, y, shape, size, col, note]) => add(t, n, { photo: { ripenDays: rd }, growth: { heightA: base(t).growth.heightA * h }, yield: { hi: base(t).yield.hi * y, price: shu > 500000 ? 0.09 : shu > 100000 ? 0.06 : shu === 0 ? 0.008 : 0.025, label: shu === 0 ? 'Sweet peppers' : 'Ripe chilies' }, morph: { fruit: { shape, size, color: col } }, traits: { shu }, note: note || undefined }, 'Peppers'));
 
