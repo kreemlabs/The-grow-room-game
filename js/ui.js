@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.75';
+  const APP_VERSION = 'v0.76';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1279,7 +1279,7 @@
         return row({ title: esc(r.name) + (r.in2 ? ' ' + pill('combo', 'mid') : ''), sub: `${esc(eqN)} · ${hrsTxt(r.hrs)} · keeps ${r.shelf >= 60 ? Math.round(r.shelf / 30) + ' months' : r.shelf + ' days'}${uses ? `<br>${ic('leaf')} ${esc(uses)}${r.in2 ? ` + ${esc(r.in2.label)}` : ''}` : ''}`, right: st[0] === 'good' ? pill('Make now', 'good') : st[2] === 'lock' ? pill(ic('lock') + ' machine', '') : '', cls: 'brow', data: { info: 'rec:' + r.id } }); }).join('')}</div>`;
     }).join('');
     const n = PROC.R.filter(r => !r.as && !hidR(r)).length;
-    return `${seg}<input id="bookq" class="search" type="search" placeholder="Search ${n} recipes: jam, chilli, tea, wine…" value="${esc(bookQ)}" autocomplete="off"><div id="bookl">${list || '<p class="sub">No match.</p>'}</div>`;
+    return `${seg}<input id="bookq" class="search" type="search" placeholder="Search ${n} recipes: jam, chilli, tea, wine…" value="${esc(bookQ)}" autocomplete="off"><div id="bookl">${list || '<p class="sub">No match.</p>'}</div>${window.STREET && STREET.on(MAIN) ? (() => { const all = STREET.RX.filter(r => r.st && !r.as), k = all.filter(r => STREET.known(MAIN, r.id)).length; return `<div class="list" style="margin-top:12px">${row({ icon: 'search', title: 'Back-room recipes', sub: `${k} of ${all.length} street products known. Fictional side story.`, right: pill('Open', 'mid'), data: { proctab: 'back' } })}</div>`; })() : ''}`;
   }
   function sheetMix(key) {
     const [k, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
@@ -1651,7 +1651,7 @@
   }
   function procView() {
     const tabs = [['orders', 'Orders'], ['store', 'Trade'], ['make', 'Make']];
-    if (window.STREET && (STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench'))) tabs.push(['back', 'Back room']);
+    if (window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench'))) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
     if (procTab === 'gear') procTab = 'make';
     return `${ticker()}<div class="subtabs">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
   }
@@ -1696,6 +1696,11 @@
     const mine = st.filter(i => i.street), stock = mine.length ? `<h3>Back-room stock</h3>${mine.map(i => { const ls = STREET.lacers(M, i); return `<div class="srow"><b>${esc(i.name)}</b><small>${amt(i.g, i.unit)} · grade ${gradeOf(i.q)}${i.cut ? ` · cut ×${i.cut}` : ''}</small><div class="row">${!i.laced && ls.length ? `<select id="sl${i.u}">${ls.map(x => `<option value="${x.u}">${esc(x.name.split(' · ')[0])}</option>`).join('')}</select><button class="btn sm" data-slace="${i.u}">Lace</button>` : ''}<button class="btn sm ghost" data-scut="${i.u}">Cut +30%</button></div></div>`; }).join('')}<p class="sub">Lacing raises grade and pay but adds heat and risk. Cutting stretches it, but buyers notice a second cut.</p>` : '';
     const cats = [...new Set(STREET.RX.filter(r => r.st && !r.as).map(r => r.cat))];
     const cat = `<h3>Street catalogue</h3><div class="list tight">${cats.map(c => STREET.RX.filter(r => r.st && !r.as && r.cat === c).map(r => { const k = s.known[r.id]; return row({ title: (k ? esc(r.name) : '???') + ' ' + pill(esc(c), k ? 'mid' : ''), sub: esc(r.hintS || ''), right: `<span class="num">$${r.pf() < 1 ? r.pf().toFixed(2) : Math.round(r.pf())}/${esc(r.unit)}</span>`, data: k ? { info: 'rec:' + r.id } : null }); }).join('')).join('')}</div><p class="sub">Everything here is fictional. Contacts tell you what goes into a product when they first ask for it.</p>`;
+    if (!STREET.visible(M) && !PROC.owned(M, 'backbench')) {
+      const hv = (M.harvests || []).length > 0;
+      const how = M.story && M.story.ch === 'lab' ? 'Finish your apprenticeship first. It starts once you have your own tent.' : s.stop ? 'You told Sam no. Sam asks again in a few weeks.' : !hv ? 'Harvest a crop in the tent. A few days later, Sam drops by one evening.' : 'Sam drops by one evening soon. Say yes to unlock deals and recipes.';
+      return `<div class="bkhd"><small>FICTIONAL SIDE STORY</small></div><div class="step info"><b>Nobody has called yet</b><p>${how}</p><p class="sub">You can turn this side story off in Settings.</p></div>${cat}`;
+    }
     return `<div class="bkhd"><small>FICTIONAL SIDE STORY</small></div>${heat}${ladder}${deals || `<p class="sub">No deals open. ${s.stage >= L.length ? 'Your contacts will call with more work.' : s.stop ? 'You are out, for now.' : 'Someone will be in touch.'}</p>`}${bench}${clue}${known}${stock}${cat}`;
   }
   let streetBusy = false;
@@ -2936,7 +2941,7 @@
     if (d.visit) { closeSheet(); friendVisit(d.visit); return; }
     if (d.next) { closeSheet(); nextMorning(); return; }
     if (d.mwater) { const W = d.mwater === 'g' ? GW() : MAIN; let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; SIM.water(W, q, recipeOf(q), true); n++; } snd('water'); if (n) buzz(12); toast(n ? `Watered and fed ${n} plant${n > 1 ? 's' : ''}.` : 'Every plant is still moist.', n ? 'good' : ''); if (n) SIM.log(W, `${W.outdoor ? 'Garden' : 'Tent'}: watered and fed ${n} plant${n > 1 ? 's' : ''}.`); b.disabled = true; view(); return; }
-    if (d.proctab) { procTab = d.proctab; if (sheetFn) closeSheet(); view(); return; }
+    if (d.proctab) { procTab = d.proctab; if (tab !== 'proc') { tab = 'proc'; place = 'lab'; setDrawer(true); } if (sheetFn) closeSheet(); view(); return; }
     if (d.sdeal) { const r = STREET.deliver(MAIN, +d.sdeal); if (typeof r === 'string') { toast(r, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} in cash`, sub: `${r.d.amt} ${r.d.unit} of ${r.d.name} handed over.${r.msg}` })); gainXP(20 + r.d.stage * 10); save(); view(); return; }
     if (d.sdecline) { STREET.decline(MAIN, +d.sdecline); toast('You backed out. They will remember.'); view(); return; }
     if (d.sexp) { const a = $('#sx1'), b = $('#sx2'); const r = STREET.experiment(MAIN, +(a && a.value), +(b && b.value)); toast(r.msg, r.fresh ? 'good' : r.ok ? '' : 'bad'); if (r.fresh) { SFX && SFX.fx && SFX.fx('level'); gainXP(15); } save(); view(); return; }
