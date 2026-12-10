@@ -32,7 +32,7 @@
   const SW = () => world === 'garden' && place !== 'lab' ? GW() : MAIN;
   function syncWorld() { G = world === 'garden' && (tab === 'plant' || tab === 'garden') ? GW() : MAIN; if (!G.plants.some(p => p.id === G.sel)) { const q = G.plants.find(x => x.slot === focus) || G.plants[0]; G.sel = q ? q.id : null; if (q) focus = q.slot; } }
   function setMain(g) { MAIN = G = g; world = 'room'; if (g.garden) GARDEN.link(g); }
-  let G, speed = 0.25, tab = 'plant', ptab = 'care', plantingSlot = null, pickSp = null, pickSeed = 'reg', pickMed = 'coco', pickPot = 'fabric_pot_5_gal_19_l', acc = 0, last = performance.now(), toastT = 0;
+  let G, speed = 0.25, tab = 'plant', ptab = 'care', plantingSlot = null, pickSp = null, pickSeed = 'reg', pickMed = 'coco', pickPot = 'fabric_pot_5_gal_19_l', pickFresh = false, acc = 0, last = performance.now(), toastT = 0;
   // hourly sensor history for the instrument readouts (kept in memory, last 48 h)
   const TRD = new WeakMap(), TN = 48;
   const push = (o, k, v) => { if (!isFinite(v)) return; const a = o[k] || (o[k] = []); a.push(Math.round(v * 100) / 100); if (a.length > TN) a.shift(); };
@@ -501,7 +501,7 @@
     const P = M.kind === 'hydro' ? null : byId(EQUIPMENT.pots, pickPot);
     if (/^bank:/.test(pickSeed) && (!S || (BREED.bankEntry(G, pickSeed) || {}).sp !== S.id)) pickSeed = 'reg';
     const sc = S ? BREED.seedCost(G, S, pickSeed) : 0, sOpts = S ? BREED.seedOpts(S) : null, vEnt = BREED.bankEntry(G, pickSeed);
-    const cost = S ? sc + M.cost + (P ? P.cost : 0) : 0;
+    const K = SIM.kit(G, pickMed, P && P.id, pickFresh), cost = S ? sc + K.mixCost + K.potCost : 0; // v0.77: pots and used mix are reused
     const list = filterPlants(pickCat, pickQ);
     return `<div class="vhead"><h2>What to grow in site ${plantingSlot + 1}?</h2>${G.plants.length ? '<button class="btn ghost sm" data-act="cancelplant">Cancel</button>' : ''}</div>
       <input id="pickq" class="search" type="search" placeholder="Search ${PLANTS.length} plants: habanero, durian, lavender, basil…" value="${esc(pickQ)}" autocomplete="off">
@@ -513,9 +513,9 @@
         <div class="pickhead"><div><b>${esc(S.name)}</b><div class="sub"><i>${esc(S.latin)}</i></div></div><div class="row"><button class="btn ghost sm" data-info="plant:${S.id}">${ic('info')} About</button><button class="btn ghost sm" data-act="unpick" aria-label="Close">×</button></div></div>
         ${G.outdoor ? (sz => `<div class="step ${sz.lvl === 'good' ? 'good' : sz.lvl === 'warn' ? 'warn' : 'bad'}"><b>${esc(sz.tag)} in ${esc(GARDEN.MONTHS[Math.floor(GARDEN.doy(G) / 30.42) % 12])}</b><p>${esc(sz.txt)}</p></div>`)(GARDEN.season(G, S)) : ''}
         ${G.outdoor && GARDEN.layoutOf(G).L ? `<div class="list tight">${row({ icon: 'layers', title: 'Straight into the soil', sub: `${esc(GARDEN.layoutOf(G).name)}: no pot or bag of mix to buy` })}</div>` : `<div class="list tight">
-          ${row({ icon: 'box', title: 'Medium', sub: esc(M.name), right: '$' + M.cost, data: { info: 'pickmed' } })}
-          ${M.kind === 'hydro' ? row({ icon: 'drop', title: 'Reservoir', sub: `${M.res} L, included`, data: { info: 'pickmed' } }) : row({ icon: 'box', title: 'Container', sub: esc(P.name), right: '$' + P.cost, data: { info: 'pickpot' } })}
-        </div>`}
+          ${row({ icon: 'box', title: 'Medium', sub: esc(M.name) + (K.mixFree && M.kind !== 'hydro' ? ' · reused, feed sooner' : ''), right: K.mixFree ? 'reused' : '$' + M.cost, data: { info: 'pickmed' } })}
+          ${M.kind === 'hydro' ? row({ icon: 'drop', title: 'Reservoir', sub: `${M.res} L, included`, data: { info: 'pickmed' } }) : row({ icon: 'box', title: 'Container', sub: esc(P.name) + (K.potFree ? ' · one you own' : ''), right: K.potFree ? 'free' : '$' + P.cost, data: { info: 'pickpot' } })}
+        </div>${K.mixOld && M.kind !== 'hydro' ? `<div class="seg seedseg"><button data-fresh="0" class="${pickFresh ? '' : 'on'}">Reuse old mix · free</button><button data-fresh="1" class="${pickFresh ? 'on' : ''}">Fresh mix · $${M.cost}</button></div>` : ''}`}
         ${vEnt ? `<div class="list tight">${row({ icon: 'sprout', tone: 'good', title: esc(vEnt.name), sub: `from your seed vault · ${vEnt.caps && window.CAPS ? CAPS.vaultSub(vEnt) : (vEnt.fem ? 'feminized' : 'regular: male or female') + ' · F' + vEnt.gen} · ${vEnt.n} left`, right: 'free' })}</div>` : sOpts ? `<div class="seg seedseg">${sOpts.map(o => `<button data-seedk="${o.k}" class="${pickSeed === o.k ? 'on' : ''}">${o.k === 'fem' ? '♀ ' : ''}${esc(o.name)} <small>$${o.cost}</small></button>`).join('')}</div><p class="sub tight">${esc((sOpts.find(o => o.k === pickSeed) || sOpts[0]).txt)}</p>` : ''}
         <button class="btn pri wide" data-act="doplant" ${G.money >= cost ? '' : 'disabled'}>Plant for ${money(G.outdoor && GARDEN.layoutOf(G).L ? sc : cost)}</button>
       </div>` : '<p class="sub">Tap a plant to choose it.</p>'}`;
@@ -2106,7 +2106,7 @@
     if (o.good) { const ev = (S.stages && (S.stages.veg || S.stages.seedling)) || {}; W.set = Object.assign({}, W.set, { day: ev.temp ? ev.temp[1] : 25, night: ev.night || 21, rh: ev.rh ? Math.round((ev.rh[0] + ev.rh[1]) / 2) : 62 }); if (ev.temp && ev.temp[1] < 22) W.gear.ac_s = true; }
     W.C = SIM.cap(W);
     const g0 = G; G = W; const m0 = W.money, r = { id: S.id, harvests: 0, sales: 0, xp: 0, first: null, seeds: 0 }, n = SIM.slots(W);
-    const sow = i => { const before = W.money, p = SIM.plant(W, S.id, o.med || 'coco', i); if (p && typeof p !== 'string') { if (p.sex) p.sex = 'f'; p.lastFeed = { ec: 1.4, ph: 6, formula: 'grow' }; r.seeds += before - W.money; } };
+    const sow = i => { const before = W.money, p = SIM.plant(W, S.id, o.med || 'coco', i, null, null, { fresh: o.fresh }); if (p && typeof p !== 'string') { if (p.sex) p.sex = 'f'; p.lastFeed = { ec: 1.4, ph: 6, formula: 'grow' }; r.seeds += before - W.money; } };
     try {
       for (let i = 0; i < n; i++) sow(i);
       for (let h = 0; h < days * 24; h++) {
@@ -3053,6 +3053,7 @@
     if (d.pickclose) { pickSp = d.pickclose; closeSheet(); view(); return; }
     if (d.setmed) { pickMed = d.setmed; closeSheet(); view(); return; }
     if (d.setpot) { pickPot = d.setpot; closeSheet(); view(); return; }
+    if (d.fresh != null) { pickFresh = d.fresh === '1'; view(); return; }
     if (d.pcat) { pickCat = d.pcat; view(); renderSheet(true); return; }
     if (d.dcat) { dbCat = d.dcat; view(); return; }
     if (d.goarea) { const [k, pid, kind] = d.goarea.split(':'); goArea(k, pid, kind); return; }
@@ -3162,7 +3163,7 @@
         toast('Sown in the nursery. Pot it into a tent site once roots fill the plug.', 'good'); view(); break;
       }
       case 'doplant': {
-        const r = SIM.plant(G, pickSp, pickMed, plantingSlot, pickPot, pickSeed); pickSeed = 'reg';
+        const r = SIM.plant(G, pickSp, pickMed, plantingSlot, pickPot, pickSeed, { fresh: pickFresh }); pickSeed = 'reg'; pickFresh = false;
         if (typeof r === 'string') toast(r, 'bad');
         else { snd('plant'); r.lastFeed = { ph: r.mk === 'soil' ? 6.5 : 5.9, water: 'ro', formula: 'grow' }; pickSp = null; ensureTank(r);
           if (G.outdoor) { GARDEN.ground(G, r); r.sunH = 336; /* sown outside: sun-hardy from the first leaf */ const sz = GARDEN.season(G, SIM.species(r.sp)); if (sz.lvl === 'good') (G.flags = G.flags || {}).inseason = 1; r.ppfdOut = r.ppfd = G.wx ? G.wx.ppfd : 0; if (sz.lvl !== 'good') SIM.log(G, `${SIM.species(r.sp).name}: planted out of season. ${sz.txt}`, 'warn'); }
