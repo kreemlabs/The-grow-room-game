@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.67';
+  const APP_VERSION = 'v0.68';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -2887,6 +2887,8 @@
       add(Y.over || 0, 'heavy, dark, drooping leaves.', 'roots sitting wet');
       add(Y.pm || 0, 'white powdery spots that wipe off.', 'powdery mildew');
       add(Y.cold || 0, 'a purple cast in the leaf.', 'too cold');
+      const old = SIM.scarAt(p, f), OLD = { n: 'still a little pale from an earlier nitrogen shortage', mg: 'faded yellow between the veins from an earlier magnesium shortage', ca: 'old rust-brown spots from an earlier calcium shortage', k: 'dry, scorched edges from an earlier potassium shortage', p: 'dull, bronzed blotches from an earlier phosphorus shortage', salt: 'burnt tips from an earlier overfeed', light: 'pale bleached patches from earlier light stress', heat: 'crisped tips from an earlier heat spell' };
+      if (old) seen.push(`Old damage that has not healed: ${OLD[old.k]}.${top || f > 0.8 ? '' : ' New growth above is clean.'}`);
       if (!seen.length) seen.push('Firm, even green. No spots, curling or discoloured edges.');
     }
     card.innerHTML = `<h4>${title}</h4><ul>${seen.map(x => `<li>${esc(x)}</li>`).join('')}</ul>

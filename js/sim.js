@@ -250,6 +250,34 @@
     return true;
   }
 
+  /* ---------- permanent leaf damage ----------
+   * Every 6 hours each 3 cm band of existing leaves records the worst damage it has had (nitrogen, magnesium, calcium,
+   * potassium, phosphorus, feed burn, light bleach, heat). Fixing the cause stops new damage and the plant greens up,
+   * but dead tissue never heals: those leaves keep their marks while new growth above comes in clean. */
+  const SCARK = ['n', 'mg', 'ca', 'k', 'p', 'salt', 'light', 'heat'], SCARW = [0.55, 0.7, 1, 1, 1, 1, 1, 1]; // yellowing from N and Mg partly greens back; spots, scorch and bleach do not
+  function scarTick(p, env, ec, ppfd, dist) {
+    if (p.ageH % 6 !== 0 || p.height < 2 || !p.st) return;
+    const ramp = (v, a, b) => clamp((a - v) / (a - b), 0, 1), st = p.st;
+    const sn = ramp(st.n, 0.9, 0.5), sp = ramp(st.p, 0.9, 0.5), sk = ramp(st.k, 0.9, 0.5), sca = ramp(st.ca, 0.9, 0.5);
+    const lim = env.ec[1] * 1.5 + 0.3, salt = p.rz && p.rz.water > 0.3 ? clamp((ec - env.ec[1] * 1.15) / (lim * 1.4 - env.ec[1] * 1.15), 0, 1) : 0;
+    const light = clamp((ppfd / env.ppfd[2] - 0.9) / 0.5 + (dist < 10 && ppfd > 0 ? 0.8 : 0), 0, 1), heat = p.leafT != null ? clamp((p.leafT - (env.temp[2] - 1)) / 5, 0, 1) : 0;
+    if (sn + sp + sk + sca + salt + light + heat < 0.16) return;
+    const sc = p.scar || (p.scar = {}), nb = Math.min(80, Math.ceil(p.height / 3));
+    for (let b = 0; b < nb; b++) {
+      const f = clamp((b + 0.5) * 3 / p.height, 0, 1), lo = 1 - f;
+      const v = [sn * clamp(lo * 1.4 + 0.1, 0, 1), sca * clamp(lo * 1.6 - 0.2, 0, 1), sca * clamp((f - 0.55) * 3, 0, 1), sk * clamp(lo * 1.5 - 0.1, 0, 1), sp * clamp(lo * 1.8 - 0.4, 0, 1), salt * 0.8, light * clamp((f - 0.7) * 3, 0, 1), heat * clamp((f - 0.55) * 3, 0, 1)];
+      if (Math.max(...v) < 0.12) continue;
+      const a = sc[b] || (sc[b] = [0, 0, 0, 0, 0, 0, 0, 0]);
+      for (let i = 0; i < 8; i++) if (v[i] > a[i]) a[i] = Math.round(v[i] * 100) / 100;
+    }
+  }
+  // the worst lasting mark on the leaves at this relative height, or null
+  function scarAt(p, frac) {
+    if (!p.scar) return null;
+    const a = p.scar[Math.floor(clamp(frac, 0, 1) * Math.max(1.2, p.height) / 3)]; if (!a) return null;
+    let bi = -1, bv = 0; for (let i = 0; i < 8; i++) { const v = a[i] * SCARW[i]; if (v > bv) { bv = v; bi = i; } }
+    return bv < 0.14 ? null : { k: SCARK[bi], l: bv > 0.62 ? 3 : bv > 0.34 ? 2 : 1 };
+  }
   function stepPlant(G, p, on, ppfd45) {
     const S = species(p.sp), env = stageEnv(p), R = G.room, cell = cellOf(G, p.slot) || newCell(null, 0), L = lightModel(cell) || { radiant: 0 };
     const gr = S.growth, C = G.C || cap(G), A = cellArea(G);
@@ -476,6 +504,7 @@
     if (p.health <= 0) log(G, `${S.name} in slot ${p.slot + 1} has died. Check its last issues in the plant panel.`, 'bad');
 
     if (p.ageH % 24 === 0 && window.PHENO) { const m = PHENO.daily(G, p, S); if (m) log(G, m, 'info'); }
+    scarTick(p, env, ec, ppfd, dist);
     stageMachine(G, p, S);
     if (G.hour % 24 === 0) { p.dli = p.dliAcc; p.dliAcc = 0; }
     p.rev++;
@@ -755,5 +784,5 @@
     return p;
   }
   const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  window.SIM = { sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
