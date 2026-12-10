@@ -1355,6 +1355,7 @@
       const NH = Math.max(H, p.natH || H);
       let width = Math.max(H * (scrog ? 1.45 : lst ? 1.2 : m8 ? 0.95 : mains > 1 ? 0.62 : 0.45), NH * (scrog ? 1.05 : lst ? 0.85 : m8 ? 0.72 : mains > 1 ? 0.55 : 0));
       { const Gm = window.GAME && GAME.get && GAME.get(); if (Gm && Gm.plants && Gm.plants.includes(p) && window.SIM) width = Math.min(width, Math.max(H * 0.62, Math.sqrt(SIM.cellArea(Gm)) * 100 * 1.15)); }
+      const NK = palm ? 1.35 : 1; // a real cannabis stem has more, closer nodes than the sim counts: tighter nodes fill the canopy
       const single = mains === 1 && !lst;
       const splitH = H * (scrog ? 0.1 : lst ? 0.13 : m8 ? 0.16 : mains > 1 ? 0.34 : 1);
       const stemR = Math.max(0.14, Math.pow(p.biomass, 0.33) * 0.2);
@@ -1390,12 +1391,12 @@
               const d = out.clone().multiplyScalar(Math.cos(el)).addScaledVector(UP, Math.sin(el));
               const age = 1 - u;
               const sz = leafSz * sizeMul * (isMain ? 0.55 + 0.6 * Math.sin(Math.PI * clamp(0.2 + age * 0.8, 0, 1)) : 0.58 + age * 0.5) * (0.9 + R(11, id) * 0.2) * (flowering && fy > 0.75 ? 0.75 : 1) * (budZone ? 0.62 : 1);
-              const idx = isMain ? (depth === 0 ? i : i + 3) : i + 2; // leaflet count rises with node number
+              const idx = Math.round((isMain ? (depth === 0 ? i : i + 3) : i + 2) / (isMain ? NK : 1)); // leaflet count rises with node number
               leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, budZone ? Math.min(idx, 2 + (R(12, id) < 0.5 ? 1 : 0)) : palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8 || budZone);
               // real peppers, eggplants, basils and mints carry a smaller leaf (an axillary shoot) beside the main one at most nodes: it is what makes them look full
-              if (!palm && (M.leaf === 'ovate' || M.leaf === 'lobed' || M.leaf === 'fern') && !(isMain && fy < 0.12) && R(36, id) < 0.85) {
+              if (((!palm && (M.leaf === 'ovate' || M.leaf === 'lobed' || M.leaf === 'fern')) || (palm && !budZone && !(flowering && fy > 0.78))) && !(isMain && fy < 0.12) && R(36, id) < (palm ? 0.9 : 0.85) * (LOWMEM && !INSP ? 0.6 : 1)) { // fewer on weak phones in the room view
                 const d2 = out.clone().multiplyScalar(0.7).addScaledVector(tan, 0.55).addScaledVector(UP, 0.15).normalize();
-                leafAt(P.clone().addScaledVector(out, rHere * 0.8).addScaledVector(tan, Math.max(0.3, sz * 0.12)), d2, sz * (0.38 + R(37, id) * 0.14), 1, fy, false);
+                leafAt(P.clone().addScaledVector(out, rHere * 0.8).addScaledVector(tan, Math.max(0.3, sz * 0.12)), d2, sz * (palm ? 0.42 + R(37, id) * 0.16 : 0.38 + R(37, id) * 0.14), palm ? 3 : 1, fy, false); // cannabis: the small fan leaves that sprout from each node's axil
               }
             }
             // the side branch in the leaf's axil
@@ -1418,7 +1419,7 @@
                   E = S0.clone().addScaledVector(o2, Math.sin(ang) * bl).addScaledVector(UP, Math.cos(ang) * bl + bl * 0.08).addScaledVector(side, (R(311, id) - 0.5) * 0.22 * bl);
                   c = bez(S0, S0.clone().addScaledVector(d1, bl * 0.36), E.clone().addScaledVector(d2, -bl * 0.3), E);
                 }
-                const bn = Math.max(1, Math.round(bl / (3.8 * sizeK + 1.9)));
+                const bn = Math.max(1, Math.round(bl / (palm ? 3.1 * sizeK + 1.5 : 3.8 * sizeK + 1.9)));
                 axis(c, bn, Math.max(0.07, rHere * (palm ? 0.6 : 0.5)), palm && flowering ? Math.max(0.09, stemR * 0.22) : 0.05, 0.62, false, depth + 1, az + Math.PI / 2); // bud-laden branches thicken
                 tips.push({ c, main: false, frac: fy });
               }
@@ -1450,11 +1451,11 @@
       if (single) {
         let tc = trunk;
         if (Tr.supercrop) { const k0 = trunk.getPoint(0.62), kd = V(Math.cos(az0), 0, Math.sin(az0)), k1 = k0.clone().addScaledVector(kd, H * 0.14).add(V(0, H * 0.02, 0)); tc = new T.CatmullRomCurve3([trunk.getPoint(0), trunk.getPoint(0.35), k0, k1, k1.clone().add(V(0, H * 0.24, 0)).addScaledVector(kd, H * 0.03)]); knot(k0, stemR * 0.6, kd, 1.8); }
-        axis(tc, nodes, stemR, stemR * 0.2, 1, true, 0, az0); tips.push({ c: tc, main: true, frac: 0, trunk: true });
+        axis(tc, Math.round(nodes * NK), stemR, stemR * 0.2, 1, true, 0, az0); tips.push({ c: tc, main: true, frac: 0, trunk: true });
       }
       else {
-        axis(trunk, Math.max(1, Math.round(nodes * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true);
-        const sp = trunk.getPoint(1).addScaledVector(trunk.getTangent(1), -stemR * 0.6), mn = Math.max(2, Math.round(nodes * (1 - splitH / H) * 0.8));
+        axis(trunk, Math.max(1, Math.round(nodes * NK * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true);
+        const sp = trunk.getPoint(1).addScaledVector(trunk.getTangent(1), -stemR * 0.6), mn = Math.max(2, Math.round(nodes * NK * (1 - splitH / H) * 0.8));
         knot(sp, stemR * 0.82, UP, 2);
         // training layouts vary from plant to plant: a star, a flat fan along one line, or a spiral
         const lay = Math.floor(R(220, 1) * 3);
