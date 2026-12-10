@@ -7,7 +7,7 @@
   const GEAR = [
     { id: 'cups', slot: 'tray', name: 'Seed-starting cups (4)', cost: 0, cap: 4, desc: 'Four small cups of seed mix on a windowsill. Free to start with.' },
     { id: 'tray6', slot: 'tray', name: '6-cell tray with peat plugs', cost: 12, cap: 6, desc: 'A drip tray with six cells. Water from below so seedlings never sit in a puddle.' },
-    { id: 'tray24', slot: 'tray', name: '24-cell tray with rockwool cubes', cost: 28, cap: 12, desc: 'Room for a dozen starts at once. Rockwool holds air and water evenly, which cuttings love.' },
+    { id: 'tray24', slot: 'tray', name: '24-cell tray with stone wool cubes', cost: 28, cap: 12, desc: 'Room for a dozen starts at once. Stone wool holds air and water evenly, which cuttings love.' },
     { id: 'cloner', slot: 'tray', name: 'Aeroponic cloner, 12 sites', cost: 95, cap: 12, aero: 1, desc: 'Sprays the bare stems with a fine mist. Cuttings root up to twice as fast and rarely rot, even without a dome.' },
     { id: 'dome', slot: 'dome', name: 'Clear humidity dome', cost: 8, vent: 0, desc: 'Traps humidity around seedlings and cuttings (about 90% RH). Lift it now and then or mould sets in.' },
     { id: 'dome_vent', slot: 'dome', name: 'Tall dome with twist vents', cost: 16, vent: 1, desc: 'Open the vents a little each day to wean cuttings and seedlings down to room humidity.' },

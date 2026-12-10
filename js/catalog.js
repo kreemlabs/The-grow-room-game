@@ -132,7 +132,7 @@
     { id: 'coco', name: 'Coco coir and perlite (70/30)', cost: 22, whc: 0.45, buffer: 0.25, charge: 0.6, ph: 6.0, air: 1, kind: 'coco' },
     { id: 'coco_pure', name: 'Pure buffered coco coir', cost: 20, whc: 0.5, buffer: 0.25, charge: 0.5, ph: 6.0, air: 0.95, kind: 'coco' },
     { id: 'coco_chips', name: 'Coco chips/croutons (high air)', cost: 24, whc: 0.35, buffer: 0.2, charge: 0.4, ph: 6.0, air: 1, kind: 'coco' },
-    { id: 'rockwool', name: 'Rockwool slab', cost: 16, whc: 0.55, buffer: 0.05, charge: 0, ph: 6.8, air: 1, kind: 'coco' },
+    { id: 'rockwool', name: 'Stone wool slab', cost: 16, whc: 0.55, buffer: 0.05, charge: 0, ph: 6.8, air: 1, kind: 'coco' },
     { id: 'hydroton', name: 'Expanded clay pebbles (ebb & flow)', cost: 26, whc: 0.25, buffer: 0.05, charge: 0, ph: 6.5, air: 1, kind: 'coco' },
     { id: 'hydro', name: 'Deep water culture (bucket)', cost: 45, res: 15, buffer: 0.05, charge: 0.3, ph: 5.9, air: 1, kind: 'hydro' },
     { id: 'rdwc', name: 'Recirculating DWC (pro, chilled-ready)', cost: 160, res: 40, buffer: 0.05, charge: 0.3, ph: 5.9, air: 1, kind: 'hydro' },
@@ -144,7 +144,8 @@
   // frac: share of EC from each element group; ec: mS/cm added per mL/L
   const brands = ['Verdant Labs', 'Hydroforge', 'TerraMater', 'Nordic Root', 'Sunpeak', 'Aqua Botanica', 'BioKrafte', 'Coastal Kelp Co.', 'Mycora', 'Altitude Nutrients', 'Rhizome & Co.', 'Greenhaus'];
   const N = [];
-  const nut = (brand, name, type, ec, frac, price, extra) => N.push(Object.assign({ id: slug(brand + ' ' + name), brand, name, type, ec, frac, price }, extra || {}));
+  // oid keeps the save-game id of a product that was renamed
+  const nut = (brand, name, type, ec, frac, price, extra) => { const x = Object.assign({}, extra || {}), oid = x.oid; delete x.oid; N.push(Object.assign({ id: slug(brand + ' ' + (oid || name)), brand, name, type, ec, frac, price }, x)); };
   brands.forEach((b, i) => {
     const v = 1 + ((i * 37) % 11 - 5) / 50; // small per-brand variation
     const org = /Terra|Bio|Coastal|Mycora|Rhizome/.test(b);
@@ -164,8 +165,8 @@
       nut(b, 'Leafy Greens (8-4-12)', 'base', 0.32 * v, { n: 0.38, p: 0.1, k: 0.32, ca: 0.2 }, 0.022);
       nut(b, 'Tomato & Fruit (4-6-12)', 'base', 0.3 * v, { n: 0.2, p: 0.15, k: 0.45, ca: 0.2 }, 0.022);
       // additives
-      nut(b, 'Cal-Mag Plus', 'additive', 0.12, { n: 0.15, p: 0, k: 0, ca: 0.85 }, 0.02, { effect: 'calmag' });
-      nut(b, 'PK 13/14 booster', 'additive', 0.35, { n: 0, p: 0.48, k: 0.52, ca: 0 }, 0.04, { effect: 'pk', note: 'Weeks 3–6 of flower only; too much locks out micronutrients.' });
+      nut(b, 'Cal-Mag', 'additive', 0.12, { n: 0.15, p: 0, k: 0, ca: 0.85 }, 0.02, { effect: 'calmag', oid: 'Cal-Mag Plus' });
+      nut(b, 'PK bloom booster (0-13-14)', 'additive', 0.35, { n: 0, p: 0.48, k: 0.52, ca: 0 }, 0.04, { effect: 'pk', oid: 'PK 13/14 booster', note: 'Weeks 3–6 of flower only; too much locks out micronutrients.' });
       nut(b, 'Liquid silica', 'additive', 0.04, { n: 0, p: 0, k: 1, ca: 0 }, 0.03, { effect: 'silica', note: 'Thicker cell walls: more heat, light and pest tolerance. Add first; raises pH.' });
       nut(b, 'Enzyme root cleaner', 'additive', 0, null, 0.04, { effect: 'enzyme', note: 'Breaks down dead roots; lowers Pythium risk.' });
       nut(b, 'Root stimulator (B-vitamins)', 'additive', 0.02, { n: 1, p: 0, k: 0, ca: 0 }, 0.05, { effect: 'none', note: 'Marketing favourite. No measurable effect in trials.' });
