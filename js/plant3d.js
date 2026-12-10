@@ -3102,6 +3102,146 @@
     pts.forEach(([x, z, k], i) => { q.setFromAxisAngle(UP, hash(i, x | 0) * TAU); s.setScalar(k || 1); M4.compose(V(x, 0, z), q, s); im.setMatrixAt(i, M4); });
     im.castShadow = true; im.receiveShadow = true; parent.add(im); im.userData.shared = true; return im;
   }
+  /* companion plants: low-poly but botanically faithful clumps (leaf shapes, flower forms, real colours) as one
+     vertex-coloured mesh per species, built once and shared; placed with InstancedMesh so phones stay fast */
+  function compGeo(kind) {
+    return gtx('cpg' + kind + (LOWMEM ? 'L' : ''), () => {
+      const pos = [], col = [], DK = LOWMEM ? 0.65 : 1, nn = n => Math.max(1, Math.round(n * DK));
+      let sd = 1; const r = () => hash(sd++, 77 + kind.length * 13 + kind.charCodeAt(0));
+      const lin = c => [Math.pow(clamp(c[0], 0, 255) / 255, 2.2), Math.pow(clamp(c[1], 0, 255) / 255, 2.2), Math.pow(clamp(c[2], 0, 255) / 255, 2.2)];
+      const tri = (a, b, c, ca, cb, cc) => { pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); const A = lin(ca), B = lin(cb || ca), C = lin(cc || cb || ca); col.push(...A, ...B, ...C); };
+      const ad = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
+      const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+      const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const sh = (c, k) => { const f = 1 - k / 2 + r() * k; return [c[0] * f, c[1] * f, c[2] * f]; };
+      const dirOf = (yaw, el) => [Math.cos(el) * Math.cos(yaw), Math.sin(el), Math.cos(el) * Math.sin(yaw)];
+      const basis = n => { const a = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u = nrm(crs(n, a)); return [u, crs(n, u)]; };
+      // a leaf, petal or blade: a folded ribbon along a drooping spine; o.shape picks the outline
+      function leaf(p0, d, L, Wd, o) {
+        o = o || {}; const segs = o.segs || 4, droop = o.droop || 0, fold = o.fold == null ? 0.18 : o.fold, c0 = o.c0, c1 = o.c1 || o.c0, cm = o.cm || mix(c0, [235, 240, 210], 0.18);
+        let sd2 = nrm(crs(d, [0, 1, 0])); if (!isFinite(sd2[0]) || Math.hypot(...crs(d, [0, 1, 0])) < 0.05) sd2 = [1, 0, 0];
+        if (o.roll) { const [u, v] = [sd2, nrm(crs(sd2, d))]; sd2 = nrm(ad(u.map(x => x * Math.cos(o.roll)), v, Math.sin(o.roll))); }
+        const nv = nrm(crs(sd2, d));
+        const wf = t => o.shape === 'blade' ? 1 - t * 0.9 : o.shape === 'lance' ? Math.pow(Math.sin(Math.PI * t), 1.1) : o.shape === 'heart' ? Math.pow(Math.sin(Math.PI * Math.pow(t, 0.62)), 0.8) : o.shape === 'petal' ? Math.pow(Math.sin(Math.PI * Math.pow(t, 0.55)), 0.6) : o.shape === 'point' ? Math.sin(Math.PI * Math.pow(t, 0.7)) * (1 - t * 0.2) : Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.75);
+        let prev = null;
+        for (let s = 0; s <= segs; s++) {
+          const t = s / segs, c = ad(ad(p0, d, L * t), [0, -1, 0], droop * L * t * t), w = Wd * wf(t) / 2, f = fold * w, cc = mix(c0, c1, t);
+          const Lp = ad(ad(c, sd2, -w), nv, -f), Rp = ad(ad(c, sd2, w), nv, -f), M = c;
+          const ce = mix(cc, [0, 0, 0], 0.12), cv = mix(cc, cm, 0.6);
+          if (prev) { tri(prev[0], prev[1], Lp, prev[3], prev[4], ce); tri(prev[1], M, Lp, prev[4], cv, ce); tri(prev[1], prev[2], M, prev[4], prev[3], cv); tri(prev[2], Rp, M, prev[3], ce, cv); }
+          prev = [Lp, M, Rp, ce, cv];
+        }
+      }
+      function stem(a, b, rad, c0, c1) { // three-sided stalk
+        const d = nrm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), [u, v] = basis(d), P = [], Q = [];
+        for (let i = 0; i < 3; i++) { const an = i * TAU / 3, o = ad(u.map(x => x * Math.cos(an)), v, Math.sin(an)); P.push(ad(a, o, rad)); Q.push(ad(b, o, rad * 0.75)); }
+        for (let i = 0; i < 3; i++) { const j = (i + 1) % 3, k0 = mix(c0, [0, 0, 0], i * 0.08); tri(P[i], P[j], Q[i], k0, k0, c1 || c0); tri(P[j], Q[j], Q[i], k0, c1 || c0, c1 || c0); }
+      }
+      const curve = (a, d, L, lean, n) => { const pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push([a[0] + d[0] * L * t + lean[0] * t * t * L, a[1] + L * t * (1 - 0.15 * t * Math.hypot(lean[0], lean[2])), a[2] + d[2] * L * t + lean[2] * t * t * L]); } return pts; };
+      const stalk = (pts, r0, c0, c1) => { for (let i = 1; i < pts.length; i++) stem(pts[i - 1], pts[i], r0 * (1 - 0.5 * i / pts.length), mix(c0, c1, (i - 1) / pts.length), mix(c0, c1, i / pts.length)); };
+      function star(c, rad, n, nv, col, k) { // a tiny flower: n petal triangles round a centre
+        const [u, v] = basis(nv), a0 = r() * TAU;
+        for (let i = 0; i < n; i++) { const a = a0 + i * TAU / n, b = a + TAU / n * (k || 0.5); const P = ad(ad(c, u, Math.cos(a) * rad), v, Math.sin(a) * rad), Q = ad(ad(c, u, Math.cos(b) * rad * 0.35), v, Math.sin(b) * rad * 0.35); const Qb = ad(ad(c, u, Math.cos(a - (b - a)) * rad * 0.35), v, Math.sin(a - (b - a)) * rad * 0.35); tri(c, Qb, P, mix(col, [255, 240, 150], 0.3), col, col); tri(c, P, Q, mix(col, [255, 240, 150], 0.3), col, col); }
+      }
+      function bloom(c, nv, n, L, Wd, o) { // a flower of n real petals, cupped by o.cup, with a small cone centre
+        const [u, v] = basis(nv), a0 = r() * TAU;
+        for (let i = 0; i < n; i++) { const a = a0 + i * TAU / n, d = nrm(ad(ad(u.map(x => x * Math.cos(a)), v, Math.sin(a)), nv, o.cup || 0)); leaf(ad(c, nv, 0.05), d, L * (0.9 + r() * 0.2), Wd, { shape: o.shape || 'petal', c0: o.c0, c1: o.c1, cm: o.c1, fold: o.fold == null ? -0.08 : o.fold, segs: o.segs || 3, droop: o.droop || 0 }); }
+        if (o.cc) { const cr = o.cr || L * 0.25, k = 6, tip = ad(c, nv, cr * (o.ch || 0.5)), R0 = []; for (let i = 0; i < k; i++) { const a = i * TAU / k; R0.push(ad(ad(ad(c, u, Math.cos(a) * cr), v, Math.sin(a) * cr), nv, 0.15)); } for (let i = 0; i < k; i++) tri(R0[i], R0[(i + 1) % k], tip, o.cc, o.cc, mix(o.cc, [255, 230, 120], 0.25)); }
+      }
+      function pinnate(p0, d, L, n, lw, o) { // compound leaf: a rachis with paired leaflets
+        leaf(p0, d, L, lw * 0.25, { shape: 'blade', c0: o.c0, droop: o.droop || 0.15, fold: 0, segs: 2 });
+        for (let i = 1; i <= n; i++) { const t = i / (n + 1), at = ad(ad(p0, d, L * t), [0, -1, 0], (o.droop || 0.15) * L * t * t), sd2 = nrm(crs(d, [0, 1, 0])); for (const s of [-1, 1]) { const dd = nrm(ad(ad(d, sd2, s * 1.4), [0, 1, 0], 0.15)); leaf(at, dd, L * (o.k || 0.3) * (1 - t * 0.5), lw, { shape: o.shape || 'lance', c0: sh(o.c0, 0.15), c1: o.c1, segs: 2, fold: 0.1, droop: 0.2 }); } }
+      }
+      const G = [74, 120, 52];
+      if (kind === 'marigold') { // French marigold: a dark, finely cut mound under bicolour pompoms
+        for (let s = 0; s < nn(12); s++) { const a = s / 12 * TAU + r(), el = 1.15 + r() * 0.3, H = 13 + r() * 10, pts = curve([Math.cos(a) * 2, 0, Math.sin(a) * 2], [Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35], H, [Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3], 3); stalk(pts, 0.35, [70, 90, 40], [90, 80, 40]);
+          for (let k = 0; k < 7; k++) { const t = 0.1 + k * 0.12, p = pts[Math.min(3, Math.round(t * 3))], ya = a + k * 2.4; pinnate(p, dirOf(ya, -0.15 + r() * 0.6), 7 + r() * 3, 5, 1.15, { c0: [34, 66, 30], c1: [54, 90, 40], k: 0.4 }); }
+          const top = pts[3]; for (let ring = 0; ring < 3; ring++) bloom(ad(top, [0, 1, 0], ring * 0.35), [0, 1, 0], [14, 12, 9][ring], [2.6, 2.0, 1.4][ring], [1.9, 1.6, 1.2][ring], { cup: [0.15, 0.7, 1.4][ring], c0: ring ? [235, 120, 20] : [140, 36, 18], c1: ring ? [250, 175, 30] : [228, 120, 24], fold: -0.15, segs: 2 }); }
+      } else if (kind === 'nasturtium') { // round, pale-veined shield leaves on long stalks; orange trumpet flowers
+        for (let i = 0; i < nn(30); i++) { const a = r() * TAU, L = 6 + r() * 16, el = 0.5 + r() * 0.7, d = dirOf(a, el), tip = ad(ad([0, 0, 0], d, L), [0, -1, 0], L * 0.2);
+          stem([0, 0, 0], ad(tip, [0, -1, 0], 0.5), 0.22, [110, 140, 70]); const rad = 2.8 + r() * 2.8, nv = nrm([Math.cos(a) * 0.35 * (r() - 0.3), 1, Math.sin(a) * 0.35]), [u, v] = basis(nv), n = 10, c = sh([72, 128, 58], 0.2), rim = [];
+          for (let k = 0; k < n; k++) { const an = k * TAU / n; rim.push(ad(ad(ad(tip, u, Math.cos(an) * rad), v, Math.sin(an) * rad), nv, rad * 0.12)); }
+          for (let k = 0; k < n; k++) tri(tip, rim[k], rim[(k + 1) % n], mix(c, [200, 215, 170], 0.5), c, mix(c, [0, 0, 0], 0.1)); }
+        for (let i = 0; i < nn(6); i++) { const a = r() * TAU, L = 10 + r() * 8, p = ad(dirOf(a, 0.6), [0, 1, 0], 0).map(x => x * L), hue = [[235, 110, 20], [205, 40, 20], [240, 180, 40]][i % 3]; stem([0, 0, 0], p, 0.18, [110, 140, 70]); bloom(p, nrm([Math.cos(a), 0.9, Math.sin(a)]), 5, 2.4, 2.0, { cup: 0.35, c0: mix(hue, [120, 20, 10], 0.3), c1: hue, cc: [200, 140, 30], cr: 0.4 }); }
+      } else if (kind === 'basilc') { // Genovese basil: square stems with glossy, cupped leaf pairs and white flower spikes
+        for (let s = 0; s < nn(7); s++) { const a = r() * TAU, H = 24 + r() * 12, lean = [Math.cos(a) * 0.25, 0, Math.sin(a) * 0.25], pts = curve([Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5], [0, 0, 0], H, lean, 4); stalk(pts, 0.4, [90, 130, 60], [110, 150, 70]);
+          const nodes = Math.round(H / 4); for (let k = 1; k <= nodes; k++) { const t = k / (nodes + 1), p = ad(ad([pts[0][0], 0, pts[0][2]], lean, t * t * H), [0, 1, 0], H * t), ya = a + k * Math.PI / 2, Ls = 7 * (1 - t * 0.5) + r();
+            for (const sg of [0, Math.PI]) leaf(p, dirOf(ya + sg, 0.3 - t * 0.2), Ls, Ls * 0.62, { shape: 'ovate', c0: [52, 120, 36], c1: [78, 150, 46], fold: -0.35, droop: 0.35, segs: 4 }); }
+          const tp = pts[4]; for (let k = 0; k < 6; k++) star(ad(tp, [0, 1, 0], k * 0.7), 0.45, 5, [Math.cos(k * 2), 0.3, Math.sin(k * 2)], [238, 236, 226]); }
+      } else if (kind === 'borage') { // hairy grey-green rosette, branched stems, nodding sky-blue stars with dark cones
+        for (let i = 0; i < nn(11); i++) { const a = i / 11 * TAU + r() * 0.5; leaf([0, 1, 0], dirOf(a, 0.35 + r() * 0.3), 13 + r() * 6, 6 + r() * 2, { shape: 'ovate', c0: [54, 86, 48], c1: [86, 114, 72], cm: [120, 140, 104], fold: 0.25, droop: 0.55, segs: 5 }); }
+        for (let s = 0; s < 3; s++) { const a = s * 2.1 + r(), H = 40 + r() * 15, pts = curve([0, 0, 0], [Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15], H, [Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3], 4); stalk(pts, 0.6, [110, 100, 70], [100, 120, 70]);
+          for (let k = 1; k < 4; k++) for (const sg of [0, 2.6]) leaf(pts[k], dirOf(a + k * 2.2 + sg, 0.2), 10 - k * 1.5, 4.2, { shape: 'ovate', c0: [60, 92, 52], c1: [90, 118, 76], droop: 0.4 });
+          for (let f = 0; f < nn(13); f++) { const fa = r() * TAU, base = pts[4 - (f % 3 === 2 ? 1 : 0)], p = ad(ad(base, dirOf(fa, -0.1 + r() * 0.5), 1.2 + r() * 2), [0, -1, 0], 0.6); stem(base, p, 0.1, [120, 90, 80]); bloom(p, nrm([Math.cos(fa) * 0.8, -0.6, Math.sin(fa) * 0.8]), 5, 1.6, 0.9, { shape: 'point', cup: -0.1, c0: [80, 110, 210], c1: [120, 160, 240], cc: [34, 26, 40], cr: 0.35, ch: 1.6 }); } }
+      } else if (kind === 'alyssum') { // a low silvery mat foaming with honey-scented white flower domes
+        for (let i = 0; i < nn(110); i++) { const a = r() * TAU, rr = r() * 16; leaf([Math.cos(a) * rr * 0.5, 1 + r() * 5, Math.sin(a) * rr * 0.5], dirOf(a, 0.1 + r() * 0.5), 3 + r() * 2, 0.7, { shape: 'lance', c0: [86, 112, 72], c1: [110, 130, 92], fold: 0, segs: 2 }); }
+        for (let i = 0; i < nn(44); i++) { const a = r() * TAU, rr = Math.sqrt(r()) * 17, c = [Math.cos(a) * rr, 7 + r() * 5 - rr * 0.22, Math.sin(a) * rr], tint = r() < 0.15 ? [236, 214, 228] : [244, 244, 238];
+          for (let k = 0; k < 16; k++) { const b = r() * TAU, q = r() * 2.4; star(ad(c, [Math.cos(b) * q, 1 - q * 0.35, Math.sin(b) * q], 1), 0.6, 4, [Math.cos(b) * q * 0.4, 1, Math.sin(b) * q * 0.4], sh(tint, 0.06)); } }
+      } else if (kind === 'dill') { // dill and bronze fennel: hollow blue-green stems, thread-fine foliage, flat yellow umbels
+        for (let s = 0; s < 4; s++) { const a = s * 1.6 + r(), H = 65 + r() * 25, pts = curve([Math.cos(a) * 2, 0, Math.sin(a) * 2], [0, 0, 0], H, [Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12], 5), bronze = s === 3; stalk(pts, 0.55, [100, 128, 96], [120, 140, 100]);
+          for (let k = 1; k < 5; k++) for (let j = 0; j < nn(26); j++) { const ya = r() * TAU; leaf(ad(pts[k], [0, 1, 0], r() * 6), dirOf(ya, -0.2 + r() * 0.9), 7 + r() * 6 - k, 0.32, { shape: 'blade', c0: bronze ? [96, 74, 54] : [76, 116, 70], c1: bronze ? [120, 90, 60] : [104, 140, 90], fold: 0, segs: 3, droop: 0.4 }); }
+          const top = pts[5]; for (let u = 0; u < (s < 2 ? 2 : 1); u++) { const ctr = u ? ad(pts[4], dirOf(a + 1.5, 0.6), 10) : top; if (u) stem(pts[4], ctr, 0.25, [110, 134, 96]);
+            for (let k = 0; k < nn(14); k++) { const ya = k / 14 * TAU, tip = ad(ctr, dirOf(ya, 0.55), 5 + r()); stem(ctr, tip, 0.08, [140, 150, 80]); for (let m = 0; m < 4; m++) star(ad(tip, [r() - 0.5, 0.3, r() - 0.5], 0.8), 0.35, 5, [0, 1, 0], [218, 196, 44]); } } }
+      } else if (kind === 'chivesc') { // garlic chives: flat strap leaves and white starry umbels on firm scapes
+        for (let i = 0; i < nn(64); i++) { const a = r() * TAU, rr = r() * 4; leaf([Math.cos(a) * rr, 0, Math.sin(a) * rr], dirOf(a, 1.2 + r() * 0.3), 24 + r() * 10, 0.85, { shape: 'blade', c0: [52, 96, 44], c1: [86, 136, 60], fold: 0.3, droop: 0.25 + r() * 0.3, segs: 5 }); }
+        for (let i = 0; i < nn(6); i++) { const a = r() * TAU, top = [Math.cos(a) * 3, 34 + r() * 8, Math.sin(a) * 3]; stem([Math.cos(a), 0, Math.sin(a)], top, 0.2, [90, 130, 70]);
+          for (let k = 0; k < nn(18); k++) { const ya = r() * TAU, el = 0.2 + r() * 1.2, tip = ad(top, dirOf(ya, el), 1.8 + r() * 0.4); stem(top, tip, 0.05, [120, 150, 90]); star(tip, 0.55, 6, dirOf(ya, el), [240, 240, 232], 0.5); } }
+      } else if (kind === 'phacelia') { // ferny hairy leaves and curled fiddlenecks of lavender-blue bells
+        for (let s = 0; s < 4; s++) { const a = s * 1.6 + r(), H = 40 + r() * 15, pts = curve([0, 0, 0], [Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2], H, [Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2], 4); stalk(pts, 0.45, [100, 110, 70], [110, 120, 80]);
+          for (let k = 0; k < 4; k++) for (const sg of [0, 3]) pinnate(pts[k], dirOf(a + k * 2.3 + sg, 0.1 + r() * 0.3), 11 - k * 1.5, 6, 1.5, { c0: [66, 104, 54], c1: [92, 126, 70], k: 0.28, shape: 'ovate' });
+          for (let c = 0; c < 3; c++) { const ca = a + c * 2.1, base = pts[4]; let prevP = base; for (let k = 0; k < nn(14); k++) { const t = k / 14, ang = Math.pow(t, 2.2) * 3.2, p = ad(ad(base, dirOf(ca, 0), 6 * t - (t > 0.6 ? Math.pow((t - 0.6) / 0.4, 2) * 1.6 : 0)), [0, 1, 0], 5 * Math.sin(Math.min(ang, Math.PI * 0.75)) * (1 - t * 0.3) + 0.5); stem(prevP, p, 0.12, [110, 110, 90]); prevP = p; for (const sg of [1.6, -1.6]) star(ad(p, dirOf(ca + sg, 0), 0.6), 0.75 - t * 0.3, 5, dirOf(ca + sg, 0.3), sh([136, 126, 212], 0.12)); } } }
+      } else if (kind === 'sunflower') { // two tall stalks with big heart leaves and heavy faces turned to the light
+        for (let s = 0; s < 2; s++) { const x0 = s ? 8 : -6, H = 140 + r() * 40 - s * 25, pts = curve([x0, 0, s * 4], [0, 0, 0], H, [0.02, 0, 0.05], 6); stalk(pts, 1.5, [90, 118, 50], [110, 130, 60]);
+          for (let k = 1; k <= 8; k++) { const t = k / 9, p = ad(ad([x0, 0, s * 4], [0.02, 0, 0.05], t * t * H), [0, 1, 0], H * t), ya = k * 2.4 + s, Ls = 22 * (1 - t * 0.45); const pt = ad(p, dirOf(ya, 0.3), 5); stem(p, pt, 0.35, [96, 120, 56]); leaf(pt, dirOf(ya, 0.15), Ls, Ls * 0.8, { shape: 'heart', c0: [54, 96, 38], c1: [76, 118, 46], fold: 0.25, droop: 0.5, segs: 5 }); }
+          const top = pts[6], face = nrm([0.1, -0.3, 1]), [u, v] = basis(face), dr = 7 - s, rings = [[dr, [96, 70, 30]], [dr * 0.7, [70, 46, 22]], [dr * 0.4, [46, 30, 16]]];
+          for (const [rr, cc] of rings) { const n = 18, ctr = ad(top, face, 2.2 + (dr - rr) * 0.2); for (let k = 0; k < n; k++) { const a1 = k * TAU / n, a2 = (k + 1) * TAU / n; tri(ctr, ad(ad(ctr, u, Math.cos(a1) * rr), v, Math.sin(a1) * rr), ad(ad(ctr, u, Math.cos(a2) * rr), v, Math.sin(a2) * rr), sh(cc, 0.1), cc, cc); } }
+          for (let k = 0; k < nn(16); k++) { const a = k / 16 * TAU, d = nrm(ad(ad(u.map(x => x * Math.cos(a)), v, Math.sin(a)), face, -0.5)); leaf(ad(top, face, 1.2), d, 3.5, 1.6, { shape: 'point', c0: [70, 100, 44], segs: 2 }); }
+          bloom(ad(top, face, 2.1), face, nn(24), 7.5, 2.4, { cup: 0.12, c0: [236, 168, 24], c1: [250, 206, 52], fold: -0.2, segs: 3, droop: 0.12 }); }
+      } else if (kind === 'lemongrassc') { // tall arching blue-green blades from cream, pink-flushed bases
+        for (let i = 0; i < nn(56); i++) { const a = r() * TAU, rr = r() * 4; leaf([Math.cos(a) * rr, 0, Math.sin(a) * rr], dirOf(a, 1.2 + r() * 0.3), 70 + r() * 35, 1.4, { shape: 'blade', c0: [150, 158, 112], c1: [96, 136, 88], cm: [140, 170, 120], fold: 0.25, droop: 0.55 + r() * 0.4, segs: 7 }); }
+      } else if (kind === 'tansy') { // dark ferny leaves under flat clusters of golden buttons
+        for (let s = 0; s < 5; s++) { const a = s * 1.3 + r(), H = 55 + r() * 20, pts = curve([Math.cos(a) * 2, 0, Math.sin(a) * 2], [0, 0, 0], H, [Math.cos(a) * 0.1, 0, Math.sin(a) * 0.1], 4); stalk(pts, 0.45, [80, 96, 50], [96, 104, 60]);
+          for (let k = 0; k < 4; k++) for (const sg of [0, 3]) pinnate(pts[k], dirOf(a + k * 2.4 + sg, 0.1 + r() * 0.3), 12 - k * 1.8, 7, 1.3, { c0: [38, 76, 34], c1: [56, 96, 44], k: 0.3 });
+          const top = pts[4]; for (let k = 0; k < nn(20); k++) { const b = r() * TAU, q = Math.sqrt(r()) * 5, p = ad(top, [Math.cos(b) * q, 1.5 - q * 0.15, Math.sin(b) * q], 1); stem(top, p, 0.08, [96, 104, 60]); bloom(p, [0, 1, 0], 0, 1, 1, { cc: sh([226, 178, 28], 0.1), cr: 0.9, ch: 0.9 }); bloom(ad(p, [0, -1, 0], 0.3), [0, -1, 0], 0, 1, 1, { cc: [150, 130, 30], cr: 0.9, ch: 0.3 }); } }
+      } else if (kind === 'buckwheat') { // red-flushed stems, arrow-shaped leaves, frothy white-pink racemes
+        for (let s = 0; s < 9; s++) { const a = s * 0.7 + r(), H = 40 + r() * 15, pts = curve([Math.cos(a) * 3, 0, Math.sin(a) * 3], [0, 0, 0], H, [Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2], 4); stalk(pts, 0.26, [150, 74, 62], [104, 128, 70]);
+          for (let k = 1; k < 4; k++) leaf(pts[k], dirOf(a + k * 2.5, 0.25), 9 - k, 6.5, { shape: 'heart', c0: [62, 112, 46], c1: [86, 136, 56], droop: 0.35, segs: 4 });
+          for (let c = 0; c < 3; c++) { const p0 = ad(pts[4], dirOf(a + c * 2.1, 0.8), 2.5); stem(pts[4], p0, 0.1, [150, 80, 70]); for (let k = 0; k < nn(18); k++) star(ad(p0, [r() - 0.5, r() * 1.4, r() - 0.5], 2), 0.55, 5, [0, 1, 0], r() < 0.3 ? [238, 204, 210] : [246, 240, 236]); } }
+      }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+      return g;
+    });
+  }
+  const COMP_TALL = { sunflower: 1, lemongrassc: 1, dill: 1, borage: 1, tansy: 1, phacelia: 1, buckwheat: 1 };
+  function compPlant(G, w, d, LY, sx, sz, cwid, cdep, parent) { // companions you own, planted around the patio and beside each plant
+    const own = GARDEN.owned(G, 'companion'); if (!own.length) return;
+    const ids = own.map(x => x.id.replace('comp_', '')), tall = ids.filter(i => COMP_TALL[i]), low = ids.filter(i => !COMP_TALL[i]);
+    const pts = {}, put = (id, x, y, z, k, yaw) => (pts[id] = pts[id] || []).push([x, y, z, k, yaw]);
+    const cort = gtx('m_corten', () => new T.MeshStandardMaterial({ map: cortenTex(), roughness: 0.85, metalness: 0.15 })), soilM = gtx('m_soil', () => new T.MeshStandardMaterial({ map: soilTex(), roughness: 1 }));
+    const trough = (cx, cz, lx, lz, h) => { const t = 1.6; box(lx, h, t, cort, cx, h / 2, cz + lz / 2, parent); box(lx, h, t, cort, cx, h / 2, cz - lz / 2, parent); box(t, h, lz, cort, cx + lx / 2, h / 2, cz, parent); box(t, h, lz, cort, cx - lx / 2, h / 2, cz, parent); const so = new T.Mesh(new T.BoxGeometry(lx - 2 * t, h - 2, lz - 2 * t), soilM); so.position.set(cx, (h - 2) / 2, cz); so.receiveShadow = true; parent.add(so); };
+    const run = (list, x0, x1, z0, z1, h, step, k0) => { // a planted row in drifts of two or three of a kind
+      const n = Math.max(1, Math.floor(Math.hypot(x1 - x0, z1 - z0) / step)); let j = 0, left = 0, id = null;
+      for (let i = 0; i < n; i++) { if (!left) { id = list[j++ % list.length]; left = 2 + (hash(j, 41) < 0.4 ? 1 : 0); } left--; const t = n > 1 ? i / (n - 1) : 0.5; put(id, x0 + (x1 - x0) * t + (hash(i, 42) - 0.5) * 5, h - 1, z0 + (z1 - z0) * t + (hash(i, 43) - 0.5) * 5, k0 * (0.85 + hash(i, 44) * 0.3), id === 'sunflower' ? (hash(i, 45) - 0.5) * 0.8 : hash(i, 45) * TAU); }
+    };
+    if (LY.id !== 'plot') { // slim corten planters edging the patio: low flowers along the front and side, tall ones screening the back
+      const tx1 = w / 2 + 50, tz0 = -d / 2 - 50, tz1 = d / 2 + 50, tw = 26, th = 16, fx0 = -w / 2 - 40, fx1 = tx1 - 4, fz = tz1 - tw / 2 - 3, bz = tz0 + tw / 2 + 3, rx = tx1 - tw / 2 - 3;
+      trough((fx0 + fx1) / 2, fz, fx1 - fx0, tw, th); run(low.length ? low : ids, fx0 + 14, fx1 - 14, fz, fz, th, 24, low.length ? 0.9 : 0.55);
+      trough((fx0 + fx1) / 2, bz, fx1 - fx0, tw, th + 6); run(tall.length ? tall : ids, fx0 + 18, fx1 - 18, bz, bz, th + 6, 34, 1);
+      const rz0 = bz + tw / 2 + 4, rz1 = fz - tw / 2 - 4; trough(rx, (rz0 + rz1) / 2, tw, rz1 - rz0, th); run(low.length ? low : ids, rx, rx, rz0 + 14, rz1 - 14, th, 26, low.length ? 0.9 : 0.55);
+    }
+    for (const p of G.plants) { // beside each plant: the companions that help it most
+      const best = GARDEN.compFor(G, p).filter(c => c.rel === 'help' && !/sunflower|lemongrass/.test(c.id)).slice(0, LY.id === 'pots' ? 1 : 2); if (!best.length) continue;
+      const x = sx(p.slot), z = sz(p.slot), id0 = best[0].id.replace('comp_', '');
+      if (LY.id === 'pots') { const px = x + cwid * 0.38, pz = z + cdep * 0.3; trough(px, pz, 24, 24, 18); put(id0, px, 17, pz, COMP_TALL[id0] ? 0.55 : 0.7, hash(p.id, 46) * TAU); }
+      else best.forEach((c, j) => { const id = c.id.replace('comp_', ''); put(id, x + (j ? -1 : 1) * cwid * 0.34, (LY.bedH || 0) - 1, z + cdep * 0.3, COMP_TALL[id] ? 0.6 : 0.8, hash(p.id + j, 47) * TAU); });
+    }
+    const M4 = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3();
+    for (const id in pts) {
+      const geo = id === 'lavenderc' ? clumpGeo('lav') : compGeo(id), list = pts[id], im = new T.InstancedMesh(geo, clumpMat(), list.length);
+      list.forEach(([x, y, z, k, yaw], i) => { q.setFromAxisAngle(UP, yaw); s.setScalar(k * (id === 'lavenderc' ? 0.55 : 1)); M4.compose(V(x, y, z), q, s); im.setMatrixAt(i, M4); });
+      im.castShadow = true; im.receiveShadow = true; im.userData.shared = true; im.userData.comp = id; parent.add(im);
+    }
+  }
   function oliveLeafTex() { // a twig of narrow silver-green leaves on a transparent card
     return gtx('olive', () => { const t = canvasTex(256, (g, N) => {
       g.clearRect(0, 0, N, N);
@@ -3262,10 +3402,10 @@
     const skyKey = [Math.round(wx.el * 20), Math.round(wx.cloud * 5), wx.raining ? 1 : 0].join(':');
     if (skyKey !== gSky) { gSky = skyKey; if (gscene.background && gscene.background.dispose) gscene.background.dispose(); gscene.background = skyTex(wx.el, wx.cloud, wx.raining); const fc = mix([20, 26, 44], [175, 205, 230], clamp(Math.sin(wx.el) * 3, 0, 1)); gscene.fog = new T.Fog(col3(fc), 900, 3200); gNeed = true; }
     const E = GARDEN.effects(G);
-    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(',')].join('|');
+    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(','), LY.id, GARDEN.owned(G, 'companion').map(x => x.id).join('.')].join('|');
     if (dKey !== gKeyD) {
       gKeyD = dKey; gNeed = true;
-      if (gdyn) { gscene.remove(gdyn); gdyn.traverse(o => { if (o.isMesh && o.geometry && !o.userData.shared) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
+      if (gdyn) { gscene.remove(gdyn); gdyn.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); if (o.isMesh && o.geometry && !o.userData.shared) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
       gdyn = new T.Group(); gscene.add(gdyn);
       const el = wx.el, up = el > 0, sunK = up ? clamp(Math.sin(el) * 1.6, 0.15, 1) * (1 - 0.6 * wx.cloud) : 0;
       const warm = mix([255, 170, 110], [255, 246, 232], clamp(Math.sin(el) * 2.5, 0, 1));
@@ -3297,6 +3437,7 @@
         const pm = new T.MeshStandardMaterial({ color: col3([60, 62, 64]), metalness: 0.5, roughness: 0.5 });
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(1, 1, top, pm, slotX3(i) + sx * hw, top / 2, slotZ3(i) + sz * hd, gdyn, 6);
       });
+      compPlant(G, w, d, LY, slotX3, slotZ3, cwid, cdep, gdyn);
       structMesh(G, w, d, gdyn);
       // rain: streaks that fall a little further each frame
       gRain = null;
@@ -3863,5 +4004,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();

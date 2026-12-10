@@ -332,7 +332,7 @@
     // field canopies share sunlight through several leaf layers (plus diffuse skylight), so they saturate far later than a single leaf
     const isat = out ? gr.isat * (1 + Math.min(1.5, la / foot * 0.5)) : gr.isat;
     const eff = ppfd > 1 ? gr.lue * (isat / ppfd) * (1 - Math.exp(-ppfd / isat)) : 0;
-    const gross = ppfd * 0.0036 * absA * eff * fT * fV * fC * fW * fN * fH * (p.fS || 1) * recov * trainMul * fRoot * (C.fr && on ? 1.04 : 1);
+    const gross = ppfd * 0.0036 * absA * eff * fT * fV * fC * fW * fN * fH * (p.fS || 1) * (G.outdoor ? p.compK || 1 : 1) * recov * trainMul * fRoot * (C.fr && on ? 1.04 : 1);
     const resp = 0.0003 * (p.leaf + 0.25 * (p.biomass - p.leaf)) * Math.pow(2, (R.t - 20) / 10);
     let net = gross - resp;
     if (window.__dbg && (window.__dbg.id === p.id || window.__dbg.id === 'any')) Object.assign(window.__dbg, { ppfd, la, absA, eff, fT, fV, fC, fW, fN, fH, fS: p.fS, recov, trainMul, fRoot, gross, resp, stage: p.stage });

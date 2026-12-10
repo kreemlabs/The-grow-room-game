@@ -640,6 +640,7 @@
         const om = layoutOf(W).native ? (W.om || soilOf(W).om) : 7, m = om * 0.00012 * p.rz.cap * clamp((T - 6) / 20, 0, 1.2) * clamp(p.rz.water / p.rz.cap * 2, 0.2, 1);
         p.rz.n += m * 0.45; p.rz.p += m * 0.12; p.rz.k += m * 0.3; p.rz.ca += m * 0.2; p.rz.ph += ((layoutOf(W).native ? soilOf(W).ph : 6.5) - p.rz.ph) * 0.002;
       }
+      { let n = 0; for (const x of owned(W, 'companion')) if (compRel(x, S).clash) n++; p.compK = n ? Math.max(0.85, 1 - 0.06 * n) : 1; } // a clashing neighbour slows growth a little
       // pests build up from climate pressure, season and the plant's appeal; your defences knock them back
       p.pests = p.pests || {};
       const warm = clamp((T - 10) / 18, 0, 1.3), night = !R.on;
@@ -728,5 +729,27 @@
   }
   function pestText(p) { const out = []; for (const k of PKEYS) { const v = (p.pests || {})[k] || 0; if (v > 0.35) out.push(`${v > 1.5 ? 'Lots of' : v > 0.8 ? 'Some' : 'A few'} ${PESTS[k].name.toLowerCase()}: ${PESTS[k].seen.split(';')[0].toLowerCase()}`); } return out; }
 
-  window.GARDEN = { SEASONS, seasonName, curDoy, heatAt, spellAt, LAYOUTS, SOILS, layoutOf, soilOf, setLayout, ground, compost, shadeBy, refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea };
+  /* ---------- companions: which help or hurt each plant ---------- */
+  // known clashes from real gardens, on top of the pest and pollinator effects
+  const CLASH = {
+    dill: { cats: ['Tomatoes', 'Peppers'], fams: ['Solanaceae'], why: 'Fennel roots hold back tomatoes, peppers and their kin' },
+    sunflower: { cats: ['Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers'], why: 'Shades low crops and its roots release growth inhibitors' },
+    chivesc: { fams: ['Fabaceae'], why: 'Alliums stunt beans and peas' },
+  };
+  const FRUIT_PESTS = { bird: 1, fly: 1, mammal: 1 };
+  function compRel(x, S) { // one companion item vs one species: score and the reasons, biggest first
+    const e = x.eff || {}, out = [], cat = S.category, fruity = S.lifecycle === 'fruiting';
+    for (const k in (e.pest || {})) { const P = PESTS[k], w = P.cats[cat] || 0.5, v = e.pest[k] * w * (FRUIT_PESTS[k] && !fruity ? 0.15 : 1); if (Math.abs(v) > 0.02) out.push({ k, v, t: v > 0 ? `Keeps ${P.name.toLowerCase()} off` : `Draws ${P.name.toLowerCase()} in` }); }
+    const pol = S.photo && S.photo.pollination; if (e.pollin && fruity && pol !== 'none' && cat !== 'Cannabis' && cat !== 'Microgreens') out.push({ k: 'pollin', v: e.pollin * 0.9, t: 'Brings bees: better fruit set' });
+    if (e.windc) out.push({ k: 'wind', v: e.windc * 0.4, t: 'Breaks the wind' });
+    const c = CLASH[x.id.replace('comp_', '')]; if (c && ((c.cats || []).includes(cat) || (c.fams || []).includes(S.family))) out.push({ k: 'clash', v: -0.35, t: c.why });
+    out.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    const v = out.reduce((a, o) => a + o.v, 0);
+    return { id: x.id, name: x.name, v, rel: v >= 0.2 ? 'help' : v <= -0.05 ? 'hurt' : 'neutral', why: out, clash: out.some(o => o.k === 'clash') };
+  }
+  const COMPS = () => ITEMS.filter(x => x.cat === 'companion');
+  function compFor(W, p, all) { const S = window.SIM.species(p.sp); return (all ? COMPS() : owned(W, 'companion')).map(x => compRel(x, S)).sort((a, b) => b.v - a.v); }
+  const CSHORT = { marigold: 'Marigold', nasturtium: 'Nasturtium', basilc: 'Basil', borage: 'Borage', lavenderc: 'Lavender', alyssum: 'Alyssum', dill: 'Dill & fennel', chivesc: 'Garlic chives', phacelia: 'Phacelia', sunflower: 'Sunflower', lemongrassc: 'Lemongrass', tansy: 'Tansy', buckwheat: 'Buckwheat' };
+  const compShort = x => CSHORT[(x.id || x).replace('comp_', '')] || x.name;
+  window.GARDEN = { SEASONS, seasonName, curDoy, heatAt, spellAt, LAYOUTS, SOILS, layoutOf, soilOf, setLayout, ground, compost, shadeBy, refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea, compRel, compFor, compShort, CLASH, COMPS };
 })();
