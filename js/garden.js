@@ -46,7 +46,7 @@
   const CATS = [
     ['shade', 'Shade cloth', 'sun'], ['cover', 'Covers & structures', 'tent'], ['mulch', 'Mulch', 'layers'], ['feed', 'Organic feeds & soil', 'flask'],
     ['pest', 'Pest & disease control', 'bug'], ['bene', 'Beneficial insects', 'bug'], ['water', 'Irrigation', 'drop'], ['support', 'Supports & ties', 'ruler'],
-    ['tool', 'Tools & meters', 'scissors'], ['companion', 'Companion plants', 'sprout'], ['wild', 'Wildlife & weather guards', 'shield'], ['bed', 'Beds & drainage', 'layers'],
+    ['tool', 'Tools & meters', 'scissors'], ['companion', 'Companion plants', 'sprout'], ['wild', 'Wildlife & weather guards', 'shield'], ['bed', 'Beds & drainage', 'layers'], ['light', 'Garden lighting', 'sun'],
   ];
   // shade cloth: density x colour x brand; installed per pot
   const SHADE_COL = [
@@ -267,6 +267,13 @@
     ['buckwheat', 'Buckwheat strip', 3, { pollin: 0.2, aphid: 0.15 }, 'Flowers in 4 weeks: fast food for beneficials.'],
   ];
   for (const [id, name, cost, eff, desc] of COMP) { const pest = {}, e = {}; for (const k in eff) (PESTS[k] ? pest : e)[k] = eff[k]; add({ id: 'comp_' + id, cat: 'companion', brand: 'kiwi', name, cost, eff: Object.assign(e, { pest }), desc }); }
+  // garden lighting: keeps short-day plants (cannabis, chrysanthemum-type crops) in veg outdoors, and the brighter ones add growing light
+  const GLIGHT = [
+    ['nightbreak', 'Night-break bulb string', 'verde', 35, { mode: 'break', ppfd: 4, watts: 40 }, 'Warm LED bulbs strung over the beds that come on for an hour at midnight. Breaking up the long night keeps cannabis and other short-day plants in veg. Too dim to help growth.', 1],
+    ['floodext', 'Weatherproof LED floods', 'aqua', 140, { mode: 'extend', ppfd: 45, watts: 200 }, 'Two IP65 floods on posts. They switch on at sunset and stretch the day to your target, which holds veg and adds a little light.', 1],
+    ['polebar', 'IP66 LED grow bars on poles', 'hort', 520, { mode: 'extend', ppfd: 230, watts: 960 }, 'Full-spectrum bars on steel poles above each row. They hold veg and give real growing light after dusk, so plants keep building in short-day seasons.', 2],
+  ];
+  for (const [id, name, br, cost, eff, desc, tier] of GLIGHT) add({ id: 'glight_' + id, cat: 'light', brand: br, name, cost, eff, desc, tier: tier || 1 });
   // wildlife and weather guards
   const WILD = [
     ['coppertape', 'Copper slug tape', 'eco', 9, { pest: { slug: 0.55 } }, 'Slugs get a tiny shock crossing copper.'],
@@ -580,7 +587,9 @@
     W.wx = wx;
     const D = wxDay(W, Math.floor(h / 24));
     const dl = wx.dl, rise = 12 - dl / 2;
-    W.cells.forEach(c => { if (!c) return; c.on = Math.floor(rise); c.hours = Math.round(dl * 2) / 2; c.sun = 1; c.id = 'sun'; c.height = 9999; });
+    const GL = glAt(W, h, dl); W.glit = GL.ppfd; // garden lights: longer sensed day, and extra light after dusk
+    W.cells.forEach(c => { if (!c) return; c.on = Math.floor(rise); c.hours = Math.round(Math.max(dl, GL.hours) * 2) / 2; c.sun = 1; c.id = 'sun'; c.height = 9999; });
+    if (GL.ppfd && W.main) { const kw = GL.x.eff.watts / 1000; W.main.kwh = (W.main.kwh || 0) + kw; W.money -= kw * 0.15; }
     // air the plants feel: a structure warms by day (with the sun) and holds some heat at night
     const sunK = clamp(wx.ppfd / 1500, 0, 1);
     let T = wx.T + E.heat * (0.35 + 0.65 * sunK) * (E.vent ? 0.6 : 1);
@@ -588,7 +597,7 @@
     if (E.mist && wx.rh < 60 && wx.T > 28) T -= 3 * (1 - wx.rh / 100);
     const ahOut = satAH(wx.T) * wx.rh / 100, ah = ahOut + (E.humid ? E.humid * (W.plants.length ? 0.6 : 0.2) : 0) + (E.mist && wx.T > 28 ? 2 : 0);
     const R = W.room;
-    R.t = T; R.ah = ah; R.rh = clamp(ah / satAH(T) * 100, 8, 99); R.co2 = 420; R.on = wx.ppfd > 5; R.fan = 0; R.wind = wx.wind * (1 - E.wind); R.watts = 0;
+    R.t = T; R.ah = ah; R.rh = clamp(ah / satAH(T) * 100, 8, 99); R.co2 = 420; R.on = wx.ppfd + W.glit > 5; R.fan = 0; R.wind = wx.wind * (1 - E.wind); R.watts = 0;
     W.C = cap(W);
     W.tmin = Math.min(W.tmin, T); W.tmax = Math.max(W.tmax, T);
     if (((h % 24) + 24) % 24 === 0) { if (W.tmin < 0 && W.plants.some(q => q.health > 0)) (W.flags = W.flags || {}).frost = 1; W.yday = { tmin: W.tmin, tmax: W.tmax, rain: W.rainToday }; W.tmin = 99; W.tmax = -99; W.rainToday = 0; }
@@ -596,7 +605,7 @@
     for (const p of W.plants) {
       const S = S0.species(p.sp), sh = shadeOf(W, p.slot), mu = mulchOf(W, p.slot);
       const lightK = E.light * (sh ? 1 - sh.shade : 1);
-      p.ppfdOut = wx.ppfd * lightK * (1 + (mu && mu.reflect || 0)) * (1 - shadeBy(W, p));
+      p.ppfdOut = wx.ppfd * lightK * (1 + (mu && mu.reflect || 0)) * (1 - shadeBy(W, p)) + W.glit * (sh ? 1 - sh.shade * 0.5 : 1);
       p.leafCool = (sh ? sh.cool : 0) + (R.wind > 1 ? Math.min(1.5, R.wind * 0.25) : 0);
       p.shadeK = sh ? sh.shade : 0;
       // hardening off: out in the day, back under cover at night, part shade at first; leaves toughen to full sun over about two weeks
@@ -684,7 +693,7 @@
       if (td.spell === 'wet' && yd.spell !== 'wet') S0.log(W, 'A wet spell is coming: more rain than usual this week. Watch for mould and slugs.', 'info');
     }
     if (((h % 24) + 24) % 24 === 18 && E.alarm !== false) { const n = wxDay(W, Math.floor(h / 24) + 1); if (n.lo < 2 && W.plants.length) S0.log(W, `Frost warning: tonight drops to about ${Math.round(n.lo)} °C. Cover tender plants with fleece or move them under cover.`, 'warn'); }
-    for (const p of W.plants) p.lightK = wx.ppfd > 5 ? p.ppfdOut / wx.ppfd : (p.lightK || 1);
+    for (const p of W.plants) p.lightK = wx.ppfd > 5 ? Math.max(0, p.ppfdOut - (W.glit || 0)) / wx.ppfd : (p.lightK || 1);
     for (const p of W.plants) { const c = W.cells[p.slot]; const lit = p.ppfdOut > 5; p.lit = lit; p.ppfd45 = 0; S0.stepPlant(W, p, lit, 0); }
   }
   // after the clock ticks: show this hour's sky and sunlight (plants grew on last hour's)
@@ -692,7 +701,8 @@
     const W = MAIN.garden; if (!W) return; if (!W.main) link(MAIN);
     const wx = wxHour(W, W.hour); W.wx = wx; W.room.on = wx.ppfd > 5;
     if (!W.struct) { W.room.t = wx.T; W.room.rh = wx.rh; }
-    for (const p of W.plants) { p.ppfdOut = p.ppfd = wx.ppfd * (p.lightK || 1); p.lit = wx.ppfd > 5; }
+    const gl = glAt(W, W.hour, wx.dl).ppfd; W.glit = gl; if (gl > 5) W.room.on = true;
+    for (const p of W.plants) { p.ppfdOut = p.ppfd = wx.ppfd * (p.lightK || 1) + gl; p.lit = wx.ppfd + gl > 5; }
   }
   const k_cat = S => S.yield && S.yield.part;
 
@@ -751,5 +761,18 @@
   function compFor(W, p, all) { const S = window.SIM.species(p.sp); return (all ? COMPS() : owned(W, 'companion')).map(x => compRel(x, S)).sort((a, b) => b.v - a.v); }
   const CSHORT = { marigold: 'Marigold', nasturtium: 'Nasturtium', basilc: 'Basil', borage: 'Borage', lavenderc: 'Lavender', alyssum: 'Alyssum', dill: 'Dill & fennel', chivesc: 'Garlic chives', phacelia: 'Phacelia', sunflower: 'Sunflower', lemongrassc: 'Lemongrass', tansy: 'Tansy', buckwheat: 'Buckwheat' };
   const compShort = x => CSHORT[(x.id || x).replace('comp_', '')] || x.name;
-  window.GARDEN = { SEASONS, seasonName, curDoy, heatAt, spellAt, LAYOUTS, SOILS, layoutOf, soilOf, setLayout, ground, compost, shadeBy, refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea, compRel, compFor, compShort, CLASH, COMPS };
+  /* ---------- garden lights ---------- */
+  function glightOf(W) { // the light in use and its schedule, or null
+    const L = W.glight || {}, x = L.id && own(W, L.id) ? ITEM(L.id) : owned(W, 'light').sort((a, b) => b.eff.ppfd - a.eff.ppfd)[0];
+    if (!x || !L.on) return null; return { x, hours: L.hours || 18 };
+  }
+  function glAt(W, h, dl) { // extra PPFD from the garden lights at hour h (0 when off), plus the photoperiod the plants sense
+    const GL = glightOf(W); if (!GL) return { ppfd: 0, hours: 0, x: null };
+    const e = GL.x.eff, hod = ((h % 24) + 24) % 24; if (dl == null) dl = dayLength(climate(W).lat, doy(W, h));
+    if (e.mode === 'break') return { ppfd: hod === 0 ? e.ppfd : 0, hours: dl < 16 ? 18 : dl, x: GL.x }; // a broken night reads as a short one
+    const end = 12 + dl / 2, stop = 12 - dl / 2 + GL.hours, on = GL.hours > dl && ((hod + 1 > end && hod < stop) || (stop > 24 && hod < stop - 24));
+    return { ppfd: on ? e.ppfd : 0, hours: Math.max(dl, GL.hours), x: GL.x };
+  }
+  function setGlight(W, o) { W.glight = Object.assign({ id: null, on: false, hours: 18 }, W.glight || {}, o); }
+  window.GARDEN = { SEASONS, seasonName, curDoy, heatAt, spellAt, LAYOUTS, SOILS, layoutOf, soilOf, setLayout, ground, compost, shadeBy, refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea, compRel, compFor, compShort, CLASH, COMPS, glightOf, glAt, setGlight };
 })();
