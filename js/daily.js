@@ -1,5 +1,5 @@
 /* Daily goals: three small jobs each game day (fresh at 06:00), picked from what your grow needs right now,
-   so there is always a next step. v0.76: a game day passes in 20 seconds of Play, so the goals are guidance, not
+   so there is always a next step. v0.77: a game day passes in 20 seconds of Play, so the goals are guidance, not
    income: single goals pay nothing and finishing all three pays a small bonus ($5, growing to $10 with a streak).
    XP comes from harvests, quality and deliveries instead. Progress is counted by wrapping the game's own actions (water, train, sell...). */
 (function () {
@@ -59,7 +59,7 @@
     return out;
   }
   const mk = (m, x) => { let n = 1; try { n = Math.max(1, x.need(m)); } catch (e) { } const rk = 1 + Math.min(0.6, (m.rep || 0) / 160);
-    return { k: x.k, n, t: x.t(n), cash: 0, xp: 0, done: false }; }; // v0.76: no pay per goal (x.cash/x.xp kept for reference)
+    return { k: x.k, n, t: x.t(n), cash: 0, xp: 0, done: false }; }; // v0.77: no pay per goal (x.cash/x.xp kept for reference)
 
   // today's three goals (rolls over at 06:00); returns null when there is nothing to grow yet
   function today(m) {

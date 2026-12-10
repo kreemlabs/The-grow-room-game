@@ -1,4 +1,4 @@
-/* Game prices (v0.76). Real shop prices make a home grow lose money: a cherry tomato plant is worth about $13
+/* Game prices (v0.77). Real shop prices make a home grow lose money: a cherry tomato plant is worth about $13
    against ~$100 of power over its 94 days. So every crop has a game price multiplier, calibrated with GAME.econTest
    (a full 4-site tent, good care, every harvest sold and replanted, power, feed and seeds paid) so that a tent of
    any crop clears about $10 a day ($15 for high-value crops like kratom, coffee or saffron, $8 for trees in a tent).
@@ -10,7 +10,7 @@ window.ECON = { v: 1, k: {"cannabis_photo":2,"cannabis_auto":2,"tomato_cherry":3
   const K = ECON.k, cat = { Cannabis: 2 };
   ECON.mul = S => (S && (K[S.id] || cat[S.category])) || 1;
   for (const S of window.PLANTS || []) if (S.yield && S.yield.real == null) { S.yield.real = S.yield.price || 0; S.yield.price = +(S.yield.real * ECON.mul(S)).toPrecision(4); }
-  // saves from before v0.76 hold store lots and open orders at the old prices: raise them once on load
+  // saves from before v0.77 hold store lots and open orders at the old prices: raise them once on load
   ECON.migrate = G => {
     if (!G || (G.econ || 0) >= ECON.v) return false; G.econ = ECON.v;
     const sp = id => (window.PLANTS || []).find(S => S.id === id);
