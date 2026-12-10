@@ -925,7 +925,7 @@
       const topY = Math.min(H * 0.9, postH);
       const main = bez(V(2.4, 0, 0), V(2.6, topY * 0.35, 0.6), V(2.0, topY * 0.7, -0.4), V(2.2, topY, 0.3));
       winged(main, r);
-      const arms = Math.round(clamp(H / 16, 1, 6));
+      const arms = Math.round(clamp(H / 16 + ((p.train || {}).topped || 0) * 2, 1, 9));
       for (let k = 0; k < arms; k++) {
         const az = k / Math.max(1, arms) * TAU + R(5, k), o = V(Math.cos(az), 0, Math.sin(az)), L = clamp(H * 0.45, 8, 50) * (0.8 + R(6, k) * 0.4);
         const S0 = main.getPoint(0.86 + k * 0.03), E = S0.clone().addScaledVector(o, L * 0.75).addScaledVector(UP, -L * 0.45);
@@ -974,18 +974,44 @@
           leafAt(V(0, 1, 0), d, sz, 6, frac, true);
           tips.push({ c: bez(V(0, 1, 0), V(0, 3, 0), V(d.x * sz * 0.6, sz * 0.5, d.z * sz * 0.6), V(d.x * sz, sz * 0.4, d.z * sz)), main: false, frac });
         }
+        // runners: thin red stolons arch out over the rim, each with a baby plant at a node; cutting them clears them for a while
+        const hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, since = (hr - ((p.train || {}).runnerH || -9999)) / 24, grownD = Math.min(p.ageH / 24 - 25, since);
+        const nr = /alpine|vesca/.test(S.id) ? 0 : Math.min(4, Math.floor(grownD / 6));
+        const runM = solid('runner', () => new T.MeshStandardMaterial({ color: col3([150, 70, 60]), roughness: 0.5, vertexColors: true }));
+        for (let k = 0; k < nr; k++) {
+          const az = R(130, k) * TAU, o = V(Math.cos(az), 0, Math.sin(az)), L = 14 + Math.min(16, (grownD - k * 6) * 1.2) + R(131, k) * 6;
+          const E = o.clone().multiplyScalar(L).add(V(0, -2, 0)), c = bez(V(o.x, 1.5, o.z), o.clone().multiplyScalar(L * 0.3).add(V(0, 7, 0)), o.clone().multiplyScalar(L * 0.75).add(V(0, 5, 0)), E);
+          B.add('runner', runM, null, tube(c.getPoints(14), 0.16, 0.12, 5), ID, [1, 1, 1]);
+          const bs = Math.min(1, (grownD - k * 6) / 14) * 5 * sizeK + 1.2;
+          for (let q = 0; q < 3; q++) { const a2 = az + q * 2.1; leafAt(E.clone().add(V(0, 0.3, 0)), V(Math.cos(a2), 0.2, Math.sin(a2)), bs, 6, 0.9, true); }
+        }
       } else {
         const n = Math.min(22, 3 + nodes * 1.3), paddle = M.leaf === 'paddle';
-        const palmTrunk = paddle || /papaya/.test(S.id), crownY = palmTrunk ? H * 0.55 : 0;
-        if (palmTrunk) stemTube(bez(V(0, 0, 0), V(0, crownY * 0.4, 0), V(0, crownY * 0.8, 0), V(0, crownY, 0)), Math.max(1.5, Math.pow(p.biomass, 0.33) * (paddle ? 0.8 : 0.45)), paddle ? 1.2 : 0.8, 10, 10);
-        for (let i = 0; i < n; i++) {
+        const palmTrunk = paddle || /papaya/.test(S.id), crownY = palmTrunk ? H * (paddle ? 0.62 : 0.7) : 0;
+        const Trr = p.train || {}, hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, defolR = hr - (Trr.defolH == null ? -9999 : Trr.defolH) < 24 * 14;
+        const trR = Math.max(1.5, Math.pow(p.biomass, 0.33) * (paddle ? 0.8 : 0.62), palmTrunk ? H * (paddle ? 0.055 : 0.05) : 0);
+        const crowns = /papaya/.test(S.id) && Trr.topped ? Math.min(3, 1 + Trr.topped) : 1, cro = [];
+        if (palmTrunk && crowns > 1) { // topped papaya: the trunk is cut and two or three new trunks grow from below the cut
+          const cy0 = crownY * 0.55; stemTube(bez(V(0, 0, 0), V(0, cy0 * 0.4, 0), V(0, cy0 * 0.8, 0), V(0, cy0, 0)), trR, trR * 0.85, 10, 10);
+          const cp = new T.Matrix4().makeScale(trR * 0.8, trR * 0.25, trR * 0.8); cp.setPosition(0, cy0 + 0.3, 0); B.add('stem', stemMat, null, lowSphere, cp, [0.7, 0.6, 0.45]);
+          for (let k = 0; k < crowns; k++) { const az = R(132, k) * 0.6 + k * TAU / crowns, o = V(Math.cos(az), 0, Math.sin(az)), E = o.clone().multiplyScalar(H * 0.16).add(V(0, crownY * 1.05, 0)); stemTube(bez(V(o.x * trR * 0.6, cy0 - 1, o.z * trR * 0.6), o.clone().multiplyScalar(trR * 2.5).add(V(0, cy0 + 3, 0)), E.clone().add(V(0, -crownY * 0.2, 0)), E), trR * 0.55, trR * 0.45, 10, 9); cro.push(E); }
+        } else { if (palmTrunk) stemTube(bez(V(0, 0, 0), V(0, crownY * 0.4, 0), V(0, crownY * 0.8, 0), V(0, crownY, 0)), trR, trR * (paddle ? 0.62 : 0.45), 10, 12); cro.push(V(0, crownY, 0)); }
+        if (paddle && p.ageH > 24 * 100) { // banana pups (suckers) come up around the mother: sword suckers with narrow leaves
+          const since = (hr - (Trr.suckerH || -9999)) / 24, np = Math.min(3, Math.floor(Math.min(p.ageH / 24 - 100, since) / 25));
+          for (let k = 0; k < np; k++) { const az = R(133, k) * TAU, o = V(Math.cos(az), 0, Math.sin(az)), base = o.clone().multiplyScalar(trR * 2.2 + 3), ph2 = 6 + Math.min(30, since - k * 25) * 0.6;
+            stemTube(bez(base, base.clone().add(V(0, ph2 * 0.4, 0)), base.clone().add(V(0, ph2 * 0.8, 0)), base.clone().add(V(0, ph2, 0))), 0.9, 0.6, 8, 8);
+            for (let q = 0; q < 4; q++) { const a2 = az + q * 2.39996, el = 1.25 - q * 0.12; blade('strap', base.clone().add(V(0, ph2, 0)), V(Math.cos(a2) * Math.cos(el), Math.sin(el), Math.sin(a2) * Math.cos(el)), UP, ph2 * 0.9, 0.5, true, 0.45, 0.15, 0, { frac: 0.6, kind: 'top' }); } }
+        }
+        for (const C0 of cro) for (let i = 0; i < n; i++) {
+          if (defolR && i / n < 0.35 && !(M.leaf === 'strap')) continue; // old lower leaves cut off
           const frac = i / n, az = i * 2.39996;
-          const el = M.leaf === 'strap' ? lerp(0.5, 1.35, frac) : paddle ? lerp(0.2, 1.2, frac) : lerp(0.15, 1.0, frac);
+          const el = M.leaf === 'strap' ? lerp(0.5, 1.35, frac) : paddle ? lerp(0.55, 1.42, frac) : palmTrunk ? lerp(-0.25, 0.95, frac) : lerp(0.15, 1.0, frac); // papaya: old leaves hang, young ones stand up
           const d = V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
-          const sz = leafSz * (0.6 + Math.min(1, p.biomass / 20) * 0.6) * (0.75 + R(2, i) * 0.4) * (paddle ? 2.2 : 1.1);
+          let sz = leafSz * (0.6 + Math.min(1, p.biomass / 20) * 0.6) * (0.75 + R(2, i) * 0.4) * (paddle ? 2.2 : 1.1);
+          if (palmTrunk) sz = Math.min(sz, H * (paddle ? 0.5 : 0.3) * (0.8 + R(3, i) * 0.3)); // crown in proportion to the trunk
           const k = kindOf === 'cotyl' ? 'ovate' : kindOf;
-          if (M.leaf === 'ovate' || M.leaf === 'pinnate' || M.leaf === 'lobed') leafAt(V(0, crownY, 0), d, sz, 6, frac, frac > 0.7);
-          else blade(k, V(0, crownY, 0), d, UP, sz, frac, frac > 0.7, M.leaf === 'strap' ? 0.6 : 0.2, M.leaf === 'strap' ? 0.4 + droop * 0.4 : 0.35 + droop * 0.4, 0, { frac, kind: frac > 0.7 ? 'top' : 'fan' });
+          if (M.leaf === 'ovate' || M.leaf === 'pinnate' || M.leaf === 'lobed') leafAt(C0, d, sz * (crowns > 1 ? 0.75 : 1), 6, frac, frac > 0.7);
+          else blade(k, C0, d, UP, sz, frac, frac > 0.7, M.leaf === 'strap' ? 0.6 : 0.2, M.leaf === 'strap' ? 0.4 + droop * 0.4 : 0.35 + droop * 0.4, 0, { frac, kind: frac > 0.7 ? 'top' : 'fan' });
         }
         tips.push({ c: bez(V(0, crownY, 0), V(0, crownY + 2, 0), V(3, crownY + 4, 0), V(4, crownY + 6, 0)), main: true, frac: 0 });
       }
@@ -1116,13 +1142,17 @@
       if (hb === 'vine') { // a climber twining up a moss pole, leaves held out on alternate sides
         const pole = solid('mosspole', () => new T.MeshStandardMaterial({ color: col3([92, 78, 52]), roughness: 1, map: stemTex().t, bumpMap: stemTex().bt, bumpScale: 2 }));
         const ph = Math.max(30, H * 1.05), pg = new T.CylinderGeometry(2.2, 2.4, ph + 4, 10); pg.translate(0, ph / 2 - 2, 0); B.add('post', pole, null, pg, ID, [1, 1, 1]);
-        const turns = Math.max(1, H / 28), pts = [], rr = 3;
-        for (let i = 0; i <= 60; i++) { const t = i / 60, a = t * turns * TAU + R(1, 1) * TAU; pts.push(V(Math.cos(a) * rr, t * H, Math.sin(a) * rr)); }
-        const c = new T.CatmullRomCurve3(pts); stemTube(c, LK.vr || 0.35, 0.2, 40, 7);
+        const Tv = p.train || {}, turns = Math.max(1, H / 28) * (Tv.lst ? 1.8 : 1), rr = 3;
+        const vines = Math.min(3, 1 + (Tv.topped || 0)), vs = [];
+        for (let v = 0; v < vines; v++) { const pts = [], ph0 = R(1, 1) * TAU + v * Math.PI * 0.9, hv = v ? H * (0.9 - v * 0.05) : H;
+          for (let i = 0; i <= 60; i++) { const t = i / 60, a = t * turns * TAU + ph0; pts.push(V(Math.cos(a) * rr, (v ? H * 0.35 : 0) + t * (hv - (v ? H * 0.35 : 0)), Math.sin(a) * rr)); }
+          const cv = new T.CatmullRomCurve3(pts); stemTube(cv, (LK.vr || 0.35) * (v ? 0.8 : 1), 0.2, 40, 7); vs.push(cv); }
+        if (vines > 1) { const P = vs[0].getPoint(0.35 * 0.98); const cp = new T.Matrix4().makeScale(0.4, 0.3, 0.4); cp.setPosition(P); B.add('stem', stemMat, null, lowSphere, cp, [0.7, 0.6, 0.45]); }
+        for (const c of vs) {
         const n = Math.max(2, Math.round(c.getLength() / (leafSz * 0.45)));
         for (let q = 0; q < n; q++) { const t = (q + 0.6) / n, P = c.getPoint(t), out = V(P.x, 0, P.z).normalize(), side = rotAround(out, UP, (q % 2 ? 0.5 : -0.5)); leafAt(P, side.add(V(0, 0.15, 0)).normalize(), leafSz * (t > 0.9 ? 0.6 : 0.9 + R(80, q) * 0.25), 6, t, t > 0.85);
           if (LK.aerial && q % 2 === 0) { const r0 = P.clone(), r1 = P.clone().addScaledVector(out, -1.6).add(V(0, -1.5, 0)); B.add('radicle', solid('aroot', () => new T.MeshStandardMaterial({ color: col3([170, 160, 130]), roughness: 0.6, vertexColors: true })), null, tube([r0, r0.clone().lerp(r1, 0.5).add(V(0, 0.2, 0)), r1], 0.12, 0.08, 4), ID, [1, 1, 1]); } }
-        tips.push({ c, main: true, frac: 0, trunk: true });
+        tips.push({ c, main: true, frac: 0, trunk: true }); }
         return;
       }
       if (hb === 'cane') { // several jointed canes from the base, swollen nodes, heart leaves on long stalks
@@ -1145,6 +1175,23 @@
       const wob = (k) => (R(70, k) - 0.5) * H * 0.03;
       const sp = Math.max(0.6, leafSz * 0.32 / Math.sqrt(dens)); // spacing of leaves along a twig
       const flushTw = (j) => LK.flush && R(99, j) < 0.35;
+      // how it has been grown: topped or pinched tips, tied-down limbs, a recent defoliation, a seedling not yet branching
+      const Tr = p.train || {}, cuts = Math.min(3, (Tr.topped || 0) + (Tr.pinched || 0) + (Tr.fim ? 1 : 0)), tied = !!Tr.lst;
+      const hourNow = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, defol = hourNow - (Tr.defolH == null ? -9999 : Tr.defolH) < 24 * 14;
+      const seedl = p.germ != null; let lfN = 0;
+      const leafH = (P, d, sz, idx, frac, top) => { if (defol && !top && R(121, lfN++) < 0.42) return; leafAt(P, d, sz, idx, frac, top); };
+      const tieM = solid('tie', () => new T.MeshStandardMaterial({ color: col3([60, 140, 70]), roughness: 0.6 }));
+      const tieTo = (P) => { // a soft garden tie from a limb down to the pot rim
+        const o = V(P.x, 0, P.z); if (o.lengthSq() < 0.01) o.set(1, 0, 0); o.normalize();
+        const E = o.clone().multiplyScalar(Math.max(13, Math.hypot(P.x, P.z) * 1.3)).add(V(0, 1.2, 0));
+        B.add('post', tieM, null, tube([P, P.clone().lerp(E, 0.5).add(V(0, -0.4, 0)), E], 0.07, 0.07, 3), ID, [1, 1, 1]);
+        const m = new T.Matrix4().makeScale(0.35, 0.3, 0.35); m.setPosition(P); B.add('post', tieM, null, lowSphere, m, [1, 1, 1]);
+      };
+      const cutStub = (P, r, dir) => { // where a tip was cut: a short healed stub
+        const stub = P.clone().addScaledVector(dir || UP, Math.max(0.3, r * 1.4));
+        B.add('stem', stemMat, null, tube([P, stub], Math.max(0.08, r * 0.85), Math.max(0.06, r * 0.7), 6), ID, [0.82, 0.72, 0.52]);
+        const cp = new T.Matrix4().makeScale(Math.max(0.07, r * 0.72), Math.max(0.03, r * 0.25), Math.max(0.07, r * 0.72)); cp.setPosition(stub); B.add('stem', stemMat, null, lowSphere, cp, [0.7, 0.58, 0.4]);
+      };
       // leaves along a twig, arranged like the real plant
       function foliage(c, t0, j, mul, vertical) {
         const len = c.getLength(), n = Math.max(1, Math.round(len * (1 - t0) / (arr === 'opp' ? sp * 1.5 : arr === 'dist' ? sp * 1.1 : sp)));
@@ -1152,9 +1199,9 @@
         if (arr === 'tip') { // a rosette of leaves at the end of the shoot, a few scattered behind
           const tip = c.getPoint(1), tt = c.getTangent(1), m = Math.round(clamp(6 * dens + R(81, j) * 4, 4, 14));
           if (fl) colOver = LK.flush;
-          for (let k = 0; k < m; k++) { const az = k * 2.39996 + j, rad = V(Math.cos(az), 0, Math.sin(az)); const d = tt.clone().multiplyScalar(0.55).addScaledVector(rad, 0.85).add(V(0, 0.15 - (LK.droop || 0) * 0.4 - (fl ? 0.5 : 0), 0)).normalize(); leafAt(tip, d, leafSz * mul * (0.75 + R(82, j * 17 + k) * 0.4) * (k < 3 ? 0.7 : 1), 6, tip.y / H, true); }
+          for (let k = 0; k < m; k++) { const az = k * 2.39996 + j, rad = V(Math.cos(az), 0, Math.sin(az)); const d = tt.clone().multiplyScalar(0.55).addScaledVector(rad, 0.85).add(V(0, 0.15 - (LK.droop || 0) * 0.4 - (fl ? 0.5 : 0), 0)).normalize(); leafH(tip, d, leafSz * mul * (0.75 + R(82, j * 17 + k) * 0.4) * (k < 3 ? 0.7 : 1), 6, tip.y / H, true); }
           colOver = pc;
-          for (let q = 1; q <= 2; q++) { const t = 1 - q * 0.22; if (t < t0) break; const P = c.getPoint(t), tan = c.getTangent(t), az = q * 2.39996 + j; leafAt(P, tan.clone().multiplyScalar(0.4).add(V(Math.cos(az), -0.1, Math.sin(az))).normalize(), leafSz * mul * 0.8, 6, P.y / H, false); }
+          for (let q = 1; q <= 2; q++) { const t = 1 - q * 0.22; if (t < t0) break; const P = c.getPoint(t), tan = c.getTangent(t), az = q * 2.39996 + j; leafH(P, tan.clone().multiplyScalar(0.4).add(V(Math.cos(az), -0.1, Math.sin(az))).normalize(), leafSz * mul * 0.8, 6, P.y / H, false); }
           return;
         }
         for (let q = 0; q < n; q++) {
@@ -1168,23 +1215,25 @@
           if (isFl) colOver = LK.flush;
           for (const o of outs) {
             const d = o.clone().multiplyScalar(0.9).addScaledVector(tan, 0.4).add(V(0, 0.12 - (isFl ? 0.6 : 0), 0)).normalize();
-            leafAt(P.clone().addScaledVector(o, 0.15), d, leafSz * mul * (young ? 0.65 + (1 - t) * 1.5 : 0.85 + R(83, j * 31 + q) * 0.3), 6, P.y / H, young);
+            leafH(P.clone().addScaledVector(o, 0.15), d, leafSz * mul * (young ? 0.65 + (1 - t) * 1.5 : 0.85 + R(83, j * 31 + q) * 0.3), 6, P.y / H, young);
           }
           colOver = pc;
         }
-        const tip = c.getPoint(1), tt = c.getTangent(1); leafAt(tip, tt.clone().add(V(0, 0.4, 0)).normalize(), leafSz * mul * 0.4, 2, 1, true); // the terminal bud's newest leaf
+        const tip = c.getPoint(1), tt = c.getTangent(1); leafH(tip, tt.clone().add(V(0, 0.4, 0)).normalize(), leafSz * mul * 0.4, 2, 1, true); // the terminal bud's newest leaf
       }
       // a limb from P heading out along az at `ang` from vertical; ends sag (durian, cacao) or rise (kratom)
-      function limb(P, az, ang, L, r0, sag, j, kids, mul) {
+      function limb(P, az, ang, L, r0, sag, j, kids, mul, lvl) {
         const o = V(Math.cos(az), 0, Math.sin(az));
+        if (tied && !lvl) { ang = Math.max(ang, 1.38); sag = Math.min(sag, 0.02); L *= 1.12; } // LST: limbs tied out level to open the centre
         const E = P.clone().addScaledVector(o, Math.sin(ang) * L).addScaledVector(UP, Math.cos(ang) * L - sag * L);
         const c = bez(P, P.clone().addScaledVector(o, L * 0.35 * Math.sin(ang)).addScaledVector(UP, L * 0.35 * Math.cos(ang) + L * 0.05), E.clone().addScaledVector(o, -L * 0.2).addScaledVector(UP, sag * L * 0.4), E);
         wood(c, r0, Math.max(0.05, r0 * 0.2), j, 6);
         tips.push({ c, main: false, frac: P.y / H });
+        if (tied && !lvl && L > 6) tieTo(c.getPoint(0.7));
         for (let k = 0; k < (kids || 0); k++) {
           const t = 0.3 + k / Math.max(1, kids) * 0.55, Q = c.getPoint(t), tan = c.getTangent(t), sd2 = k % 2 ? 1 : -1;
           const az2 = Math.atan2(tan.z, tan.x) + sd2 * (0.7 + R(84, j * 7 + k) * 0.4), L2 = L * (0.42 - t * 0.15);
-          const sub = limb(Q, az2, clamp(Math.acos(clamp(tan.y, -1, 1)) + (hb === 'dome' || hb === 'bush' ? -0.25 : 0.05), 0.3, 1.7), L2, r0 * 0.45, sag * 0.6, j * 7 + k + 1, 0, mul * 0.95);
+          const sub = limb(Q, az2, clamp(Math.acos(clamp(tan.y, -1, 1)) + (hb === 'dome' || hb === 'bush' ? -0.25 : 0.05) - (tied ? 0.5 : 0), 0.3, 1.7), L2, r0 * 0.45, sag * 0.6, j * 7 + k + 1, 0, mul * 0.95, 1);
           foliage(sub, 0.15, j * 7 + k + 1, mul * 0.95, false);
         }
         foliage(c, arr === 'tip' ? 0.5 : 0.25, j, mul, false);
@@ -1195,26 +1244,56 @@
         const ns = LK.stems || 3, forkY = (LK.fork || 0) * H;
         let base = V(0, 0, 0);
         if (forkY > 2) { const tc = bez(V(0, 0, 0), V(wob(1), forkY * 0.4, wob(2)), V(wob(3), forkY * 0.8, wob(4)), V(wob(3), forkY, wob(4))); wood(tc, trunkR * 1.3, trunkR * 1.05, 1, 9); base = tc.getPoint(1); }
-        const nsm = Math.max(ns, forkY > 2 ? 3 : 1), az0 = R(1, 1) * TAU;
+        let nsm = Math.max(ns, forkY > 2 ? 3 : 1); const az0 = R(1, 1) * TAU;
+        if (seedl) nsm = Math.min(nsm, cuts ? 1 + cuts * 2 : H > 70 ? 2 : 1); // from seed: one stem, until it is pinched or old enough to sucker
+        else if (cuts) nsm = Math.min(9, nsm + cuts * 2);
         for (let s2 = 0; s2 < nsm; s2++) {
-          const az = az0 + s2 * 2.39996, lean = nsm === 1 ? 0.05 : 0.22 + R(85, s2) * 0.2, hh = (H - base.y) * (0.82 + R(86, s2) * 0.18);
+          const az = az0 + s2 * 2.39996, lean = (nsm === 1 ? 0.05 : 0.22 + R(85, s2) * 0.2) + (tied && nsm > 1 ? 0.45 : 0), hh = (H - base.y) * (0.82 + R(86, s2) * 0.18) * (cuts && s2 === 0 && seedl ? 0.55 : 1);
           const o = V(Math.cos(az), 0, Math.sin(az)), E = base.clone().addScaledVector(o, Math.sin(lean) * hh * 0.9).add(V(0, hh, 0));
           const c = bez(base, base.clone().addScaledVector(o, hh * 0.1).add(V(0, hh * 0.35, 0)), E.clone().addScaledVector(o, -hh * 0.12).add(V(0, -hh * 0.3, 0)), E);
           wood(c, trunkR * (nsm > 1 ? 0.7 : 1), 0.08, s2, 7);
           tips.push({ c, main: s2 === 0, frac: 0, trunk: s2 === 0 });
-          const nb = Math.round(clamp(hh / (leafSz * 1.3), 1, 9));
+          if (tied && nsm > 1) tieTo(c.getPoint(0.55));
+          if (cuts && s2 === 0 && seedl && nsm > 1) cutStub(c.getPoint(1), trunkR * 0.5, c.getTangent(1));
+          const nb = seedl && H < 28 ? 0 : Math.round(clamp(hh / (leafSz * 1.3), 1, 9)) - (seedl && H < 60 ? Math.round(clamp(hh / (leafSz * 1.3), 1, 9) / 2) : 0);
           for (let k = 0; k < nb; k++) {
             const t = 0.25 + 0.7 * k / nb, Q = c.getPoint(t), fy = Q.y / H, L2 = H * crown * 0.42 * Math.pow(1 - fy * (LK.flat ? 0.5 : 0.85), 0.8) * (0.7 + R(87, s2 * 13 + k) * 0.5);
             limb(Q, az + k * 2.39996 + R(88, k), 0.95 + R(89, k) * 0.35, L2, trunkR * 0.32, LK.flat ? -0.05 : 0.04, s2 * 13 + k + 3, L2 > leafSz * 2 ? 2 : 0, 0.95);
           }
-          foliage(c, 0.35, s2 * 101, 1, true);
+          foliage(c, seedl && H < 40 ? 0.1 : 0.35, s2 * 101, 1, true);
+        }
+        return;
+      }
+      // topped or pinched single-leader trees: the leader ends in a healed cut and two to four new leaders take over
+      if (cuts) {
+        const cutY = H * (hb === 'dome' && H >= 40 ? 0.42 : H < 40 ? 0.62 : 0.72), cutTop = V(wob(3), cutY, wob(4));
+        const ld = bez(V(0, 0, 0), V(wob(1), cutY * 0.35, wob(2)), V(wob(3), cutY * 0.7, wob(4)), cutTop);
+        wood(ld, trunkR, trunkR * 0.55, 0, 10); tips.push({ c: ld, main: true, frac: 0, trunk: true });
+        cutStub(cutTop, trunkR * 0.5, UP);
+        const az0 = R(1, 1) * TAU;
+        if ((hb === 'cone' || hb === 'pole' || hb === 'tier') && H >= 35) { // tiers below the cut stay
+          const y0 = H * (hb === 'tier' ? 0.14 : hb === 'pole' ? 0.3 : 0.16), step = Math.max(4, leafSz * (hb === 'pole' ? 1.4 : 0.55));
+          for (let i = 0; y0 + i * step < cutY * 0.92; i++) { const P = ld.getPoint(clamp((y0 + i * step) / cutY, 0, 1)), fy = P.y / H, az = az0 + i * (arr === 'opp' || hb === 'tier' ? Math.PI / 2 : 2.39996);
+            limb(P, az, clamp(br - fy * 0.35, 0.5, 1.5), (H * crown * Math.pow(1 - fy, 0.8) + leafSz * 0.4) * (0.85 + R(86, i) * 0.3), trunkR * lerp(0.45, 0.25, fy), hb === 'pole' ? -0.05 : 0.1, i * 3, 0, 1); }
+        } else foliage(ld, 0.25, 503, 0.9, true);
+        const nl = Math.min(4, 1 << cuts), up2 = H - cutY;
+        for (let k = 0; k < nl; k++) {
+          const az = az0 + k * TAU / nl + (R(122, k) - 0.5) * 0.4, ang = tied ? 1.15 : (H < 45 ? 0.6 : 0.34) + R(123, k) * 0.2;
+          const L = Math.max(4, up2 / Math.max(0.35, Math.cos(ang)) * (tied ? 0.55 : 1.05)) + (tied ? H * 0.25 : 0);
+          const c = limb(cutTop.clone().add(V(0, -trunkR * 0.6, 0)), az, ang, L, trunkR * 0.42, tied ? -0.35 : -0.04, 700 + k, L > leafSz * 2.2 ? 2 : 0, 1, 1);
+          if (tied) tieTo(c.getPoint(0.45));
         }
         return;
       }
       // a single leader
       const clear = hb === 'dome' ? H * 0.3 : hb === 'jorq' && H > 70 ? H * 0.55 : H;
       const leadTop = hb === 'dome' ? V(wob(3), clear, wob(4)) : hb === 'jorq' && H > 70 ? V(wob(3), clear, wob(4)) : top;
-      const lead = bez(V(0, 0, 0), V(wob(1), leadTop.y * 0.35, wob(2)), V(wob(3), leadTop.y * 0.7, wob(4)), leadTop);
+      let lead = bez(V(0, 0, 0), V(wob(1), leadTop.y * 0.35, wob(2)), V(wob(3), leadTop.y * 0.7, wob(4)), leadTop);
+      if (tied && leadTop === top) { // LST on a young leader: the stem is bent over in an arc and tied, its tip turning back up
+        const az = R(124, 1) * TAU, o = V(Math.cos(az), 0, Math.sin(az)), reach = H * 0.75;
+        lead = bez(V(0, 0, 0), V(0, H * 0.45, 0), o.clone().multiplyScalar(reach * 0.75).add(V(0, H * 0.55, 0)), o.clone().multiplyScalar(reach).add(V(0, H * 0.75, 0)));
+        tieTo(lead.getPoint(0.62));
+      }
       wood(lead, trunkR, hb === 'dome' || (hb === 'jorq' && H > 70) ? trunkR * 0.75 : Math.max(0.08, trunkR * 0.12), 0, 10);
       if (trunkR > 0.8 && !green) { const fl2 = new T.Matrix4().makeScale(trunkR * 1.45, trunkR * 0.8, trunkR * 1.45); B.add('bark' + bark.join() + bk, barkMat, null, lowSphere, fl2, [0.9, 0.85, 0.8]); }
       tips.push({ c: lead, main: true, frac: 0, trunk: true });
@@ -1276,7 +1355,7 @@
       const stemR = Math.max(0.14, Math.pow(p.biomass, 0.33) * 0.2);
       const flop = p.flopped && !Tr.staked && p.stage === 'flower';
       const flowering = p.stage === 'flower' || p.stage === 'fruit';
-      const brScale = (M.branchiness || 0.5) * (S.id === 'tomato_cherry' && Tr.suckerH > 0 && p.ageH - Tr.suckerH < 24 * 8 ? 0.2 : 1) * (M.tree ? 1.2 : 1);
+      const suckD = Tr.suckerH > 0 ? (G_hour - Tr.suckerH) / 24 : 99, brScale = (M.branchiness || 0.5) * (suckD < 8 ? 0.2 : suckD < 20 ? 0.2 + (suckD - 8) / 12 * 0.8 : 1) * (M.tree ? 1.2 : 1); // pruned suckers regrow over a couple of weeks
       const fanSkip = (k) => (defolRecent && R(31, k) < 0.4) || (pruneL === 3 && R(32, k) < 0.5) || (pruneL === 2 && R(33, k) < 0.2);
       const knot = (P, r, dir, el) => { // a node is only a slight, smooth swelling along the stem, never a ring
         const q = new T.Quaternion().setFromUnitVectors(UP, (dir || UP).clone().normalize()), m = new T.Matrix4().compose(P, q, V(r * 1.04, r * (el || 2.4), r * 1.04)); B.add('stem', stemMat, null, HI ? hiSphere : lowSphere, m, [0.98, 0.99, 0.96]); };
@@ -2007,7 +2086,7 @@
       const m = new T.Matrix4().makeScale(rr, rr * (Rt.shape === 'bulb' ? 0.8 : 0.5), rr); m.setPosition(0, 0, 0);
       B.add('root', rm, null, sphere, m, [1, 1, 1]);
     }
-    if (p.train && p.train.staked && !M.tree) {
+    if (p.train && p.train.staked && !(LK.habit === 'vine') && !(M.leaf === 'cactus')) {
       const bam = solid('bamboo', () => new T.MeshStandardMaterial({ color: col3([196, 172, 118]), roughness: 0.55 }));
       const sh = Math.max(20, H * 0.95), sx = Math.max(1.6, H * 0.03);
       const sg = new T.CylinderGeometry(0.45, 0.55, sh + 6, 10); sg.translate(sx, sh / 2 - 6, -sx * 0.4); B.add('post', bam, null, sg, ID, [1, 1, 1]);

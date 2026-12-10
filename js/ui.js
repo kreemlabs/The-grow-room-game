@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.65';
+  const APP_VERSION = 'v0.66';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -327,7 +327,7 @@
     if (S.lifecycle === 'auto') return ['Beginner', 'good'];
     return ['Intermediate', 'info'];
   }
-  function timeToHarvest(S) { const t = harvestTime(S); return S.start ? `${S.start} · ${t}` : t; }
+  function timeToHarvest(S) { const t = harvestTime(S); return S.start ? `${S.start} · ${t}${S.raw ? ` · from ${S.raw.kind === 'seed' ? 'seed' : 'a ' + S.raw.kind} ~${S.raw.days >= 540 ? Math.round(S.raw.days / 365 * 2) / 2 + ' yr' : Math.round(S.raw.days / 30) + ' mo'}` : ''}` : t; }
   function harvestTime(S) {
     const P = S.photo || {}, d = window.TIMING && TIMING[S.id];
     if (d) { const t = d > 150 ? `~${Math.round(d / 30.4)} months` : `~${d} days`; return S.lifecycle === 'leafy' ? `first cut ${t}` : S.lifecycle === 'shortday' ? `${t} with 4 wk veg` : t; }
@@ -2694,12 +2694,12 @@
   const nMed = () => { const m = byId(EQUIPMENT.media, pickMed); return m && m.kind !== 'hydro' ? pickMed : 'coco'; };
   let sowQ = '';
   function sheetSow() {
-    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).filter(s => !s.start).slice(0, 60); // nursery stock (trees, suckers, cuttings) is planted straight out
+    const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).filter(s => !s.start || s.raw).slice(0, 60); // nursery stock (grafted trees, suckers, rooted cuttings) is planted straight out; their seeds and bare cuttings start here
     return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}
       <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
       ${vaultRows(free > 0, 'nvault')}
-      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button>${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : o.k === 'reg' ? (BREED.kind(s) === 'canna' ? 'Reg ' : o.name + ' ') : o.name.split(' ').pop() + ' ') : ''}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
+      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button>${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).filter(o => !s.start || o.raw).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : o.k === 'reg' ? (BREED.kind(s) === 'canna' ? 'Reg ' : o.name + ' ') : o.name.split(' ').pop() + ' ') : ''}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
   }
   const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
   function sheetCal() {
