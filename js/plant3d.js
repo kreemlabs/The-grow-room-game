@@ -2948,7 +2948,9 @@
     const a = proj(-w / 2, 0, 0), b = proj(w / 2, 0, 0), top = proj(0, h, 0);
     const s = (b[0] - a[0]) / w;
     const slotXY = i => { const j = opts.focus != null ? opts.focus : i; return proj(slotX3(j), 0, slotZ3(j) + 17); };
-    return { canvas: rOut, slotXY, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns, th: h, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
+    // where a plant actually sits on screen: pot rim, plant top and a half-width, for HUD frames that follow the plant
+    const plantBox = p => { const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + LY, b = proj(x, y, z), t = proj(x, y + Math.max(4, p.height), z), f = proj(x, LY, z), e = proj(x + Math.max(10, (p.natH || p.height) * 0.35), y + p.height * 0.5, z); return { x: b[0], rim: b[1], top: t[1], floor: f[1], half: Math.abs(e[0] - b[0]) }; };
+    return { canvas: rOut, slotXY, plantBox, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns, th: h, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
   }
 
 
@@ -3212,7 +3214,8 @@
     const a = proj(-w / 2, 0, 0), b = proj(w / 2, 0, 0), top = proj(0, 200, 0);
     const s = Math.abs(b[0] - a[0]) / w;
     const slotXY = i => { const j = opts.focus != null ? opts.focus : i; return proj(slotX3(j), 0, slotZ3(j) + 17); };
-    return { canvas: gOut, slotXY, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns: LY.slots, th: 200, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
+    const plantBox = p => { const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p), b = proj(x, y, z), t = proj(x, y + Math.max(4, p.height), z), f = proj(x, 0, z), e = proj(x + Math.max(10, (p.natH || p.height) * 0.35), y + p.height * 0.5, z); return { x: b[0], rim: b[1], top: t[1], floor: f[1], half: Math.abs(e[0] - b[0]) }; };
+    return { canvas: gOut, slotXY, plantBox, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns: LY.slots, th: 200, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
   }
 
   /* ---------- processing room: tiled kitchen-lab with stainless benches and the machines you own ---------- */

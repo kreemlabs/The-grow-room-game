@@ -1033,7 +1033,7 @@
     if (!mylar) makeTextures();
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (opts.place === 'lab') {
-      render.slotXY = () => [-9999, -9999]; render.labAnchors = {};
+      render.slotXY = () => [-9999, -9999]; render.plantBox = null; render.labAnchors = {};
       if (render.noLab3d && performance.now() - (render.noLab3dAt || 0) > 3000 && (render.lab3dFails || 0) < 6) render.noLab3d = false;
       if (window.PLANT3D && PLANT3D.ok && PLANT3D.lab && !render.flat && !render.noLab3d) {
         try { const lr = PLANT3D.lab(G0, W, H, Math.min(dpr, 2)); g.drawImage(lr.canvas, 0, 0, W, H); render.labAnchors = lr.anchors; render.gm = { ns: 0 }; return; }
@@ -1051,11 +1051,11 @@
         const rr = PLANT3D.room(G0, { G0, focus, view: fullView, keys, anim: !(G0.opt && G0.opt.still), snap: render.lastFocus3 !== focus && render.lastFocus3 === undefined }, W, H, Math.min(dpr, 2), tnow);
         render.lastFocus3 = focus;
         g.drawImage(rr.canvas, 0, 0, W, H);
-        render.gm = rr.gm; render.zoom = 1; render.toScreen = (x, y) => [x, y]; render.slotXY = rr.slotXY;
+        render.gm = rr.gm; render.zoom = 1; render.toScreen = (x, y) => [x, y]; render.slotXY = rr.slotXY; render.plantBox = rr.plantBox;
         return;
       } catch (e) { console.warn('3D room failed, using flat art', e); render.noRoom3d = true; render.noRoom3dAt = performance.now(); render.room3dFails = (render.room3dFails || 0) + 1; }
     }
-    render.slotXY = null;
+    render.slotXY = null; render.plantBox = null;
     if (G0.outdoor) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#6f9fd0'); gr.addColorStop(0.7, '#b9d3ea'); gr.addColorStop(0.7, '#4d7a33'); gr.addColorStop(1, '#3c6128'); g.fillStyle = gr; g.fillRect(0, 0, W, H); render.gm = { ns: 4 }; render.slotXY = i => [W * (0.2 + 0.2 * i), H * 0.8]; return; }
     const gm = geom(W, H, G); render.gm = gm;
     const lit = view.map(([v, r]) => [v, r, SIM.cellOf(G0, r), SIM.cellOn(G0, r)]);
@@ -1181,5 +1181,5 @@
     SYM = keep; CURF = kf; LEAFN = kn;
   }
   function leafPaint(g, L, Wd, frac, seed, burn, scar) { CURF = frac; LEAFN = seed; symptoms(g, L, Wd); tipBurn(g, L, Wd, burn || 0); if (scar) scarPaint(g, L, Wd, scar, seed); CURF = frac; LEAFN = seed; }
-  window.RENDER = { labAnchors: () => render.labAnchors, render, sprite: plantSprite, computeSym, leafColor, leafPaint, sym: () => SYM, hitSlot, slotX: i => render.slotXY ? render.slotXY(i)[0] : render.toScreen(slotX(render.gm, i), 0)[0], slotY: i => render.slotXY ? render.slotXY(i)[1] : render.toScreen(0, render.gm.floorY)[1], floorY: () => render.toScreen(0, render.gm.floorY)[1], geom: () => render.gm };
+  window.RENDER = { plantBox: p => render.plantBox ? render.plantBox(p) : null, labAnchors: () => render.labAnchors, render, sprite: plantSprite, computeSym, leafColor, leafPaint, sym: () => SYM, hitSlot, slotX: i => render.slotXY ? render.slotXY(i)[0] : render.toScreen(slotX(render.gm, i), 0)[0], slotY: i => render.slotXY ? render.slotXY(i)[1] : render.toScreen(0, render.gm.floorY)[1], floorY: () => render.toScreen(0, render.gm.floorY)[1], geom: () => render.gm };
 })();
