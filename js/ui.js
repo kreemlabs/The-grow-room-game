@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.80';
+  const APP_VERSION = 'v0.81';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -881,7 +881,7 @@
   // v0.77: harvests are the main source of XP, scaled by grade and by how long the crop took (a re-pick counts the days since the last pick)
   function harvestXP(r) { const gk = { 'A+': 1, A: 0.85, B: 0.65, C: 0.45, D: 0.3 }[r.grade] || 0.3, d = Math.max(3, Math.min(200, r.days || 30)); return Math.round(gk * (8 + 1.25 * d)); }
   function revealHarvest(S, r) {
-    const xp = harvestXP(r), store = window.PROC && !MAIN.opt.autosell;
+    const xp = harvestXP(r), store = r.stored != null ? r.stored : window.PROC && !MAIN.opt.autosell;
     const fill = window.ORDERS ? (MAIN.orders || []).filter(o => o.sp === S.id && ORDERS.canDeliver(MAIN, o)) : [];
     queueFx(() => celebrate({ kind: 'harvest', grade: r.grade, title: `${fmt(r.grams, r.grams < 10 ? 2 : 0)} ${S.yield.unit} of ${shortName(S)}`, sub: `${store ? 'In your store, worth about' : 'Sold for'} ${money(r.value)} · +${xp} XP${r.seeds ? ` · ${r.seeds.n} seeds saved` : ''}`, extra: fill.length ? `<p class="celord">${ic('box')} This fills an order from ${esc(fill[0].buyer)} for ${money(fill[0].pay)}.</p><button class="btn wide" data-celok="1" data-goorders="1">Deliver it in Market</button>` : '' }));
     gainXP(xp);
@@ -1002,11 +1002,28 @@
     if (h.size != null) extra = `<div class="sub">At ${fmt(Math.min(1.5, h.size) * 100)}% of market size.</div>`;
     const gr = h.grams || 0;
     if (h.male) { el.innerHTML = `${breedBlock(p, S)}<button class="btn ghost wide" data-act="harvest">${ic('leaf')} Pull the male</button><p class="sub">Males give pollen, not buds. Collect what you need, then pull it to free the site.</p>`; return; }
-    el.innerHTML = `<div class="card">${h.can || gr ? `<div class="big"><b>${fmt(gr, gr < 10 ? 2 : 0)} ${S.yield.unit}</b><span>estimated ${esc(S.yield.label.toLowerCase())}${h.q != null ? ` · quality ${fmt(h.q * 100)}%` : ''} · worth about ${money(gr * S.yield.price * (0.4 + 0.9 * (h.q || 0.7)))}</span></div>` : ''}${extra}
-      <button class="btn ${h.can ? 'pri' : ''} wide" data-act="harvest" ${h.can ? '' : 'disabled'}>${esc(h.label || 'Harvest')}</button>${h.can ? '' : `<p class="sub">${esc(h.why || '')}</p>`}</div>
+    // v0.81: leaf crops choose pick (plant grows on) or cut back (stems regrow from low down); every crop chooses keep or sell
+    const pk = h.leafy && hvMode === 'pick' && h.pick && h.pick.can, hg = pk ? h.pick.grams : gr;
+    const hq = h.q != null ? h.q : 0.7, val = hg * S.yield.price * (0.4 + 0.9 * hq), store = !!window.PROC;
+    const ord = store && window.ORDERS ? (MAIN.orders || []).filter(o => o.sp === S.id) : [];
+    const ordTx = ord.length ? `<p class="sub hvord">${ic('box')} ${esc(ord[0].buyer)} wants ${fmt(ord[0].grams)} ${esc(ord[0].unit || S.yield.unit)} for ${money(ord[0].pay)}. Keep this harvest to fill it.</p>` : '';
+    const modeSeg = h.leafy && h.can ? `<div class="seg hvseg"><button class="${pk ? '' : 'on'}" data-hvmode="cut">${esc(h.label)}</button><button class="${pk ? 'on' : ''}" data-hvmode="pick" ${h.pick && h.pick.can ? '' : 'disabled'}>${esc(h.pickLabel)}</button></div><p class="sub">${pk ? HV_NOTE.pick[h.ck] : HV_NOTE.cut[h.ck]}</p>` : '';
+    const sellFirst = !!MAIN.opt.autosell && !ord.length, md = h.leafy ? (pk ? 'pick' : 'cut') : '';
+    const btns = !h.can ? `<button class="btn wide" data-act="harvest" disabled>${esc(h.label || 'Harvest')}</button><p class="sub">${esc(h.why || '')}</p>`
+      : h.dead ? `<button class="btn pri wide" data-act="harvest">${esc(h.label)}</button>`
+      : !store ? `<button class="btn pri wide" data-act="harvest" data-hvm="${md}">${esc(h.leafy ? (pk ? h.pickLabel : h.label) : h.label || 'Harvest')}</button>`
+      : `<div class="hvbtns${sellFirst ? ' sf' : ''}"><button class="btn ${sellFirst ? '' : 'pri'} wide" data-act="harvest" data-hvm="${md}" data-hvsell="0">${ic('box')} Keep in store</button><button class="btn ${sellFirst ? 'pri' : 'ghost'} wide" data-act="harvest" data-hvm="${md}" data-hvsell="1">Sell now · ${money(val)}</button></div>`;
+    const html = `<div class="card">${h.can || gr ? `<div class="big"><b>${fmt(hg, hg < 10 ? 2 : 0)} ${S.yield.unit}</b><span>estimated ${esc(S.yield.label.toLowerCase())}${h.q != null ? ` · quality ${fmt(h.q * 100)}%` : ''} · worth about ${money(val)}</span></div>` : ''}${extra}
+      ${modeSeg}${h.can ? ordTx : ''}${btns}</div>
       ${breedBlock(p, S)}
       <h3>Harvest guide</h3><p class="sub">${esc((S.notes || []).slice(0, 2).join(' '))}</p>`;
+    if (el._h !== html) { el.innerHTML = html; el._h = html; } // only redraw when something changed, so a tap never lands on a button that was just replaced
   }
+  let hvMode = 'cut';
+  const HV_NOTE = {
+    cut: { herb: 'Takes the stems down to a few leaf pairs above the base. It regrows fresh shoots from the nodes below each cut.', shrub: 'Cuts the shoots back into the frame. New shoots break from the cut stems over the next weeks.', rosette: 'Cuts the whole plant an inch above the crown. It regrows from the centre.', prime: 'Cuts the whole stalk. A sucker can regrow from the stump.' },
+    pick: { herb: 'Takes the biggest leaves and leaves the stems. The plant keeps growing as it is.', shrub: 'Plucks the young leaves and tips. The frame keeps growing.', rosette: 'Takes the outer leaves. The heart keeps growing.', prime: 'Takes the ripest leaves from the bottom of the stalk. The top keeps growing.' },
+  };
   /* ----- sex and breeding, on the Harvest tab ----- */
   function capsBlock(p, S) {
     if (p.health <= 0) return '';
@@ -3079,6 +3096,7 @@
     if (d.info) { if (d.info.startsWith('rec:')) recSel = null; info(d.info); return; }
     if (d.visit) { closeSheet(); friendVisit(d.visit); return; }
     if (d.next) { closeSheet(); nextMorning(); return; }
+    if (d.hvmode) { hvMode = d.hvmode; snd('tap'); harvestLive(); return; }
     if (d.hire) { if (hireExpert(d.hire)) { if (d.hire === 'light') expertTick(); else for (const q of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (q.lastFeed) Object.assign(q.lastFeed, recipeOf(q)); toast(`${XP_INFO[d.hire][0]} hired. ${d.hire === 'light' ? 'Every tent light is tuned.' : 'Every plant now feeds to its own recipe.'}`, 'good'); save(); view(); } return; }
     if (d.xptog) { const o = MAIN.experts.off = MAIN.experts.off || {}; o[d.xptog] = !o[d.xptog]; if (!o[d.xptog] && d.xptog === 'light') expertTick(); toast(`${XP_INFO[d.xptog][0]} ${o[d.xptog] ? 'paused' : 'back on'}.`); save(); view(); return; }
     if (d.mwater) { const W = d.mwater === 'g' ? GW() : MAIN; let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; SIM.water(W, q, recipeOf(q), true); n++; } snd('water'); if (n) buzz(12); toast(n ? `Watered and fed ${n} plant${n > 1 ? 's' : ''}.` : 'Every plant is still moist.', n ? 'good' : ''); if (n) SIM.log(W, `${W.outdoor ? 'Garden' : 'Tent'}: watered and fed ${n} plant${n > 1 ? 's' : ''}.`); b.disabled = true; view(); return; }
@@ -3316,7 +3334,7 @@
       case 'capcross': if (p) { const r = CAPS.cross(G, p, +d.pid); if (r) toast(r, 'bad'); else { snd('snip'); toast('Crossed and tagged. Watch for the pod to swell.', 'good'); } live(); } break;
       case 'keepmom': if (p) { const r = MROOM.keep(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Kept as a ${r.role}. It roots in the mother room (Nursery).`, 'good'); } view(); } break;
       case 'mroom': openSheet(mroomSheet); break;
-      case 'harvest': if (p) { const S = SIM.species(p.sp), span = (p.ageH - (p.hvAgeH || 0)) / 24, r = SIM.harvest(G, p); if (r) { r.days = span; p.hvAgeH = p.ageH; snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
+      case 'harvest': if (p) { const S = SIM.species(p.sp), span = (p.ageH - (p.hvAgeH || 0)) / 24, r = SIM.harvest(G, p, { mode: d.hvm || undefined, sell: d.hvsell == null ? undefined : d.hvsell === '1' }); if (r) { r.days = span; p.hvAgeH = p.ageH; snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
       case 'exportsave': exportSave(); break;
       case 'ver': checkVersion(true); break;
       case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'Grow Room', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in Grow Room. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
