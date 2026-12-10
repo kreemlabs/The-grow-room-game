@@ -53,6 +53,10 @@
     obovS:   { a: 0.22, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 1.35)), 0.65), serr: 0.05, teeth: 12 },
     heart:   { a: 0.46, prof: t => Math.pow(Math.sin(Math.PI * (0.2 + 0.8 * t)), 0.62) * (1 - 0.3 * Math.pow(Math.max(0, (t - 0.7) / 0.3), 1)), serr: 0, teeth: 0, notch: true },
     lobed3:  { a: 0.5, lobed: true, lobes: 3 },
+    // v0.81 herb leaves: rosemary and lavender needles (blunt tip, rolled edges), sage's long pebbly oblong, dill/chamomile threads
+    needle:  { a: 0.075, prof: t => Math.min(1, t * 7) * Math.pow(Math.max(0, 1 - Math.pow(t, 4)), 0.45), serr: 0, teeth: 0 },
+    oblong:  { a: 0.3, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.42) * (1 - 0.25 * Math.pow(Math.max(0, (t - 0.75) / 0.25), 1.5)), serr: 0.03, teeth: 30, wave: true },
+    thread:  { a: 0.38, fern: true, thin: true },
   };
   function outline(g, k, L, Wd) {
     const S = SHAPES[k];
@@ -67,6 +71,18 @@
         g.lineTo(Math.sin(a) * rr * (Wd / Rr), -Rr - Math.cos(a) * rr * 0.98);
       }
       g.closePath(); return;
+    }
+    if (S.fern && S.thin) { // finely cut: each pinna splits into thread-like segments (dill, chamomile, yarrow)
+      const n = 11;
+      for (let i = 0; i < n; i++) {
+        const t = 0.05 + i / n * 0.92, y = -L * t, w = Wd * Math.sin(Math.PI * Math.min(1, t * 1.04)), th = Math.max(0.6, L * 0.0065);
+        for (const sd of [-1, 1]) for (let q = 0; q < 3; q++) {
+          const a = sd * (0.55 + q * 0.32), len = w * (1 - q * 0.18), x1 = Math.sin(a) * len, y1 = y - Math.cos(a) * len * 0.55;
+          g.moveTo(0, y); g.lineTo(x1, y1); g.lineTo(x1 + th * sd * 0.4, y1 + th); g.lineTo(0, y + th * 1.6); g.closePath();
+        }
+      }
+      g.moveTo(-L * 0.008, 0); g.lineTo(L * 0.008, 0); g.lineTo(L * 0.003, -L); g.lineTo(-L * 0.003, -L); g.closePath();
+      return;
     }
     if (S.fern) { // a frond: rachis with many small pinnae, drawn as one silhouette
       const n = 16;
@@ -730,7 +746,7 @@
     const SD = p.ph && p.ph.seed != null ? Math.floor(p.ph.seed * 999983) : p.id * 97;
     const R = (k, i) => hash(SD + k * 7, i);
     const M = S.morph, dead = p.health <= 0, LK = S.look || {};
-    const LKT = { id: LK.leaf || LK.vein || LK.under || LK.gloss != null ? S.id.slice(0, 18) : '', vein: LK.vein, vk: LK.vk, gloss: LK.gloss, under: LK.under, uk: LK.uk };
+    const LKT = { id: LK.leaf || LK.vein || LK.under || LK.gloss != null ? S.id.slice(0, 18) : '', vein: LK.vein, vk: LK.vk, gloss: LK.gloss, under: LK.under, uk: LK.uk, prom: LK.prom };
     const GS = window.SIM && SIM.growthStage ? SIM.growthStage(p) : p.stage; // seed, germ, sprout or the sim stage
     // FM: this individual's growth habit (pheno.js rollForm); HX: how it has been grown (sim.js p.hx)
     const FM = Object.assign({ shape: 'tree', inter: 1, brLen: 1, brAng: 1, skip: 0, tilt: 0.03, tiltAz: 0, asym: 0, asymAz: 0, spread: 1, pet: 1, droop: 0, size: 1, leafMax: 0, twist: 0 }, (p.ph && p.ph.form) || {});
@@ -767,6 +783,9 @@
       }
       return false;
     };
+    // v0.81: leaves picked for harvest leave gaps among the mature leaves that fill in over about two weeks
+    const PICKS = (() => { const hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH; return (p.picks || []).map(k => ({ f: k.f, days: (hr - k.h) / 24 })).filter(k => k.days >= 0 && k.days < 14); })();
+    const picked = (id, young) => { if (young || !PICKS.length) return false; for (let i = 0; i < PICKS.length; i++) if (R(520 + i * 7, id) < PICKS[i].f * (1 - PICKS[i].days / 14)) return true; return false; };
     const drought = p.stress.drought ? clamp(p.stress.drought, 0, 1) : 0;
     const droop = clamp(FM.droop - CARE.pray * 0.5 + drought * 0.9 + (sym.wilt || 0) * 0.9 + (p.stress.overwater || 0) * 1.2 + (sym.over || 0) * 0.5 + (p.health < 40 ? 0.4 : 0) - (sym.heat || 0) * 0.35, -0.4, 1.2);
     const burn = clamp((p.stress.salt || 0) * 0.8 + (sym.salt || 0) * 0.75 + (sym.k || 0) * 0.25, 0, 1);
@@ -904,7 +923,7 @@
         if (M.narrow) size *= 0.8;
         const hang = LK.droop || 0, pet = size * (LK.pet != null ? LK.pet : 0.22), pd = rotAround(d, side, -hang * 0.5), Q = O.clone().addScaledVector(pd, pet);
         if (pet > 0.05) stemTube(bez(O, O.clone().addScaledVector(d, pet * 0.5), Q.clone().addScaledVector(pd, -pet * 0.2), Q), Math.max(0.05, size * 0.02), Math.max(0.03, size * 0.015), 3, 5);
-        const lf = LK.leaf ? (k === 'broad' ? 0.26 : k === 'lanceo' ? 0.34 : 0.22) : k === 'ovate' ? (/basil/.test(S.id) ? 0.32 : 0.3) : 0.2;
+        const lf = LK.fold != null ? LK.fold : LK.leaf ? (k === 'broad' ? 0.26 : k === 'lanceo' ? 0.34 : 0.22) : k === 'ovate' ? (/basil/.test(S.id) ? 0.32 : 0.3) : 0.2;
         blade(k, Q, rotAround(pd, side, -0.15 - droop * 0.5 - hang * 0.6), up, size, frac, top, lf, 0.22 + droop * 0.5 + hang * 0.45, LK.ruffle != null ? LK.ruffle : S.id === 'basil_genovese' ? 0.3 : 0, info);
       }
     };
@@ -917,6 +936,8 @@
       seedling0();
     } else if (LK.habit === 'vine' || LK.habit === 'cane') {
       buildHabit();
+    } else if (LK.habit === 'clump') {
+      buildClump();
     } else if (M.phyllo === 'tray') {
       for (let i = 0; i < 150; i++) {
         const x = (R(1, i) - 0.5) * 26, z = (R(2, i) - 0.5) * 11, h = Math.max(0.8, H) * (0.5 + R(3, i) * 0.35), lean = (R(4, i) - 0.5) * 2.5;
@@ -1357,8 +1378,169 @@
       const tp2 = V(top.x, clear + (H - clear) * 0.8, top.z), c2 = bez(leadTop, leadTop.clone().add(V(wob(7), (H - clear) * 0.3, 0)), leadTop.clone().add(V(0, (H - clear) * 0.6, wob(8))), tp2); wood(c2, trunkR * 0.6, 0.08, 9, 7); foliage(c2, 0.3, 502, 1, true);
     }
 
+    /* v0.81 herbs that grow as a clump of stems from the base, as the real plants do:
+       shrub mode  rosemary, lavender, thyme, sage (woody bases) and oregano, mints, lemon balm, stevia (soft stems);
+       basal mode  parsley, cilantro, gotu kola: leaf stalks straight from the crown, no main stem;
+       grass mode  chives (hollow tubes) and lemongrass (arching blades from fat stalks).
+       After a cut-back harvest (p.cut) the old stems stop at the cut with a healed stub and new shoots grow from below it. */
+    function buildClump() {
+      const cl = LK.cl || 'shrub', age = p.ageH / 24, lowQ = LOWMEM && !INSP;
+      const n0 = LK.stems || 6, estab = LK.estab || 50;
+      let ns = Math.round(clamp(1 + (n0 - 1) * clamp((age - 12) / estab, 0, 1), 1, n0));
+      if (p.colas > 1) ns = Math.min(Math.round(n0 * 1.35) + 1, ns + p.colas - 1); // cut or pinched: extra shoots from the base
+      const az0 = R(1, 1) * TAU;
+      if (cl === 'grass') {
+        const nl = Math.round(clamp(4 + age * 0.45, 4, LK.blades || 40) * (lowQ ? 0.7 : 1));
+        const tubeMat = solid('chivetube' + (LK.col || [60, 120, 50]).join(), () => new T.MeshStandardMaterial({ color: col3(LK.col || [60, 120, 50]), roughness: 0.42, vertexColors: true }));
+        const cutY = p.cut ? Math.min(H, p.cut.at) : 0, sinceCut = p.cut ? H - cutY : H;
+        for (let i = 0; i < nl; i++) {
+          const az = az0 + i * 2.39996, rr = 0.4 + Math.sqrt(i / nl) * Math.min(5, 1 + age * 0.05), o = V(Math.cos(az), 0, Math.sin(az));
+          const b0 = o.clone().multiplyScalar(rr).add(V(0, 0.2, 0)), young = i > nl * 0.8;
+          const hh = (LK.tube ? H : H * 0.95) * (young ? 0.55 + R(3, i) * 0.3 : 0.75 + R(3, i) * 0.3), lean = (LK.tube ? 0.1 : 0.22) + R(4, i) * (LK.tube ? 0.18 : 0.35) + (i / nl) * 0.05;
+          if (LK.tube) { // chives: hollow round leaves, upright, a little splayed, tips taper
+            const E = b0.clone().addScaledVector(o, Math.sin(lean) * hh).add(V(0, Math.cos(lean) * hh, 0));
+            const c = bez(b0, b0.clone().add(V(0, hh * 0.4, 0)), E.clone().addScaledVector(o, -hh * 0.12).add(V(0, -hh * 0.12, 0)), E.clone().add(V(0, -hh * 0.02 * droop, 0)));
+            B.add('chivetube' + (LK.col || [60, 120, 50]).join(), tubeMat, null, tube(c.getPoints(10), 0.26, 0.06, 6), ID, tints(40, i));
+            if (cutY && R(6, i) < 0.5) { const m = new T.Matrix4().makeScale(0.28, 0.06, 0.28); m.setPosition(b0.clone().add(V(0, Math.min(3, cutY), 0))); B.add('stem', stemMat, null, lowSphere, m, [0.8, 0.75, 0.55]); }
+          } else { // lemongrass: a fat pale stalk, then long arching blades
+            const st = Math.min(hh * 0.3, 22), S0 = b0.clone().add(V(0, st, 0));
+            if (i % 3 === 0) stemTube(bez(b0, b0.clone().add(V(0, st * 0.4, 0)), S0.clone().add(V(0, -st * 0.3, 0)), S0), 0.75, 0.55, 6, 7, [1.1, 1.05, 0.85]);
+            const d = o.clone().multiplyScalar(Math.sin(lean)).add(V(0, Math.cos(lean), 0)).normalize();
+            blade('strap', S0, d, UP, hh * 0.9, i / nl, young, 0.5, 0.12 + lean * 0.35 + droop * 0.4, 0.1, { frac: i / nl, kind: young ? 'top' : 'fan' });
+          }
+        }
+        tips.push({ c: bez(V(0, 0, 0), V(0, H * 0.3, 0), V(0, H * 0.6, 0), V(0, H, 0)), main: true, frac: 0 });
+        return;
+      }
+      if (cl === 'basal') { // leaf stalks from the crown: outer ones lean out, inner ones stand up
+        const nl = Math.round(clamp(4 + age * 0.5, 4, LK.blades || 24) * (lowQ ? 0.75 : 1));
+        const k = LK.leaf || 'lobed3';
+        for (let i = 0; i < nl; i++) {
+          const frac = i / nl, id = 900 + i;
+          if (picked(id, frac > 0.75)) continue;
+          const az = az0 + i * 2.39996, o = V(Math.cos(az), 0, Math.sin(az)), el = lerp(0.75, 1.4, frac) - droop * 0.3 + (R(5, i) - 0.5) * 0.2;
+          const L = H * (0.55 + R(3, i) * 0.4) * (frac > 0.8 ? 0.7 : 1), b0 = o.clone().multiplyScalar(0.4);
+          const E = b0.clone().addScaledVector(o, Math.cos(el) * L).add(V(0, Math.sin(el) * L, 0));
+          const c = bez(b0, b0.clone().add(V(0, L * 0.35, 0)), E.clone().addScaledVector(o, -L * 0.2), E);
+          stemTube(c, Math.max(0.1, 0.06 + L * 0.006), 0.07, 8, 5);
+          const tt = c.getTangent(1), sz = leafSz * (0.75 + R(4, i) * 0.4) * (frac > 0.8 ? 0.7 : 1);
+          if (LK.cmpd) { // parsley, cilantro: a terminal leaflet and two side pairs, each three-lobed and toothed
+            const side = new T.Vector3().crossVectors(tt, UP); if (side.lengthSq() < 1e-3) side.set(1, 0, 0); side.normalize();
+            blade(k, E, tt.clone().lerp(o, 0.4).normalize(), UP, sz * 0.8, frac, frac > 0.75, 0.15, 0.2 + droop * 0.3, 0.2);
+            for (let q = 0; q < 3; q++) { const P = c.getPoint(0.9 - q * 0.1); for (const sd of [-1, 1]) { const d = side.clone().multiplyScalar(sd).addScaledVector(tt, 0.5).add(V(0, 0.15, 0)).normalize(); B.add('stem', stemMat, null, tube([P, P.clone().addScaledVector(d, sz * 0.1)], 0.06, 0.04, 4), ID, [1, 1, 1]); blade(k, P.clone().addScaledVector(d, sz * 0.1), d, UP, sz * (0.68 - q * 0.12), frac, false, 0.15, 0.2 + droop * 0.3, 0.2); } }
+          } else { // gotu kola: one round, scalloped leaf held flat on top of its stalk
+            const d = o.clone().multiplyScalar(0.85).add(V(0, 0.3, 0)).normalize();
+            blade(k, E, d, UP, sz, frac, frac > 0.75, 0.08, 0.1 + droop * 0.3, 0.15);
+          }
+          tips.push({ c, main: false, frac });
+        }
+        return;
+      }
+      // shrub mode
+      const woody = LK.woody || 0, k = LK.leaf || 'ovate', nodeCm = LK.nodeCm || 2, upA = LK.up != null ? LK.up : 1.0, sideP = LK.side || 0.2;
+      const bark = LK.bark || [120, 100, 82], bt = barkTex('smooth');
+      const barkMat = solid('bark' + bark.join() + 'h', () => new T.MeshStandardMaterial({ color: col3(bark), map: bt.t, bumpMap: bt.bt, bumpScale: 0.8, roughness: 0.92, vertexColors: true }));
+      const rs = Math.max(0.08, Math.pow(Math.max(0.05, p.biomass), 0.3) * 0.05 * (LK.sr || 1));
+      const woodyNow = woody * clamp((age - 20) / 90, 0, 1); // stems turn woody from the base up as the plant ages
+      const blooming2 = p.stage === 'flower' || p.stage === 'fruit';
+      const cut = p.cut && p.cut.at > 0 && p.cut.from > p.cut.at ? p.cut : null, cutF = cut ? clamp(cut.at / Math.max(H, cut.at), 0.08, 1) : 1;
+      const sinceCut = p.cut ? ((window.GAME && GAME.get && GAME.get().hour) || p.ageH) - p.cut.h : 1e9;
+      let lfN = 0;
+      const stemPts = (c, n) => c.getPoints(n);
+      const drawStem = (c, r0, r1, wFrac) => { // woody lower part in bark, green above
+        const pts = stemPts(c, 14);
+        if (wFrac > 0.05) { const cutAt = Math.max(2, Math.round(14 * clamp(wFrac, 0, 1))); B.add('bark' + bark.join() + 'h', barkMat, null, tube(pts.slice(0, cutAt + 1), r0, lerp(r0, r1, cutAt / 14), 6), ID, [1, 1, 1]); if (cutAt < 14) B.add('stem', stemMat, null, tube(pts.slice(cutAt), lerp(r0, r1, cutAt / 14), r1, 5), ID, [1, 1, 1]); }
+        else B.add('stem', stemMat, null, tube(pts, r0, r1, 5), ID, [1, 1, 1]);
+      };
+      // leaves along one stem: opposite pairs turning a quarter turn per node (decussate), smaller toward the tip
+      const leafStem = (c, len, j, t0, t1, mul, bareTo) => {
+        const nn = Math.max(2, Math.min(lowQ ? 32 : 120, Math.round(len * (t1 - t0) / nodeCm)));
+        const baseAz = R(40, j) * TAU;
+        for (let i = 0; i < nn; i++) {
+          const t = t0 + (t1 - t0) * (i + 0.5) / nn; if (t < bareTo) continue;
+          const P = c.getPointAt(t), tan = c.getTangentAt(t), tipness = clamp((t - 0.82) / 0.18, 0, 1);
+          let side = new T.Vector3().crossVectors(tan, UP); if (side.lengthSq() < 0.02) side = V(1, 0, 0); side.normalize();
+          const az = baseAz + i * (Math.PI / 2) + (R(41, j * 131 + i) - 0.5) * 0.3, pair = LK.whorl || 2;
+          for (let q = 0; q < pair; q++) {
+            const id = j * 977 + i * 5 + q; lfN++;
+            if (picked(id, tipness > 0.3)) continue;
+            const o2 = rotAround(side, tan, az + q * TAU / pair);
+            const ua = upA + (R(42, id) - 0.5) * 0.3 + (1 - tipness) * (LK.open || 0);
+            const d = tan.clone().multiplyScalar(Math.cos(ua)).addScaledVector(o2, Math.sin(ua)).normalize();
+            const sz = leafSz * mul * (1 - tipness * 0.6) * (t < 0.15 ? 0.8 : 1) * (0.85 + R(43, id) * 0.3);
+            leafAt(P.clone().addScaledVector(o2, rs * 0.6), d, sz, 1, P.y / Math.max(1, H), tipness > 0.4);
+          }
+          if (LK.axil && t > 0.2 && t < 0.88 && R(44, j * 131 + i) < LK.axil * (lowQ ? 0.5 : 1)) { // a tuft of small leaves from the axil (rosemary, thyme)
+            const o3 = rotAround(side, tan, az + Math.PI / 4), d = tan.clone().multiplyScalar(0.75).addScaledVector(o3, 0.6).normalize();
+            for (let q = 0; q < 2; q++) leafAt(P.clone().addScaledVector(o3, rs), d.clone().addScaledVector(o3, q ? 0.3 : -0.1).normalize(), leafSz * mul * 0.5, 1, P.y / Math.max(1, H), false);
+          }
+        }
+      };
+      const shoot = (c, len, j, r0, mul, t0, bareTo, kids) => {
+        drawStem(c, r0, Math.max(0.04, r0 * 0.35), woodyNow * (1 - t0));
+        leafStem(c, len, j, t0 || 0, 1, mul, bareTo || 0);
+        const tip = c.getPoint(1), tt = c.getTangent(1);
+        leafAt(tip, tt.clone().add(V(0, 0.3, 0)).normalize(), leafSz * mul * 0.35, 1, 1, true); // the growing tip
+        if (kids) for (let q = 0; q < kids; q++) { // short side shoots from the middle of the stem
+          const t = 0.3 + R(50, j * 7 + q) * 0.45, P = c.getPointAt(t), tan = c.getTangentAt(t), az = R(51, j * 7 + q) * TAU;
+          let side = new T.Vector3().crossVectors(tan, UP); if (side.lengthSq() < 0.02) side = V(1, 0, 0); side.normalize();
+          const o2 = rotAround(side, tan, az), L2 = len * (0.18 + R(52, j * 7 + q) * 0.22) * (1 - t * 0.5) * (LK.sideL || 1);
+          if (L2 < 1.2) continue;
+          const d = tan.clone().multiplyScalar(0.55).addScaledVector(o2, 0.8).normalize(), E = P.clone().addScaledVector(d, L2).add(V(0, L2 * 0.25, 0));
+          const c2 = bez(P, P.clone().addScaledVector(d, L2 * 0.4), E.clone().add(V(0, -L2 * 0.1, 0)), E);
+          drawStem(c2, Math.max(0.05, r0 * 0.45), 0.04, 0);
+          leafStem(c2, L2, j * 31 + q + 500, 0.05, 1, mul * 0.85, 0);
+          tips.push({ c: c2, main: false, frac: P.y / Math.max(1, H) });
+        }
+      };
+      for (let s0 = 0; s0 < ns; s0++) {
+        const az = az0 + s0 * 2.39996 + (R(2, s0) - 0.5) * 0.5, o = V(Math.cos(az), 0, Math.sin(az));
+        const sprawl = LK.spread || 0.4, lean0 = (s0 === 0 && ns > 2 ? 0.35 : 1) * sprawl * (0.55 + R(3, s0) * 0.7), lean1 = lean0 * (LK.rise != null ? LK.rise : 0.6);
+        const hFrac = (s0 === 0 ? 1 : 0.72 + R(4, s0) * 0.3) * (s0 >= n0 ? 0.6 : 1);
+        const meanL = (lean0 + lean1) / 2, len = H * hFrac / Math.max(0.5, Math.cos(meanL));
+        const b0 = o.clone().multiplyScalar(0.3 + Math.sqrt(s0 / Math.max(1, ns)) * Math.min(4, 0.6 + age * 0.03)).add(V(0, 0.2, 0));
+        const d0 = o.clone().multiplyScalar(Math.sin(lean0)).add(V(0, Math.cos(lean0), 0)), d1 = o.clone().multiplyScalar(Math.sin(lean1)).add(V(0, Math.cos(lean1), 0));
+        const side = V(-o.z, 0, o.x), wob = (R(5, s0) - 0.5) * 0.18 * len;
+        const E = b0.clone().addScaledVector(o, Math.sin(meanL) * len).add(V(0, Math.cos(meanL) * len, 0)).addScaledVector(side, wob);
+        const full = bez(b0, b0.clone().addScaledVector(d0, len * 0.38), E.clone().addScaledVector(d1, -len * 0.3), E);
+        const r0 = rs * (s0 === 0 ? 1 : 0.8 + R(6, s0) * 0.2), bare = (LK.bare || 0.08) * clamp(age / 120, 0.3, 1.4);
+        const kids = Math.round(sideP * (2 + R(7, s0) * 3) * clamp(age / 60, 0, 1) * (lowQ ? 0.5 : 1)); // phones in the room view: fewer side shoots
+        if (!cut) {
+          if (blooming2 && LK.stalk) { // lavender: the leafy shoot, then a long bare flower stalk above the mound
+            const lf = 0.62;
+            const leafy = bez(b0, b0.clone().addScaledVector(d0, len * lf * 0.38), E.clone().lerp(b0, 1 - lf).addScaledVector(d1, -len * lf * 0.3), E.clone().lerp(b0, 1 - lf));
+            shoot(leafy, len * lf, s0, r0, 1, 0, bare, kids);
+            const S0 = leafy.getPoint(1), L2 = len * LK.stalk, E2 = S0.clone().addScaledVector(d1, L2 * 0.4).add(V(0, L2 * 0.9, 0));
+            const st = bez(S0, S0.clone().add(V(0, L2 * 0.4, 0)), E2.clone().add(V(0, -L2 * 0.3, 0)), E2);
+            B.add('stem', stemMat, null, tube(st.getPoints(10), r0 * 0.3, 0.04, 4), ID, [1, 1, 1]);
+            tips.push({ c: st, main: false, frac: 0.9 });
+          } else {
+            shoot(full, len, s0, r0, 1, 0, bare, kids);
+            tips.push({ c: full, main: false, frac: 0.5 });
+          }
+          continue;
+        }
+        // cut back: the old stem ends at the cut in a healed stub; one or two fresh shoots grow from the nodes below it
+        const oldLen = len * cutF, oldE = full.getPointAt(cutF), oldC = bez(b0, b0.clone().addScaledVector(d0, oldLen * 0.38), oldE.clone().addScaledVector(d1, -oldLen * 0.3), oldE);
+        drawStem(oldC, r0, r0 * 0.6, Math.max(woodyNow, 0.5));
+        leafStem(oldC, oldLen, s0 + 300, Math.max(bare, 0.1), 0.97, 0.9, 0); // cut just above a leaf pair: the leaves below the cut stay
+        { const tt = oldC.getTangent(1), stub = oldE.clone().addScaledVector(tt, Math.max(0.3, r0 * 1.2)); B.add('stem', stemMat, null, tube([oldE, stub], r0 * 0.6, r0 * 0.55, 6), ID, [0.82, 0.72, 0.52]);
+          const cp = new T.Matrix4().makeScale(r0 * 0.6, r0 * 0.2, r0 * 0.6); cp.setPosition(stub); B.add('stem', stemMat, null, lowSphere, cp, [0.72, 0.62, 0.44]); }
+        const grow = H - cut.at, nNew = R(8, s0) < 0.55 ? 2 : 1;
+        for (let q = 0; q < nNew; q++) {
+          const t = 0.8 - q * 0.1, P = oldC.getPointAt(t), tan = oldC.getTangentAt(t), az2 = az + (q ? Math.PI * 0.8 : -0.3) + (R(9, s0 * 3 + q) - 0.5) * 0.6, o2 = V(Math.cos(az2), 0, Math.sin(az2));
+          const L2 = Math.max(0.6, grow * (q ? 0.8 : 1) / Math.max(0.6, Math.cos(lean1)) + 0.8), dd = tan.clone().multiplyScalar(0.6).addScaledVector(o2, 0.45).add(V(0, 0.3, 0)).normalize();
+          const E2 = P.clone().addScaledVector(dd, L2 * 0.35).add(V(0, L2 * 0.75, 0));
+          const c2 = bez(P, P.clone().addScaledVector(dd, L2 * 0.4), E2.clone().add(V(0, -L2 * 0.25, 0)), E2);
+          if (sinceCut < 48 && L2 < 1.5) { leafAt(P, dd, leafSz * 0.3, 1, P.y / Math.max(1, H), true); continue; } // just cut: only a pair of buds swelling
+          shoot(c2, L2, s0 * 3 + q + 700, r0 * 0.5, 0.95, 0, 0, L2 > 12 ? Math.round(kids * 0.5) : 0);
+          tips.push({ c: c2, main: false, frac: 0.6 });
+        }
+      }
+    }
     function buildStemmed() {
       if (M.tree) return LK.habit ? buildHabit() : buildTree();
+      if (LK.habit === 'clump') return buildClump();
       // Real shoot architecture: the stem is a chain of nodes. Each node carries a leaf (or an opposite
       // pair) and, in the leaf's axil, a side branch. Lower branches are longer (apical dominance), so an
       // untrained plant grows into a Christmas tree; topping, LST, SCROG and mainlining reshape the mains.
@@ -1409,7 +1591,7 @@
             nodeSites.push({ P: P.clone().addScaledVector(out, rHere * 0.9).addScaledVector(UP, rHere * 0.6), out: out.clone(), tan: tan.clone(), fy, u, isMain, depth, r: rHere });
             // the leaf
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
-            if (!dropped && !fanSkip(id) && !(DEFOLS.length && defolGone(bN, id, fy > 0.85, 'fan'))) {
+            if (!dropped && !fanSkip(id) && !(DEFOLS.length && defolGone(bN, id, fy > 0.85, 'fan')) && !picked(id, u > 0.82)) {
               const budZone = palm && flowering && S.yield.part === 'flower' && tFlower > 0.12 && (isMain ? fy > 0.8 : u > 0.58);
               const sag = palm && flowering && S.yield.part === 'flower' ? clamp(tFlower * 2, 0, 1) * (Tr.lollipop ? 0.16 : 0.1) : 0;
               const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25 - sag - (budZone ? 0.3 : 0);

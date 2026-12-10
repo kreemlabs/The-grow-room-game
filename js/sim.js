@@ -381,8 +381,8 @@
     // height and nodes
     const stem = Math.max(0.01, p.biomass - p.leaf - (S.yield.part === 'leaf' || S.yield.part === 'head' ? 0 : p.yieldMass));
     const base = gr.heightA * Math.pow(stem, gr.heightB);
-    const dBase = Math.max(0, base - p.baseH);
-    p.baseH = base;
+    const dBase = Math.max(0, base - Math.max(p.baseH, p.baseHold || 0)); // after a cut-back the stem first regrows what was cut (hLeft), then height carries on
+    p.baseH = base; if (p.baseHold && base >= p.baseHold) p.baseHold = 0;
     let coef = 1;
     if (p.stage === 'stretch') coef = (1 + (gr.stretch - 1) * 2.2) * (p.ph && p.ph.stretch || 1);
     if (p.stage === 'flower') coef = S.lifecycle === 'fruiting' ? 1 : 0.25;
@@ -677,10 +677,10 @@
       return { can: ripe > 0.5, why: 'Fruit still green.', grams, q, ripe, label: 'Pick ripe fruit' };
     }
     if (S.yield.part === 'leaf') {
-      const take = p.leaf * 0.55;
+      const take = p.leaf * 0.55, pick = p.leaf * 0.3, ck = cutKind(S);
       const q = clamp((p.stage === 'flower' ? 0.6 : 1) * p.health / 100, 0, 1);
       const hfd = S.photo.harvestFromDay + (p.juv || 0);
-      return { can: p.ageH / 24 >= hfd && p.leaf > 1.5, why: p.ageH / 24 < hfd ? `Let it establish (day ${hfd}+${p.juv ? ', grown from ' + (p.raw === 'seed' ? 'seed' : 'a ' + p.raw) : ''}).` : (p.stage === "flower" ? "It bolted and is putting energy into flowers: pinch the spikes off and let new leaves grow." : "Not enough leaf yet: let it bush out a little more."), grams: take * S.yield.fresh, q, take, label: 'Harvest top growth' };
+      return { can: p.ageH / 24 >= hfd && p.leaf > 1.5, why: p.ageH / 24 < hfd ? `Let it establish (day ${hfd}+${p.juv ? ', grown from ' + (p.raw === 'seed' ? 'seed' : 'a ' + p.raw) : ''}).` : (p.stage === "flower" ? "It bolted and is putting energy into flowers: pinch the spikes off and let new leaves grow." : "Not enough leaf yet: let it bush out a little more."), grams: take * S.yield.fresh, q, take, leafy: true, ck, pick: { grams: pick * S.yield.fresh, take: pick, can: p.leaf > 1 }, label: CUT_LABEL[ck][0], pickLabel: CUT_LABEL[ck][1] };
     }
     if (S.lifecycle === 'micro') {
       const d = p.ageH / 24, hd = S.photo.harvestDay;
@@ -694,15 +694,62 @@
     return { can: size > 0.4, why: 'Head still small.', grams: p.yieldMass * S.yield.fresh, q, size, label: 'Harvest head' };
   }
 
-  function harvest(G, p) {
+  /* v0.81: leaf crops can be picked (a share of the mature leaves, the plant keeps growing as it is) or cut back
+     (stems cut to a few nodes above the base: the plant restarts from there and pushes new shoots, so it never
+     snowballs into a bigger plant with doubled stems). cutKind says how each kind of plant is cut. */
+  function cutKind(S) {
+    const lk = S.look || {}, m = S.morph || {};
+    if (m.tree || /bush|dome|pole|cone|tier|jorq/.test(lk.habit || '')) return 'shrub'; // tea, kratom, coca: pluck leaves or prune the frame back
+    if (m.phyllo === 'rosette' || /tobacco/.test(S.id)) return /tobacco/.test(S.id) ? 'prime' : 'rosette'; // greens: outer leaves, or cut the whole head an inch above the crown
+    return 'herb';
+  }
+  const CUT_LABEL = {
+    herb: ['Cut the stems back', 'Pick leaves only'],
+    shrub: ['Prune the frame back', 'Pluck leaves only'],
+    rosette: ['Cut the whole head', 'Pick outer leaves'],
+    prime: ['Cut the stalk', 'Prime the lower leaves'],
+  };
+  // stems most herbs end up with: the number of shoots a cut-back plant regrows from, never more
+  function stemCap(S) { const lk = S.look || {}; return lk.stems || (/basil/.test(S.id) ? 4 : 3); }
+  function cutBack(G, p, S, takeLeaf) {
+    const ck = cutKind(S), gr = S.growth;
+    const keep = ck === 'shrub' ? 0.72 : ck === 'rosette' ? 0.3 : ck === 'prime' ? 0.25 : 0.45; // share of the height left standing
+    const stem0 = Math.max(0.01, p.biomass - p.leaf);
+    const stemCut = ck === 'rosette' ? stem0 * 0.5 : stem0 * (1 - keep) * 0.8;
+    p.leaf = Math.max(0.05, p.leaf - takeLeaf); p.biomass = Math.max(p.leaf + 0.02, p.biomass - takeLeaf - stemCut);
+    const H0 = p.height;
+    p.height = Math.max(1.5, p.height * keep); p.natH = Math.max(p.height, (p.natH || H0) * keep);
+    p.baseHold = Math.max(p.baseHold || 0, gr.heightA * Math.pow(stem0, gr.heightB)); p.baseH = gr.heightA * Math.pow(Math.max(0.01, p.biomass - p.leaf), gr.heightB);
+    // the new shoots grow back to about the old height over two to three weeks (faster in good conditions), then carry on as normal
+    p.hLeft = Math.max(0, (H0 - p.height) * (ck === 'shrub' ? 0.85 : 0.92)); p.hRate = p.hLeft / (24 * (ck === 'shrub' ? 28 : 18));
+    p.nodeProg = Math.max(2, p.nodeProg * keep + (ck === 'rosette' ? 1 : 0)); p.nodes = Math.max(1, Math.floor(p.nodeProg));
+    if (ck === 'herb') p.colas = Math.min(stemCap(S), Math.max(2, (p.colas || 1) + 1)); // each cut stem pushes one or two shoots from the node below the cut, up to what the plant can carry
+    p.train.lastPinch = G.hour; p.train.defols = []; p.train.defolH = null; p.picks = [];
+    p.cut = { h: G.hour, at: Math.round(p.height * 10) / 10, from: Math.round(H0 * 10) / 10, n: (p.cut ? p.cut.n || 1 : 0) + 1 };
+    if (p.stage === 'flower') { p.stage = 'veg'; p.stageH = 0; } // the flower spikes went with the stems
+    p.recoverH = Math.max(p.recoverH, ck === 'shrub' ? 72 : 48);
+  }
+  function pickLeaves(G, p, take) {
+    p.leaf = Math.max(0.05, p.leaf - take); p.biomass = Math.max(p.leaf + 0.02, p.biomass - take);
+    p.picks = (p.picks || []).concat([{ h: G.hour, f: 0.4 }]).slice(-3); // the 3D plant shows the gaps until new leaves fill in
+    p.recoverH = Math.max(p.recoverH, 12);
+  }
+
+  // o: { mode: 'cut' | 'pick' for leaf crops, sell: true to sell straight away, false to keep in the store } (defaults follow the settings)
+  function harvest(G, p, o) {
     invSync(G); // the pot and its mix stay with you when the plant goes
-    const S = species(p.sp), h = harvestInfo(G, p);
-    if (!h.can) return;
+    if (typeof o === 'string') o = { mode: o };
+    o = o || {};
+    const S = species(p.sp), h0 = harvestInfo(G, p);
+    if (!h0.can) return;
+    const picking = h0.leafy && o.mode === 'pick';
+    if (picking && !h0.pick.can) return;
+    const h = picking ? Object.assign({}, h0, h0.pick) : h0;
     if (h.dead || h.male) { G.plants = G.plants.filter(x => x !== p); G.sel = null; if (h.male) log(G, `Pulled the male ${S.name} out of ${G.outdoor ? 'the garden' : 'the tent'}.`); return; }
     const grade = h.q > 0.9 ? 'A+' : h.q > 0.8 ? 'A' : h.q > 0.65 ? 'B' : h.q > 0.45 ? 'C' : 'D';
     const rv = window.PHENO && p.ph ? PHENO.valOf(p) : 1, rare = rv > 1 && PHENO.rareOf(p.ph.rare);
     const value = h.grams * S.yield.price * (0.4 + 0.9 * h.q) * rv;
-    const store = window.PROC && !(G.opt && G.opt.autosell);
+    const store = window.PROC && (o.sell != null ? !o.sell : !(G.opt && G.opt.autosell));
     if (store) { const it = PROC.addRaw(G, S, h.grams, h.q); if (it && rare) { it.price *= rv; it.name += ' · ' + rare.name; it.rare = rare.k; } } else { G.money += value; G.earned += value; }
     G.harvests.unshift({ h: G.hour, sp: S.name, id: S.id, cat: S.category, grams: h.grams, unit: S.yield.unit, grade, value, ph: p.ph && p.ph.drift !== 'none' ? (window.PHENO ? PHENO.nameOf(p, S) : p.ph.name) : null, w: G.outdoor ? 'g' : 't', clone: !!p.motherId });
     if (window.PHENO && p.ph && p.ph.drift !== 'none') log(G, `Phenotype: ${PHENO.nameOf(p, S)}. ${PHENO.aromaText(p, S, G)}`);
@@ -713,7 +760,7 @@
     if (window.CAPS && CAPS.is(S)) { const cs = CAPS.crossState(G, p); if ((cs && cs.k === 'ripe') || (p.capBag && !CAPS.canSave(G, p, G))) CAPS.saveSeeds(G, p, G); } // the tagged or bagged pods are kept for seed
     if (seeds && seeds.n < 1) log(G, `The seeds in these buds were still pale and soft: harvested ${Math.round(seeds.age)} days after pollination, they needed about five weeks.`, 'warn');
     p.harvests++;
-    if (S.yield.part === 'leaf') { p.leaf -= h.take; p.biomass -= h.take; p.recoverH = 24; p.colas = Math.min(16, p.colas * 2); }
+    if (S.yield.part === 'leaf') { if (picking) pickLeaves(G, p, h.take); else cutBack(G, p, S, h.take); tlEv(G, p, picking ? 'Leaves picked' : 'Cut back for harvest', 'act'); }
     else if (S.yield.part === 'fruit' && p.health > 30 && p.harvests < (S.photo.harvests || 4)) { p.biomass -= p.yieldMass; p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'flower'; p.stageH = 0; p.pollen = 0; p.setFail = 0; }
     else if (G.outdoor && perennial(S) && p.health > 30) {
       p.biomass = Math.max(p.leaf + 1, p.biomass - p.yieldMass); p.yieldMass = 0; p.ripe = 0; p.ber = 0; p.flowerHealth = 0; p.flowerHours = 0; p.stage = 'veg'; p.stageH = 0; p.rest = true; p.restH = 0;
@@ -721,7 +768,7 @@
       log(G, `${S.name} stays in the ground: a perennial. It rests now and crops again next season.`, 'good');
     }
     else { G.plants = G.plants.filter(x => x !== p); G.sel = null; }
-    return { grams: h.grams, grade, value, seeds: seeds && seeds.n > 0 ? seeds : null };
+    return { grams: h.grams, grade, value, stored: !!store, mode: h0.leafy ? (picking ? 'pick' : 'cut') : null, seeds: seeds && seeds.n > 0 ? seeds : null };
   }
 
   function step(G) {
@@ -808,5 +855,5 @@
     return p;
   }
   const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  window.SIM = { kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, cutKind, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
