@@ -784,6 +784,7 @@
     if (window.PROC) PROC.tick(G);
     if (window.ORDERS && !G.outdoor && !G.nurs && !(G.story && G.story.ch === 'lab')) ORDERS.tick(G);
     if (window.STREET) STREET.tick(G);
+    if (window.ESHOP && G.web) ESHOP.tick(G);
   }
 
   /* ---------- diagnosis text for the plant panel ---------- */

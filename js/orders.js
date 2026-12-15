@@ -51,6 +51,40 @@
     return { flower: 140, fruit: 1400, leaf: 160, head: 320, root: 600, micro: 80 }[S.yield.part] || 300;
   }
 
+  // every live plant of a crop, anywhere: tent, garden or nursery
+  function growing(G, spId) {
+    const W = [G].concat(G.garden ? [G.garden] : [], G.nursery ? [G.nursery] : []);
+    return W.flatMap(w => (w.plants || []).map(p => [w, p])).filter(([, p]) => p.sp === spId && p.health > 0 && p.sex !== 'm');
+  }
+  // days until a growing plant is ready to harvest (good care), 0 if it is ready now
+  function daysToCrop(p, S, W) {
+    if ((p.ripe || 0) >= 0.95 || (p.harvests || 0) > 0 && S.yield.part !== 'flower') return Math.max(0, Math.round((1 - (p.ripe || 0)) * 20));
+    const d = Math.max(0, Math.round(cropDays(S) - (p.ageH || 0) / H));
+    if (d === 0 && W && SIM.harvestInfo) { try { if (!SIM.harvestInfo(W, p).can) return 5; } catch (e) { } } // past the usual time but not ready yet
+    return d;
+  }
+  // a deadline that always leaves time to grow it: from the soonest plant you already have, or a fresh sowing, plus slack
+  function leadDays(G, S, k, add) {
+    const g = growing(G, S.id), soon = g.length ? Math.min(...g.map(([w, p]) => daysToCrop(p, S, w))) : null;
+    const base = soon != null ? Math.max(10, soon) : cropDays(S);
+    return Math.min(260, Math.round(base * k + add));
+  }
+  // how an order can be filled, step by step, and whether there is time
+  function plan(G, o) {
+    const S = SIM.species(o.sp), left = (o.due - G.hour) / H, hv = have(G, o), r = o.type === 'prod' && window.PROC ? PROC.recipe(o.prod) : null;
+    const procD = r ? Math.ceil((r.hrs || 24) / 24) : 0;
+    const eqOk = !r || (PROC.eqFor(G, r) || []).every(Boolean), eqMiss = r ? r.eq.filter((g, i) => !(PROC.eqFor(G, r) || [])[i]).map(g => PROC.eq(g[0])) : [];
+    const rawIn = r ? (G.stock || []).filter(it => !it.prod && it.sp === o.sp && PROC.fresh(G, it) > 0).reduce((a, it) => a + it.g, 0) : 0;
+    const needRaw = r ? o.grams / Math.max(0.01, yOf(r, S)) : o.grams;
+    const g = growing(G, S.id).map(([w, p]) => ({ w, p, d: daysToCrop(p, S, w) })).sort((a, b) => a.d - b.d);
+    const fresh = cropDays(S);
+    let st, eta;
+    if (hv >= o.grams - 0.01) { st = 'ready'; eta = 0; }
+    else if (r && rawIn >= needRaw * 0.9) { eta = procD; st = !eqOk ? 'machine' : eta <= left ? 'make' : 'late'; }
+    else if (g.length) { eta = g[0].d + procD; st = eta <= left ? 'growing' : 'late'; }
+    else { eta = fresh + procD; st = eta <= left ? 'sow' : 'late'; }
+    return { S, left, have: hv, r, procD, eqOk, eqMiss, rawIn, needRaw, g, fresh, st, eta, spare: left - eta };
+  }
   // candidates: what you are growing now (most likely), what you have grown, then anything easy
   function pickSpecies(G, n) {
     const W = [G].concat(G.garden ? [G.garden] : []);
@@ -87,7 +121,7 @@
     const tg = typicalGrams(G, S) * (0.3 + hash(G.seedO, n + 4) * 0.5) * repK, grams = tg > 50 ? Math.round(tg / 10) * 10 : Math.max(5, Math.round(tg));
     const gi = Math.min(3, Math.floor(hash(G.seedO, n + 5) * (1.5 + G.rep / 30)));
     const grade = GRADES[gi][0];
-    const days = Math.min(120, Math.round((growingNow ? Math.max(10, cropDays(S) - growingNow.ageH / H) : cropDays(S)) * 1.2 + 7));
+    const days = leadDays(G, S, 1.2, 10);
     const prem = 1.5 + gi * 0.2 + hash(G.seedO, n + 6) * 0.4; // buyers pay over market for a reliable, graded supply
     const pay = Math.round(grams * S.yield.price * (0.4 + 0.9 * GRADES[gi][1]) * prem + 20 + gi * 15 + G.rep * 0.6);
     const o = { id: n, buyer: buyer[0], kind, sp: S.id, name: S.name, unit: S.yield.unit || 'g', grams, grade, pay, xp: 15 + gi * 10 + Math.round(grams / 40), rep: 2 + gi, made: G.hour, due: G.hour + days * H };
@@ -110,7 +144,7 @@
   }
   function makeFavour(G, n, S, who) {
     const typ = typicalGrams(G, S), g0 = Math.min(typ * 0.35, 600) * (0.5 + hash(G.seedO, n + 4) * 0.7), grams = g0 > 50 ? Math.round(g0 / 10) * 10 : Math.max(5, Math.round(g0));
-    const days = Math.min(60, Math.round(cropDays(S) * 1.1 + 10)), cash = Math.round(grams * S.yield.price * 0.6 + 5);
+    const days = leadDays(G, S, 1.15, 10), cash = Math.round(grams * S.yield.price * 0.6 + 5);
     const o = { id: n, type: 'favour', buyer: who, kind: 'friend', sp: S.id, name: S.name, unit: S.yield.unit || 'g', grams, grade: 'C', pay: cash, xp: 12 + Math.round(grams / 50), rep: 1, made: G.hour, due: G.hour + days * H };
     G.orders.push(o); return o;
   }
@@ -120,7 +154,7 @@
     const gi = Math.min(3, Math.floor(hash(G.seedO, n + 5) * (1.5 + G.rep / 30))), grade = GRADES[gi][0];
     const unitP = S.yield.price / y * (r.mult || 1.5), prem = 1.35 + gi * 0.15 + hash(G.seedO, n + 6) * 0.3;
     const pay = Math.round(amt * unitP * (0.4 + 0.9 * GRADES[gi][1]) * prem + 30 + gi * 20 + G.rep * 0.8);
-    const days = Math.min(120, Math.round(cropDays(S) * 1.2 + (r.hrs || 24) / 24 + 10));
+    const days = leadDays(G, S, 1.2, 10 + Math.ceil((r.hrs || 24) / 24));
     const o = { id: n, type: 'prod', prod: r.id, prodName: r.name, buyer: who, kind, sp: S.id, name: r.name + ' · ' + S.name, unit: r.unit || 'g', grams: amt, grade, pay, unitP, xp: 25 + gi * 12 + Math.round(amt / 40), rep: 3 + gi, made: G.hour, due: G.hour + days * H };
     G.orders.push(o); return o;
   }
@@ -149,6 +183,7 @@
     state(G);
     if (window.PROC && PROC.newsTick) { const e = PROC.newsTick(G); if (e) { SIM.log(G, `Market news: ${e.txt}. ${e.mul > 1 ? 'Prices up' : 'Prices down'} about ${Math.round(Math.abs(e.mul - 1) * 100)}% for ${e.b - e.a + 1} days.`, e.mul > 1 ? 'good' : 'warn'); G.mkt.fresh = e.id; } }
     if (G.orders.some(o => backOnly(SIM.species(o.sp)))) G.orders = G.orders.filter(o => !backOnly(SIM.species(o.sp))); // older saves: legal buyers no longer ask for cannabis
+    for (const o of G.orders) if (!o.fit) { o.fit = 1; const S = SIM.species(o.sp), need = G.hour + leadDays(G, S, 1.1, 7) * H; if (o.due < need) o.due = need; } // v0.84: older orders get enough time to grow the crop
     for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); if (o.type === 'favour') { SIM.log(G, `${o.buyer} found ${o.name} somewhere else. No hard feelings.`, 'info'); continue; } G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; remember(G, o.buyer, 0, true); SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
     const max = 3 + (G.rep >= 50 ? 1 : 0);
     if (G.orders.length < max && G.hour >= (G.nextOrderH || 0) && (G.hour % H) === 8) {
@@ -193,5 +228,5 @@
     return fresh;
   }
 
-  window.ORDERS = { trust, trustTier, qGrade, remember, makeFavour, backOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
+  window.ORDERS = { plan, growing, daysToCrop, leadDays, trust, trustTier, qGrade, remember, makeFavour, backOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
 })();

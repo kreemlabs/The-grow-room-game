@@ -55,6 +55,7 @@
     brewkit: { g: 'heat', scene: 'wort', t: 'Brew day boil', goal: 'Keep a rolling boil without boiling over. Tap the pot when hops are called.', col: '#ffd36b', lo: 0.6, hi: 0.76, liq: '#b8782a' },
     spiritstill: { g: 'still', t: 'Make the cuts', goal: 'Run the heat steady. Tap to switch jars each time the run changes colour.', col: '#3cf0c8', lo: 0.55, hi: 0.72, bands: [['First', '#ff5a6b'], ['Heart', '#3cf0c8'], ['Last', '#ffbe5a']] },
     extractor: { g: 'sep', t: 'Separate the layers', goal: 'Swipe to shake, let it settle, then hold to drain the bottom layer to the line.', col: '#7fd8ff' },
+    soapkit: { g: 'pour', mode: 'scale', t: 'Weigh the bars', goal: 'Hold to pour each part. Let go on its mark.', col: '#f3c6e0', parts: [['Soap base', '#efe3c8'], ['Plant', '#7fae5a'], ['Scent', '#c08aff']] },
     kombuchakit: { g: 'pour', mode: 'fizz', t: 'Bottle it', goal: 'Hold to fill each bottle. It foams up after, so let go a little early.', col: '#ffbe5a' }
   };
   const forEq = ids => { for (const id of ids || []) if (id && G[id]) return Object.assign({ id }, G[id]); return null; };

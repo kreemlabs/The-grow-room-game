@@ -237,7 +237,22 @@
     return { ok: false, msg: fail + (half ? ' One of those felt right, though.' : '') };
   }
   // hint list: what you know and the clues you have heard
-  function clues(G) { const s = S(G), f = id => ({ prod: id, tags: [] }); return RX.filter(r => r.pre && !s.known[r.id] && RX.some(P => P.st && s.known[P.id] && (P.in(f(r.id)) || P.in2 && P.in2.fit(f(r.id))))).map(r => [r.name, r.hint]); }
+  function clues(G) { const s = S(G), f = id => ({ prod: id, tags: [] }); return RX.filter(r => r.pre && !s.known[r.id] && RX.some(P => P.st && s.known[P.id] && (P.in(f(r.id)) || P.in2 && P.in2.fit(f(r.id))))).map(r => [r.name, r.hint, r.id]); }
+
+  /* ---------- v0.84 hints: pay a contact to spell a clue out. Level 1 names the kind of ingredients and the
+     machine; level 2 hands you the full combination (it becomes known). Prices rise with the product's tier. */
+  const HINT_COST = r => { const t = r.tier || (r.pre ? 1 : 2); return [Math.round(30 + t * 20), Math.round(90 + t * 60)]; };
+  const hintLv = (G, id) => ((S(G).hints || {})[id]) || (S(G).known[id] ? 2 : 0);
+  function buyHint(G, id) {
+    const r = RX.find(x => x.id === id); if (!r) return 'Nobody knows that one.';
+    const s = S(G), lv = hintLv(G, id); if (lv >= 2) return 'You already know it.';
+    const cost = HINT_COST(r)[lv]; if (G.money < cost) return `You need $${cost} for that.`;
+    G.money -= cost; G.spent = (G.spent || 0) + cost; s.hints = s.hints || {}; s.hints[id] = lv + 1;
+    if (lv + 1 >= 2) s.known[id] = 1;
+    return null;
+  }
+  // what goes into a recipe, in plain words: the first input, the second input and the machine
+  function parts(r) { return { a: r.inLabel || null, b: r.in2 ? r.in2.label : null, eq: r.eq.map(g => (PROC.eq(g[0]) || { name: g[0] }).name) }; }
 
   /* ---------- hourly tick ---------- */
   function tick(G) {
@@ -278,5 +293,5 @@
     if (window.COMIC) { for (const k in CAST) COMIC.LOOK[k] = CAST[k].l; if (COMIC.BG && !COMIC.BG.den) COMIC.BG.den = den; }
   }
   install();
-  window.STREET = { TASTE, pickAsk, LADDER, RX, CAST, S, on, visible, known, hidden, talk, answer, deliver, decline, have, lacers, lace, cut, experiment, clues, tick, install, isPre, GRADEQ };
+  window.STREET = { HINT_COST, hintLv, buyHint, parts, TASTE, pickAsk, LADDER, RX, CAST, S, on, visible, known, hidden, talk, answer, deliver, decline, have, lacers, lace, cut, experiment, clues, tick, install, isPre, GRADEQ };
 })();

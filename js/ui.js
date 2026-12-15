@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.82';
+  const APP_VERSION = 'v0.84';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1319,7 +1319,7 @@
 
   /* ----- library & log ----- */
   function notesView() {
-    return `<div class="seg segtop">${[['journal', 'Journal'], ['book', 'Recipe book'], ['plants', `Plant guide · ${PLANTS.length}`]].map(([k, n]) => `<button data-notes="${k}" class="${notesTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${notesTab === 'plants' ? dbView() : notesTab === 'book' ? bookView() : logView()}`;
+    return `<div class="seg segtop">${[['journal', 'Journal'], ['diary', 'Grow diary'], ['book', 'Recipes'], ['plants', `Plant guide · ${PLANTS.length}`]].map(([k, n]) => `<button data-notes="${k}" class="${notesTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${notesTab === 'plants' ? dbView() : notesTab === 'book' ? bookView() : notesTab === 'diary' && window.DIARY ? diaryView() : logView()}`;
   }
   /* ---------- recipe book: everything the kitchen can make, and nutrient mixes (built-in and your own) ---------- */
   let bookTab = 'kitchen', bookQ = '';
@@ -1662,6 +1662,12 @@
     if (kind === 'item') return sheetItem(a, b);
     if (kind === 'peq') return sheetPeq(a);
     if (kind === 'stk') return sheetStk(a);
+    if (kind === 'ord') return sheetOrd(a);
+    if (kind === 'dia') return sheetDia(a);
+    if (kind === 'bh') return sheetBH(a);
+    if (kind === 'wl') return sheetWL(a);
+    if (kind === 'wadd') return sheetWAdd();
+    if (kind === 'wdesign') return sheetWDesign();
     if (kind === 'rec') return sheetRec(a, b);
     if (kind === 'nut') return sheetNut(a);
     if (kind === 'addnut') return sheetAddNut();
@@ -1725,10 +1731,10 @@
     return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W - 40}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><path d="${d}L${W - 40} ${H}L0 ${H}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/><text x="${W - 36}" y="${y(hi) }" class="ax">${(hi * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(lo)}" class="ax">${(lo * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(avg)}" class="ax">avg</text></svg><div class="pcx"><span>${days} d ago</span><span>today</span></div></div>`;
   }
   function procView() {
-    const tabs = [['orders', 'Orders'], ['store', 'Trade'], ['make', 'Make']];
+    const tabs = [['orders', 'Orders'], ['make', 'Make'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
     if (window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench'))) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
     if (procTab === 'gear') procTab = 'make';
-    return `${ticker()}<div class="subtabs">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
+    return `${ticker()}<div class="subtabs many">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
   }
   function batchCards() {
     return (G.batches || []).map(b => { const f = Math.min(1, (G.hour - b.start) / Math.max(1, b.done - b.start)), left = b.done - G.hour; return `<div class="batch"><div class="bhd"><b>${esc(b.name)}</b><small>${left > 48 ? fmt(left / 24, 1) + ' days' : left + ' h'} left</small></div><div class="bbar"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small class="sub">${amt(b.g1, 'g')} of ${esc(b.from.split(' · ')[0].toLowerCase())} · ${esc(b.eq.map(id => PROC.eq(id).name).join(' + '))}</small></div>`; }).join('');
@@ -1740,7 +1746,8 @@
     const auto = MAIN.opt.autosell ? `<div class="step warn"><b>Harvests are being sold straight away</b><p>Orders are filled from your store. Turn off instant selling to keep crops for buyers.</p><button class="btn sm" data-opt="autosell">Keep harvests in the store</button></div>` : '';
     const oc = o => { const have = ORDERS.have(M, o), ok = have >= o.grams - 0.01, left = (o.due - M.hour) / 24, f = Math.min(1, have / o.grams);
       const S = SIM.species(o.sp), mk = PROC.keyOfSp(S), fav = o.type === 'favour', pr = o.type === 'prod', spot = o.grams * (pr ? o.unitP : S.yield.price) * (0.4 + 0.9 * ORDERS.gradeQ(o.grade)) * PROC.marketAt(M, mk, M.hour / 24), prem = chg(Math.max(1, spot), o.pay);
-      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''} ${o.type || 'raw'}"><span class="otype">${o.friend ? 'FRIEND REQUEST' : fav ? 'FRIEND FAVOUR' : pr ? 'PRODUCT ORDER' : 'RAW ORDER'}</span><div class="ohd">${o.friend ? `<span class="vpt ofr" style="--ck:${CINE.CAST[o.friend].col}">${CINE.portrait(o.friend)}</span>` : ''}<span><small>${esc(o.buyer)}${o.friend ? ` ${hearts(o.friend)} · friendship +2` : ''}${o.trust ? ` · <i class="otrust">${ORDERS.trustTier(o.trust)}</i>` : ''}</small><b>${o.grams} ${esc(o.unit)} ${pr ? esc(o.prodName) + ' · ' : ''}${esc(shortName(SIM.species(o.sp)))}</b></span><em class="num">${money(o.pay)}<small>${fav ? 'a favour' : prem > 250 ? 'well above spot' : (prem >= 0 ? '+' : '') + prem.toFixed(0) + '% vs spot'}</small></em></div>
+      const P = ORDERS.plan(M, o), [ptn, ptx] = planTxt(o, P);
+      return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''} ${o.type || 'raw'}"><span class="otype">${o.friend ? 'FRIEND REQUEST' : fav ? 'FRIEND FAVOUR' : pr ? 'PRODUCT ORDER' : 'RAW ORDER'}</span><button class="ohd ohit" data-info="ord:${o.id}">${o.friend ? `<span class="vpt ofr" style="--ck:${CINE.CAST[o.friend].col}">${CINE.portrait(o.friend)}</span>` : ''}<span><small>${esc(o.buyer)}${o.friend ? ` ${hearts(o.friend)} · friendship +2` : ''}${o.trust ? ` · <i class="otrust">${ORDERS.trustTier(o.trust)}</i>` : ''}</small><b>${o.grams} ${esc(o.unit)} ${pr ? esc(o.prodName) + ' · ' : ''}${esc(shortName(SIM.species(o.sp)))}</b></span><em class="num">${money(o.pay)}<small>${fav ? 'a favour' : prem > 250 ? 'well above spot' : (prem >= 0 ? '+' : '') + prem.toFixed(0) + '% vs spot'}</small></em></button><button class="oplan ${ptn}" data-info="ord:${o.id}">${ptx}<span>How ›</span></button>
         <div class="otags">${fav ? '<span>any grade</span>' : `<span class="grade g${o.grade.replace('+', 'p')}">${o.grade}</span><span>or better</span>`}<span>${ic('clock')} ${left < 1 ? Math.max(0, Math.round(left * 24)) + ' h left' : Math.round(left) + ' days left'}</span><span>+${o.xp} XP · +${o.rep} rep${fav ? ' · no penalty' : ''}</span></div>
         ${o.trust ? `<small class="sub oloy">${ic('heart')} Remembers you: +${o.loyal}% loyalty${o.wants ? `, expects your usual grade ${o.wants}` : ''}</small>` : ''}<div class="obar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to deliver from your store.' : `In store: ${fmt(have)} of ${o.grams} ${esc(o.unit)} at grade ${o.grade} or better.`}</small>
         <div class="oact">${ok ? `<button class="btn pri" data-odeliver="${o.id}">Deliver · ${money(o.pay)}</button>` : (pr && have < 1 && (G.stock || []).some(it => !it.prod && it.sp === o.sp) ? `<button class="btn" data-proctab="make">Make it</button>` : `<button class="btn" data-oplant="${o.sp}">Grow it</button>`)}<button class="btn ghost sm" data-odecline="${o.id}">Decline</button></div></div>`; };
@@ -1766,11 +1773,11 @@
     const st = (M.stock || []).filter(i => i.g > 0 && PROC.fresh(M, i) > 0), opt = (sel) => st.map(i => `<option value="${i.u}" ${i.u === sel ? 'selected' : ''}>${esc(i.name)} · ${amt(i.g, i.unit)}</option>`).join('');
     const bench = PROC.owned(M, 'backbench') ? `<h3>Experiment</h3><p class="sub">Mix two things on the bench. Uses a little of each. Find the hidden combinations.</p>${st.length > 1 ? `<div class="sexp"><select id="sx1">${opt(st[0].u)}</select><span>+</span><select id="sx2">${opt(st[1].u)}</select><button class="btn pri" data-sexp="1">Mix</button></div>` : '<p class="sub">You need at least two things in your store.</p>'}`
       : `<div class="step info"><b>You need a hidden bench</b><p>A back-room mixing bench lets you experiment and make what your contacts want.</p><button class="btn sm" data-info="peq:backbench">See the bench · ${money(PROC.eq('backbench').cost)}</button></div>`;
-    const cl = STREET.clues(M), clue = cl.length ? `<h3>What you've heard</h3><div class="list tight">${cl.map(([n, h]) => row({ icon: 'search', title: esc(n) + ' ' + pill('unknown', ''), sub: esc(h) })).join('')}</div>` : '';
+    const cl = STREET.clues(M), clue = cl.length ? `<h3>What you've heard</h3><div class="list tight">${cl.map(([n, h, id]) => row({ icon: 'search', title: esc(n) + ' ' + pill(STREET.hintLv(M, id) ? 'clue' : 'unknown', STREET.hintLv(M, id) ? 'mid' : ''), sub: esc(h) + ' · tap for a clearer clue', data: { info: 'bh:' + id } })).join('')}</div>` : '';
     const kn = STREET.RX.filter(r => s.known[r.id]), known = kn.length ? `<h3>Known combinations</h3><div class="list tight">${kn.map(r => { const k = recState(r); return row({ title: esc(r.name) + (r.skip ? ' ' + pill('shortcut', 'mid') : ''), sub: esc(r.in2 ? r.in2.label ? k[1] : '' : k[1]), right: k[0] === 'good' ? pill('Make', 'good') : '', tone: k[0], data: { info: 'rec:' + r.id } }); }).join('')}</div>` : '';
     const mine = st.filter(i => i.street), stock = mine.length ? `<h3>Back-room stock</h3>${mine.map(i => { const ls = STREET.lacers(M, i); return `<div class="srow"><b>${esc(i.name)}</b><small>${amt(i.g, i.unit)} · grade ${gradeOf(i.q)}${i.cut ? ` · cut ×${i.cut}` : ''}</small><div class="row">${!i.laced && ls.length ? `<select id="sl${i.u}">${ls.map(x => `<option value="${x.u}">${esc(x.name.split(' · ')[0])}</option>`).join('')}</select><button class="btn sm" data-slace="${i.u}">Lace</button>` : ''}<button class="btn sm ghost" data-scut="${i.u}">Cut +30%</button></div></div>`; }).join('')}<p class="sub">Lacing raises grade and pay but adds heat and risk. Cutting stretches it, but buyers notice a second cut.</p>` : '';
     const cats = [...new Set(STREET.RX.filter(r => r.st && !r.as).map(r => r.cat))];
-    const cat = `<h3>Street catalogue</h3><div class="list tight">${cats.map(c => STREET.RX.filter(r => r.st && !r.as && r.cat === c).map(r => { const k = s.known[r.id]; return row({ title: (k ? esc(r.name) : '???') + ' ' + pill(esc(c), k ? 'mid' : ''), sub: esc(r.hintS || ''), right: `<span class="num">$${r.pf() < 1 ? r.pf().toFixed(2) : Math.round(r.pf())}/${esc(r.unit)}</span>`, data: k ? { info: 'rec:' + r.id } : null }); }).join('')).join('')}</div><p class="sub">Everything here is fictional. Contacts tell you what goes into a product when they first ask for it.</p>`;
+    const cat = `<h3>Street catalogue</h3><div class="list tight">${cats.map(c => STREET.RX.filter(r => r.st && !r.as && r.cat === c).map(r => { const k = s.known[r.id]; return row({ title: (k ? esc(r.name) : '???') + ' ' + pill(esc(c), k ? 'mid' : ''), sub: esc(r.hintS || '') + (k ? '' : ' · tap for clues'), right: `<span class="num">$${r.pf() < 1 ? r.pf().toFixed(2) : Math.round(r.pf())}/${esc(r.unit)}</span>`, data: { info: k ? 'rec:' + r.id : 'bh:' + r.id } }); }).join('')).join('')}</div><p class="sub">Everything here is fictional. Contacts tell you what goes into a product when they first ask for it.</p>`;
     if (!STREET.visible(M) && !PROC.owned(M, 'backbench')) {
       const hv = (M.harvests || []).length > 0;
       const how = M.story && M.story.ch === 'lab' ? 'Finish your apprenticeship first. It starts once you have your own tent.' : s.stop ? 'You told Sam no. Sam asks again in a few weeks.' : !hv ? 'Harvest a crop in the tent. A few days later, Sam drops by one evening.' : 'Sam drops by one evening soon. Say yes to unlock deals and recipes.';
@@ -1790,6 +1797,9 @@
   function procBody() {
     if (procTab === 'orders' && window.ORDERS) return ordersBody();
     if (procTab === 'back' && window.STREET) return backBody();
+    if (procTab === 'inv') return invBody();
+    if (procTab === 'web' && window.ESHOP) return webBody();
+    if (procTab === 'make') return makeBody();
     if (procTab === 'store') {
       const st = (G.stock || []).slice().sort((a, b) => (a.prod ? 1 : 0) - (b.prod ? 1 : 0) || PROC.value(G, b) - PROC.value(G, a));
       const raw = st.filter(i => !i.prod), prod = st.filter(i => i.prod);
@@ -1803,19 +1813,229 @@
         ${!st.length ? `<div class="empty">${ic('box', 'huge')}<h2>Your store is empty</h2><p class="sub">Harvests land here. Sell them as they are, or turn them into products in Make to earn more.</p></div>` : ''}
         <div class="list" style="margin-top:14px"><div class="lrow sw"><span class="ltx"><b>Sell harvests straight away</b><small>Skip the store and sell every harvest at today's price</small></span><button class="tog ${G.opt.autosell ? 'on' : ''}" data-opt="autosell" aria-label="Toggle"></button></div></div>`;
     }
-    if (procTab === 'make') {
-      const grps = [...new Set(PROC.R.map(r => r.grp))];
-      const list = grps.map(gname => {
-        const rs = PROC.R.filter(r => r.grp === gname && !hidR(r)).map(r => [r, recState(r)]).filter(([, s]) => !procOnlyReady || s[0] === 'good');
-        if (!rs.length) return '';
-        return `<h4 class="lh">${esc(gname)}</h4><div class="list">${rs.map(([r, s]) => row({ title: esc(r.name) + (r.in2 ? ' ' + pill('combo', 'mid') : ''), sub: (s[2] ? ic('lock') + ' ' : '') + esc(s[1]), right: s[0] === 'good' ? pill('Make', 'good') : '', tone: s[0], data: { info: 'rec:' + r.id } })).join('')}</div>`;
-      }).join('');
-      return `${(G.batches || []).length ? `<h3>In progress</h3>${batchCards()}` : ''}<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" data-shopat="kitchen">${ic('box')} Machines · ${PROC.EQ.filter(e => PROC.owned(G, e.id)).length} owned</button><button class="btn ghost" style="flex:1" data-openbook="kitchen">${ic('star')} Recipe book</button></div><div class="chipbar"><button data-ponly="0" class="${procOnlyReady ? '' : 'on'}">All recipes</button><button data-ponly="1" class="${procOnlyReady ? 'on' : ''}">Can make now</button></div>${list || '<p class="sub">Nothing you can make right now. Harvest something, or buy equipment.</p>'}`;
-    }
     const tiers = ['Budget', 'Mid-range', 'Pro'];
     return `<p class="sub">Each machine runs one batch at a time. Tap for what it makes.</p>` + tiers.map(t => `<h4 class="lh">${t}</h4><div class="list">${PROC.EQ.filter(e => e.tier === t && (!e.street || (window.STREET && STREET.visible(MAIN)))).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name), sub: esc(e.desc.split('. ')[0]), right: own ? pill('Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('')}</div>`).join('');
   }
-  function procLive() { const el = $('#procbody'); if (!el || sheetHold) return; const h = procBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
+  /* ---------- v0.84 market: what you can make now, order plans, everything you own, your web shop ---------- */
+  let makeAll = false, webAdd = 'store', webEdit = false;
+  const planTxt = (o, P) => {
+    const nm = esc(shortName(P.S)), L = Math.max(0, Math.round(P.left));
+    if (P.st === 'ready') return ['good', 'Ready: deliver it from your store'];
+    if (P.st === 'make') return ['good', `You have the ${nm}: make it now (${P.procD} d)`];
+    if (P.st === 'machine') return ['warn', `You have the ${nm}, but need a ${esc(P.eqMiss.map(e => e.name.split(',')[0]).join(' + '))}`];
+    if (P.st === 'growing') return ['good', `On track: your ${nm} crops in about ${P.g[0].d} d${P.r ? ` + ${P.procD} d to make` : ''}`];
+    if (P.st === 'sow') return [P.spare < 10 ? 'warn' : 'good', `Plant ${nm} now: about ${P.fresh} d from seed${P.r ? ` + ${P.procD} d to make` : ''}, ${L} d left`];
+    return ['bad', `Too tight: needs about ${P.eta} d, ${L} d left`];
+  };
+  function sheetOrd(id) {
+    const M = ORDERS.state(MAIN), o = M.orders.find(x => x.id === +id); if (!o) return `${sheetHead('box', 'Order gone')}<p class="sub">This order was delivered, declined or ran out.</p>`;
+    const P = ORDERS.plan(M, o), S = P.S, fav = o.type === 'favour', pr = o.type === 'prod', [tn, tx] = planTxt(o, P), L = Math.max(0, Math.round(P.left));
+    const kind = o.friend ? 'Friend request' : fav ? 'Friend favour' : pr ? 'Product order' : 'Raw crop order';
+    const why = fav ? 'A friend or neighbour wants a little of your everyday produce. It pays a little, builds goodwill and reputation, and there is no penalty if you let it go.' : pr ? `A business wants a made product, not the raw crop. You grow ${esc(shortName(S))}, then turn it into ${esc(o.prodName)} in your kitchen.` : `A business wants raw ${esc(shortName(S))} straight from harvest, graded ${o.grade} or better. High-value crops sell raw.`;
+    const steps = [];
+    const done = (ok, t) => steps.push(`<li class="${ok ? 'ok' : ''}">${t}</li>`);
+    if (pr) {
+      done(P.rawIn >= P.needRaw * 0.9 || P.have >= o.grams, `Grow and harvest about ${fmt(P.needRaw > 50 ? Math.round(P.needRaw / 10) * 10 : P.needRaw)} g of ${esc(shortName(S))}${P.g.length ? ` (you have ${P.g.length} growing, the first crops in about ${P.g[0].d} d)` : ` (about ${P.fresh} d from seed under good care)`}`);
+      done(P.eqOk, P.eqOk ? `Your ${esc(P.r.eq.map(g => PROC.eq(g.find(x => PROC.owned(G, x)) || g[0]).name.split(',')[0]).join(' + '))} is ready for it` : `Buy the ${esc(P.eqMiss.map(e => e.name.split(',')[0].toLowerCase()).join(' + '))} (${money(P.eqMiss.reduce((a, e) => a + e.cost, 0))}) in Shop › Kitchen`);
+      done(P.have >= o.grams, `Make ${esc(o.prodName)} (${hrsTxt(P.r.hrs || 24)}), then keep it in the store`);
+    } else done(P.have >= o.grams, `Grow and harvest ${o.grams} ${esc(o.unit)} of ${esc(shortName(S))}${P.g.length ? ` (you have ${P.g.length} growing, the first crops in about ${P.g[0].d} d)` : ` (about ${P.fresh} d from seed under good care)`}`);
+    done(false, `Deliver from Market › Orders before the deadline${fav ? '' : `, at grade ${o.grade} or better`}`);
+    const grade = fav ? 'Any grade will do.' : `Grade comes from how well the plant was grown and, for products, how well you ran the machine. ${o.grade} means a quality score of ${Math.round(ORDERS.gradeQ(o.grade) * 100)}+.`;
+    const btn = P.st === 'ready' ? `<button class="btn pri wide" data-odeliver="${o.id}">Deliver · ${money(o.pay)}</button>` : P.st === 'make' ? `<button class="btn pri wide" data-info="rec:${o.prod}">Make ${esc(o.prodName)}</button>` : P.st === 'machine' ? `<button class="btn pri wide" data-info="peq:${P.eqMiss[0].id}">See the ${esc(P.eqMiss[0].name.split(',')[0])}</button>` : `<button class="btn pri wide" data-oplant="${o.sp}">${P.g.length ? 'Plant another' : 'Plant it now'}</button>`;
+    return `${sheetHead(fav ? 'heart' : pr ? 'flask' : 'box', `${o.grams} ${esc(o.unit)} ${pr ? esc(o.prodName) + ' · ' : ''}${esc(shortName(S))}`, `${kind} · ${esc(o.buyer)}`)}
+      <div class="specs"><div><span>Pays</span><b>${money(o.pay)}</b></div><div><span>Time left</span><b>${L} days</b></div><div><span>Grade</span><b>${fav ? 'any' : o.grade + '+'}</b></div><div><span>Reward</span><b>+${o.xp} XP · +${o.rep} rep</b></div></div>
+      <div class="step ${tn === 'bad' ? 'warn' : tn === 'warn' ? 'info' : 'good'}"><b>${tx}</b>${P.st === 'late' ? `<p>${fav ? 'No harm in letting it go.' : 'Declining costs 1 reputation; missing the deadline costs 3. If you already have plants close to harvest, it may still work.'}</p>` : ''}</div>
+      ${sec('What they want', why)}
+      <div class="ssec"><h4>How to fill it</h4></div><ul class="osteps">${steps.join('')}</ul>
+      ${sec('Grade', grade)}
+      ${o.trust ? sec('This buyer', `Remembers you (${ORDERS.trustTier(o.trust)}): orders are ${o.loyal}% bigger and pay more.${o.wants ? ` They expect your usual grade, ${o.wants}.` : ''}`) : ''}
+      ${btn}<button class="btn ghost wide" data-odecline="${o.id}">Decline${fav ? '' : ' (−1 reputation)'}</button>`;
+  }
+
+  // Make: lead with what you can make right now, then what your store could become, then the rest
+  function makeBody() {
+    const vis = PROC.R.filter(r => !hidR(r) && !r.as), st = vis.map(r => [r, recState(r)]);
+    const ready = st.filter(([, s]) => s[0] === 'good' || s[0] === 'warn'), missIn = st.filter(([r, s]) => !s[0] && s[2] !== 'lock'), needEq = st.filter(([, s]) => s[2] === 'lock');
+    const eqN = r => r.eq.map(g => PROC.eq(g.find(x => PROC.owned(G, x)) || g[0]).name.split(',')[0]).join(' + ');
+    const needs = r => { const w = recWorks(r); return (w.raw.length ? w.raw.slice(0, 3).join(', ') + (w.raw.length > 3 ? '…' : '') : w.prods.slice(0, 2).join(' or ')) + (r.in2 ? ` + ${r.in2.label}` : ''); };
+    const rr = ([r, s]) => row({ title: esc(r.name) + (r.in2 ? ' ' + pill('combo', 'mid') : ''), sub: s[0] ? `${esc(s[1])} · ${esc(eqN(r))}` : `Needs ${esc(needs(r))}`, right: s[0] === 'good' ? pill('Make', 'good') : s[0] === 'warn' ? pill('Busy', 'warn') : '', tone: s[0], data: { info: 'rec:' + r.id } });
+    const stock = (G.stock || []).filter(it => it.g > 0.01 && PROC.fresh(G, it) > 0 && !PROC.backOnly(it));
+    const becomes = stock.map(it => [it, vis.filter(r => { try { return r.in(it); } catch (e) { return false; } })]).filter(x => x[1].length).slice(0, 8);
+    const bc = becomes.length ? `<h3>Your store could become</h3>${becomes.map(([it, rs]) => `<div class="becomes"><div><b>${esc(it.name)}</b><small>${amt(it.g, it.unit)} · grade ${gradeOf(it.q)}</small></div><div class="bchips">${rs.slice(0, 6).map(r => { const s = recState(r); return `<button data-info="rec:${r.id}" class="${s[0] === 'good' ? 'ok' : s[2] === 'lock' ? 'lk' : ''}">${s[2] === 'lock' ? ic('lock') : ''}${esc(r.name)}</button>`; }).join('')}</div></div>`).join('')}<p class="sub">Green: you can make it now. Lock: you need the machine first.</p>` : '';
+    const head = `${(G.batches || []).length ? `<h3>In progress</h3>${batchCards()}` : ''}<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" data-shopat="kitchen">${ic('box')} Machines · ${PROC.EQ.filter(e => PROC.owned(G, e.id)).length} owned</button><button class="btn ghost" style="flex:1" data-openbook="kitchen">${ic('star')} Recipe book</button></div><div class="chipbar"><button data-mkall="0" class="${makeAll ? '' : 'on'}">What I can make</button><button data-mkall="1" class="${makeAll ? 'on' : ''}">Every recipe · ${vis.length}</button></div>`;
+    if (makeAll) {
+      const grps = [...new Set(vis.map(r => r.grp))];
+      return head + grps.map(gname => { const rs = st.filter(([r]) => r.grp === gname); return rs.length ? `<h4 class="lh">${esc(gname)}</h4><div class="list">${rs.map(rr).join('')}</div>` : ''; }).join('');
+    }
+    const top = ready.length ? `<h3>Ready to make now <small>${ready.length}</small></h3><div class="list">${ready.map(rr).join('')}</div>`
+      : `<div class="step info"><b>Nothing is ready to make right now</b><p>${stock.length ? 'None of your machines take what is in your store. See what it could become below, or buy the machine it needs.' : 'Your store is empty. Harvest a crop and keep it (don\'t sell it) to make products from it.'}</p></div>`;
+    const mi = missIn.length ? `<h3>Your machines, missing ingredients <small>${missIn.length}</small></h3><div class="list">${missIn.slice(0, 10).map(rr).join('')}</div>${missIn.length > 10 ? `<button class="btn ghost wide" data-mkall="1">See all ${vis.length} recipes</button>` : ''}` : '';
+    const ne = needEq.length && !PROC.EQ.some(e => PROC.owned(G, e.id) && !e.street) ? `<div class="step info"><b>Start with one cheap machine</b><p>A food dehydrator ($90) dries herbs, chillies, fruit and roots. A tea kit ($60) or soap moulds ($85) are just as cheap.</p><button class="btn sm" data-shopat="kitchen">Kitchen machines</button></div>` : '';
+    return head + top + bc + mi + ne;
+  }
+
+  // My stuff: one place for everything you own
+  function invBody() {
+    const M = MAIN, sect = (t, n, body) => body ? `<h3>${t} <small>${n}</small></h3><div class="list tight">${body}</div>` : '';
+    const ir = (icon, t, sub, right, data) => data ? row({ icon, title: t, sub, right, data }) : `<div class="lrow static"><span class="lic">${ic(icon)}</span><span class="ltx"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${right != null ? `<span class="lrt">${right}</span>` : ''}</div>`;
+    const stock = (M.stock || []).filter(it => it.g > 0.01);
+    const s1 = sect('In your store', stock.length, stock.slice(0, 30).map(it => ir(it.prod ? 'flask' : 'leaf', esc(it.name), `${amt(it.g, it.unit)} · grade ${gradeOf(it.q)} · ${freshTxt(it)}`, PROC.backOnly(it) ? 'contacts' : money(PROC.value(M, it)), { info: 'stk:' + it.u })).join(''));
+    const seeds = (M.seeds || []).filter(e => e.n > 0), pol = window.BREED && BREED.pollen ? BREED.pollen(M) : (M.pollen || []);
+    const s2 = sect('Seeds and pollen', seeds.length + pol.length, seeds.map(e => ir('sprout', esc(e.name), `${e.gen ? 'F' + e.gen + ' · ' : ''}${e.fem ? 'feminized' : 'regular'}${e.mom && e.dad && !e.caps ? ` · ${esc(e.mom.name || e.mom.strain)} × ${esc(e.dad.name || e.dad.strain)}` : ''}`, `${e.n} seeds`)).join('') + pol.map(x => ir('drop', esc(x.label || 'Pollen'), `collected day ${day(x.h)}`, `${x.g} doses`)).join(''));
+    const tents = EQUIPMENT.tents.filter(t => (M.ownedTents || []).includes(t.id)), lights = {};
+    for (const c of M.cells || []) if (c && c.id) lights[c.id] = (lights[c.id] || 0) + 1;
+    for (const k in M.spareLights || {}) if (M.spareLights[k] > 0) lights[k] = (lights[k] || 0) + M.spareLights[k];
+    const L = Object.entries(lights).map(([id, n]) => { const x = EQUIPMENT.lights.find(l => l.id === id); return x ? ir('sun', esc(x.name), `${x.watts} W${M.spareLights && M.spareLights[id] ? ` · ${M.spareLights[id]} spare` : ''}`, `× ${n}`) : ''; }).join('');
+    const fans = EQUIPMENT.fans.filter(f => (M.ownedFans || []).includes(f.id)).map(f => ir('fan', esc(f.name), `${f.cfm} CFM${M.fan && M.fan.id === f.id ? ' · in use' : ''}`)).join('');
+    const gear = EQUIPMENT.gear.filter(g => M.gear && g.id in M.gear).map(g => ir('box', esc(g.name), esc((g.desc || '').split('.')[0]), (M.gearN && M.gearN[g.id] > 1 ? `× ${M.gearN[g.id]}` : '') + (M.gear[g.id] ? '' : ' off'))).join('');
+    const supp = EQUIPMENT.supp.filter(x => (M.ownedSupp || []).includes(x.id)).map(x => ir('sun', esc(x.name), esc((x.desc || '').split('.')[0]), M.suppN && M.suppN[x.id] > 1 ? `× ${M.suppN[x.id]}` : '')).join('');
+    const s3 = sect('Tent', tents.length + Object.keys(lights).length + (M.ownedFans || []).length, tents.map(t => ir('tent', esc(t.name), `${t.slots} sites${M.tent === t.id ? ' · in use' : ''}`)).join('') + L + fans + supp + gear);
+    const pots = [], cnt = (w, lbl) => { const inv = w && w.inv; if (!inv) return; for (const [id, n] of Object.entries(inv.pot || {})) { if (!n) continue; const P = EQUIPMENT.pots.find(x => x.id === id); const used = (w.plants || []).filter(p => p.pot === id).length; if (P) pots.push(ir('box', esc(P.name), `${lbl} · ${used} in use, ${Math.max(0, n - used)} free`, `× ${n}`)); } };
+    cnt(M, 'Tent'); cnt(M.garden, 'Garden'); cnt(M.nursery, 'Nursery');
+    const s4 = sect('Pots and trays', pots.length, pots.join(''));
+    const gi = M.garden && window.GARDEN ? GARDEN.owned(M.garden) : [];
+    const s5 = sect('Garden', gi.length, gi.map(x => ir('leaf', esc(x.name), esc(((x.desc || x.sub || '') + '').split('.')[0]), M.garden.items[x.id] > 1 ? `× ${M.garden.items[x.id]}` : '')).join(''));
+    const N = M.nursery, ng = N && window.NURSERY ? NURSERY.GEAR.filter(g => g.slot === 'gel' ? N.gel > 0 : NURSERY.owns(N, g.id)) : [];
+    const s6 = sect('Nursery', ng.length, ng.map(g => ir('tray', esc(g.name), esc((g.desc || '').split('.')[0]), g.slot === 'gel' ? `${N.gel} left` : '')).join(''));
+    const eq = PROC.EQ.filter(e => PROC.owned(M, e.id));
+    const s7 = sect('Kitchen machines', eq.length, eq.map(e => ir('flask', esc(e.name), `${e.tier}${PROC.busy(M, e.id) ? ' · busy' : ' · free'}`, '', { info: 'peq:' + e.id })).join(''));
+    const w = M.web, s8 = w && w.open && w.list.length ? sect('On your web shop', w.list.length, w.list.slice(0, 12).map(x => ir('box', esc(x.name), `${x.n} × ${esc(x.unit)}`, money(ESHOP.baseOf(M, x) * x.mul), { info: 'wl:' + x.id })).join('')) : '';
+    const all = s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8;
+    return `<div class="mixsum"><div class="mstat"><b>${money(M.money)}</b><span>cash</span></div><div class="mstat"><b>${money(stockVal())}</b><span>store value</span></div><div class="mstat"><b>${seeds.reduce((a, e) => a + e.n, 0)}</b><span>seeds saved</span></div></div>${all || '<p class="sub">Nothing yet.</p>'}<p class="sub">Nutrients are paid for as you feed, so they are not stocked.</p>`;
+  }
+
+  /* ---------- web shop ---------- */
+  const PAL = k => (ESHOP.PALETTES.find(p => p.k === k) || ESHOP.PALETTES[0]).c;
+  function wArt(L, c) {
+    const S = L.sp ? SIM.species(L.sp) : null, col = S && S.look && S.look.col ? `rgb(${S.look.col.join(',')})` : '#5f9a4a', k = L.kind, pr = L.it && L.it.prod || '';
+    const leaf = (x, y, r, a) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.45}" transform="rotate(${a} ${x} ${y})" fill="${col}"/>`;
+    let g;
+    if (k === 'plant') g = `<path d="M20 44h24l-3 14H23z" fill="${c[3]}"/><rect x="18" y="40" width="28" height="5" rx="1.5" fill="${c[3]}" opacity=".85"/><path d="M32 41V22" stroke="#3b5d33" stroke-width="2"/>${leaf(25, 30, 8, -30)}${leaf(39, 28, 8, 30)}${leaf(27, 20, 7, -50)}${leaf(37, 17, 7, 45)}${leaf(32, 12, 6, 90)}`;
+    else if (k === 'cut') g = `<rect x="26" y="28" width="12" height="30" rx="5" fill="${c[2]}" opacity=".35" stroke="${c[1]}" stroke-opacity=".4"/><path d="M32 54V16" stroke="#3b5d33" stroke-width="2"/>${leaf(26, 22, 7, -35)}${leaf(38, 18, 7, 35)}${leaf(32, 12, 5, 90)}`;
+    else if (k === 'seed') g = `<rect x="16" y="10" width="32" height="46" rx="2" fill="${c[3]}"/><rect x="19" y="13" width="26" height="24" fill="${c[0]}"/><path d="M32 34V22" stroke="#3b5d33" stroke-width="1.6"/>${leaf(28, 24, 5, -30)}${leaf(36, 22, 5, 30)}<rect x="19" y="41" width="26" height="3" fill="${c[1]}" opacity=".5"/><rect x="19" y="47" width="18" height="2.5" fill="${c[1]}" opacity=".35"/>`;
+    else if (/wine|ale|brandy|botanical|vodka|liqueur|kombucha|juice|citruswine/.test(pr)) g = `<path d="M27 8h10v10c6 3 8 7 8 13v25H19V31c0-6 2-10 8-13z" fill="${c[2]}"/><rect x="21" y="34" width="22" height="13" fill="${c[0]}"/><rect x="27" y="4" width="10" height="5" fill="${c[1]}"/>`;
+    else if (/eo|tincture|vanillaext/.test(pr)) g = `<rect x="23" y="22" width="18" height="34" rx="3" fill="#7a4a1e"/><rect x="26" y="12" width="12" height="11" rx="2" fill="${c[1]}"/><rect x="25" y="34" width="14" height="10" fill="${c[0]}"/>`;
+    else if (/soap/.test(pr)) g = `<rect x="12" y="26" width="40" height="22" rx="7" fill="${c[2]}"/><rect x="16" y="30" width="32" height="14" rx="5" fill="${c[0]}" opacity=".35"/>${leaf(32, 37, 6, 0)}`;
+    else if (/tea|blend|provence|dryherb|digest|sleep|bathsoak|rootpowder|drychili|dryfruit|coffee|nibs|cacao/.test(pr)) g = `<path d="M16 16h32l-2 42H18z" fill="${c[3]}"/><rect x="16" y="12" width="32" height="6" fill="${c[1]}" opacity=".6"/><rect x="21" y="28" width="22" height="16" fill="${c[0]}"/>${leaf(32, 36, 5, 20)}`;
+    else if (pr) g = `<rect x="18" y="20" width="28" height="36" rx="5" fill="${col}" opacity=".85"/><rect x="17" y="13" width="30" height="8" rx="2" fill="${c[1]}"/><rect x="21" y="30" width="22" height="14" fill="${c[0]}"/>`;
+    else g = `<circle cx="26" cy="38" r="12" fill="${col}"/><circle cx="39" cy="40" r="10" fill="${col}" opacity=".85"/><circle cx="32" cy="28" r="9" fill="${col}" opacity=".7"/>${leaf(33, 18, 6, -20)}`;
+    return `<svg viewBox="0 0 64 64" class="wart">${g}</svg>`;
+  }
+  const stars = r => `<span class="wstars">${[1, 2, 3, 4, 5].map(i => `<i class="${r >= i - 0.25 ? 'on' : r >= i - 0.75 ? 'half' : ''}">★</i>`).join('')}</span>`;
+  function wPreview(w, demo) {
+    const c = PAL(w.pal), st = w.style, items = w.list.length ? w.list.slice(0, 8) : demo ? [{ kind: 'plant', sp: 'basil_genovese', name: 'Basil · potted', unit: 'plant', n: 4, base: 9, mul: 1.2 }, { kind: 'stock', it: { prod: 'soap' }, sp: 'lavender', name: 'Lavender soap bar', unit: '1 pcs', n: 12, base: 6.5, mul: 1.2 }, { kind: 'seed', sp: 'tomato_cherry', name: 'Cherry tomato seeds', unit: 'pack of 5', n: 6, base: 5, mul: 1.2 }, { kind: 'stock', it: { prod: 'hotsauce' }, sp: 'pepper_habanero', name: 'Habanero hot sauce', unit: '150 g', n: 8, base: 8, mul: 1.2 }] : [];
+    const price = L => L.it && L.it.u != null ? ESHOP.baseOf(MAIN, L) * L.mul : (L.base || 0) * L.mul, rt = ESHOP.rating(w);
+    const cards = items.map(L => `<button class="wcard" ${L.id ? `data-info="wl:${L.id}"` : ''}>${wArt(L, c)}<b>${esc(L.name)}</b><small>${esc(L.unit)}${L.n ? ` · ${L.n} left` : ''}</small><em>${money(price(L))}</em></button>`).join('');
+    const nm = esc(w.name || 'Your shop name'), tag = esc(w.tag || 'Grown by hand, sold from home');
+    return `<div class="wsite ws-${st}" style="--w0:${c[0]};--w1:${c[1]};--w2:${c[2]};--w3:${c[3]}"><div class="wbar"><i></i><i></i><i></i><span>${(w.name || 'yourshop').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'yourshop'}.shop</span></div><div class="whero"><h1>${nm}</h1><p>${tag}</p>${rt ? `<div class="wrt">${stars(rt)} <small>${rt.toFixed(1)} · ${w.rev.length} reviews</small></div>` : ''}</div><div class="wgrid">${cards || '<p class="wempty">Nothing on the shelf yet.</p>'}</div></div>`;
+  }
+  function wDesign(w) {
+    return `<label class="f">Shop name</label><input id="wname" class="search" maxlength="28" placeholder="e.g. Rooftop Botanica" value="${esc(w.name)}" autocomplete="off">
+      <label class="f">Tagline</label><input id="wtag" class="search" maxlength="48" placeholder="Grown by hand, sold from home" value="${esc(w.tag || '')}" autocomplete="off">
+      <h4 class="lh">Look</h4><div class="wstyles">${ESHOP.STYLES.map(s => `<button data-wstyle="${s.k}" class="${w.style === s.k ? 'on' : ''}"><b>${esc(s.name)}</b><small>${esc(s.sub)}</small><em>Suits ${s.fit.map(k => ESHOP.CATS.find(c => c[0] === k)[1].toLowerCase()).slice(0, 3).join(', ')}</em></button>`).join('')}</div>
+      <h4 class="lh">Colours</h4><div class="wpals">${ESHOP.PALETTES.map(p => `<button data-wpal="${p.k}" class="${w.pal === p.k ? 'on' : ''}" title="${esc(p.name)}">${p.c.map(x => `<i style="background:${x}"></i>`).join('')}<small>${esc(p.name)}</small></button>`).join('')}</div>
+      <h4 class="lh">What you sell</h4><div class="list tight"><div class="lrow sw"><span class="ltx"><b>General store</b><small>Sell anything legal you grow or make</small></span><button class="tog ${w.general ? 'on' : ''}" data-wgen="1" aria-label="Toggle"></button></div>${w.general ? '' : ESHOP.CATS.map(([k, n, d]) => `<div class="lrow sw"><span class="ltx"><b>${esc(n)}</b><small>${esc(d)}</small></span><button class="tog ${w.cats[k] ? 'on' : ''}" data-wcat="${k}" aria-label="Toggle"></button></div>`).join('')}</div>
+      <p class="sub">A focused shop with a look that suits it converts better. Cannabis and back-room goods are never sold here.</p>`;
+  }
+  function webBody() {
+    const M = MAIN, w = ESHOP.W(M);
+    if (!w.open) return `<div class="step info"><b>Sell direct to the public</b><p>Design your own web shop: pick a name, a look, colours and what you sell. Then put soaps, drinks, preserves, whole plants, cuttings and seed packs on the shelf. Orders come in every evening. Sending whole plants to the shop frees their space in the tent or garden.</p></div>${wPreview(w, true)}<h3>Design your shop</h3>${wDesign(w)}<button class="btn pri wide" data-wopen="1" ${M.money >= ESHOP.OPEN_COST ? '' : 'disabled'}>Launch it · ${money(ESHOP.OPEN_COST)}</button>${M.money < ESHOP.OPEN_COST ? `<p class="sub">You need ${money(ESHOP.OPEN_COST - M.money)} more.</p>` : '<p class="sub">Domain, hosting and product photos. A one-off cost.</p>'}`;
+    const rt = ESHOP.rating(w), dd = w.daily.slice(0, 14).reverse(), f = ESHOP.fit(w);
+    const chart = dd.length > 1 ? spark(dd.map(x => x.$), 120, 30, { area: 1 }) : '';
+    const stats = `<div class="mixsum"><div class="mstat"><b>${rt ? rt.toFixed(1) + ' ★' : '—'}</b><span>${w.rev.length} reviews</span></div><div class="mstat"><b>${w.orders}</b><span>orders</span></div><div class="mstat"><b>${money(w.sold)}</b><span>earned ${chart}</span></div></div>`;
+    const fitTxt = f >= 1.1 ? ['good', 'Your look suits what you sell'] : f <= 0.9 ? ['warn', `Your ${ESHOP.STYLES.find(s => s.k === w.style).name.toLowerCase()} look doesn't suit most of your shelf: fewer buyers`] : ['', 'Your look is a fair fit for what you sell'];
+    const shelf = w.list.length ? `<div class="list tight">${w.list.map(L => row({ title: esc(L.name), sub: `${L.n} × ${esc(L.unit)} · ${L.mul >= 1.5 ? 'premium price' : L.mul <= 0.9 ? 'bargain price' : 'fair price'}${L.kind === 'stock' && L.it && PROC.fresh(M, L.it) < 1 ? ' · ageing' : ''}`, right: money(ESHOP.baseOf(M, L) * L.mul), data: { info: 'wl:' + L.id } })).join('')}</div>` : '<p class="sub">Your shelf is empty. Add products, plants, cuttings or seeds.</p>';
+    const rev = w.rev.slice(0, 3).map(r => `<div class="wrev">${stars(r.s)}<p>“${esc(r.t)}”</p><small>${esc(r.who)} · ${esc(r.item)} · day ${day(r.h)}</small></div>`).join('');
+    const today = w.daily[0];
+    return `${stats}<div class="row" style="gap:8px;margin:4px 0 10px"><button class="btn pri" style="flex:1" data-info="wadd">${ic('box')} Add to the shelf</button><button class="btn ghost" style="flex:1" data-info="wdesign">Edit design</button></div>
+      <p class="sub wfit ${fitTxt[0]}">${fitTxt[1]}.${today ? ` Last evening: ${today.v} visitors, ${today.o} orders.` : ' Orders come in at 20:00 each day.'}</p>
+      ${wPreview(w)}<h3>On the shelf <small>${w.list.reduce((a, L) => a + L.n, 0)}</small></h3>${shelf}
+      ${rev ? `<h3>Reviews</h3>${rev}` : ''}${w.log.length ? `<h3>Shop log</h3><div class="list tight">${w.log.slice(0, 5).map(x => `<div class="lrow static"><span class="ltx"><small>day ${day(x.h)} · ${esc(x.t)}</small></span></div>`).join('')}</div>` : ''}`;
+  }
+  const worldsList = () => [['t', MAIN, 'Tent'], ['g', MAIN.garden, 'Garden'], ['n', MAIN.nursery, 'Nursery']].filter(x => x[1] && x[1].plants);
+  const wpById = key => { const [k, id] = key.split(':'), W = (worldsList().find(x => x[0] === k) || [])[1]; return W ? [W, W.plants.find(p => p.id === +id)] : [null, null]; };
+  function sheetWAdd() {
+    const M = MAIN, w = ESHOP.W(M);
+    const seg = `<div class="seg">${[['store', 'Store'], ['plants', 'Plants'], ['cut', 'Cuttings'], ['seed', 'Seeds']].map(([k, n]) => `<button data-wadd="${k}" class="${webAdd === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    const off = cat => ESHOP.allowed(w, cat) ? '' : `<div class="step info"><b>Not in your range yet</b><p>Turn on ${esc(ESHOP.CATS.find(c => c[0] === cat)[1])} in Edit design to sell these.</p><button class="btn sm" data-info="wdesign">Edit design</button></div>`;
+    let body = '';
+    if (webAdd === 'store') {
+      const st = (M.stock || []).filter(it => it.g > 0.01 && PROC.fresh(M, it) > 0).map(it => [it, ESHOP.catOf(it)]).filter(x => x[1]);
+      body = st.length ? `<div class="list tight">${st.map(([it, cat]) => { const pk = ESHOP.packOf(it), n = Math.floor(it.g / pk + 0.001), ok = ESHOP.allowed(w, cat); return `<div class="lrow"><span class="ltx"><b>${esc(it.name)}</b><small>${amt(it.g, it.unit)} · grade ${gradeOf(it.q)} · ${n} × ${pk} ${esc(String(it.unit).split(' ')[0])} packs · ${esc(ESHOP.CATS.find(c => c[0] === cat)[1])}</small></span>${!ok ? pill('off', '') : n < 1 ? pill('too little', '') : `<button class="btn sm pri" data-wlist="${it.u}">List ${n}</button>`}</div>`; }).join('')}</div><p class="sub">Listed goods leave the store. Fresh produce keeps ageing on the shelf.</p>` : '<p class="sub">Nothing in your store can go online. Make products in the kitchen, or keep a harvest instead of selling it.</p>';
+    } else if (webAdd === 'plants' || webAdd === 'cut') {
+      const cut = webAdd === 'cut', ps = worldsList().flatMap(([k, W, n]) => W.plants.filter(p => p.health > 0).map(p => [k, W, n, p]));
+      body = off(cut ? 'cuttings' : 'plants') + (ps.length ? `<div class="list tight">${ps.map(([k, W, n, p]) => { const S = SIM.species(p.sp), ban = ESHOP.banned(p.sp), why = cut ? ESHOP.cutState(p, S) : (p.germ != null && p.germ < 1 ? 'not sprouted yet' : null), nm = window.PHENO ? PHENO.nameOf(p, S) : S.name;
+        return `<div class="lrow"><span class="ltx"><b>${esc(nm)}</b><small>${n} ${W.outdoor ? 'spot' : W.nurs ? 'cell' : 'site'} ${p.slot + 1} · day ${Math.floor(p.ageH / 24)} · ${Math.round(p.height)} cm · ${Math.round(p.health)}%${ban ? ' · can\'t sell online' : why ? ' · ' + esc(why) : cut ? '' : ` · about ${money(ESHOP.plantBase(p, S) * 1.2)}`}</small></span>${ban || why ? '' : `<button class="btn sm ${cut ? '' : 'pri'}" data-${cut ? 'wcut' : 'wplant'}="${k}:${p.id}">${cut ? 'Take cuttings' : 'Send to shop'}</button>`}</div>`; }).join('')}</div><p class="sub">${cut ? 'Takes 2 to 4 tips from a healthy plant in veg. It recovers in a few days; next round in two weeks. Cuttings wilt if unsold after 10 days.' : 'The plant leaves your grow space for good and waits on the shelf. Same crop and size stack into one listing. It goes into your grow diary.'}</p>` : '<p class="sub">No living plants.</p>');
+    } else {
+      const ss = (M.seeds || []).filter(e => e.n >= 5);
+      body = off('seeds') + (ss.length ? `<div class="list tight">${ss.map(e => ESHOP.banned(e.sp) ? '' : `<div class="lrow"><span class="ltx"><b>${esc(e.name)}</b><small>${e.n} seeds · ${e.gen ? 'F' + e.gen + ' · your own line' : 'shop seed'}${e.fem ? ' · feminized' : ''}</small></span><button class="btn sm pri" data-wseed="${e.id}:1">1 pack</button>${e.n >= 10 ? `<button class="btn sm" data-wseed="${e.id}:99">All ${Math.floor(e.n / 5)}</button>` : ''}</div>`).join('')}</div><p class="sub">Packs of 5. Your own crosses sell for more.</p>` : '<p class="sub">You need lots of 5 or more seeds in your vault. Save seed from your plants, or breed your own.</p>');
+    }
+    return `${sheetHead('box', 'Add to the shelf', `${esc(w.name || 'Your shop')} · ${money(M.money)}`)}${seg}${body}`;
+  }
+  function sheetWL(id) {
+    const M = MAIN, w = ESHOP.W(M), L = w.list.find(x => x.id === +id); if (!L) return `${sheetHead('box', 'Sold out')}<p class="sub">This listing is gone.</p>`;
+    const base = ESHOP.baseOf(M, L), conv = Math.min(1, Math.pow(1.25 / Math.max(0.5, L.mul), 2.2));
+    const sp = L.sp ? SIM.species(L.sp) : null;
+    return `${sheetHead('box', esc(L.name), `${L.n} × ${esc(L.unit)} on the shelf`)}<div class="wone">${wArt(L, PAL(w.pal))}</div>
+      <div class="specs"><div><span>Fair price</span><b>${money(base)}</b></div><div><span>Your price</span><b>${money(base * L.mul)}</b></div><div><span>Shelf value</span><b>${money(base * L.mul * L.n * (1 - ESHOP.FEE))}</b></div><div><span>Quality</span><b>${Math.round(L.q * 100)}%</b></div></div>
+      <div class="row" style="gap:8px;align-items:center;margin:8px 0"><button class="btn" data-wmul="${L.id}:-0.1">− 10%</button><b style="flex:1;text-align:center">${Math.round(L.mul * 100)}% of fair</b><button class="btn" data-wmul="${L.id}:0.1">+ 10%</button></div>
+      <p class="sub">${conv > 0.9 ? 'Priced to move: sells fast, less per sale.' : conv > 0.6 ? 'Balanced: steady sales.' : conv > 0.35 ? 'Premium: sells slowly, but every sale earns more. Good reviews help.' : 'Very expensive: few people will buy.'} The shop takes ${Math.round(ESHOP.FEE * 100)}% in card and platform fees.</p>
+      ${L.kind === 'plant' ? sec('The plants', `${esc(L.sz || 'Potted plant')}, about ${L.cm} cm, day ${L.ageD} when listed. They wait on the shelf, watered by your packer.`) : ''}
+      ${L.kind === 'stock' && L.it ? sec('Freshness', freshTxt(L.it)) : ''}
+      ${sp ? `<button class="btn ghost wide" data-info="plant:${sp.id}">About ${esc(shortName(sp))}</button>` : ''}
+      <button class="btn ghost wide warnb" data-wunlist="${L.id}">${L.kind === 'stock' ? 'Take it back to the store' : L.kind === 'seed' ? 'Put the seeds back in the vault' : 'Take it off the shelf (it is given away)'}</button>`;
+  }
+  function sheetWDesign() { const w = ESHOP.W(MAIN); return `${sheetHead('star', 'Shop design', 'Changes show at once')}${wPreview(w, !w.list.length)}${wDesign(w)}`; }
+
+  /* ---------- back room: buy a clue spelled out ---------- */
+  function sheetBH(id) {
+    const r = STREET.RX.find(x => x.id === id); if (!r) return '';
+    const M = MAIN, lv = STREET.hintLv(M, id), cost = STREET.HINT_COST(r), known = lv >= 2, w = recWorks(r);
+    const a = w.raw.length ? `Raw: ${w.raw.slice(0, 5).join(', ')}${w.raw.length > 5 ? ` and ${w.raw.length - 5} more` : ''}` : '', b = w.prods.length ? `Made: ${w.prods.slice(0, 4).join(', ')}` : '';
+    const eqs = r.eq.map(g => PROC.eq(g[0]).name).join(' + ');
+    const l1 = `<div class="step info"><b>What goes in</b><ul><li>${esc([a, b].filter(Boolean).join(' · ') || 'Something from your store')}</li>${r.in2 ? `<li>plus ${esc(r.in2.label)}</li>` : ''}<li>on the ${esc(eqs)}</li></ul></div>`;
+    return `${sheetHead('search', known ? esc(r.name) : r.pre ? esc(r.name) : '???', r.pre ? 'Precursor · fictional' : `${esc(r.cat || '')} · fictional`)}
+      <p class="lead">${esc(r.hint || r.hintS || '')}</p>
+      ${lv >= 1 ? l1 : ''}${known ? `<div class="step good"><b>You know this one</b><p>${esc(r.how || '')}</p><button class="btn sm" data-info="rec:${r.id}">See the recipe</button></div>` : ''}
+      ${!known ? `<p class="sub">${lv ? 'Still stuck? Rico can walk you through it.' : 'Rico knows. Ask him for a clearer clue, or the whole thing.'}</p><button class="btn pri wide" data-bhint="${r.id}" ${M.money >= cost[lv] ? '' : 'disabled'}>${lv ? 'Tell me the whole combination' : 'What goes into it?'} · ${money(cost[lv])}</button>` : ''}
+      <p class="sub">Or find it yourself on the bench: mix two things and see. Everything here is invented.</p>`;
+  }
+
+  /* ---------- grow diary and hall of fame ---------- */
+  let diaF = '';
+  function diaryView() {
+    const M = MAIN, B = DIARY.book(M), fm = DIARY.fame(M);
+    const famed = fm.length ? `<h3>Hall of fame</h3><div class="hof">${fm.map(([t, e, v]) => `<button class="hofc" data-info="dia:${e.k}"><small>${esc(t)}</small><b>${esc(e.name)}</b><em>${esc(v)}</em><i>${esc(e.w)} · day ${day(e.h)}</i></button>`).join('')}</div>` : '';
+    const cats = [...new Set(B.map(e => e.cat))].filter(Boolean);
+    const list = B.filter(e => !diaF || e.cat === diaF);
+    return `<p class="sub">Every plant you have brought in, with its whole story: phenotype, parents, how you grew it, and any seeds it left behind.</p>${famed}
+      ${cats.length > 1 ? `<div class="chipbar"><button data-diaf="" class="${diaF ? '' : 'on'}">All · ${B.length}</button>${cats.map(c => `<button data-diaf="${esc(c)}" class="${diaF === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
+      ${list.length ? `<div class="list">${list.slice(0, 80).map(e => row({ icon: e.rare || (e.muts && e.muts.length) ? 'star' : 'leaf', tone: e.best === 'A+' ? 'good' : '', title: `${esc(e.name)}${e.live ? ' ' + pill('still growing', 'good') : ''}`, sub: `${esc(e.w)} · ${e.ageD} days · ${e.hv.length ? `${fmt(e.g, e.g < 10 ? 1 : 0)} ${esc(e.unit || 'g')} · best ${e.best}` : esc(e.how)}${e.seeds && e.seeds.length ? ` · ${ic('sprout')} seeds` : ''}`, right: `day ${day(e.h)}`, data: { info: 'dia:' + e.k } })).join('')}</div>` : `<div class="empty">${ic('leaf', 'huge')}<h2>No plants yet</h2><p class="sub">Harvest a plant and it lands here, with every fact about it.</p></div>`}`;
+  }
+  function curveSVG(c) {
+    if (!c || c.length < 2) return ''; const W = 300, H = 90, d0 = c[0][0], d1 = Math.max(d0 + 1, c[c.length - 1][0]), hMax = Math.max(10, ...c.map(x => x[1]));
+    const X = d => ((d - d0) / (d1 - d0) * (W - 10) + 5).toFixed(1), Yh = h => (H - 8 - h / hMax * (H - 18)).toFixed(1), Yp = v => (H - 8 - v / 100 * (H - 18)).toFixed(1);
+    return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="M${c.map(x => X(x[0]) + ' ' + Yh(x[1])).join('L')}" fill="none" stroke="#7fd08a" stroke-width="2"/><path d="M${c.map(x => X(x[0]) + ' ' + Yp(x[2])).join('L')}" fill="none" stroke="#e0b860" stroke-width="1.4" stroke-dasharray="3 3"/><text x="6" y="12" class="ax">${hMax} cm</text></svg><div class="pcx"><span>day ${d0}</span><span><i style="color:#7fd08a">━</i> height <i style="color:#e0b860">┅</i> health</span><span>day ${d1}</span></div></div>`;
+  }
+  function sheetDia(k) {
+    const M = MAIN, e = DIARY.book(M).find(x => x.k === +k); if (!e) return '';
+    const rel = DIARY.related(M, e), S = SIM.species(e.sp);
+    const seedRow = s => row({ icon: 'sprout', title: esc(s.name), sub: `${s.n} seeds${s.gen ? ` · F${s.gen}` : ''}${s.fem ? ' · feminized' : ''}${s.dad ? ` · father ${esc(s.dad.name || s.dad.strain)}` : ''}`, right: `day ${day(s.h)}`, data: { oplant: s.sp } });
+    const seeds = rel.exact.length || rel.line.length || rel.lot ? `<div class="ssec"><h4>Seeds in your vault</h4></div><div class="list tight">${rel.exact.map(seedRow).join('')}${rel.lot ? seedRow(rel.lot) : ''}${rel.line.map(seedRow).join('')}</div><p class="sub">${rel.exact.length ? 'Seeds this exact plant carried. ' : ''}${rel.lot ? 'The lot it was grown from. ' : ''}${rel.line.length ? 'Seeds from the same line.' : ''} Tap to plant.</p>` : sec('Seeds', 'No seeds from this plant or its line in your vault. Pollinate a plant (or bag a flower) to keep its genetics.');
+    const hv = e.hv.length ? `<div class="scroll"><table><thead><tr><th>Day</th><th>Yield</th><th>Grade</th><th>Value</th></tr></thead><tbody>${e.hv.map(h => `<tr><td>${day(h.h)}</td><td>${fmt(h.g, h.g < 10 ? 1 : 0)} ${esc(e.unit || 'g')}${h.mode ? ` · ${h.mode}` : ''}</td><td>${h.grade}</td><td>${money(h.v)}</td></tr>`).join('')}</tbody></table></div>` : '';
+    return `${sheetHead(e.rare ? 'star' : 'leaf', esc(e.name), `${esc(e.spName)} · ${esc(e.w)} · ${esc(e.how)}`, e.best === 'A+' ? 'good' : '')}
+      <div class="specs"><div><span>Grew for</span><b>${e.ageD} days</b></div><div><span>Height</span><b>${e.hCm} cm</b></div><div><span>Total yield</span><b>${e.hv.length ? `${fmt(e.g, e.g < 10 ? 1 : 0)} ${esc(e.unit || 'g')}` : '—'}</b></div><div><span>Best grade</span><b>${e.best || '—'}</b></div><div><span>Value</span><b>${money(e.value)}</b></div><div><span>Health at the end</span><b>${e.health}%</b></div></div>
+      ${e.rare ? `<div class="step good"><b>${ic('star')} ${esc(e.rare.name)}</b><p>${esc(e.rare.txt || '')}</p></div>` : ''}${e.muts && e.muts.length ? `<div class="step info"><b>Mutation: ${esc(e.muts.join(', '))}</b></div>` : ''}
+      ${e.traits && e.traits.length ? `<div class="ssec"><h4>Phenotype</h4></div><ul class="osteps">${e.traits.map(t => `<li class="ok">${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${e.hidden && e.hidden.length ? `<div class="specs">${e.hidden.map(([a, b]) => `<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>` : ''}
+      ${e.aroma ? sec('Aroma at the end', esc(e.aroma)) : ''}
+      ${e.parents ? sec('Parents', `${esc(e.parents.mom)} × ${esc(e.parents.dad)} · generation F${e.parents.gen}`) : e.clone ? sec('Origin', 'A clone (cutting) of one of your mother plants.') : e.lot ? sec('Origin', `Grown from seed lot #${e.lot} in your vault.`) : sec('Origin', 'Bought seed or nursery stock.')}
+      ${sec('How it was grown', `${esc(e.medium || '')}${e.potL ? `, ${fmt(e.potL)} L pot` : ''}${e.sex ? ` · ${esc(e.sex)}` : ''}${e.train && e.train.length ? ` · ${esc(e.train.join(', '))}` : ' · no training'}`)}
+      ${curveSVG(e.curve)}${hv}
+      ${e.events && e.events.length ? `<div class="ssec"><h4>Moments</h4></div><ul class="osteps">${e.events.map(x => `<li>day ${x[0]}: ${esc(x[1])}</li>`).join('')}</ul>` : ''}
+      ${seeds}<button class="btn ghost wide" data-oplant="${e.sp}">Grow ${esc(shortName(S))} again</button>`;
+  }
+  function procLive() { const el = $('#procbody'); if (!el || sheetHold) return; const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae.type !== 'range' && el.contains(ae)) return; const h = procBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
   function sheetPeq(id) {
     const e = PROC.eq(id), own = PROC.owned(G, id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level();
     const uses = PROC.R.filter(r => r.eq.some(g => g.includes(id)) && !hidR(r));
@@ -2135,11 +2355,26 @@
     return { V, F, who: V.who, ok, prog, left: Math.max(0, Math.ceil((V.due - M.hour) / 24)) };
   }
   const favNext = w => (MAIN.favDone || {})[w] || 0;
+  // v0.84: a favour always leaves time to grow what it asks for (from the plants you have, or a fresh sowing)
+  function favDays(F) {
+    const k = F.k, O = window.ORDERS; let need = F.days; if (!O) return need;
+    const sps = PLANTS.filter(S => spHit(S.id, k.sp) && !ORDERS.backOnly(S) && S.yield && S.yield.price > 0);
+    const freshMin = sps.length ? Math.min(...sps.map(S => ORDERS.cropDays(S))) : 60;
+    const nth = (n, worlds) => { const ds = worlds.flatMap(w => (w && w.plants) || []).filter(p => p.health > 0 && p.sex !== 'm' && spHit(p.sp, k.sp)).map(p => ORDERS.daysToCrop(p, SIM.species(p.sp))).sort((a, b) => a - b); return ds.length >= n ? ds[n - 1] : freshMin; };
+    const all = [MAIN, MAIN.garden, MAIN.nursery];
+    if (k.kind === 'harvest') need = Math.max(need, nth(k.n || 1, all) * 1.25 + 7);
+    else if (k.kind === 'grow') need = Math.max(need, (k.age || 0) + 14);
+    else if (k.kind === 'champ') need = Math.max(need, k.days + 10);
+    else if (k.kind === 'clone') need = Math.max(need, 14 + freshMin * 0.9 + 10);
+    else if (k.kind === 'garden') need = Math.max(need, nth(1, [MAIN.garden]) * 1.25 + 7);
+    return Math.min(260, Math.round(need));
+  }
   function favStart(who) {
     const i = favNext(who), F = SAGA.FAV[who] && SAGA.FAV[who][i]; if (!F) return null;
-    MAIN.fav = { who, i, h0: MAIN.hour, due: MAIN.hour + F.days * 24, b: { vis: (MAIN.visBy || {})[who] || 0, ord: (MAIN.ordDone || 0) + (MAIN.favours || 0), earn: MAIN.earned || 0 } };
-    MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `Favour for ${CINE.CAST[who].name}: ${F.goal.toLowerCase()} within ${F.days} days. See Story.`, level: 'info' });
-    hcall(who, F.ask.concat([`Favour: ${F.goal}. ${F.days} days.`])); save(); return MAIN.fav;
+    const fd = favDays(F);
+    MAIN.fav = { who, i, fit: 1, h0: MAIN.hour, due: MAIN.hour + fd * 24, b: { vis: (MAIN.visBy || {})[who] || 0, ord: (MAIN.ordDone || 0) + (MAIN.favours || 0), earn: MAIN.earned || 0 } };
+    MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `Favour for ${CINE.CAST[who].name}: ${F.goal.toLowerCase()} within ${fd} days. See Story.`, level: 'info' });
+    hcall(who, F.ask.concat([`Favour: ${F.goal}. ${fd} days.`])); save(); return MAIN.fav;
   }
   function favDone() {
     const I = favInfo(); if (!I) return; const { who, F } = I, c = CINE.CAST[who];
@@ -2152,6 +2387,7 @@
     if (!MAIN.camp || !MAIN.camp.seen || (window.CINE && CINE.busy()) || campBusy || sheetFn) return;
     const V = MAIN.fav;
     if (V) { const F = (SAGA.FAV[V.who] || [])[V.i]; if (!F) { MAIN.fav = null; return; }
+      if (!V.fit) { V.fit = 1; V.due = Math.max(V.due, V.h0 + favDays(F) * 24); }
       if (F.k.kind === 'keep') { const P = livePlants(), good = P.length >= (F.k.min || 1) && P.every(p => p.health >= F.k.hp); if (good) { if (V.ks == null) V.ks = MAIN.hour; } else V.ks = null; }
       const I = favInfo(); if (I && I.ok) { favDone(); return; }
       if (MAIN.hour >= V.due) { MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `${CINE.CAST[V.who].name}'s favour ran out of time. They'll ask again.`, level: 'warn' }); toast(`${CINE.CAST[V.who].name}'s favour ran out of time`, 'warn'); save(); }
@@ -2691,6 +2927,7 @@
     if (t.id === 'sndvol') { G.opt.vol = (+t.value) / 100; applySound(); return; }
     if (t.id === 'musvol') { G.opt.musVol = (+t.value) / 100; applySound(); return; }
     if (t.id === 'recg' && recSel) { recSel.g = +t.value; const o = document.getElementById('recgo'); if (o) o.textContent = t.value + ' g'; const pv = document.getElementById('recprev'); if (pv) pv.innerHTML = recPreview(); return; }
+    if (t.id === 'wname' || t.id === 'wtag') { const w = ESHOP.W(MAIN); if (t.id === 'wname') w.name = t.value.slice(0, 28); else w.tag = t.value.slice(0, 48); const pv = t.closest('#sheetbody, #view'), h1 = pv && pv.querySelector('.wsite h1'), tg = pv && pv.querySelector('.wsite .whero p'); if (h1 && t.id === 'wname') h1.textContent = w.name || 'Your shop name'; if (tg && t.id === 'wtag') tg.textContent = w.tag || 'Grown by hand, sold from home'; save(); return; }
     if (t.id === 'pickq' || t.id === 'dbq') {
       if (t.id === 'pickq') pickQ = t.value; else dbQ = t.value;
       const pos = t.selectionStart; view(); const n = document.getElementById(t.id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return;
@@ -3111,6 +3348,17 @@
     if (d.oplant) { tab = 'plant'; world = 'room'; place = 'grow'; syncWorld(); const free = Array.from({ length: SIM.slots(G) }, (_, i) => i).find(i => !G.plants.some(q => q.slot === i)); if (free == null) { toast('Every tent site is busy. Harvest or move a plant first.'); view(); return; } plantingSlot = free; focus = free; pickSp = d.oplant; setDrawer(true); view(); return; }
     if (d.goorders) { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); return; }
     if (d.ponly) { procOnlyReady = d.ponly === '1'; procLive(); return; }
+    if (d.mkall) { makeAll = d.mkall === '1'; procLive(); return; }
+    if (d.diaf != null && b.closest('.chipbar')) { diaF = d.diaf; view(); return; }
+    if (d.bhint) { const e = STREET.buyHint(MAIN, d.bhint); if (e) { toast(e, 'bad'); return; } snd('tap'); toast(STREET.hintLv(MAIN, d.bhint) >= 2 ? 'Rico spells it out. It is in your known combinations now.' : 'Rico gives you a clearer clue.', 'good'); save(); renderSheet(true); procLive(); return; }
+    if (d.wstyle || d.wpal || d.wcat || d.wgen) { const w = ESHOP.W(MAIN); if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); if (d.wstyle) w.style = d.wstyle; if (d.wpal) w.pal = d.wpal; if (d.wcat) w.cats[d.wcat] = w.cats[d.wcat] ? 0 : 1; if (d.wgen) w.general = !w.general; snd('tap'); save(); if (sheetFn) renderSheet(true); procLive(); return; }
+    if (d.wopen) { const e = ESHOP.open(MAIN); if (e) { toast(e, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${ESHOP.W(MAIN).name} is live`, sub: 'Put goods on the shelf. Orders come in every evening.' })); gainXP(20); save(); view(); return; }
+    if (d.wadd) { webAdd = d.wadd; renderSheet(true); return; }
+    if (d.wlist) { const r = ESHOP.listStock(MAIN, +d.wlist); if (typeof r === 'string') { toast(r, 'bad'); return; } toast(`${r.name} is on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
+    if (d.wplant || d.wcut) { const [W, q] = wpById(d.wplant || d.wcut); if (!q) { toast('That plant is gone.', 'bad'); return; } const r = d.wplant ? ESHOP.listPlant(MAIN, W, q) : ESHOP.listCuttings(MAIN, W, q); if (typeof r === 'string') { toast(r, 'bad'); return; } snd('tap'); toast(d.wplant ? `${r.name} is on the shelf. Its spot is free.` : `Cuttings of ${r.name} are on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
+    if (d.wseed) { const [id, n] = d.wseed.split(':').map(Number), r = ESHOP.listSeeds(MAIN, id, n); if (typeof r === 'string') { toast(r, 'bad'); return; } toast(`${r.name} seeds are on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
+    if (d.wmul) { const [id, dv] = d.wmul.split(':'), L = ESHOP.W(MAIN).list.find(x => x.id === +id); if (L) L.mul = Math.round(Math.max(0.6, Math.min(2.5, L.mul + +dv)) * 100) / 100; save(); renderSheet(true); procLive(); return; }
+    if (d.wunlist) { const L = ESHOP.unlist(MAIN, +d.wunlist); if (L) toast(L.kind === 'stock' ? 'Back in your store.' : L.kind === 'seed' ? 'Back in your seed vault.' : 'Taken off the shelf.'); save(); closeSheet(); procLive(); return; }
     if (d.pbuy) { if (PROC.buyEq(G, d.pbuy)) { toast(`Bought ${PROC.eq(d.pbuy).name}. It's in your processing room.`, 'good'); renderSheet(true); view(); } return; }
     if (d.psell) { const [u, f] = d.psell.split(':'), it = (G.stock || []).find(x => x.u === +u); if (it) { const v = PROC.sell(G, +u, it.g * +f); toast(`Sold for ${money(v)}.`, 'good'); renderSheet(true); procLive(); } return; }
     if (d.psellall) { let v = 0; for (const it of (G.stock || []).slice()) v += PROC.sell(G, it.u); toast(`Sold everything for ${money(v)}.`, 'good'); procLive(); return; }
