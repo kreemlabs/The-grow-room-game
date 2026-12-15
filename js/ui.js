@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.88';
+  const APP_VERSION = 'v0.89';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1816,7 +1816,7 @@
     const tiers = ['Budget', 'Mid-range', 'Pro'];
     return `<p class="sub">Each machine runs one batch at a time. Tap for what it makes.</p>` + tiers.map(t => `<h4 class="lh">${t}</h4><div class="list">${PROC.EQ.filter(e => e.tier === t && (!e.street || (window.STREET && STREET.visible(MAIN)))).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name), sub: esc(e.desc.split('. ')[0]), right: own ? pill('Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('')}</div>`).join('');
   }
-  /* ---------- v0.88 market: what you can make now, order plans, everything you own, your web shop ---------- */
+  /* ---------- v0.89 market: what you can make now, order plans, everything you own, your web shop ---------- */
   let makeAll = false, webAdd = 'store', webEdit = false;
   const planTxt = (o, P) => {
     const nm = esc(shortName(P.S)), L = Math.max(0, Math.round(P.left));
@@ -2355,7 +2355,7 @@
     return { V, F, who: V.who, ok, prog, left: Math.max(0, Math.ceil((V.due - M.hour) / 24)) };
   }
   const favNext = w => (MAIN.favDone || {})[w] || 0;
-  // v0.88: a favour always leaves time to grow what it asks for (from the plants you have, or a fresh sowing)
+  // v0.89: a favour always leaves time to grow what it asks for (from the plants you have, or a fresh sowing)
   function favDays(F) {
     const k = F.k, O = window.ORDERS; let need = F.days; if (!O) return need;
     const sps = PLANTS.filter(S => spHit(S.id, k.sp) && !ORDERS.backOnly(S) && S.yield && S.yield.price > 0);
