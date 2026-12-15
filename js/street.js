@@ -239,7 +239,7 @@
   // hint list: what you know and the clues you have heard
   function clues(G) { const s = S(G), f = id => ({ prod: id, tags: [] }); return RX.filter(r => r.pre && !s.known[r.id] && RX.some(P => P.st && s.known[P.id] && (P.in(f(r.id)) || P.in2 && P.in2.fit(f(r.id))))).map(r => [r.name, r.hint, r.id]); }
 
-  /* ---------- v0.84 hints: pay a contact to spell a clue out. Level 1 names the kind of ingredients and the
+  /* ---------- v0.85 hints: pay a contact to spell a clue out. Level 1 names the kind of ingredients and the
      machine; level 2 hands you the full combination (it becomes known). Prices rise with the product's tier. */
   const HINT_COST = r => { const t = r.tier || (r.pre ? 1 : 2); return [Math.round(30 + t * 20), Math.round(90 + t * 60)]; };
   const hintLv = (G, id) => ((S(G).hints || {})[id]) || (S(G).known[id] ? 2 : 0);
