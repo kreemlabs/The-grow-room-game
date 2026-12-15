@@ -3839,7 +3839,17 @@
   }
 
   /* ---------- processing room: tiled kitchen-lab with stainless benches and the machines you own ---------- */
-  let lscene = null, lstat = null, lKey = '', lCam = null, lNeed = true, lDims = '', lAnch = {};
+  let lscene = null, lstat = null, ldyn = null, lKey = '', lDynKey = '', lCam = null, lNeed = true, lDims = '', lAnch = {}, lLed = {}, lGeo = null, LED_GEO = null, CRATE_GEO = null;
+  // free everything a set made: geometry, its own materials and textures, and light shadow maps (shared LM materials stay)
+  function disposeDeep(root) {
+    const keep = new Set(Object.values(LM)), keepT = new Set(); for (const m of keep) for (const k in m) if (m[k] && m[k].isTexture) keepT.add(m[k]);
+    if (LED_GEO) keepT.add(LED_GEO); if (CRATE_GEO) keepT.add(CRATE_GEO);
+    root.traverse(o => {
+      if (o.geometry && !keepT.has(o.geometry)) o.geometry.dispose();
+      if (o.material) for (const m of [].concat(o.material)) { if (keep.has(m)) continue; for (const k in m) if (m[k] && m[k].isTexture && !keepT.has(m[k])) m[k].dispose(); m.dispose(); }
+      if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; }
+    });
+  }
   const lOut = document.createElement('canvas');
   const LM = {};
   function canvasTex(N, draw, rep) { const cv = document.createElement('canvas'); cv.width = cv.height = N; draw(cv.getContext('2d'), N); const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 8; if (rep) t.repeat.set(rep[0], rep[1]); return t; }
@@ -3938,6 +3948,10 @@
     extractor: g => { lbox(70, 90, 50, LM.white, 0, 45, 0, g); lbox(60, 40, 1, LM.glass, 0, 60, 25.3, g); for (const x of [-18, 0, 18]) { cyl(5, 5, 34, LM.glass, x, 60, 10, g, 18); cyl(4.4, 4.4, 14 + x * 0.3, new T.MeshStandardMaterial({ color: col3([255, 220, 140]), transparent: true, opacity: 0.8, emissive: col3([120, 80, 10]), emissiveIntensity: 0.3 }), x, 50, 10, g, 16); } const scr = new T.Mesh(new T.PlaneGeometry(24, 14), new T.MeshBasicMaterial({ color: col3([40, 220, 200]) })); scr.position.set(0, 25, 25.4); g.add(scr); lbox(70, 4, 50, LM.steelD, 0, 92, 0, g); return [70, 96]; },
   };
   // extra detail layered on the kitchen machines: knobs, handles, labels, displays
+  // v0.83 curing gear
+  EQB.curebags = g => { const m = new T.MeshStandardMaterial({ color: col3([196, 186, 150]), roughness: 0.55, metalness: 0.15 }); for (let i = 0; i < 3; i++) { const b = lbox(11, 18 - i * 2, 4, m, -12 + i * 12, (18 - i * 2) / 2, (i % 2) * 2, g); b.rotation.z = (i - 1) * 0.08; lbox(11.2, 1.6, 4.4, LM.black, -12 + i * 12, 17 - i * 2, (i % 2) * 2, g); } return [36, 18]; };
+  EQB.humipacks = g => { const m = new T.MeshStandardMaterial({ color: col3([220, 232, 240]), roughness: 0.7 }); lbox(16, 6, 10, LM.wood, 0, 3, 0, g); for (let i = 0; i < 4; i++) lbox(6, 0.8, 8, m, -4.5 + (i % 2) * 9, 6.4 + Math.floor(i / 2) * 0.9, 0, g); return [16, 8]; };
+  EQB.curecab = g => { lbox(56, 150, 52, LM.steel, 0, 75, 0, g); const gl = new T.Mesh(new T.PlaneGeometry(44, 118), LM.glass); gl.position.set(0, 86, 26.2); g.add(gl); for (let i = 0; i < 5; i++) { lbox(48, 1.2, 44, LM.chrome, 0, 34 + i * 24, 0, g); for (let j = 0; j < 4; j++) { lathe([[0, 0], [3.6, 0], [3.6, 13], [2.8, 15]], LM.glass, g, -16 + j * 10.6, 35 + i * 24, 6, 14); } } const lcd = new T.Mesh(new T.PlaneGeometry(16, 5), new T.MeshBasicMaterial({ map: lcdTex('60%', '#3cf0c8') })); lcd.position.set(0, 14, 26.3); g.add(lcd); return [56, 150]; };
   const EQX = {
     stove: g => { lbox(60, 3, 8, LM.black, 0, 1.5, 25, g); for (let i = 0; i < 4; i++) { const k = new T.Mesh(new T.CircleGeometry(1.4, 14), new T.MeshBasicMaterial({ color: i === 0 ? 0xff5a3a : 0x6a6a70 })); k.rotation.x = -Math.PI / 2; k.position.set(-18 + i * 6, 3.05, 25); g.add(k); }
       const lcd = new T.Mesh(new T.PlaneGeometry(9, 2.6), new T.MeshBasicMaterial({ map: lcdTex('7', '#ff5a3a') })); lcd.rotation.x = -Math.PI / 2; lcd.position.set(14, 3.06, 25); g.add(lcd);
@@ -3953,7 +3967,7 @@
     curejars: g => { for (let i = 0; i < 5; i++) { const hy = new T.Mesh(new T.CircleGeometry(1.4, 14), new T.MeshBasicMaterial({ map: lcdTex('62', '#c8f0ff') })); hy.position.set(-16 + i * 8, 11, 3.5); g.add(hy); } },
   };
   for (const k in EQX) { const base = EQB[k]; if (base) EQB[k] = g => { const r = base(g); try { EQX[k](g); } catch (e) { } return r; }; }
-  const FLOOR_EQ = { dehydrator_pro: 1, freezedryer: 1, crock: 1, distiller_pro: 1, spiritstill: 1, extractor: 1 };
+  const FLOOR_EQ = { curecab: 1, dehydrator_pro: 1, freezedryer: 1, crock: 1, distiller_pro: 1, spiritstill: 1, extractor: 1 };
   function produceColor(it) {
     const S = SIM.species(it.sp), f = S.morph && S.morph.fruit;
     if (it.prod) { const m = { pickle: [150, 160, 70], ferment: [180, 170, 110], kimchi: [190, 70, 40], hotsauce: [190, 40, 20], fruithot: [230, 120, 30], jam: [150, 30, 50], passata: [180, 40, 30], pesto: [70, 120, 40], herboil: [200, 170, 60], eo: [220, 190, 120], hydrosol: [220, 230, 230], tincture: [110, 70, 30], tea: [130, 140, 80], chocolate: [70, 40, 25], nibs: [90, 55, 35], roastcoffee: [60, 38, 25], greencoffee: [150, 160, 110], blackgarlic: [30, 25, 20], cured: [100, 120, 60], rosin: [220, 170, 60], kief: [180, 170, 120], cannoil: [190, 160, 60], gummies: [220, 80, 90] }; return m[it.prod] || (f && f.color) || [140, 130, 90]; }
@@ -3992,8 +4006,8 @@
     const tail = new T.Mesh(new T.TorusGeometry(10, 2.2, 8, 20, Math.PI * 1.1), fur); tail.rotation.x = Math.PI / 2; tail.position.set(0, 3, 4); cg.add(tail);
   }
   function buildLab(G, W, D, Hh) {
-    if (lstat) { lscene.remove(lstat); lstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
-    const grp = lstat = new T.Group(); lscene.add(grp); lAnch = {};
+    if (lstat) { lscene.remove(lstat); disposeDeep(lstat); } if (ldyn) { lscene.remove(ldyn); disposeDeep(ldyn); ldyn = null; }
+    const grp = lstat = new T.Group(); lscene.add(grp); lAnch = {}; lLed = {};
     // a homely kitchen to start; it turns into a steel production kitchen once you own pro gear (or four mid-range machines)
     const ownT = t => PROC.EQ.filter(e => PROC.owned(G, e.id) && e.tier === t).length, pro = ownT('Pro') >= 1 || ownT('Mid-range') >= 4;
     const M = pro ? { floor: LM.floor, tile: LM.tile, paint: LM.paint, top: LM.steel, shelf: LM.steelD, leg: LM.steelD, wshelf: LM.steel, rack: LM.chrome, rackS: LM.steelD } : { floor: LM.oak, tile: LM.wtile, paint: LM.cream, top: LM.block, shelf: LM.oak, leg: LM.cab, wshelf: LM.oak, rack: LM.wood, rackS: LM.oak };
@@ -4025,18 +4039,7 @@
     for (const x of [rx - 44, rx + 44]) for (const z of [-D / 2 + 2, -D / 2 + 46]) { if (pro) cyl(1.2, 1.2, 185, M.rack, x, 92.5, z, grp, 10); else lbox(3.4, 185, 3.4, M.rack, x, 92.5, z, grp); }
     const shelfY = [16, 66, 116, 166];
     for (const y of shelfY) lbox(90, pro ? 1.4 : 3, 46, M.rackS, rx, y, -D / 2 + 24, grp);
-    const st = (G.stock || []).filter(i => i.g > 0);
-    st.filter(i => !i.prod).slice(0, 8).forEach((it, k) => {
-      const y = shelfY[Math.floor(k / 2)] + 0.7, x = rx - 21 + (k % 2) * 42, z = -D / 2 + 24;
-      const cr = new T.Group(); cr.position.set(x, y, z); grp.add(cr);
-      for (const [w, h, d, xx, zz] of [[38, 14, 1.4, 0, 15], [38, 14, 1.4, 0, -15], [1.4, 14, 30, 18.3, 0], [1.4, 14, 30, -18.3, 0], [38, 1.4, 30, 0, 0]]) lbox(w, h, d, LM.wood, xx, w === 38 && d === 30 ? 0.7 : 7, zz, cr);
-      const c = produceColor(it); for (let i = 0; i < 14; i++) { const b = new T.Mesh(new T.SphereGeometry(3.2 + hash(i, k) * 1.4, 10, 8), new T.MeshStandardMaterial({ color: col3(mix(c, [0, 0, 0], hash(i, k + 5) * 0.25)), roughness: 0.45 })); b.position.set(-14 + (i % 5) * 7, 11 + hash(i, 2) * 2, -9 + Math.floor(i / 5) * 8); b.castShadow = true; cr.add(b); }
-    });
-    st.filter(i => i.prod).slice(0, 14).forEach((it, k) => {
-      const x = bx0 + 18 + k * Math.min(22, (bl * 0.85) / 14), z = -D / 2 + 13, y = 177.3, c = produceColor(it), tall = it.unit === 'mL';
-      if (tall) { lathe([[0, 0], [3, 0], [3, 9], [1.2, 11], [1.2, 13]], LM.amber, grp, x, y, z); cyl(1.4, 1.4, 2, LM.black, x, y + 14, z, grp, 10); }
-      else { lathe([[0, 0], [5, 0], [5, 12], [4.4, 13]], LM.glass, grp, x, y, z, 20); cyl(4.6, 4.6, 10, new T.MeshStandardMaterial({ color: col3(c), roughness: 0.5 }), x, y + 5.4, z, grp, 18); cyl(4.6, 4.6, 1.6, new T.MeshStandardMaterial({ color: col3([200, 160, 60]), metalness: 0.9, roughness: 0.3 }), x, y + 13.6, z, grp, 18); }
-    });
+    lGeo = { rx, shelfY, D, bx0, bl };
     // machines: small ones on the bench left to right, big ones on the floor along the left wall
     const run = new Set((G.batches || []).flatMap(b => b.eq));
     let x = bx0 + 6, xu = bx0 + 6, fz = -D / 2 + 110;
@@ -4049,9 +4052,8 @@
       if (FLOOR_EQ[e.id]) { m.position.set(-W / 2 + 46, 0, fz); m.rotation.y = Math.PI / 2; ax = -W / 2 + 46; ay = h + 6; az = fz; fz += w + 18; }
       else if (x + w <= bx1 - 4 || h > 62) { m.position.set(x + w / 2, top, bz + 2); ax = x + w / 2; ay = top + h + 6; az = bz + 2; x += w + 7; }
       else { m.position.set(xu + w / 2, 18.8, bz + 4); ax = xu + w / 2; ay = 18.8 + h + 6; az = bz + 4; xu += w + 6; }
-      const led = new T.Mesh(new T.SphereGeometry(1.3, 12, 8), run.has(e.id) ? LM.led : LM.ledOff); led.position.set(0, h * 0.75, 0); m.add(led);
+      const led = new T.Mesh(LED_GEO || (LED_GEO = new T.SphereGeometry(1.3, 12, 8)), LM.ledOff); led.position.set(0, h * 0.75, 0); m.add(led); lLed[e.id] = led;
       if (FLOOR_EQ[e.id]) led.position.set(0, h * 0.8, w * 0.32); else led.position.set(w * 0.35, Math.max(4, h * 0.3), 22);
-      if (run.has(e.id)) { const pl = new T.PointLight(col3([120, 255, 140]), 0.3, 60, 2); pl.position.copy(led.position); m.add(pl); }
       lAnch[e.id] = [ax, ay, az];
     }
     // character: herb pots on the sill, a drying rail of herbs and chillies, copper pans, chalkboard, clock and a runner rug
@@ -4095,11 +4097,35 @@
     grp.add(new T.HemisphereLight(col3([210, 220, 235]), col3([60, 58, 54]), 0.45));
     const fill = new T.PointLight(col3([255, 240, 220]), 0.35, 0, 0); fill.position.set(W * 0.4, 220, D * 0.9); grp.add(fill);
   }
+  /* v0.83: things that change often (stock on the shelves, product jars, machine lights) live in their own small group,
+     so starting a batch or selling no longer rebuilds the whole kitchen. Rebuilding it each time leaked GPU memory
+     (shadow maps, materials, textures) and added or removed lights, which recompiles every shader: phones froze or crashed. */
+  function buildLabDyn(G) {
+    if (ldyn) { lscene.remove(ldyn); disposeDeep(ldyn); }
+    const grp = ldyn = new T.Group(); lscene.add(grp);
+    const { rx, shelfY, D, bx0, bl } = lGeo;
+    const run = new Set((G.batches || []).flatMap(b => b.eq));
+    for (const id in lLed) lLed[id].material = run.has(id) ? LM.led : LM.ledOff;
+    const st = (G.stock || []).filter(i => i.g > 0);
+    st.filter(i => !i.prod).slice(0, 8).forEach((it, k) => {
+      const y = shelfY[Math.floor(k / 2)] + 0.7, x = rx - 21 + (k % 2) * 42, z = -D / 2 + 24;
+      const cr = new T.Group(); cr.position.set(x, y, z); grp.add(cr);
+      for (const [w, h, d, xx, zz] of [[38, 14, 1.4, 0, 15], [38, 14, 1.4, 0, -15], [1.4, 14, 30, 18.3, 0], [1.4, 14, 30, -18.3, 0], [38, 1.4, 30, 0, 0]]) lbox(w, h, d, LM.wood, xx, w === 38 && d === 30 ? 0.7 : 7, zz, cr);
+      const c = produceColor(it), cm = [0, 0.12, 0.24].map(d => new T.MeshStandardMaterial({ color: col3(mix(c, [0, 0, 0], d)), roughness: 0.45 })); for (let i = 0; i < 14; i++) { const b = new T.Mesh(CRATE_GEO || (CRATE_GEO = new T.SphereGeometry(1, 10, 8)), cm[i % 3]); b.scale.setScalar(3.2 + hash(i, k) * 1.4); b.position.set(-14 + (i % 5) * 7, 11 + hash(i, 2) * 2, -9 + Math.floor(i / 5) * 8); b.castShadow = true; cr.add(b); }
+    });
+    st.filter(i => i.prod).slice(0, 14).forEach((it, k) => {
+      const x = bx0 + 18 + k * Math.min(22, (bl * 0.85) / 14), z = -D / 2 + 13, y = 177.3, c = produceColor(it), tall = it.unit === 'mL';
+      if (tall) { lathe([[0, 0], [3, 0], [3, 9], [1.2, 11], [1.2, 13]], LM.amber, grp, x, y, z); cyl(1.4, 1.4, 2, LM.black, x, y + 14, z, grp, 10); }
+      else { lathe([[0, 0], [5, 0], [5, 12], [4.4, 13]], LM.glass, grp, x, y, z, 20); cyl(4.6, 4.6, 10, new T.MeshStandardMaterial({ color: col3(c), roughness: 0.5 }), x, y + 5.4, z, grp, 18); cyl(4.6, 4.6, 1.6, new T.MeshStandardMaterial({ color: col3([200, 160, 60]), metalness: 0.9, roughness: 0.3 }), x, y + 13.6, z, grp, 18); }
+    });
+  }
   function lab(G, W, H, dpr) {
     if (!lscene) labInit();
     const RW = 540, RD = 330, RH = 270;
-    const key = [Object.keys(G.procEq || {}).sort().join(','), (G.batches || []).map(b => b.eq.join('+')).join(','), (G.stock || []).filter(i => i.g > 0).map(i => i.u).join(',')].join('|');
-    if (key !== lKey) { lKey = key; buildLab(G, RW, RD, RH); lNeed = true; }
+    const key = Object.entries(G.procEq || {}).filter(e => e[1]).map(e => e[0] + (e[1] > 1 ? 'x' + e[1] : '')).sort().join(',');
+    if (key !== lKey) { lKey = key; lDynKey = ''; buildLab(G, RW, RD, RH); lNeed = true; }
+    const dk = [(G.batches || []).map(b => b.eq.join('+')).join(','), (G.stock || []).filter(i => i.g > 0).map(i => i.u).slice(0, 40).join(',')].join('|');
+    if (dk !== lDynKey) { lDynKey = dk; buildLabDyn(G); lNeed = true; }
     const aspect = W / H, wide = aspect > 1.1, vf = wide ? 38 : 50, vfr = vf * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vfr / 2) * aspect);
     const fitW = wide ? 500 : 290, dist = Math.min(900, Math.max((fitW / 2) / Math.tan(hf / 2), 120 / Math.tan(vfr / 2)));
     const yaw = wide ? 0.3 : 0.16, target = V(wide ? -20 : -50, wide ? 98 : 112, -RD / 2 + 80);
@@ -4339,5 +4365,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
