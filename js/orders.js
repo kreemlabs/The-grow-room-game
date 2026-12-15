@@ -58,6 +58,7 @@
   }
   // days until a growing plant is ready to harvest (good care), 0 if it is ready now
   function daysToCrop(p, S, W) {
+    if (W && SIM.harvestInfo) { try { if (SIM.harvestInfo(W, p).can) return 0; } catch (e) { } } // ready to pick now
     if ((p.ripe || 0) >= 0.95 || (p.harvests || 0) > 0 && S.yield.part !== 'flower') return Math.max(0, Math.round((1 - (p.ripe || 0)) * 20));
     const d = Math.max(0, Math.round(cropDays(S) - (p.ageH || 0) / H));
     if (d === 0 && W && SIM.harvestInfo) { try { if (!SIM.harvestInfo(W, p).can) return 5; } catch (e) { } } // past the usual time but not ready yet
@@ -183,7 +184,7 @@
     state(G);
     if (window.PROC && PROC.newsTick) { const e = PROC.newsTick(G); if (e) { SIM.log(G, `Market news: ${e.txt}. ${e.mul > 1 ? 'Prices up' : 'Prices down'} about ${Math.round(Math.abs(e.mul - 1) * 100)}% for ${e.b - e.a + 1} days.`, e.mul > 1 ? 'good' : 'warn'); G.mkt.fresh = e.id; } }
     if (G.orders.some(o => backOnly(SIM.species(o.sp)))) G.orders = G.orders.filter(o => !backOnly(SIM.species(o.sp))); // older saves: legal buyers no longer ask for cannabis
-    for (const o of G.orders) if (!o.fit) { o.fit = 1; const S = SIM.species(o.sp), need = G.hour + leadDays(G, S, 1.1, 7) * H; if (o.due < need) o.due = need; } // v0.89: older orders get enough time to grow the crop
+    for (const o of G.orders) if (!o.fit) { o.fit = 1; const S = SIM.species(o.sp), need = G.hour + leadDays(G, S, 1.1, 7) * H; if (o.due < need) o.due = need; } // v0.91: older orders get enough time to grow the crop
     for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); if (o.type === 'favour') { SIM.log(G, `${o.buyer} found ${o.name} somewhere else. No hard feelings.`, 'info'); continue; } G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; remember(G, o.buyer, 0, true); SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
     const max = 3 + (G.rep >= 50 ? 1 : 0);
     if (G.orders.length < max && G.hour >= (G.nextOrderH || 0) && (G.hour % H) === 8) {
