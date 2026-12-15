@@ -281,7 +281,7 @@
   function newRoom() {
     const g = SIM.newGame();
     g.money = 1500; g.cells.forEach(c => { c.dim = 50; c.height = 170; });
-    g.opt = { autopause: true, welcomed: false, live: true };
+    g.opt = { autopause: true, welcomed: false, live: true }; g.keepFix = 1;
     g.C = SIM.cap(g); g.hour = 5; SIM.step(g); g.log = []; g.kwh = 0; /* settle the room so day 1 opens at 06:00 with live readings */
     g.log = [{ h: g.hour, text: 'Day 1. An empty 4 × 4 ft tent split into 4 light-sealed sites, each with its own 100 W quantum board, plus a 4" exhaust fan, a clip fan and a loupe. Tap + to plant.', level: 'info' }];
     return g;
@@ -289,7 +289,7 @@
   const SLOTS = 3, slotKey = i => i === 1 ? SAVE_KEY : SAVE_KEY + '.s' + i;
   let curSlot = (() => { try { return Math.min(SLOTS, Math.max(1, +localStorage.getItem('growroom.slot') || 1)); } catch (e) { return 1; } })();
   function load() {
-    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) { if (window.ECON && (g.econ || 0) < ECON.v) { g.xp = xpV76(g.xp || 0); ECON.migrate(g); } return g; } } } catch (e) { }
+    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) { if (!g.keepFix) { g.opt.autosell = false; g.keepFix = 1; } if (window.ECON && (g.econ || 0) < ECON.v) { g.xp = xpV76(g.xp || 0); ECON.migrate(g); } return g; } } } catch (e) { }
     return null;
   }
   let holdSave = false;
@@ -1919,7 +1919,7 @@
     g.gear = { oscfan_pro: true, controller_pro: true, ac_s: true, heater_m: true, co2: true, combo_pro: true, parmeter: true, microscope: true, loupe: true, drip: true };
     g.set = { day: 25, night: 21, rh: 50, co2: 900 };
     g.money = 400;
-    g.opt = { autopause: true, welcomed: true, mode: 'guided', autosell: true };
+    g.opt = { autopause: true, welcomed: true, mode: 'guided', autosell: false };
     g.story = { ch: 'lab', step: 0, flags: {} };
     SIM.syncCells(g); g.C = SIM.cap(g); g.hour = 5; SIM.step(g); g.log = []; g.kwh = 0;
     g.log = [{ h: g.hour, text: 'Day 1 at Halcyon Grow Lab. Your mentor Mara gives you the lab\'s best tent to learn in.', level: 'info' }];
