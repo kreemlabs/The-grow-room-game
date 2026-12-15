@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.82';
+  const APP_VERSION = 'v0.83';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -445,7 +445,7 @@
       else if (R.rh > env.rh[1] + 5 && !has('mildew|botrytis')) out.push(['warn', 'Too humid', `${fmt(R.rh)}% humidity; it likes ${env.rh[0]}–${env.rh[1]}%. Lower the target or add a dehumidifier.`]);
     }
     const wf = p.rz.water / p.rz.cap;
-    if (!c.drip && p.mk !== 'hydro' && wf < 0.38 && !d.some(x => x.title === 'Wilting')) out.push(['warn', 'Water soon', `The ${p.mk === 'coco' ? 'coco' : 'pot'} is down to ${fmt(wf * 100)}%. Open Feed and water. A drip timer in the shop automates this.`]);
+    if (!c.drip && p.mk !== 'hydro' && wf < 0.38 && !d.some(x => x.title === 'Wilting')) out.push(['warn', 'Water soon', `The ${p.mk === 'coco' ? 'coco' : 'pot'} is down to ${fmt(wf * 100)}%. Open Feed and water. ${G.outdoor ? 'A drip kit with a tap timer (Shop › Garden › Irrigation) automates this.' : 'A drip timer in the shop automates this.'}`]);
     if (p.mk === 'hydro' && wf < 0.5) out.push(['warn', 'Top up the reservoir', `Reservoir is at ${fmt(wf * 100)}%.`]);
     const h = SIM.harvestInfo(G, p);
     if (h.can && !h.dead && !h.male) out.push(['good', 'Ready to harvest', h.trich ? 'Check the trichomes in the Harvest tab. Peak is mostly cloudy with some amber.' : 'Open the Harvest tab.']);
@@ -626,7 +626,7 @@
     const ppTxt = c.par ? fmt(p.ppfd) : '≈' + fmt(Math.round(p.ppfd / 25) * 25);
     const T = trendOf(G, p), TR = trendOf(G);
     const gz = (key, code, label, val, unit, t, ser, lo, hi, ideal) => `<button class="gz ${t || ''}" data-info="stat:${key}"><span class="gzh"><code>${code}</code></span>${dial(ser && ser.length ? ser[ser.length - 1] : null, lo, hi, key === 'health')}<b>${val}<small>${unit}</small></b><span class="gzl">${label}</span>${tline(ser || [], lo, hi)}<span class="gzf">${ideal || '&nbsp;'}</span></button>`;
-    const stepH = ([l, t, b]) => { const f = fixFor(t); return `<${f ? `button class="step ${l} fix" data-fix="${f}"` : `div class="step ${l}"`}><b>${esc(t)}${f ? `<span class="fixgo">${f.startsWith('ctl') ? 'Adjust' : 'Open'} ›</span>` : ''}</b>${b ? `<p>${esc(b)}</p>` : ''}</${f ? 'button' : 'div'}>`; };
+    const stepH = ([l, t, b]) => { const f = fixFor(t); return `<${f ? `button class="step ${l} fix" data-fix="${f}"` : `div class="step ${l}"`}><b>${esc(t)}${f ? `<span class="fixgo">${f.startsWith('ctl') ? 'Adjust' : f.startsWith('gshop') ? 'Gear' : 'Open'} ›</span>` : ''}</b>${b ? `<p>${esc(b)}</p>` : ''}</${f ? 'button' : 'div'}>`; };
     el.innerHTML = `<div class="steps">${steps.slice(0, 2).map(stepH).join('')}${steps.length > 2 ? (moreSteps ? steps.slice(2).map(stepH).join('') + `<button class="linky sub" data-act="moresteps">Show less</button>` : `<button class="linky sub" data-act="moresteps">${steps.length - 2} more tip${steps.length > 3 ? 's' : ''} ›</button>`) : ''}</div>
       ${window.PHENO ? phenoBlock(p, S) : ''}
       <h3>Readings</h3>
@@ -782,7 +782,7 @@
   ];
   function reqLevel(kind, x) {
     if (x.tier === 'Pro') return 5; if (x.tier === 'Mid-range') return 3;
-    if (kind === 't') return ({ r2x4: 5, r300: 6, r460: 8, wh24: 10 })[x.id] || (x.slots >= 6 ? 4 : x.slots >= 5 ? 3 : 1);
+    if (kind === 't') return SPACE_LVL[x.id] || 1;
     if (kind === 'g') return x.cost >= 1000 ? 5 : x.cost >= 400 ? 3 : 1;
     return 1;
   }
@@ -854,9 +854,14 @@
   function gainXP(n, quiet) {
     if (!n) return; const g0 = G; G = MAIN; const before = level(); MAIN.xp = (MAIN.xp || 0) + n; const after = level(); G = g0;
     pop(`+${n} XP`, 'xp');
-    if (after > before) queueFx(() => celebrate({ kind: 'level', title: `Level ${after}`, sub: LEVEL_UNLOCK[after] || 'New gear unlocked in the shop.' }));
+    if (after > before) queueFx(() => celebrate({ kind: 'level', title: `Level ${after}`, sub: levelSub(after), extra: spaceAt(after) ? `<button class="btn ghost wide" data-celok="1" data-info="item:t:${spaceAt(after).id}">${ic('box')} See the ${spaceAt(after).slots}-site space</button>` : '' }));
   }
   const LEVEL_UNLOCK = { 2: 'Raised garden beds and more shop gear unlocked.', 3: 'Mid-range lights, fans and climate gear unlocked.', 4: 'In-ground garden plots unlocked.', 5: 'Pro gear unlocked: top lights, controllers and processing machines.' };
+  /* indoor space grows with your level: one bigger space unlocks at each step, up to 24 sites */
+  const SPACE_LVL = { t150: 2, t240: 3, r2x4: 4, r300: 5, r460: 6, r16: 8, wh24: 10 };
+  const spaceAt = L => EQUIPMENT.tents.find(t => SPACE_LVL[t.id] === L);
+  function nextSpace() { const cur = SIM.tent(G); return EQUIPMENT.tents.filter(t => t.slots > cur.slots && !G.ownedTents.includes(t.id)).sort((a, b) => (SPACE_LVL[a.id] || 1) - (SPACE_LVL[b.id] || 1) || a.slots - b.slots)[0] || null; }
+  function levelSub(L) { const sp = spaceAt(L), t = LEVEL_UNLOCK[L] || 'New gear unlocked in the shop.'; return sp ? `${t} Bigger indoor space unlocked: ${sp.name.split(' (')[0]}, ${sp.slots} sites.` : t; }
   const fxQ = []; let fxOn = false;
   function queueFx(fn) { fxQ.push(fn); if (!fxOn) nextFx(); }
   function nextFx() { const fn = fxQ.shift(); if (!fn) { fxOn = false; return; } fxOn = true; fn(); }
@@ -979,18 +984,21 @@
       const done = (k === 'top' && t.topped && !t.mainline) || (k === 'fim' && t.fim) || (k === 'mainline' && t.mainline) || (k === 'lst' && t.lst) || (k === 'scrog' && t.scrog) || (k === 'lollipop' && t.lollipop) || (k === 'stake' && t.staked);
       if (T.ok(p, G)) return [k === 'top' && t.topped ? `Topped ×${t.topped}` : 'Ready', 'good'];
       if (done) return ['Done', 'info'];
-      if (k === 'scrog' && !c.net) return ['Needs a net', 'warn'];
-      if (k === 'supercrop' && !c.ties) return ['Needs ties', 'warn'];
-      if (k === 'stake' && !c.stake) return ['Needs stakes', 'warn'];
+      const K = SIM.tkit(G);
+      if (k === 'scrog' && !c.net && !K.sup.trellis) return ['Needs a net', 'warn'];
+      if (k === 'supercrop' && !c.ties && !Object.keys(K.tie).length) return ['Needs ties', 'warn'];
+      if (k === 'stake' && !c.stake && !Object.keys(K.sup).length) return ['Needs stakes', 'warn'];
+      if (k === 'trellis' && !c.net && !K.sup.trellis && !K.sup.frame && !K.tie.clips) return ['Needs a trellis', 'warn'];
       return ['Not now', ''];
     };
     const done = []; const tr = p.train;
+    if (tr.trellis) done.push('On a trellis');
     if (tr.topped) done.push(tr.mainline ? 'Mainlined: 8 colas' : `Topped ×${tr.topped}`); if (tr.fim) done.push('FIM'); if (tr.lst) done.push('LST'); if (tr.supercrop) done.push('Supercropped'); if (tr.scrog) done.push('SCROG'); if (tr.lollipop) done.push('Lollipopped'); if (tr.staked || C().stake) done.push('Supported');
     return `${S.lifecycle !== 'micro' ? `<h3>Pruning level <button class="qi" data-info="prune:${cp}" aria-label="Explain">${ic('info')}</button></h3>
       <div class="seg" id="prune">${SIM.PRUNE.map((n, i) => `<button data-prune="${i}" class="${cp === i ? 'on' : ''}">${n}</button>`).join('')}</div>
       <p class="sub">${esc(GD.prune[cp])}</p>` : ''}
       ${done.length ? `<h3>Done so far</h3><div class="chips">${done.map(x => `<span>${x}</span>`).join('')}</div>` : ''}
-      ${tlist.length ? `<h3>Techniques <small>tap to learn, then do it</small></h3><div class="list">${tlist.map(k => { const [st, t] = status(k); return row({ icon: ['top', 'fim', 'mainline', 'defoliate', 'lollipop', 'sucker', 'pinch', 'deflower', 'runners'].includes(k) ? 'scissors' : k === 'pollinate' ? 'star' : 'leaf', title: esc(SIM.TRAIN[k].label), sub: esc(GD.train[k] ? GD.train[k].effect.split('.')[0] + '.' : ''), right: pill(st, t), data: { info: 'train:' + k } }); }).join('')}</div>` : '<p class="sub">This plant needs no training.</p>'}`;
+      ${tlist.length ? `<h3>Techniques <small>tap to learn, then do it</small></h3><div class="list">${tlist.map(k => { const [st, t] = status(k), tl = SIM.toolFor(G, p, k); return row({ icon: ['top', 'fim', 'mainline', 'defoliate', 'lollipop', 'sucker', 'pinch', 'deflower', 'runners'].includes(k) ? 'scissors' : k === 'pollinate' ? 'star' : 'leaf', title: esc(SIM.TRAIN[k].label), sub: esc(GD.train[k] ? GD.train[k].effect.split('.')[0] + '.' : '') + (tl ? ` <em class="wtag">${esc(tl.name)}</em>` : ''), right: pill(st, t), data: { info: 'train:' + k } }); }).join('')}</div>${kitView(p, tlist)}` : '<p class="sub">This plant needs no training.</p>'}`;
   }
 
   function harvestLive() {
@@ -1016,7 +1024,8 @@
     const html = `<div class="card">${h.can || gr ? `<div class="big"><b>${fmt(hg, hg < 10 ? 2 : 0)} ${S.yield.unit}</b><span>estimated ${esc(S.yield.label.toLowerCase())}${h.q != null ? ` · quality ${fmt(h.q * 100)}%` : ''} · worth about ${money(val)}</span></div>` : ''}${extra}
       ${modeSeg}${h.can ? ordTx : ''}${btns}</div>
       ${breedBlock(p, S)}
-      <h3>Harvest guide</h3><p class="sub">${esc((S.notes || []).slice(0, 2).join(' '))}</p>`;
+      <h3>Harvest guide</h3><p class="sub">${esc((S.notes || []).slice(0, 2).join(' '))}</p>
+      ${h.dead ? '' : `<h3>Remove this plant</h3><p class="sub">Pull it out at any stage to free the ${G.outdoor ? 'spot' : 'site'}. Nothing is harvested; you keep the pot${p.mk === 'hydro' ? '' : ' and can reuse the mix'}.</p><button class="btn ghost wide danger" data-act="removeplant">${ic('leaf')} Pull it out and compost it</button>`}`;
     if (el._h !== html) { el.innerHTML = html; el._h = html; } // only redraw when something changed, so a tap never lands on a button that was just replaced
   }
   let hvMode = 'cut';
@@ -1112,6 +1121,7 @@
       <h3>Lights <small class="sub">one per pot · tap to tune</small></h3>
       <div class="list">${G.cells.map((cl, i) => { const q = G.plants.find(x => x.slot === i), Lm = SIM.lightModel(cl); return row({ icon: 'sun', tone: SIM.cellOn(G, i) ? 'good' : '', title: `Site ${i + 1} · ${q ? esc(shortName(SIM.species(q.sp))) : 'empty'}`, sub: Lm ? `${esc(Lm.name)} · ${cl.hours}/${24 - cl.hours} · ${cl.dim}%` : 'No fixture', right: Lm ? `${fmt(Lm.watts * cl.dim / 100)} W` : '', data: { site: i } }); }).join('')}
         ${spares.length ? spares.map(([id, n]) => row({ icon: 'box', title: esc(byId(EQUIPMENT.lights, id).name), sub: 'spare, ready to hang', right: '× ' + n, data: { info: 'item:l:' + id } })).join('') : ''}</div>
+      ${(() => { const nx = nextSpace(); return `<h3>Grow space <small>${T.slots} site${T.slots > 1 ? 's' : ''} now · up to 24 as you level up</small></h3><div class="list">${nx ? row({ icon: 'box', title: `Next: ${esc(nx.name.split(' (')[0])}, ${nx.slots} sites`, sub: locked('t', nx) ? `Unlocks at grower level ${locked('t', nx)} (you are level ${level()})` : `Ready to buy · ${money(nx.cost)}`, tone: locked('t', nx) ? '' : 'good', data: { info: 'item:t:' + nx.id } }) : row({ icon: 'box', title: 'The biggest space there is', sub: 'Every site is yours to fill.' })}</div>`; })()}
       ${tents.length > 1 ? `<h3>Tent</h3><div class="seg" id="tentsel">${tents.map(t => `<button data-tent="${t.id}" class="${t.id === T.id ? 'on' : ''}">${esc(t.name.split(' (')[0].replace(' tent', ''))}</button>`).join('')}</div>` : ''}
       ${gearOwned.length ? `<h3>Other gear</h3><div class="list tight">${gearOwned.map(g => `<div class="lrow sw"><button class="ltx linky" data-info="item:g:${g.id}"><b>${esc(g.name)}</b><small>${esc(GEAR_CATS.find(x => x[0] === gearCat(g))?.[1] || '')}</small></button><button class="tog ${G.gear[g.id] ? 'on' : ''}" data-gear="${g.id}" aria-label="Toggle"></button></div>`).join('')}</div>` : ''}`;
   }
@@ -1166,6 +1176,13 @@
   /* every warning leads to the control that fixes it */
   function fixFor(title) {
     const t = String(title);
+    if (G && G.outdoor) { // outdoors there is no climate control: point at the garden gear that does the job
+      if (/raided|animal/i.test(t)) return 'gshop:guard';
+      if (/heat|too warm|scorch/i.test(t)) return 'gshop:shade';
+      if (/cold|frost/i.test(t)) return 'gshop:cover';
+      if (/humid|mildew|botrytis|damp|rot in|tipburn|vpd|wet weather/i.test(t)) return 'gshop:air';
+      if (/^(aphid|caterpillar|spider|whitefly|thrips|slug|bird|fruit fl|rats)/i.test(t)) return 'gshop:pest';
+    }
     if (/heat|cold|too warm/i.test(t)) return 'ctl:temp';
     if (/vpd|humid|mildew|botrytis|dry the air|air too dry|tipburn|rot in/i.test(t)) return 'ctl:rh';
     if (/light|wasted|flower\?|flip|too young|seedling/i.test(t)) return 'ptab:light';
@@ -1178,6 +1195,7 @@
     if (!f) return;
     const [k, v] = f.split(':');
     if (k === 'ctl') { openCtl(v); return; }
+    if (k === 'gshop') { closeSheet(); gCat = v; gGroup = GARDEN.groupOf(v); openShop('garden'); return; }
     if (k === 'ptab') { closeSheet(); tab = 'plant'; drawer = true; plantingSlot = null; ptab = v; view(); const vw = $('#view'); vw.scrollTop = 0; }
   }
 
@@ -1475,16 +1493,32 @@
       else if (M) { cur = `<div class="bigval ${tone(M[0], M[1], M[2])}">${fmt(M[0], M[6])}<small>${M[5]}</small></div>`; g = gauge(M[0], M[1], M[2], M[3], M[4], M[5], M[6]); }
       if (key === 'ec' && !c.ec) { cur = '<div class="sub">You can\'t read root EC without an EC meter (Shop › Sensors & control).</div>'; g = ''; }
     }
-    const fixMap = { temp: 'ctl:temp', rh: 'ctl:rh', vpd: 'ctl:rh', ppfd: 'ptab:light', dli: 'ptab:light', dist: 'ptab:light', co2: c.co2 ? 'ctl:co2' : '', ec: 'ptab:feed', ph: 'ptab:feed', moisture: 'ptab:feed', watts: '' };
-    const fixBtn = fixMap[key] ? `<button class="btn pri wide" data-fix="${fixMap[key]}">${fixMap[key].startsWith('ctl') ? 'Adjust' : 'Open the ' + fixMap[key].split(':')[1] + ' tab'}</button>` : '';
+    const fixMap = G.outdoor ? { temp: 'gshop:shade', rh: 'gshop:air', vpd: 'gshop:air', ppfd: 'ptab:light', dli: 'ptab:light', ec: 'ptab:feed', ph: 'ptab:feed', moisture: 'ptab:feed' } : { temp: 'ctl:temp', rh: 'ctl:rh', vpd: 'ctl:rh', ppfd: 'ptab:light', dli: 'ptab:light', dist: 'ptab:light', co2: c.co2 ? 'ctl:co2' : '', ec: 'ptab:feed', ph: 'ptab:feed', moisture: 'ptab:feed', watts: '' };
+    const fixBtn = fixMap[key] ? `<button class="btn pri wide" data-fix="${fixMap[key]}">${fixMap[key].startsWith('ctl') ? 'Adjust' : fixMap[key].startsWith('gshop') ? 'Garden gear for this' : 'Open the ' + (G.outdoor && fixMap[key] === 'ptab:light' ? 'Sun' : fixMap[key].split(':')[1]) + ' tab'}</button>` : '';
     const ttl = `${S0.title}${p && env ? ` <small>· ${esc(shortName(SIM.species(p.sp)))}, ${stName(p).toLowerCase()}</small>` : ''}`;
-    return `${sheetHead({ temp: 'thermo', rh: 'drop', vpd: 'wind', ppfd: 'sun', dli: 'clock', co2: 'co2', ec: 'flask', ph: 'flask', moisture: 'drop', health: 'heart', dist: 'ruler', watts: 'bolt', transp: 'leaf', trich: 'star' }[key] || 'leaf', ttl)}${cur}${g}${fixBtn}${sec('What it is', esc(S0.what))}${sec('Why it matters', esc(S0.why))}${sec('How to control it', esc(S0.how))}`;
+    return `${sheetHead({ temp: 'thermo', rh: 'drop', vpd: 'wind', ppfd: 'sun', dli: 'clock', co2: 'co2', ec: 'flask', ph: 'flask', moisture: 'drop', health: 'heart', dist: 'ruler', watts: 'bolt', transp: 'leaf', trich: 'star' }[key] || 'leaf', ttl)}${cur}${g}${fixBtn}${sec('What it is', esc(S0.what))}${sec('Why it matters', esc(S0.why))}${sec('How to control it', esc(G.outdoor && OUT_HOW[key] ? OUT_HOW[key] : S0.how))}`;
+  }
+  // outdoors you steer the weather with gear, not set points
+  const OUT_HOW = {
+    temp: 'Outdoors you cannot set the temperature. Shade cloth and a misting fan cool hot afternoons; fleece, cloches and greenhouses hold warmth on cold nights; mulch evens out the roots. Plants can also move indoors.',
+    rh: 'Outdoor humidity is the weather. Fans dry the leaves after rain and on still nights, a rain shelter keeps buds and fruit dry, and spacing and pruning let air through. Greenhouses trap damp: fans or an exhaust fan clear it.',
+    vpd: 'Outdoors, leaf VPD follows the weather. Shade and misting lower it on hot, dry days; fans and pruning help leaves dry out in damp weather.',
+  };
+  // the training kit: what you own for cutting, tying and holding up, and how each one differs
+  const KIT_SLOT = { cut: ['Cutting', 'scissors', 'Topping, FIM, pinching, pruning'], tie: ['Ties', 'leaf', 'LST and supercropping'], sup: ['Supports', 'ruler', 'Staking, cages, trellis'] };
+  function kitLine(slot, id) { const d = SIM.KIT[slot][id] || SIM.KIT[slot].none; if (slot === 'cut') return `heals ${d.soft < 1 ? fmt((1 - d.soft) * 100) + '% faster' : fmt((d.soft - 1) * 100) + '% slower'} on soft stems, ${d.wood < 1 ? fmt((1 - d.wood) * 100) + '% faster' : fmt((d.wood - 1) * 100) + '% slower'} on woody${d.tear ? `, ${fmt(d.tear * 100)}% tear risk` : ''}`; if (slot === 'tie') return `LST +${fmt(d.tops * 100)}% yield, ${fmt((1 - d.h) * 100)}% shorter${d.snap ? `, ${fmt(d.snap * 100)}% snap risk` : ''}${d.bite ? `, ${fmt(d.bite * 100)}% chance it bites in` : ''}${d.gentle ? ', never damages' : ''}${d.pots ? ', pots only' : ''}`; return d.bloom ? `+${fmt(d.bloom * 100)}% buds in flower` : d.fruit ? `+${fmt(d.fruit * 100)}% fruit` : d.vine ? `+${fmt(d.vine * 100)}% on climbers` : 'stops flopping'; }
+  function kitView(p, tlist) {
+    const K = SIM.tkit(G), used = new Set(tlist.map(k => SIM.toolFor(G, p, k)).filter(Boolean).map(t => t.slot));
+    if (!used.size) return '';
+    return `<h3>Your training kit <small>tools change the result</small></h3><div class="list">${['cut', 'tie', 'sup'].filter(sl => used.has(sl)).map(sl => { const ids = Object.keys(K[sl]), cur = SIM.toolFor(G, p, tlist.find(k => (SIM.toolFor(G, p, k) || {}).slot === sl)), [nm, icn, what] = KIT_SLOT[sl];
+      return ids.length ? `<label class="lrow">${ic(icn)}<span class="ltx"><b>${nm}: ${esc(cur.name)}</b><small class="wrap">${what} · ${kitLine(sl, cur.id)}</small></span>${ids.length > 1 ? `<select data-kitpick="${sl}">${ids.map(i => `<option value="${i}" ${cur.id === i ? 'selected' : ''}>${esc(K[sl][i])}</option>`).join('')}</select>` : ''}</label>` : row({ icon: icn, title: `${nm}: ${sl === 'cut' ? 'fingers and kitchen scissors' : sl === 'tie' ? 'garden string' : 'nothing'}`, sub: `${what} · ${sl === 'sup' ? 'buy stakes, yo-yos or cages to support plants' : kitLine(sl, 'none')}. Better tools in the shop.`, tone: 'warn', data: { kitshop: sl } }); }).join('')}</div>`;
   }
   function sheetTrain(k) {
     const p = sel(), T = SIM.TRAIN[k], g = GD.train[k] || {};
-    const ok = p && T.ok(p, G);
+    const ok = p && T.ok(p, G), fx = p ? SIM.trainFx(G, p, k) : null;
     return `${sheetHead(k === 'pollinate' ? 'star' : ['lst', 'scrog', 'supercrop', 'stake'].includes(k) ? 'leaf' : 'scissors', esc(T.label))}
       ${g.what ? sec('What you do', esc(g.what)) : ''}${g.when ? sec('When', esc(g.when)) : ''}${g.effect ? sec('What it does', esc(g.effect)) : ''}${g.risk ? sec('Cost and risk', esc(g.risk)) : ''}
+      ${fx && fx.tool ? `<div class="step ${fx.tool.id === 'none' ? 'warn' : 'info'}"><b>With your ${esc(fx.tool.name.toLowerCase())}</b><ul>${fx.lines.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${Object.keys(fx.tool.own).length > 1 ? `<label class="lrow"><span class="ltx"><small>Use a different ${fx.tool.slot === 'cut' ? 'cutter' : fx.tool.slot === 'tie' ? 'tie' : 'support'}</small></span><select data-kitpick="${fx.tool.slot}">${Object.keys(fx.tool.own).map(i => `<option value="${i}" ${fx.tool.id === i ? 'selected' : ''}>${esc(fx.tool.own[i])}</option>`).join('')}</select></label>` : fx.tool.id === 'none' ? `<button class="btn ghost wide" data-kitshop="${fx.tool.slot}">${ic('box')} Shop for better tools</button>` : ''}</div>` : ''}
       ${p ? `<button class="btn pri wide" data-train="${k}" ${ok ? '' : 'disabled'}>${ok ? `${esc(T.label)} now` : 'Not available right now'}</button>${ok ? '' : `<p class="sub">${esc(T.desc)}</p>`}` : ''}`;
   }
   function itemSpecs(kind, x) {
@@ -1574,6 +1608,7 @@
       ${kind === 'l' ? `<div class="lid">${lightBadge(x)}<span>${brandPill(lBrand(x))} <b>${esc(KIND_NAME[x.kind])}</b><small>${esc((LBRANDS[lBrand(x)] || {}).spec || '')}</small></span></div><p class="lead">${esc((LBRANDS[lBrand(x)] || {}).what || '')}</p>` : ''}
       ${x.desc && kind !== 's' ? `<p class="lead">${esc(x.desc)}</p>` : ''}
       ${specs.length ? `<div class="specs">${specs.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>` : ''}
+      ${pmBlock(gearPM(kind, x))}
       ${sz ? `<div class="step ${sz[0]}"><b>${sz[0] === 'good' ? 'Fits your room' : sz[0] === 'warn' ? 'Check the fit' : 'Note'}</b><p>${esc(sz[1])}</p></div>` : ''}
       ${whyHTML(kind, x)}
       ${vs}
@@ -2715,6 +2750,7 @@
   }
   function onChange(e) {
     const t = e.target, p = sel();
+    if (t.dataset.kitpick) { (MAIN.kitPick = MAIN.kitPick || {})[t.dataset.kitpick] = t.value; if (sheetFn) renderSheet(true); view(); return; }
     if (t.id === 'lightsel') { if (hangLight(focus, t.value)) toast('Light swapped. The old one went to your spares.'); view(); }
     if (t.id === 'fansel') { G.fan.id = t.value; }
     if (t.id === 'brandsel') { presetBrand = t.value; }
@@ -2745,6 +2781,7 @@
   function gardenView() { return `<div class="vhead"><h2>Garden</h2><button class="sub linky" data-info="gclim">${esc(GARDEN.climate(GW()).name)} ›</button></div><div id="gardenbody">${gardenBody()}</div>`; }
   function gardenLive() { const el = $('#gardenbody'); if (!el || sheetHold) return; const h = gardenBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
   function brandDot(k) { const b = GARDEN.BR[k]; return b ? `<span class="bdot" style="--bc:${b[1]}"></span>` : ''; }
+  function gTog(W, x, sub) { return `<div class="lrow sw"><button class="ltx linky" data-info="gi:${x.id}"><b>${esc(x.name)}</b><small>${sub}</small></button><button class="tog ${GARDEN.isOff(W, x.id) ? '' : 'on'}" data-goff="${x.id}" aria-label="On or off"></button></div>`; }
   function gardenBody() {
     const W = GW(), C = GARDEN.climate(W), wx = W.wx, si = GARDEN.sunInfo(W), E = GARDEN.effects(W), R = W.room, [skyI, skyT] = sky(wx);
     const fc = GARDEN.forecast(W, gOwn('tool_station') ? 5 : 3), rise = 12 - si.dl / 2;
@@ -2777,17 +2814,22 @@
       ${active.map(([id, s]) => row({ icon: GARDEN.ITEM(id).bene ? 'leaf' : 'drop', title: esc(GARDEN.ITEM(id).name), sub: `working for ${Math.ceil((s.until - W.hour) / 24)} more day(s)`, tone: 'good', data: { info: 'gi:' + id } })).join('')}
       ${sprays.map(x => `<div class="lrow"><span class="lic">${ic(x.bene ? 'leaf' : 'drop')}</span><button class="ltx linky" data-info="gi:${x.id}"><b>${esc(x.name)}</b><small>${W.items[x.id]} ${x.bene ? 'release' : 'spray'}${W.items[x.id] > 1 ? 's' : ''} left · lasts ${x.eff.days} days</small></button><button class="btn sm pri" data-gspray="${x.id}">${x.bene ? 'Release' : 'Spray'}</button></div>`).join('')}
       ${!sprays.length ? row({ icon: 'leaf', title: 'Pest and disease control', sub: 'Neem, Bt, soap, biofungicides and beneficial insects', data: { gshop: 'pest' } }) : ''}
+      ${GARDEN.owned(W, 'cover').filter(GARDEN.TOGGLE).map(x => gTog(W, x, GARDEN.isOff(W, x.id) ? 'Off: stored in the shed' : (x.eff.light || 1) < 0.95 ? `On · passes ${fmt((x.eff.light || 1) * 100)}% of the light` : 'On')).join('')}
+      ${E.guard > 0.05 ? row({ icon: 'shield', title: `Animal guards stop ${fmt(E.guard * 100)}% of night raids`, sub: E.guardBy.map(esc).join(', '), tone: E.guard > 0.75 ? 'good' : '', data: { gshop: 'guard' } }) : row({ icon: 'shield', title: 'No animal guards', sub: `${esc((t => t[0].toUpperCase() + t.slice(1))(GARDEN.RAIDERS[GARDEN.climate(W).id].slice(0, 2).join(' and ').toLowerCase()))} can raid fruit, dig up seedlings and drag off small plants at night, most of all while you are away. Chicken wire cages stop most of it.`, tone: W.plants.length ? 'warn' : '', data: { gshop: 'guard' } })}
     </div>`;
+    const fansO = GARDEN.owned(W, 'air'), fanAir = E.fanAir + E.solarAir;
+    const airB = `<h3>Airflow <small>dries leaves: less mould and mildew</small></h3><div class="list">${fansO.length ? fansO.map(x => gTog(W, x, GARDEN.isOff(W, x.id) ? 'Off' : x.eff.solar ? 'On while the sun shines' : `On · ${x.eff.watts} W`)).join('') + row({ icon: 'wind', title: `Wind ${kmh(R.wind)} km/h + fans ${fmt(fanAir, 1)}`, sub: GARDEN.structOf(W) && !fanAir ? 'Still air under cover: damp settles on the leaves.' : fanAir ? `Wet leaves dry about ${fmt(fanAir * 70)}% faster after rain.` : 'Only the breeze is moving the air.', tone: fanAir ? 'good' : '' }) : row({ icon: 'wind', title: 'No fans', sub: GARDEN.structOf(W) ? 'Under cover the air goes still and damp: buds and fruit rot, leaves get mildew. Fans fix it.' : 'On still, humid nights and after rain, leaves stay wet for hours. A fan dries them.', tone: GARDEN.structOf(W) && W.plants.length ? 'warn' : '', data: { gshop: 'air' } })}</div>`;
     const gls = GARDEN.owned(W, 'light'), glNow = GARDEN.glightOf(W), glOn = glNow && GARDEN.glAt(W, W.hour).ppfd > 0;
     const glb = `<h3>Garden lights <small>keep short-day plants in veg</small></h3><div class="list">${gls.length ? `<label class="lrow">${ic('sun')}<span class="ltx"><b>Lights</b><small>${glNow ? (glNow.x.eff.mode === 'break' ? 'An hour of light at midnight breaks up the night' : `On from sunset until the day reaches ${glNow.hours} h`) : 'Off: plants follow the real day length'}</small></span><select id="glight" style="max-width:52%"><option value="">Off</option>${gls.map(x => `<option value="${x.id}" ${glNow && glNow.x.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${glNow && glNow.x.eff.mode === 'extend' ? `<label class="lrow">${ic('clock')}<span class="ltx"><b>Day length</b><small>Cannabis stays in veg above about 14 h · natural day ${fmt(si.dl, 1)} h</small></span><select id="glhours" style="max-width:34%">${[14, 15, 16, 17, 18, 19, 20].map(hh => `<option value="${hh}" ${glNow.hours === hh ? 'selected' : ''}>${hh} h</option>`).join('')}</select></label>` : ''}${glNow ? row({ icon: 'bolt', title: `${glOn ? 'On now' : 'Waiting for dark'} · ${glNow.x.eff.watts} W`, sub: 'Switch off when you want short-day plants to flower.', tone: glOn ? 'good' : '' }) : ''}` : row({ icon: 'sun', title: 'No garden lights', sub: 'Lights after dusk, or a midnight night-break, keep cannabis in veg when the days get short.', data: { gshop: 'light' } })}</div>`;
     const pk = GARDEN.PKEYS.filter(k => E.pest[k] > 0.05).sort((a, b) => E.pest[b] - E.pest[a]);
     const fx = [];
     if (E.heat) fx.push(`+${fmt(E.heat)} °C warmer by day`); if (E.frost) fx.push(`${fmt(E.frost, 1)} °C frost protection`); if (E.rain) fx.push(`${fmt(E.rain * 100)}% of rain kept off`); if (E.wind) fx.push(`wind cut by ${fmt(E.wind * 100)}%`); if (E.light < 0.99) fx.push(`covers pass ${fmt(E.light * 100)}% of the light`);
     if (W.C.drip) fx.push('automatic watering'); else if (E.auto) fx.push('some automatic watering'); if (E.rainwater) fx.push('free rainwater'); if (E.pollin) fx.push(`pollinators +${fmt(E.pollin * 100)}%`); if (E.drain > 0) fx.push('better drainage');
+    if (E.fanAir || E.solarAir) fx.push(`fans +${fmt(E.fanAir + E.solarAir, 1)} airflow`); if (E.guard > 0.05) fx.push(`${fmt(E.guard * 100)}% of animal raids stopped`);
     const work = `<h3>What your gear is doing</h3><p class="sub">${fx.length ? fx.join(' · ') : 'Nothing yet: your pots are in the open.'}</p>${pk.length ? `<p class="sub">Pest protection: ${pk.map(k => `${GARDEN.PESTS[k].name.toLowerCase()} ${fmt(E.pest[k] * 100)}%`).join(' · ')}</p>` : ''}<button class="btn ghost wide" data-gshop="1">${ic('box')} Garden shop: ${GARDEN.ITEMS.length} outdoor items</button>`;
     const m0 = Math.floor(GARDEN.doy(W) / 30.42) % 12, cal = `<div class="list">${row({ icon: 'clock', title: `${GARDEN.MONTHS[m0]} in the garden`, sub: 'Planting calendar: what can go out now and what to start in the nursery', data: { info: 'gcal' } })}</div>`;
     const gl = MAIN.log.filter(l => logWhere(l) === 'g').slice(0, 5), glog = gl.length ? `<h3>Garden diary</h3><div class="log">${gl.map(l => `<p class="${l.level}"><time>D${day(l.h)} ${hhmm(l.h)}</time>${esc(l.text)}</p>`).join('')}</div>` : '';
-    return now + fcs + pots + cal + soilB + prot + glb + sun + lay + glog + work; // daily things first, set-up things last
+    return now + fcs + pots + cal + soilB + prot + airB + glb + sun + lay + glog + work; // daily things first, set-up things last
   }
   /* ---------- Nursery: seedlings and cuttings ---------- */
   const NW = () => NURSERY.get(MAIN);
@@ -2919,11 +2961,28 @@
     if (e.npk) o.push(['N-P-K-Ca (relative)', e.npk.join('-')], ['Releases over', e.days + ' days']);
     if (e.days && e.pest) { o.push(['Lasts', e.days + ' days']); for (const k in e.pest) o.push([GARDEN.PESTS[k].name, '−' + fmt(e.pest[k] * 100) + '%']); for (const k in (e.dis || {})) o.push([{ pm: 'Powdery mildew', mold: 'Grey mould', blight: 'Blight' }[k], '−' + fmt(e.dis[k] * 100) + '%']); }
     else if (e.pest) for (const k in e.pest) o.push([GARDEN.PESTS[k].name, (e.pest[k] >= 0 ? '−' : '+') + fmt(Math.abs(e.pest[k]) * 100) + '%']);
+    if (e.air) o.push(['Airflow', `+${fmt(e.air, 1)}${e.under ? ` (×${e.under} under a greenhouse)` : ''}`]); if (e.solar) o.push(['Power', 'solar, sunny hours only']); else if (e.watts) o.push(['Power', `${e.watts} W · about ${money(e.watts * 24 * 30 / 1000 * 0.15)} a month`]);
+    if (e.humidCut) o.push(['Greenhouse damp removed', fmt(e.humidCut * 100) + '%']); if (e.heatCut) o.push(['Greenhouse heat vented', fmt(e.heatCut * 100) + '%']); if (e.mistcool) o.push(['Cooling on dry days', 'up to ' + e.mistcool + ' °C']); if (e.dry) o.push(['Pots dry faster', '+' + fmt(e.dry * 100) + '%']);
+    if (e.guard) o.push(['Stops night raids', fmt(e.guard * 100) + '%']);
+    if (x.kit && window.SIM && SIM.KIT) for (const k in x.kit) { const d = SIM.KIT[k][x.kit[k]]; if (!d) continue; if (k === 'tie') o.push(['LST', `+${fmt(d.tops * 100)}% yield, plant ${fmt((1 - d.h) * 100)}% shorter`]); if (k === 'sup' && (d.bloom || d.fruit || d.vine)) o.push(['Support', `+${fmt((d.bloom || d.fruit || d.vine) * 100)}% ${d.bloom ? 'buds' : 'fruit'}`]); if (k === 'cut') o.push(['Healing', `soft stems ${d.soft < 1 ? fmt((1 - d.soft) * 100) + '% faster' : fmt((d.soft - 1) * 100) + '% slower'}, woody ${d.wood < 1 ? fmt((1 - d.wood) * 100) + '% faster' : fmt((d.wood - 1) * 100) + '% slower'}`]); }
     if (e.auto) o.push(['Automatic watering', fmt(e.auto * 100) + '%']); if (e.timer) o.push(['Timer', e.rainskip ? 'skips rainy days' : 'yes']); if (e.pollin) o.push(['Pollination', '+' + fmt(e.pollin * 100) + '%']); if (e.drain) o.push(['Drainage', (e.drain > 0 ? '+' : '') + fmt(e.drain * 100) + '%']);
     return o;
   }
+  // tent gear pluses and minuses: hand-written for gear, worked out from the numbers for fans and spaces
+  function gearPM(kind, x) {
+    if (kind === 'g') { const pm = (EQUIPMENT.gearPM || {})[x.id]; const P = pm ? pm[0].slice() : [], M = pm ? pm[1].slice() : []; const tk = { shears: ['cut', 'snips'], ties: ['tie', 'ties'], lstpegs: ['tie', 'pegs'], plantwire: ['tie', 'wire'], twistties: ['tie', 'twist'], yoyo: ['sup', 'yoyo'], tcage: ['sup', 'cage'] }[x.id]; if (tk && SIM.KIT) { const d = SIM.KIT[tk[0]][tk[1]]; if (tk[0] === 'tie') P.push(`LST: +${fmt(d.tops * 100)}% yield, plant ${fmt((1 - d.h) * 100)}% shorter`); if (tk[0] === 'cut') P.push(`Cuts heal ${fmt((1 - d.soft) * 100)}% faster on soft stems`); } return [P, M]; }
+    if (kind === 'f') return [[`${x.cfm} CFM of exhaust`].concat(x.ec ? ['EC motor: quiet, smooth speed, about 40% less power'] : []), x.ec ? [] : ['AC motor: louder, steps in speed, more power']];
+    if (kind === 't') { const cur = SIM.tent(G); if (x.id === cur.id) return [[], []]; const P = [], M = []; if (x.slots > cur.slots) P.push(`${x.slots - cur.slots} more plant sites`); if (x.slots < cur.slots) M.push(`${cur.slots - x.slots} fewer plant sites`); if (x.h > cur.h) P.push(`${x.h - cur.h} cm more headroom for tall plants`); if (x.hv) P.push('Built-in climate control'); if (x.w * x.d > cur.w * cur.d * 1.3 && !x.hv) M.push('Bigger air volume to heat, cool and dry'); if (x.slots > cur.slots) M.push('Every new site needs its own light'); return [P, M]; }
+    return [[], []];
+  }
+  // pluses and minuses, shown on every item card
+  function pmBlock([P, M]) { return P.length || M.length ? `<div class="pmgrid">${P.length ? `<div class="step good"><b>Pluses</b><ul>${P.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}${M.length ? `<div class="step warn"><b>Minuses</b><ul>${M.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}</div>` : ''; }
   function gVs(x) { // compare with what you already use in the garden
     const W = GW(), e = x.eff || {};
+    if (x.cat === 'air') { const E = GARDEN.effects(W), st = GARDEN.structOf(W), add = e.air * (st ? (e.under || 1) : (e.under ? 0.5 : 1)), on = GARDEN.own(W, x.id) && !GARDEN.isOff(W, x.id), cur = E.fanAir + E.solarAir - (on ? add : 0);
+      if (on) return `<div class="step good"><b>Running now</b><p>It adds ${fmt(add, 1)} of your ${fmt(cur + add, 1)} fan airflow${st ? ` under your ${esc(st.name.toLowerCase())}` : ''}: wet leaves dry ${fmt(((1 + cur + add) / (1 + cur) - 1) * 100)}% faster than without it.</p></div>`; return `<div class="step info"><b>vs your airflow now</b><p>Fans ${fmt(cur, 1)} → ${fmt(cur + add, 1)}${st ? ` under your ${esc(st.name.toLowerCase())}` : ' in the open air'}. Wet leaves dry ${fmt(((1 + cur + add) / (1 + cur) - 1) * 100)}% faster, so ${(add > 0.4 ? 'clearly ' : '')}less mould and mildew after rain.${!st && e.under ? ' Made for greenhouses: about half as useful in the open.' : ''}</p></div>`; }
+    if (x.cat === 'guard' && e.guard && GARDEN.own(W, x.id)) { const E = GARDEN.effects(W); return `<div class="step good"><b>Guarding your garden</b><p>All your guards together stop ${fmt(E.guard * 100)}% of night raids: ${E.guardBy.map(esc).join(', ')}.</p></div>`; }
+    if (x.cat === 'guard' && e.guard) { const E = GARDEN.effects(W), g1 = 1 - (1 - E.guard) * (1 - e.guard); return `<div class="step info"><b>vs your guards now</b><p>Night raids stopped ${fmt(E.guard * 100)}% → ${fmt(g1 * 100)}%. ${E.guardBy.length ? 'You have: ' + E.guardBy.map(esc).join(', ') + '.' : 'Right now nothing stops animals getting at your plants.'}</p></div>`; }
     if (x.cat === 'shade') { const cur = W.cells[focus] && W.cells[focus].shade ? GARDEN.ITEM(W.cells[focus].shade) : null, p = W.plants.find(q => q.slot === focus), env = p ? SIM.stageEnv(p) : null, noon = W.wx ? W.wx.clear : 1800, after = noon * (1 - e.shade);
       return `<div class="step ${env && after < env.ppfd[0] ? 'warn' : 'info'}"><b>vs ${cur ? esc(cur.name) : 'full sun'} on pot ${focus + 1}</b><p>Clear-noon sun ${fmt(noon)} PPFD becomes about ${fmt(after)}${cur ? ` (now ${fmt(noon * (1 - cur.eff.shade))})` : ''}.${env ? ` ${esc(shortName(SIM.species(p.sp)))} likes ${env.ppfd[0]}–${env.ppfd[1]} and scorches above about ${fmt(env.ppfd[2] * 1.8)} once hardened. ${after < env.ppfd[0] ? 'Too dark for it at this stage: growth slows.' : after > env.ppfd[2] * 1.8 ? 'Still a lot of sun at noon.' : 'A good fit.'}` : ''}</p></div>`; }
     if (x.cat === 'cover' && (e.heat || e.rain)) { const cur = GARDEN.structOf(W); return `<div class="step info"><b>vs ${cur ? esc(cur.name) : 'open air'}</b><p>${e.heat != null ? `Daytime warmth ${cur ? '+' + (cur.eff.heat || 0) : '+0'} → +${e.heat || 0} °C. ` : ''}Frost ${cur ? cur.eff.frost || 0 : 0} → ${e.frost || 0} °C. Rain kept off ${fmt((cur ? cur.eff.rain || 0 : 0) * 100)}% → ${fmt((e.rain || 0) * 100)}%. Light ${fmt((cur ? cur.eff.light || 1 : 1) * 100)}% → ${fmt((e.light || 1) * 100)}%.${(e.heat || 0) >= 5 && GARDEN.climate(W).hi[6] > 30 ? ' In a hot climate this traps heat: vent it or pair with shade.' : ''}</p></div>`; }
@@ -2954,14 +3013,27 @@
     return `${sheetHead(cat ? cat[2] : 'leaf', esc(x.name), `${br ? `<span class="brand" style="--bc:${br[1]}">${esc(br[0])}</span> ` : ''}${esc(cat ? cat[1] : '')}`)}
       <p class="lead">${esc(x.desc)}</p>
       ${specs.length ? `<div class="specs">${specs.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>` : ''}
+      ${pmBlock(GARDEN.prosCons(x))}
       ${x.cat === 'companion' ? compVs(x) : ''}${gVs(x)}
+      ${x.cat === 'air' ? sec('How to use it', 'Fans run on their own once bought. Switch each one on or off in the Garden panel under Airflow.') : GARDEN.TOGGLE(x) ? sec('How to use it', 'It goes on as soon as you buy it. Take it off or put it back in the Garden panel under Protection, for example fleece off on warm days.') : x.cat === 'guard' ? sec('How to use it', 'Works on every plant in the garden from the moment you buy it. The garden diary tells you when it kept an animal out.') : x.kit ? sec('How to use it', 'It joins your training kit and works in the tent and the garden. Pick which tool a technique uses in its card in the Train tab.') : ''}
       ${x.slot ? sec('How to use it', x.cat === 'shade' ? 'Pick it for any pot in the Garden panel. One cloth can cover each pot.' : x.cat === 'mulch' ? 'Choose it for a pot in the Garden panel. One bag mulches one pot.' : 'Top-dress a pot from the Garden panel. Organic feeds need warm, moist soil and soil life to release; they act slowly and are hard to overdo.') : x.spray ? sec('How to use it', `Tap ${x.bene ? 'Release' : 'Spray'} in the Garden panel. One ${x.bene ? 'release' : 'spray'} protects all four pots for about ${x.eff.days} days, fading toward the end.${x.bene ? ' Insecticides like pyrethrin, spinosad or soap kill them.' : ''}`) : x.cat === 'light' ? sec('How to use it', `Choose it under Garden lights in the Site & weather panel.${x.eff.mode === 'extend' ? ' Set a day length: the lights come on at sunset and stay on until the day reaches it.' : ' It lights up for an hour at midnight.'} Switch it off when you want short-day plants like cannabis to flower. Uses ${x.eff.watts} W while on.`) : sec('How it works', 'Works as soon as you own it. Covers stack: one greenhouse or shelter, plus fleece, nets and windbreaks.')}
       <div class="sbuy">${lk ? `<p class="sub lockmsg">${ic('lock')} Unlocks at grower level ${lk}.</p>` : ''}${n ? `<span class="pill good">${x.uses > 1 || x.spray ? n + ' left' : 'Owned'}</span>` : ''}${!n || x.uses ? `<button class="btn pri wide" data-gbuy="${id}" ${G.money >= x.cost && !lk ? '' : 'disabled'}>Buy${x.uses > 1 ? ` (${x.uses} uses)` : ''} for ${money(x.cost)}</button>` : ''}</div>`;
   }
+  // the garden shop: four groups, then a category, then short sub-lists; each row says what it is good and bad at
+  const GCAT_NOTE = { shade: 'Per pot: cuts the midday sun for seedlings, greens and scorch-prone plants.', cover: 'Greenhouses warm and keep rain off; fleece and nets go on and off from the Garden panel.', air: 'Fans dry leaves after rain and on still nights: less mould and mildew. They dry pots and cost power.', light: 'Lights after dusk hold short-day plants in veg.', water: 'Ways to water while you are busy or away.', mulch: 'Per pot: holds moisture, sets soil temperature, stops splash.', bed: 'For the whole garden: drainage and root room.', feed: 'Per pot: slow organic food released over weeks.', pest: 'Sprays for an outbreak. One spray covers every pot for days.', bene: 'Living pest control. Insecticides kill them.', guard: 'Without these, animals raid fruit, dig up seedlings and drag off small plants at night, most of all while you are away.', wild: 'Bring in pollinators, and gear for frost nights.', support: 'Ties, stakes, cages and nets for training and holding plants up. Each one trains differently.', tool: 'Cutters heal cuts at different speeds; meters show what you cannot see.', companion: 'Planted around the patio: they help some plants and hurt others.' };
+  const COVER_SUB = [['Greenhouses & frames', x => (x.eff.heat || 0) >= 2.5], ['Rain & wind', x => /umbrella|shelter|hail|windbreak/.test(x.id)], ['Frost cloth', x => /fleece|wall_o/.test(x.id)], ['Nets & mesh', x => /insect_mesh|bird_net|butterfly_net/.test(x.id)]];
   function gardenShop() {
-    const W = GW(), list = GARDEN.ITEMS.filter(x => x.cat === gCat);
-    return `<div class="chipbar">${GARDEN.CATS.map(([k, n, icn]) => `<button data-gcat="${k}" class="${gCat === k ? 'on' : ''}">${ic(icn)} ${n} <small>${GARDEN.ITEMS.filter(x => x.cat === k).length}</small></button>`).join('')}</div>
-      ${list.map(x => { const n = (W.items || {})[x.id] || 0, lk = !G.opt.sandbox && (x.tier || 1) > level(); return `<button class="lrow" data-info="gi:${x.id}">${brandDot(x.brand)}<span class="ltx"><b>${esc(x.name)}${x.tier > 1 ? ' ' + pill(x.tier >= 5 ? 'Pro' : 'Mid-range', x.tier >= 5 ? 'pro' : 'mid') : ''}</b><small>${esc((GARDEN.BR[x.brand] || ['Garden'])[0])} · ${esc(x.desc.split('. ')[0])}</small></span>${x.cat === 'companion' ? compCount(x) : ''}<span class="lrt ${n ? '' : G.money >= x.cost ? 'price' : 'price dim'}">${n ? pill(x.uses > 1 || x.spray ? n + ' left' : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${x.tier}`, '') : money(x.cost)}</span><span class="chev">›</span></button>`; }).join('')}`;
+    const W = GW(), grp = GARDEN.GROUPS.find(g => g[3].includes(gCat)) || GARDEN.GROUPS[0];
+    const seg = `<div class="seg gseg">${GARDEN.GROUPS.map(g => `<button data-gcat="${g === grp ? gCat : g[3][0]}" class="${g === grp ? 'on' : ''}">${ic(g[2])}<span>${g[1]}</span></button>`).join('')}</div>`;
+    const chips = `<div class="chipbar">${grp[3].map(k => { const c = GARDEN.CATS.find(x => x[0] === k), n = GARDEN.owned(W, k).length; return `<button data-gcat="${k}" class="${gCat === k ? 'on' : ''}">${ic(c[2])} ${c[1]} <small>${n ? n + ' owned' : GARDEN.ITEMS.filter(x => x.cat === k).length}</small></button>`; }).join('')}</div>`;
+    const rowG = x => { const n = (W.items || {})[x.id] || 0, lk = !G.opt.sandbox && (x.tier || 1) > level(), [P, M] = GARDEN.prosCons(x);
+      return `<button class="lrow" data-info="gi:${x.id}">${brandDot(x.brand)}<span class="ltx"><b>${esc(x.name)}${x.tier > 1 ? ' ' + pill(x.tier >= 5 ? 'Pro' : 'Mid-range', x.tier >= 5 ? 'pro' : 'mid') : ''}</b><small>${esc(x.desc.split('. ')[0])}</small>${P.length || M.length ? `<small class="dl">${P[0] ? `<span class="delta up">▲ ${esc(P[0])}</span>` : ''}${M[0] ? `<span class="delta down">▼ ${esc(M[0])}</span>` : ''}</small>` : ''}</span>${x.cat === 'companion' ? compCount(x) : ''}<span class="lrt ${n ? '' : G.money >= x.cost ? 'price' : 'price dim'}">${n ? pill(x.uses > 1 || x.spray ? n + ' left' : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${x.tier}`, '') : money(x.cost)}</span><span class="chev">›</span></button>`; };
+    const list = GARDEN.ITEMS.filter(x => x.cat === gCat);
+    let body;
+    if (gCat === 'cover') { const seen = new Set(); body = COVER_SUB.map(([h, f]) => { const l = list.filter(x => !seen.has(x) && f(x)); l.forEach(x => seen.add(x)); return l.length ? `<h4 class="lh">${h}</h4>` + l.map(rowG).join('') : ''; }).join('') + (list.some(x => !seen.has(x)) ? `<h4 class="lh">Other</h4>` + list.filter(x => !seen.has(x)).map(rowG).join('') : ''); }
+    else if (gCat === 'support') body = `<h4 class="lh">Ties</h4>${list.filter(x => x.kit && x.kit.tie && !x.kit.sup).map(rowG).join('')}<h4 class="lh">Stakes, cages and frames</h4>${list.filter(x => !(x.kit && x.kit.tie && !x.kit.sup)).map(rowG).join('')}`;
+    else body = list.map(rowG).join('');
+    return `${seg}${chips}<p class="sub">${esc(GCAT_NOTE[gCat] || '')}</p>${body}`;
   }
   /* ----- the Sun tab for a garden plant ----- */
   function sunView(p) { return `<div id="sunbox">${sunBody(p)}</div>`; }
@@ -3151,7 +3223,9 @@
     if (d.ntpslot) { const N = NW(), q = N.plants.find(x => x.id === +d.ntpslot); if (!q) return; const r = NURSERY.transplant(MAIN, q, MAIN, nMed(), pickPot, plantingSlot); if (typeof r === 'string') { toast(r, 'bad'); return; } toast(`Moved into site ${r.slot + 1}.`, 'good'); snd('water'); plantingSlot = null; pickSp = null; focus = r.slot; view(); return; }
     if (d.ntp) { const N = NW(), q = N.plants.find(x => x.id === N.sel); if (!q) return; const toW = d.ntp === 'garden' ? GW() : MAIN; const r = NURSERY.transplant(MAIN, q, toW, nMed(), pickPot); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Transplanted into ${toW.outdoor ? 'the garden' : 'the tent'}.`, 'good'); snd('water'); } view(); return; }
     if (d.gbuy) { const W = GW(), x = GARDEN.ITEM(d.gbuy); if (!G.opt.sandbox && (x.tier || 1) > level()) { toast(`Unlocks at grower level ${x.tier}.`, 'bad'); return; } const err = GARDEN.buy(W, d.gbuy); if (err) toast(err, 'bad'); else { toast(`Bought ${x.name}.${x.slot ? ' Use it from the Garden panel.' : ''}`, 'good'); if (window.SFX) SFX.play('buy'); } renderSheet(true); view(); return; }
+    if (d.kitshop) { closeSheet(); if (G.outdoor) { gCat = d.kitshop === 'cut' ? 'tool' : 'support'; openShop('garden'); } else openShop('tent', 'training'); return; }
     if (d.gcat) { gCat = d.gcat; view(); return; }
+    if (d.goff) { const W = GW(); GARDEN.setOn(W, d.goff, GARDEN.isOff(W, d.goff)); snd('tap'); view(); return; }
     if (d.pstart) {
       const r = PROC.recipe(recSel.rid), ids = PROC.eqFor(G, r), u2 = r.in2 ? recSel.u2 : null, sel0 = Object.assign({}, recSel);
       if (ids.some(x => !x)) { toast('You need the equipment first.', 'bad'); return; }
@@ -3335,6 +3409,7 @@
       case 'keepmom': if (p) { const r = MROOM.keep(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast(`Kept as a ${r.role}. It roots in the mother room (Nursery).`, 'good'); } view(); } break;
       case 'mroom': openSheet(mroomSheet); break;
       case 'harvest': if (p) { const S = SIM.species(p.sp), span = (p.ageH - (p.hvAgeH || 0)) / 24, r = SIM.harvest(G, p, { mode: d.hvm || undefined, sell: d.hvsell == null ? undefined : d.hvsell === '1' }); if (r) { r.days = span; p.hvAgeH = p.ageH; snd('harvest'); revealHarvest(S, r); } else toast('Removed.'); view(); } break;
+      case 'removeplant': if (p) { if (!b.dataset.confirm) { b.dataset.confirm = 1; b.textContent = 'Tap again to pull it out'; break; } const u = snap([p]), W0 = G, i0 = G.plants.indexOf(p); SIM.remove(G, p); snd('prune'); toast('Plant removed.', 'good', () => { if (!W0.plants.includes(p)) W0.plants.splice(Math.max(0, i0), 0, p); u(); }); tab = 'plant'; view(); } break;
       case 'exportsave': exportSave(); break;
       case 'ver': checkVersion(true); break;
       case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'Grow Room', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in Grow Room. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
@@ -3492,7 +3567,8 @@
     const gap = (now - MAIN.liveAt) / 3.6e6, hrs = Math.min(LIVE_CAP_H, Math.floor(gap));
     if (hrs < 1) { acc += Math.max(0, gap); MAIN.liveAt = now; return; }
     liveBusy = true; const s0 = mSnap(), g0 = G;
-    try { for (let i = 0; i < hrs; i++) stepOnce(); } finally { G = g0; liveBusy = false; }
+    MAIN.awayRun = true; // night raids are worse when nobody is home
+    try { for (let i = 0; i < hrs; i++) stepOnce(); } finally { G = g0; liveBusy = false; MAIN.awayRun = false; }
     acc += hrs >= LIVE_CAP_H ? 0 : gap - hrs; MAIN.liveAt = now;
     knownAlerts = new Set(alertsNow().map(a => a[0]));
     save(); view();
