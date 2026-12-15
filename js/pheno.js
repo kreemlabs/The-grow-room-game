@@ -333,7 +333,8 @@
   function card(p, S) {
     const ph = ensure(p, S), pr = profile(S), rv = reveal(p, S), canna = !!(ph.aroma && S.category === 'Cannabis');
     const f = ph.form, extra = [], later = [];
-    const gate = (lvl, txt, what) => { if (rv >= lvl) { if (txt) extra.push(txt); } else later.push([lvl, what]); };
+    const items = []; // every trait this plant shows now, keyed, so Inspect can announce each one the first time it appears
+    const gate = (lvl, txt, what) => { if (rv >= lvl) { if (txt) { extra.push(txt); items.push({ k: what || txt, t: txt, lvl }); } } else later.push([lvl, what]); };
     let traits = [];
     if (canna) {
       const [a, b] = ph.aroma.map(k => TERP.find(x => x.k === k)), bud = f && f.bud;
@@ -366,7 +367,9 @@
     const nxt = later.length ? Math.min(...later.map(x => x[0])) : null;
     const hiddenTxt = later.length ? `Not showing yet: ${[...new Set(later.map(x => x[1]))].join(', ')}. Next reveal ${STAGE_TXT[Math.max(0, nxt)]}.` : '';
     const muts = (ph.mut || []).map(mutOf).filter(Boolean);
-    return { name: nameOf(p, S), drift: pr.drift, why: pr.why, traits: traits.concat(extra), muts, rare, hiddenTxt, rv };
+    traits.forEach(t => items.push({ k: t.split(':')[0].toLowerCase(), t, lvl: 1 }));
+    const lock = later.map(([lvl, what]) => ({ k: what, lvl, when: STAGE_TXT[Math.max(0, lvl)] }));
+    return { name: nameOf(p, S), drift: pr.drift, why: pr.why, traits: traits.concat(extra), muts, rare, hiddenTxt, rv, items, lock };
   }
   /* ---------- hidden traits: the things that make one plant different from its siblings ----------
      vigour (shows in the first weeks), root strength (shows when you pot up), mould resistance, resin and
@@ -413,5 +416,23 @@
   }
   const valOf = p => { const R0 = p.ph && p.ph.rare && rareOf(p.ph.rare); return (R0 ? R0.val : 1) * (p.ph && p.ph.cap && window.CAPS ? CAPS.val(p) : 1); };
   const mulOf = (p, key) => (p.ph && p.ph.mut || []).reduce((a, k) => { const m = mutOf(k); return a * (m && m[key] || 1); }, 1);
-  window.PHENO = { applyRare, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
+  /* what drifts off the plant into the air now: words, a colour and how loud (0 none .. 1 fills the room) */
+  const TCOL = { fruit: '#ee8fbf', citrus: '#f2d14b', gas: '#b9a8e0', pine: '#86cf92', earth: '#c19a6b', spice: '#e08a52', floral: '#cfa6f2', haze: '#9fdccc', skunk: '#cfd06a', dessert: '#f3cf9e' };
+  function airNotes(p, S) {
+    const ph = ensure(p, S), rv = reveal(p, S), h = hidden(p, S), loudK = h.terp == null ? 1 : [0.7, 1, 1.35][h.terp];
+    if (rv < 0 || p.health <= 0) return null;
+    const split = t => String(t).split(/,\s*|\s+and\s+|\s+with\s+|;\s*/).map(x => x.trim()).filter(x => x && x.length < 28);
+    if (ph.aroma && S.category === 'Cannabis') {
+      const [a, b] = ph.aroma.map(k => TERP.find(x => x.k === k));
+      if (rv < 2) return { words: rv < 1 ? ['fresh green'] : ['green stems', 'grassy', 'herbal'], col: '#9fcf8f', loud: rv < 1 ? 0.12 : 0.22, k: 'green' };
+      const t = S.photo && S.photo.flowerDays && p.stage === 'flower' ? p.stageH / (S.photo.flowerDays * 24) : 1;
+      return { words: split(a.note).concat(split(b.note).slice(0, 1)), second: split(b.note), col: TCOL[a.k] || '#ddd', col2: TCOL[b.k] || '#ddd', loud: clamp((0.3 + t * 0.7) * loudK, 0.2, 1), k: a.k, name: a.name, chem: a.chem, rub: a.rub };
+    }
+    if (ph.pod && ph.pod.aroma && p.stage === 'fruit') return { words: [ph.pod.aroma, 'fresh chilli', 'green pepper'].concat(ph.pod.aroma2 ? [ph.pod.aroma2] : []), col: '#e38a5a', loud: 0.35 * loudK };
+    if (S.category === 'Tomatoes') return { words: ['tomato vine', 'green', 'sharp leaf'].concat(p.stage === 'fruit' && ph.smell ? split(ph.smell) : []), col: '#a6d07a', loud: 0.35 };
+    if (ph.smell) return { words: split(ph.smell), col: '#bfe3a0', loud: 0.3 * loudK };
+    if (/basil|mint|oregano|thyme|rosemary|sage|lavender|lemon_balm|dill|cilantro|chamomile/.test(S.id)) return { words: [/basil/.test(S.id) ? 'sweet clove' : /mint/.test(S.id) ? 'cool menthol' : /lavender/.test(S.id) ? 'lavender' : /rosemary/.test(S.id) ? 'pine resin' : /lemon/.test(S.id) ? 'lemon' : /dill/.test(S.id) ? 'dill seed' : /cilantro/.test(S.id) ? 'citrus leaf' : /chamomile/.test(S.id) ? 'apple and hay' : 'warm herb', 'green'], col: '#b9e08f', loud: 0.3 };
+    return p.stage === 'flower' || p.stage === 'fruit' ? { words: ['soft green', 'earthy'], col: '#a9c99a', loud: 0.12 } : null;
+  }
+  window.PHENO = { applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();

@@ -635,6 +635,8 @@
     if (!T || !T.ok(p, G)) return;
     tlEv(G, p, T.label, 'act');
     const snip = cap(G).snips ? 0.75 : 1;
+    if (act === 'top' || act === 'fim' || act === 'mainline' || act === 'pinch') t.cutH = G.hour; // the 3D plant grows the new shoots out from this hour
+    if (act === 'lst' && !t.lst) t.lstH = G.hour;
     if (act === 'top') { if (!t.topped) t.topAt = { n: p.nodes, h: G.hour }; t.topped++; p.colas *= 2; p.recoverH = Math.round((S.lifecycle === 'auto' ? 120 : 72) * snip); p.height *= 0.85; p.nodeProg -= 1; }
     if (act === 'lst') { t.lst = true; p.height *= 0.88; }
     if (act === 'scrog') { t.scrog = true; p.height *= 0.9; }
