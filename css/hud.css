@@ -1,0 +1,85 @@
+/* ================= v0.92 clarity layer: one colour system for the whole HUD =================
+   Loaded after the inline styles so it wins. Keeps the v0.30 sci-fi HUD (cut corners, holo glass,
+   angled type) and gives every colour one job:
+     cyan   (--holo)  the interface: what you can tap, what is selected, primary actions, XP
+     green  (--good)  healthy / done / in range          orange (--warnc) needs attention soon
+     red    (--badc)  act now / danger                     gold   (--cash)  money and prices only
+     section hue (--hue) only tells you where you are: dock icon, panel edge, kicker, title glow
+   Tiers use their own scale so they never read as alerts: budget grey, mid-range blue, pro violet;
+   plant difficulty: beginner green, intermediate blue, advanced violet, expert magenta. */
+:root{
+ --holo:#3ff3ff;--good:#38ffb0;--warnc:#ff9a3d;--badc:#ff4d6a;--cash:#ffd76a;--tier2:#59b8ff;--tier3:#b48cff;--tier4:#ff5cc8;
+ --ink:#e6fbff;--dim:#8fb0bf;--faint:#62818f;--ln:rgba(63,243,255,.14);--ln2:rgba(63,243,255,.3);
+ --sel:rgba(63,243,255,.14)}
+/* section hues: identity only. Market takes gold because it is where the money is */
+body[data-tab=plant]{--hue:#38ffb0}body[data-tab=room]{--hue:#3ff3ff}body[data-tab=garden]{--hue:#c6ff3d}body[data-tab=nurs]{--hue:#3dffd8}
+body[data-tab=proc]{--hue:#ffd76a}body[data-tab=shop]{--hue:#b48cff}body[data-tab=notes]{--hue:#ff5cc8}
+html body .tabs button[data-t=proc]{--c:#ffd76a}html body .tabs button[data-t=shop]{--c:#b48cff}html body .tabs button[data-t=notes]{--c:#ff5cc8}
+
+/* ---- top bar: money is gold, never the warning colour ---- */
+html body .bar .money,html body #money{color:var(--cash)!important;text-shadow:0 0 10px rgba(255,215,106,.35)!important}
+html body .lcd span{color:var(--dim)!important}
+
+/* ---- dock: quiet until chosen. Inactive icons are one muted tone; the open tab lights in its hue ---- */
+html body .tabs button{color:var(--faint)!important;font-size:10px!important}
+html body .tabs button svg{stroke:var(--dim)!important;opacity:.7!important;filter:none!important}
+html body .tabs button:hover svg{opacity:1!important}
+html body .tabs button.on{color:var(--c)!important}
+html body .tabs button.on::after,html body .tabs button.on::before{background:var(--c)!important;box-shadow:0 0 10px var(--c)!important}
+html body .tabs button.on svg{stroke:var(--c)!important;opacity:1!important;filter:drop-shadow(0 0 8px var(--c))!important}
+
+/* ---- panel header: close button sits at the right edge; kicker shows only the module ---- */
+html body .phd{display:flex!important;align-items:center}
+html body .phd .ptw{flex:1 1 auto}
+html body .pclose{margin-left:auto!important;flex:none}
+
+/* ---- selection vs action: a chosen tab is a tinted rail with a hue underline (not a neon slab),
+        so the one solid cyan button on screen is always the thing to press ---- */
+html body .subtabs button,html body .seg button,html body .chipbar button{background:rgba(63,243,255,.05)!important;color:var(--dim)!important}
+html body .subtabs button.on,html body .seg button.on,html body .chipbar button.on{background:linear-gradient(0deg,color-mix(in srgb,var(--hue) 30%,transparent),color-mix(in srgb,var(--hue) 12%,transparent))!important;color:var(--ink)!important;box-shadow:inset 0 -2px 0 var(--hue)!important;text-shadow:0 0 10px color-mix(in srgb,var(--hue) 45%,transparent)}
+html body .subtabs button.on svg,html body .seg button.on svg{stroke:var(--hue)!important}
+html body .chipbar button small,html body .seg button small{color:var(--faint)!important}
+html body .chipbar button.on small,html body .seg button.on small{color:var(--hue)!important}
+/* second row of filters (e.g. shop tiers) is smaller so the two rows read as section > filter */
+html body .subtabs+.seg,html body .seg+.seg,html body #tiers{margin-top:6px}
+html body #tiers button{font-size:11px!important;min-height:30px;padding-top:5px!important;padding-bottom:5px!important;letter-spacing:.1em}
+html body .btn.pri{background:linear-gradient(90deg,var(--holo),#9ffbff)!important;color:#001218!important}
+html body .btn.pri:disabled{background:rgba(63,243,255,.18)!important;color:var(--dim)!important}
+html body .btn.warnb,html body .btn.danger{border-color:rgba(255,77,106,.6)!important;color:var(--badc)!important;background:rgba(255,77,106,.06)!important}
+
+/* ---- status pills: one meaning per colour ---- */
+html body .pill{color:var(--dim)}
+html body .pill.good,html body .pill.seedling,html body .pill.veg,html body .pill.germ{color:var(--good)!important}
+html body .pill.warn,html body .pill.stretch{color:var(--warnc)!important}
+html body .pill.bad{color:var(--badc)!important}
+html body .pill.info{color:var(--holo)!important}
+html body .pill.fruit{color:var(--tier3)!important}
+html body .pill.done{color:var(--tier4)!important}
+html body .pill.dead{color:var(--faint)!important}
+/* tiers and difficulty: a separate scale that never looks like an alert */
+html body .pill.mid,html body .pill.d2{color:var(--tier2)!important}
+html body .pill.pro,html body .pill.d3{color:var(--tier3)!important}
+html body .pill.d4{color:var(--tier4)!important}
+html body .pill.d1{color:var(--good)!important}
+
+/* ---- money and rewards: gold is money, cyan is XP ---- */
+html body .xpbar,html body .lvlc .xp,html body .repbar{background:rgba(63,243,255,.08)!important}
+html body .lrt em,html body .lrt.price,html body .price,html body .cash{color:var(--cash)!important}
+html body .lrt em.xp,html body .xpv{color:var(--holo)!important}
+
+/* ---- links inside cards are interface, so cyan (green means healthy) ---- */
+html body .fixgo{color:var(--holo)!important}
+
+/* ---- legibility on phones: nothing below 10px, faint text a step brighter ---- */
+html body .gzh code,html body .gzf,html body .gz b small,html body .reticle .rco em,html body .reticle .rco small{font-size:10px!important}
+html body .lcd span{font-size:9.5px!important}
+
+/* ---- phones: keep the plant callouts clear of the camera buttons, and empty site cards readable ---- */
+@media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){
+ html body .reticle .l1,html body .reticle .r1{top:-34px}
+ html body .reticle .l2,html body .reticle .r2{top:14px}
+ html body .camlbl small{display:none}
+ html body .strip .potc.empty{width:112px;grid-template-columns:28px 1fr;gap:2px 7px;padding:8px}
+ html body .strip .potc.empty .pring{width:28px;height:28px}
+ html body .strip .potc.empty b{font-size:13px;white-space:nowrap;overflow:visible}
+}
