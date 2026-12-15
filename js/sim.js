@@ -750,7 +750,7 @@
     const rv = window.PHENO && p.ph ? PHENO.valOf(p) : 1, rare = rv > 1 && PHENO.rareOf(p.ph.rare);
     const value = h.grams * S.yield.price * (0.4 + 0.9 * h.q) * rv;
     const store = window.PROC && (o.sell != null ? !o.sell : !(G.opt && G.opt.autosell));
-    if (store) { const it = PROC.addRaw(G, S, h.grams, h.q); if (it && rare) { it.price *= rv; it.name += ' · ' + rare.name; it.rare = rare.k; } } else { G.money += value; G.earned += value; }
+    if (store) { const it = PROC.addRaw(G, S, h.grams, h.q); if (it) { const a = p.ph && p.ph.aroma; it.aroma = Array.isArray(a) && window.PHENO ? a.map(k => (PHENO.TERP.find(x => x.k === k) || {}).note).filter(Boolean).join(', over ') : p.ph && p.ph.smell || null; if (p.ph && p.ph.rare) it.phName = PHENO.nameOf(p, S); } if (it && rare) { it.price *= rv; it.name += ' · ' + rare.name; it.rare = rare.k; } } else { G.money += value; G.earned += value; }
     G.harvests.unshift({ h: G.hour, sp: S.name, id: S.id, cat: S.category, grams: h.grams, unit: S.yield.unit, grade, value, ph: p.ph && p.ph.drift !== 'none' ? (window.PHENO ? PHENO.nameOf(p, S) : p.ph.name) : null, w: G.outdoor ? 'g' : 't', clone: !!p.motherId });
     if (window.PHENO && p.ph && p.ph.drift !== 'none') log(G, `Phenotype: ${PHENO.nameOf(p, S)}. ${PHENO.aromaText(p, S, G)}`);
     if (rare) log(G, `Rare pheno harvested: ${rare.name}. ${rare.txt} Sells for about ${Math.round((rv - 1) * 100)}% more. Clone it before it is gone.`, 'good');

@@ -24,7 +24,10 @@
     ['roaster', 'Small-batch drum roaster', 320, 'Mid-range', 'Roasts green coffee and cacao beans.', 2000],
     ['melanger', 'Stone melanger', 450, 'Mid-range', 'Granite wheels grind roasted nibs and sugar for days into smooth chocolate.', 2000],
     ['garlicpot', 'Black garlic fermenter', 120, 'Budget', 'Holds whole bulbs warm and humid for weeks until they turn black, soft and sweet.', 3000],
-    ['curejars', 'Curing jars and hygrometers', 45, 'Budget', 'Glass jars with humidity packs for a slow cure of flower, hops and tobacco, and for sweating vanilla.', 3000],
+    ['curejars', 'Curing jars and hygrometers', 45, 'Budget', 'A set of glass jars with hygrometers for a slow cure of flower, hops and tobacco, and for sweating vanilla. Each set cures one batch of up to 3 kg; buy more sets to cure more at once.', 3000, 8],
+    ['curebags', 'Terp-lock curing bags, 10 pack', 60, 'Budget', 'Thick bags with a one-way humidity film. No burping and no mini-game, so they suit big lots, but the cure is a little flatter than well-tended jars. Each pack cures one batch of up to 2.5 kg.', 2500, 8],
+    ['humipacks', 'Two-way humidity packs', 25, 'Budget', 'Salt packs that hold a sealed cure near 60% humidity. Owning them adds 4% to every cure and slows how fast jars drift in the burping game.', 0],
+    ['curecab', 'Climate curing cabinet', 1600, 'Pro', 'A fridge-sized cabinet that holds 18 °C and 60% humidity by itself. Cures up to 15 kg at once with the best finish, and needs no burping.', 15000, 2],
     ['siftscreens', 'Dry-sift screens', 40, 'Budget', 'Stacked mesh screens that collect kief from dried flower.', 1000],
     ['rosinpress', 'Rosin press', 650, 'Mid-range', 'Heat-and-pressure press for solventless rosin.', 500],
     ['infuser', 'Herbal infusion machine', 220, 'Mid-range', 'Countertop machine that infuses herbs into oil or butter.', 1000],
@@ -34,7 +37,7 @@
     ['kombuchakit', 'Kombucha jars and culture', 40, 'Budget', 'Wide glass jars with a living culture (SCOBY). Sweet tea becomes tangy kombucha.', 1000],
     ['spiritstill', 'Copper pot still', 950, 'Mid-range', 'A copper pot still for fruit brandy and botanical spirits (licensed distillery in the game). Your skill at making the cuts sets the quality.', 20000],
     ['extractor', 'Botanical extraction rig', 3200, 'Pro', 'A sealed lab rig that pulls single compounds out of plants: caffeine, capsaicin, menthol. Game mechanic only.', 2000],
-  ].map(([id, name, cost, tier, desc, cap]) => ({ id, name, cost, tier, desc, cap }));
+  ].map(([id, name, cost, tier, desc, cap, stack]) => ({ id, name, cost, tier, desc, cap, stack: stack || 1 }));
   const eq = id => EQ.find(e => e.id === id);
   const lvlFor = e => e.tier === 'Pro' ? 5 : e.tier === 'Mid-range' ? 3 : 1;
 
@@ -214,7 +217,7 @@
     how: 'Roasted, cracked and winnowed to blow away the shells.', fx: 'Theobromine, a gentle stimulant, and plenty of flavanols.' });
   rec({ id: 'chocolate', name: 'Dark chocolate, 70%', grp: 'Coffee, cacao & vanilla', eq: [['melanger']], in: it => isProd(it, 'nibs'), y: 1.43, extra: 0.0006, hrs: 48, shelf: 365, mult: 1.8, floor: 0.06, dry: 1,
     how: 'Nibs ground with 30% sugar for two days, then tempered into bars.', fx: 'Tempering lines up the cocoa butter crystals for snap and shine.' });
-  rec({ id: 'vanilla', name: 'Cured vanilla beans', grp: 'Coffee, cacao & vanilla', eq: [['curejars']], in: it => isRaw(it, 'vanilla'), y: 0.22, hrs: 90 * H, shelf: 730, mult: 1.3, floor: 0.4, dry: 1,
+  rec({ id: 'vanilla', name: 'Cured vanilla beans', grp: 'Coffee, cacao & vanilla', eq: [['curejars', 'curecab']], in: it => isRaw(it, 'vanilla'), y: 0.22, hrs: 90 * H, shelf: 730, mult: 1.3, floor: 0.4, dry: 1,
     how: 'Blanched, sweated in wraps, then slowly dried over about three months. Beans lose nearly 80% of their weight.', fx: 'Vanillin only forms during curing; green pods hardly smell of vanilla.' });
 
   // still and tinctures
@@ -225,7 +228,7 @@
 
   // cannabis, hemp, hops, tobacco: game mechanics only
   const flower = it => isRaw(it, 'cannabis', 'hemp') || isProd(it, 'cured');
-  rec({ id: 'cured', name: 'Cured flower', grp: 'Flower products', eq: [['curejars']], in: it => isRaw(it, 'cannabis', 'hemp', 'hops', 'tobacco'), y: 0.97, hrs: 14 * H, shelf: 365, mult: 1.35, q: 1.05, dry: 1, game: 1,
+  rec({ id: 'cured', name: 'Cured flower', grp: 'Flower products', eq: [['curejars', 'curecab', 'curebags']], in: it => isRaw(it, 'cannabis', 'hemp', 'hops', 'tobacco'), y: 0.97, hrs: 14 * H, shelf: 365, mult: 1.35, q: 1.05, dry: 1, game: 1, bulk: 'Cure all flower', cure: 1,
     how: 'A slow cure in sealed jars for a couple of weeks.', fx: 'Smoother and more aromatic than fresh-dried flower, so it sells for more.' });
   rec({ id: 'kief', name: 'Kief', grp: 'Flower products', eq: [['siftscreens']], in: flower, y: 0.06, hrs: 2, shelf: 365, mult: 1.5, dry: 1, game: 1, keep: 0.94,
     how: 'Game mechanic: sift dried flower; the sifted flower goes back to your store.', fx: 'A dusty, concentrated product.' });
@@ -301,7 +304,7 @@
     ks.delete('nopro'); return [...ks];
   }
   function unitValue(G, it) {
-    const seal = it.dry && G.procEq && G.procEq.sealer && it.prod ? 1.1 : 1;
+    const seal = (it.dry && G.procEq && G.procEq.sealer && it.prod ? 1.1 : 1) * (it.tasted ? 1.03 : 1); // tasting notes on the label sell a little better
     return it.price * (0.4 + 0.9 * it.q) * fresh(G, it) * market(G, it) * seal;
   }
   function value(G, it, amt) { return unitValue(G, it) * (amt == null ? it.g : amt); }
@@ -321,10 +324,14 @@
   /* ---------- recipes in play ---------- */
   const recipe = id => R.find(r => r.id === id);
   const owned = (G, id) => !!(G.procEq && G.procEq[id]);
-  function eqFor(G, r) { // the owned item used from each group, or null for a missing group
-    return r.eq.map(grp => grp.find(id => owned(G, id)) || null);
+  // v0.83: some gear stacks (more jar sets cure more lots at once). procEq[id] is true (one) or a count.
+  const count = (G, id) => { const v = G.procEq && G.procEq[id]; return v === true ? 1 : +v || 0; };
+  const using = (G, id) => (G.batches || []).filter(b => b.eq.includes(id)).length;
+  const free = (G, id) => count(G, id) - using(G, id);
+  function eqFor(G, r) { // the owned item used from each group (a free one first), or null for a missing group
+    return r.eq.map(grp => grp.find(id => owned(G, id) && free(G, id) > 0) || grp.find(id => owned(G, id)) || null);
   }
-  const busy = (G, id) => (G.batches || []).some(b => b.eq.includes(id));
+  const busy = (G, id) => free(G, id) <= 0;
   /* ---------- wine, beer, spirits, kombucha, sauces, plant extracts ---------- */
   rec({ id: 'fruitwine', name: 'Fruit wine', grp: 'Wine, beer & spirits', unit: 'mL', eq: [['winekit']], in: it => isRaw(it, 'fruit') && !it.tags.includes('citrus'), y: 0.65, extra: 0.0015, hrs: 30 * H, shelf: 1095, mult: 1.8, floor: 0.012,
     how: 'Crushed fruit, sugar and wine yeast ferment under an airlock for 2–3 weeks, then the wine is racked off the sediment and aged.', fx: 'About 11–13% alcohol. Strawberry, mango and passion fruit make the most aromatic wines.' });
@@ -368,7 +375,7 @@
     let g1 = Math.min(grams, it.g), g2 = 0;
     if (r.in2) { if (!it2) return null; g2 = Math.min(it2.g, g1 * r.in2.r); g1 = Math.min(g1, g2 / r.in2.r); }
     const qIn = it.q * fresh(G, it) ** 0.5, q2 = it2 ? it2.q * fresh(G, it2) ** 0.5 : qIn;
-    const tierQ = eqFor(G, r).some(id => id && eq(id).tier === 'Pro') ? 1.04 : 1;
+    const ids0 = eqFor(G, r), tierQ = (ids0.some(id => id && eq(id).tier === 'Pro') ? 1.04 : 1) * (r.cure && owned(G, 'humipacks') ? 1.04 : 1) * (r.cure && ids0.includes('curebags') ? 0.98 : 1);
     const q = clamp((r.in2 ? (qIn * 0.6 + q2 * 0.4) : qIn) * (r.q || 1) * tierQ, 0, 1);
     const srcPrice = it.price + (it2 ? it2.price * r.in2.r : 0);
     const out = g1 * y, price = priceOf(r, S, srcPrice), cost = g1 * r.extra;
@@ -390,7 +397,7 @@
     if (r.keep) it.g += P.g1 * r.keep; // sifted flower goes back
     G.stock = G.stock.filter(x => x.g > 0.01);
     const pid = r.as || r.id, pname = r.as ? recipe(r.as).name : r.name;
-    const outs = [{ sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
+    const outs = [{ aroma: it.aroma || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
     if (P.hydro) outs.push({ sp: S.id, src: S.name, prod: 'hydrosol', name: 'Hydrosol · ' + shortSp(S), unit: 'mL', g: P.hydro, q: P.q, shelf: 365, price: 0.012, tags: ['hydrosol'] });
     G.batches = G.batches || [];
     G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name, score: score == null ? null : Math.round(score * 100) });
@@ -413,9 +420,77 @@
     }
   }
   function buyEq(G, id) {
-    const e = eq(id); if (!e || owned(G, id) || G.money < e.cost) return false;
-    G.money -= e.cost; G.spent = (G.spent || 0) + e.cost; (G.procEq = G.procEq || {})[id] = true; return true;
+    const e = eq(id), n = count(G, id); if (!e || n >= (e.stack || 1) || G.money < e.cost) return false;
+    G.money -= e.cost; G.spent = (G.spent || 0) + e.cost; (G.procEq = G.procEq || {})[id] = n ? n + 1 : true; return true;
+  }
+  // v0.83: start as many batches as free machines allow, using every input that fits (cure all flower at once)
+  function startAll(G, rid, score) {
+    const r = recipe(rid); if (!r) return { n: 0, g: 0, err: 'Nothing to process.' };
+    let n = 0, g = 0, err = null;
+    for (let guard = 0; guard < 40; guard++) {
+      const ids = eqFor(G, r); if (ids.some(x => !x)) { err = 'You need the equipment first.'; break; }
+      if (ids.some(id => busy(G, id))) break;
+      const it = inputs(G, r).sort((a, b) => b.q - a.q)[0]; if (!it) break;
+      const before = it.g, e = start(G, rid, it.u, it.g, null, score); if (e) { err = e; break; }
+      n++; g += before - ((G.stock || []).includes(it) ? it.g : 0);
+    }
+    const left = inputs(G, r).reduce((a, i) => a + i.g, 0);
+    return { n, g, left, err: n ? null : err || 'Nothing to process.' };
+  }
+  // what is left to do for a recipe: grams waiting and free machines
+  function bulkInfo(G, r) {
+    const ins = inputs(G, r), grams = ins.reduce((a, i) => a + i.g, 0), lots = ins.length;
+    const slots = r.eq.length === 1 ? r.eq[0].reduce((a, id) => a + Math.max(0, free(G, id)), 0) : 0;
+    const capAll = r.eq.length === 1 ? r.eq[0].reduce((a, id) => a + Math.max(0, free(G, id)) * (eq(id).cap || 0), 0) : 0;
+    return { grams, lots, slots, capAll };
   }
 
-  window.PROC = { news, newsTick, evMul, backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, tick, buyEq, owned, txt, yieldOf, rawShelf };
+
+  /* ---------- v0.83 tasting: try a little of anything you made and get an honest evaluation ----------
+     Game-level descriptions only: flavour, aroma, smoothness and a strength feel, never doses or real effects. */
+  const DRINK = /fruitwine|citruswine|ale|kombucha|juice|brandy|botanical|tea|sleeptea|digesttea|goldenblend|premtea|roastcoffee|tincture/;
+  const SMELL = /^(eo|hydrosol|salve|aloegel)$/;
+  function tasteMode(it) {
+    if (it.street || it.pre) return null;
+    const t = it.tags || [], p = it.prod || '';
+    if (SMELL.test(p)) return { v: 'smell', verb: p === 'salve' || p === 'aloegel' ? 'Rub a little on your hand' : 'Smell it', use: p === 'eo' ? 0.2 : p === 'hydrosol' ? 5 : 1 };
+    if (/^(cured|kief|rosin|preroll)$/.test(p) || (!p && t.some(x => /cannabis|hemp|tobacco/.test(x)))) return { v: 'smoke', verb: 'Smoke a little', use: p === 'preroll' ? 1 : p === 'rosin' || p === 'kief' ? 0.1 : 0.5 };
+    if (!p && t.includes('hops')) return { v: 'smell', verb: 'Rub and smell a cone', use: 1 };
+    if (DRINK.test(p)) return { v: 'drink', verb: p === 'tincture' ? 'Taste a few drops' : /tea|golden/.test(p) ? 'Brew a cup' : 'Taste a glass', use: it.unit === 'mL' ? (p === 'tincture' ? 1 : 50) : 3 };
+    return { v: 'eat', verb: 'Taste some', use: it.unit === 'pcs' ? 1 : it.dry ? 5 : 30 };
+  }
+  function taste(G, u) {
+    const it = (G.stock || []).find(x => x.u === u); if (!it) return 'It is gone.';
+    const m = tasteMode(it); if (!m) return 'Back-room goods are for contacts, not for testing on yourself.';
+    const use = Math.min(it.g, m.use), S = window.SIM && SIM.species(it.sp), fr = fresh(G, it), q = it.q;
+    const p = it.prod || '', run = it.run, cured = p === 'cured' || it.from === 'cured', canna = (it.tags || []).some(x => /cannabis|hemp|tobacco/.test(x)) || (S && /Cannabis/.test(S.category));
+    const jit = k => (hash(it.u + k) - 0.5) * 0.8; // the same lot always tastes the same
+    const sc = v => Math.round(clamp(v, 1, 10) * 10) / 10;
+    const base = 2 + q * 7.4;
+    const flav = sc(base * (0.55 + 0.45 * fr) + (cured ? 0.6 : 0) + (run != null ? (run - 50) / 60 : 0) + jit('f'));
+    const arom = sc(base * (0.5 + 0.5 * fr) + (it.aroma ? 0.5 : 0) + (it.rare ? 0.8 : 0) + jit('a'));
+    const smooth = sc(base + (m.v === 'smoke' ? (cured ? 1.2 : -1.6) : 0) + (run != null ? (run - 50) / 40 : 0) + jit('s'));
+    const strength = m.v === 'smoke' || /brandy|botanical|tincture|eo|rosin|kief/.test(p) ? sc(3 + q * 6 + (/rosin|kief|eo/.test(p) ? 1.5 : 0) + jit('p')) : null;
+    const parts = [['Flavour', flav], ['Aroma', arom], [m.v === 'smoke' ? 'Smoothness' : m.v === 'smell' ? 'Purity' : 'Texture', smooth]].concat(strength != null ? [['Strength', strength]] : []);
+    const overall = sc(parts.reduce((a, x) => a + x[1], 0) / parts.length + (it.rare ? 0.3 : 0));
+    const notes = [];
+    const what = (it.name || '').split(' · ')[0].toLowerCase();
+    if (it.aroma) notes.push(`${m.v === 'smoke' || m.v === 'smell' ? 'Nose' : 'Comes through'}: ${it.aroma}.`);
+    if (it.phName) notes.push(`From your ${it.phName}: you can taste why it stood out.`);
+    if (m.v === 'smoke') notes.push(cured ? 'Smooth, even burn with clean white ash. The cure did its job.' : 'A little harsh on the throat and grassy. A slow cure in jars would smooth it out and lift the aroma.');
+    if (m.v === 'smoke' && strength != null) notes.push(strength >= 8 ? 'Strong: it creeps up after a few minutes and stays.' : strength >= 6 ? 'Solid, pleasant strength.' : 'Mild and easy.');
+    if (m.v === 'drink' && /fruitwine|brandy|ale/.test(p)) notes.push(flav >= 7.5 ? 'Clean and balanced, no off-flavours.' : 'A hint of off-flavour: a better run next time would clean it up.');
+    if (m.v === 'eat' && /hotsauce|fruithot|drychili/.test(p)) notes.push(S && S.traits && S.traits.shu > 300000 ? 'Brutal heat that builds for minutes. Chilli-heads will love it.' : S && S.traits && S.traits.shu > 50000 ? 'Proper heat, with fruit behind it.' : 'Friendly heat, lots of flavour.');
+    if (fr < 0.6) notes.push('Past its best: the flavour is going flat. Sell or use it soon.');
+    else if (fr >= 0.99 && !it.dry) notes.push('Fresh and bright.');
+    if (run != null) notes.push(run >= 80 ? `Your ${run}% run shows: clean and well made.` : run < 45 ? `The rough run (${run}%) shows a little. Practice the mini-game for better batches.` : `A decent run (${run}%).`);
+    if (q < 0.5) notes.push('The raw crop was weak, and it carries through. Better grows make better products.');
+    const tier = overall >= 8.5 ? 'Outstanding' : overall >= 7.2 ? 'Excellent' : overall >= 6 ? 'Good' : overall >= 4.5 ? 'Fair' : 'Poor';
+    const first = !it.tasted;
+    it.g -= use; it.tasted = { o: overall, h: G.hour }; if (it.g <= 0.01) G.stock = G.stock.filter(x => x !== it);
+    const rec = { h: G.hour, name: it.name, verb: m.verb, mode: m.v, use, unit: it.unit, parts, overall, tier, notes, first, what };
+    (G.tastings = G.tastings || []).unshift({ h: G.hour, name: it.name, o: overall }); G.tastings.length = Math.min(G.tastings.length, 40);
+    return rec;
+  }
+  window.PROC = { news, newsTick, evMul, backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, startAll, bulkInfo, taste, tasteMode, count, free, tick, buyEq, owned, txt, yieldOf, rawShelf };
 })();
