@@ -1678,7 +1678,7 @@ html body .dock button.on::after{top:6px;bottom:6px}
 html body .strip{bottom:max(6px,env(safe-area-inset-bottom,0px))!important}
 html body .strip .potc{min-height:0!important;padding-top:6px!important;padding-bottom:6px!important}
 }
-/* v0.83 calm cut scenes: no flicker. The scene drifts as one GPU layer, nothing blinks, no blur behind text */
+/* v0.84 calm cut scenes: no flicker. The scene drifts as one GPU layer, nothing blinks, no blur behind text */
 #cine .cpt svg,.cav svg,#hcall .hpt svg{animation:none!important}
 #cine .cfx.glitch,#cine .cl .gl,#cine .cl [filter*=glow],#cine .cl .blink{animation:none!important}
 #cine .cl .gl{opacity:0!important}
@@ -1691,7 +1691,7 @@ html body .strip .potc{min-height:0!important;padding-top:6px!important;padding-
 #cine .cline .tw{opacity:0}
 #cine .cfx.rain{animation:rainf 1.4s linear infinite!important}
 .ch .eyes{animation-duration:6.5s}
-/* v0.83 helper and shows */
+/* v0.84 helper and shows */
 .crc,.crh,.crans,.crres{display:flex;gap:10px;align-items:flex-start;margin:8px 0;padding:10px;border:1px solid color-mix(in srgb,var(--ck) 40%,transparent);background:color-mix(in srgb,var(--ck) 6%,transparent);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
 .crc.on{border-color:var(--ck)}
 .crc .vpt,.crh .vpt,.crans .vpt,.crres .vpt{flex:0 0 52px;width:52px;height:52px;overflow:hidden;border:1px solid var(--ck);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--ck) 20%,transparent),transparent 70%)}
