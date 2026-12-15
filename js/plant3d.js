@@ -225,20 +225,25 @@
 
   /* ---------- wind: plants sway gently; leaves flutter. One shared clock for every plant ---------- */
   const WIND = { t: { value: 0 }, amp: { value: 1 } };
-  function windify(m, leafy) {
+  function windify(m, leafy, pts) {
     if (!m || m.userData.wind) return; m.userData.wind = 1;
+    // Real plants mostly stand still: a slow swell bends the whole plant a little now and then, and each leaf
+    // flaps on its own stalk at its own pace (wph: one random phase per leaf), tip more than base. No wave runs
+    // through the canopy. Trichome glints (pts) ride the same bend so the frost stays stuck to the buds.
     m.onBeforeCompile = sh => {
       sh.uniforms.uWT = WIND.t; sh.uniforms.uWA = WIND.amp;
-      sh.vertexShader = 'uniform float uWT;\nuniform float uWA;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      sh.vertexShader = 'uniform float uWT;\nuniform float uWA;\n' + (leafy ? 'attribute float wph;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           vec4 wo = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           float ph = wo.x * 0.031 + wo.z * 0.027;
           float h = max(transformed.y, 0.0);
-          float k = h * h * 0.00005 * uWA;
-          transformed.x += (sin(uWT * 1.1 + ph) + 0.35 * sin(uWT * 2.3 + ph * 1.7)) * k;
-          transformed.z += cos(uWT * 0.9 + ph * 1.3) * k * 0.6;
-          ${leafy ? 'float fl = sin(uWT * 3.7 + transformed.x * 0.35 + transformed.z * 0.31 + transformed.y * 0.2); float lk = min(h * 0.04, 1.0) * uWA; transformed.y += fl * 0.1 * lk; transformed.x += fl * 0.05 * lk;' : ''}
+          float gust = 0.55 + 0.45 * sin(uWT * 0.31 + ph) * sin(uWT * 0.17 + ph * 0.7);
+          float k = h * h * 0.000035 * uWA * gust;
+          transformed.x += (sin(uWT * 0.9 + ph) + 0.3 * sin(uWT * 1.9 + ph * 1.7)) * k;
+          transformed.z += cos(uWT * 0.7 + ph * 1.3) * k * 0.6;
+          ${leafy ? 'float lp = wph * 6.2831; float fl = sin(uWT * (2.0 + wph * 1.8) + lp) * (0.55 + 0.45 * sin(uWT * 0.45 + lp * 1.3)); float lk = min(h * 0.03, 1.0) * uWA * (0.4 + gust * 0.6); transformed += objectNormal * fl * uv.y * uv.y * 0.32 * lk;' : ''}
         }`);
+      if (pts) sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', 'gl_PointSize = clamp(gl_PointSize, 1.0, 4.5);\n#include <fog_vertex>'); // up close a resin head is a pin-prick of light, never a blob
     };
     const un = m.userData.under;
     if (un) {
@@ -251,7 +256,7 @@
           totalEmissiveRadiance += diffuseColor.rgb * 0.035;`); // a little light always passes through a leaf
       };
     }
-    m.customProgramCacheKey = () => (leafy ? 'windL' : 'windS') + (un ? 'U' : '');
+    m.customProgramCacheKey = () => (leafy ? 'windL' : pts ? 'windP' : 'windS') + (un ? 'U' : '');
     m.needsUpdate = true;
   }
 
@@ -264,16 +269,18 @@
   function merge(items) {
     let nv = 0, ni = 0;
     for (const it of items) { nv += it.geo.attributes.position.count; ni += it.geo.index ? it.geo.index.count : it.geo.attributes.position.count; }
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3), I = new Uint32Array(ni);
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3), I = new Uint32Array(ni), WP = new Float32Array(nv);
     const v = new T.Vector3(), nm = new T.Matrix3();
-    let vo = 0, io = 0;
+    let vo = 0, io = 0, itn = 0;
     for (const it of items) {
+      const wp = ((Math.sin(++itn * 12.9898 + nv * 0.013) * 43758.5453) % 1 + 1) % 1; // each part (leaf) its own wind phase
       const g = it.geo, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, ao = g.attributes.ao; // ao: baked crease shading (pods)
       nm.getNormalMatrix(it.m);
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(it.m); P[(vo + i) * 3] = v.x; P[(vo + i) * 3 + 1] = v.y; P[(vo + i) * 3 + 2] = v.z;
         v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N[(vo + i) * 3] = v.x; N[(vo + i) * 3 + 1] = v.y; N[(vo + i) * 3 + 2] = v.z;
         if (u) { U[(vo + i) * 2] = u.getX(i); U[(vo + i) * 2 + 1] = u.getY(i); }
+        WP[vo + i] = wp;
         const o = ao ? ao.getX(i) : 1; C[(vo + i) * 3] = it.tint[0] * o; C[(vo + i) * 3 + 1] = it.tint[1] * o; C[(vo + i) * 3 + 2] = it.tint[2] * o;
       }
       it.t0 = io / 3;
@@ -283,7 +290,7 @@
     }
     const out = new T.BufferGeometry();
     out.setAttribute('position', new T.BufferAttribute(P, 3)); out.setAttribute('normal', new T.BufferAttribute(N, 3));
-    out.setAttribute('uv', new T.BufferAttribute(U, 2)); out.setAttribute('color', new T.BufferAttribute(C, 3));
+    out.setAttribute('uv', new T.BufferAttribute(U, 2)); out.setAttribute('color', new T.BufferAttribute(C, 3)); out.setAttribute('wph', new T.BufferAttribute(WP, 1));
     out.setIndex(new T.BufferAttribute(I, 1));
     out.computeBoundingSphere(); out.computeBoundingBox();
     return out;
@@ -300,7 +307,7 @@
     const grp = new T.Group(); grp.userData.picks = [];
     if (this.pts && this.pts.length) { // trichome frost as tiny glints
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.pts, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.pc, 3));
-      const pm = new T.Points(g, new T.PointsMaterial({ size: 0.12, map: glintTex(), vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.88, depthWrite: false, alphaTest: 0.03 }));
+      const pm = new T.Points(g, new T.PointsMaterial({ size: 0.075, map: glintTex(), vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.88, depthWrite: false, alphaTest: 0.03 })); windify(pm.material, false, true);
       pm.userData.frost = true; grp.add(pm);
     }
     for (const [key, b] of this.m) {
@@ -748,6 +755,11 @@
     const M = S.morph, dead = p.health <= 0, LK = S.look || {};
     const LKT = { id: LK.leaf || LK.vein || LK.under || LK.gloss != null ? S.id.slice(0, 18) : '', vein: LK.vein, vk: LK.vk, gloss: LK.gloss, under: LK.under, uk: LK.uk, prom: LK.prom };
     const GS = window.SIM && SIM.growthStage ? SIM.growthStage(p) : p.stage; // seed, germ, sprout or the sim stage
+    // training takes time to show: a cut tip leaves a stub and the new shoots grow out over about two weeks; tied-down
+    // limbs turn their tips back up to the light over a few days. Old saves without the times show as fully grown.
+    const TRG = (() => { const t = p.train || {}, hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, cutH = t.cutH != null ? t.cutH : t.topAt ? t.topAt.h : t.lastPinch != null ? t.lastPinch : null;
+      const g = cutH == null ? 1 : clamp((hr - cutH) / 24 / 14, 0, 1); return { cut: g * g * (3 - 2 * g), lst: t.lstH == null ? 1 : clamp((hr - t.lstH) / 24 / 4, 0, 1) }; })();
+    const colasV = p.colas > 1 ? Math.max(1, Math.round(p.colas * (0.5 + 0.5 * TRG.cut))) : p.colas;
     // FM: this individual's growth habit (pheno.js rollForm); HX: how it has been grown (sim.js p.hx)
     const FM = Object.assign({ shape: 'tree', inter: 1, brLen: 1, brAng: 1, skip: 0, tilt: 0.03, tiltAz: 0, asym: 0, asymAz: 0, spread: 1, pet: 1, droop: 0, size: 1, leafMax: 0, twist: 0 }, (p.ph && p.ph.form) || {});
     const HX = p.hx || { n: 0, lit: 0, rel: 0, hot: 0, hiL: 0, cold: 0, rh: 0, swing: 0, ema: 1, uv: 0 };
@@ -1225,7 +1237,7 @@
       const sp = Math.max(0.5, leafSz * 0.25 / Math.sqrt(dens)); // spacing of leaves along a twig
       const flushTw = (j) => LK.flush && R(99, j) < 0.35;
       // how it has been grown: topped or pinched tips, tied-down limbs, a recent defoliation, a seedling not yet branching
-      const Tr = p.train || {}, cuts = Math.min(3, (Tr.topped || 0) + (Tr.pinched || 0) + (Tr.fim ? 1 : 0)), tied = !!Tr.lst;
+      const Tr = p.train || {}, cuts = Math.min(3, Math.max(0, (Tr.topped || 0) + (Tr.pinched || 0) + (Tr.fim ? 1 : 0) - (TRG.cut < 0.3 ? 1 : 0))), tied = !!Tr.lst;
       const seedl = p.germ != null && (p.stage === 'seedling' || p.ageH < 24 * 24); let lfN = 0; // only young sown plants are single whips: by the time it is established it branches like the real plant
       const leafH = (P, d, sz, idx, frac, top) => { lfN++; if (!top && DEFOLS.length && defolGone(clamp(frac, 0, 1), 121 + lfN, false, 'regrow')) return; leafAt(P, d, sz, idx, frac, top); };
       const tieM = solid('tie', () => new T.MeshStandardMaterial({ color: col3([60, 140, 70]), roughness: 0.6 }));
@@ -1387,7 +1399,7 @@
       const cl = LK.cl || 'shrub', age = p.ageH / 24, lowQ = LOWMEM && !INSP;
       const n0 = LK.stems || 6, estab = LK.estab || 50;
       let ns = Math.round(clamp(1 + (n0 - 1) * clamp((age - 12) / estab, 0, 1), 1, n0));
-      if (p.colas > 1) ns = Math.min(Math.round(n0 * 1.35) + 1, ns + p.colas - 1); // cut or pinched: extra shoots from the base
+      if (colasV > 1) ns = Math.min(Math.round(n0 * 1.35) + 1, ns + colasV - 1); // cut or pinched: extra shoots from the base
       const az0 = R(1, 1) * TAU;
       if (cl === 'grass') {
         const nl = Math.round(clamp(4 + age * 0.45, 4, LK.blades || 40) * (lowQ ? 0.7 : 1));
@@ -1551,7 +1563,7 @@
       const bareBelow = Math.max(Tr.lollipop ? 0.27 : 0, m8 ? 0.2 : 0, pruneL === 2 ? 0.3 : pruneL === 3 ? 0.4 : 0);
       let mains = 1;
       if (m8) mains = 8;
-      else { mains = Math.pow(2, Math.min(3, Tr.topped || 0)); if (Tr.fim) mains = Math.min(8, mains * 3); if (!palm) mains = Math.max(mains, Math.min(8, Math.round(p.colas || 1))); }
+      else { mains = Math.pow(2, Math.min(3, Tr.topped || 0)); if (Tr.fim) mains = Math.min(8, mains * 3); if (!palm) mains = Math.max(mains, Math.min(8, Math.round(colasV || 1))); }
       if (scrog) mains = Math.min(18, Math.max(mains * 2, 10));
       // trained plants trade height for width: the canopy spreads to the size the plant would have reached untrained
       // (natH), held inside its own tent site so neighbours don't grow into each other
@@ -1664,6 +1676,8 @@
         axis(trunk, Math.max(1, Math.round(nodes * NK * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true, 0, splitH / H);
         const sp = trunk.getPoint(1).addScaledVector(trunk.getTangent(1), -stemR * 0.6), mn = Math.max(2, Math.round(nodes * NK * (1 - splitH / H) * 0.8));
         knot(sp, stemR * 0.82, UP, 2);
+        const gl = scrog || !(m8 || Tr.topped || Tr.fim || Tr.pinched) ? 1 : ((Tr.topped || 0) > 1 || (Tr.fim && Tr.topped) ? 0.55 : 0.06) + ((Tr.topped || 0) > 1 || (Tr.fim && Tr.topped) ? 0.45 : 0.94) * TRG.cut; // a re-cut plant keeps most of its old leaders
+        const mnG = Math.max(1, Math.round(mn * (0.15 + 0.85 * gl))); // and the new shoots carry only the nodes they have had time to grow
         // training layouts vary from plant to plant: a star, a flat fan along one line, or a spiral
         const lay = Math.floor(R(220, 1) * 3);
         if (scrog) { // the trellis screen the tops are woven through: white mesh squares at canopy height
@@ -1679,8 +1693,9 @@
           if ((lst || scrog) && lay === 2) { az = az0 + m * 2.39996; rr = width * 0.5 * (0.4 + 0.6 * Math.sqrt((m + 1) / mains)); }
           if (scrog) { az = az0 + m * 2.39996 + (R(7, m) - 0.5) * 0.25; rr = width * 0.5 * (0.22 + 0.78 * Math.sqrt((m + 0.5) / mains)); } // woven through the net: tops spread evenly over the whole screen
           if (!lst && !scrog && !m8) az += PH.br;
-          const ty = H * (scrog ? 0.86 + (R(17, m) - 0.5) * 0.04 : lst || m8 ? 0.95 + (R(17, m) - 0.5) * 0.06 * (2 - Math.min(1.5, CARE.light)) : 0.88 + R(18, m) * 0.12 * FM.brLen);
+          let ty = H * (scrog ? 0.86 + (R(17, m) - 0.5) * 0.04 : lst || m8 ? 0.95 + (R(17, m) - 0.5) * 0.06 * (2 - Math.min(1.5, CARE.light)) : 0.88 + R(18, m) * 0.12 * FM.brLen);
           rr *= 1 + FM.asym * 0.6 * Math.cos(az - FM.asymAz);
+          if (gl < 1 || (lst && TRG.lst < 1)) { ty = sp.y + (ty - sp.y) * gl * (lst ? 0.3 + 0.7 * TRG.lst : 1); rr *= 0.3 + 0.7 * gl; } // fresh shoots still short; tied tips still turning up
           const tip = V(Math.cos(az) * rr, ty, Math.sin(az) * rr), oo = V(Math.cos(az), 0, Math.sin(az));
           const netY = H * 0.7;
           const c = scrog ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.55).add(V(0, (netY - sp.y) * 0.55, 0)), V(tip.x * 0.96, netY * 0.97, tip.z * 0.96), tip) // runs out under the screen, then turns straight up through it
@@ -1694,7 +1709,7 @@
             cc = new T.CatmullRomCurve3([c.getPoint(0), c.getPoint(0.3), k0, k1, k1.clone().add(V(0, H * 0.18, 0)).addScaledVector(kd, H * 0.03)]);
             knot(k0, stemR * 0.5, c.getTangent(0.55), 1.8);
           }
-          axis(cc, mn, stemR * 0.6, stemR * 0.16, 0.92, true, 1, az + Math.PI / 2, false, splitH / H, 1);
+          axis(cc, mnG, stemR * (0.6 - 0.25 * (1 - gl)), stemR * 0.16, 0.92 * (0.55 + 0.45 * gl), true, 1, az + Math.PI / 2, false, splitH / H, 1);
           tips.push({ c: cc, main: true, frac: 0 });
         }
       }
@@ -1916,7 +1931,9 @@
                 }
               }
               if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 6 : HI ? 4 : 1.4) * frostK * (1 + hvF * 1.0) * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
-                const fz = C.clone().addScaledVector(bd, r * (R(94, id * 9 + fq) * 1.4 - 0.2)).addScaledVector(out, r * (0.45 + R(57, id * 9 + fq) * 0.2)).addScaledVector(tng, (R(54, id * 9 + fq) - 0.5) * r);
+                // on the calyx skin itself (same lathe profile as mkCalyx), mostly on the side facing out of the bud
+                const gt = 0.18 + R(94, id * 9 + fq) * 0.66, ga = Math.PI / 2 + (R(57, id * 9 + fq) - 0.5) * 2.6, gr = Math.pow(Math.sin(Math.PI * Math.pow(gt, 0.66)), 0.75) * Math.pow(1 - gt * 0.94, 0.6) * 1.1;
+                const fz = V(Math.cos(ga) * gr, gt * 2 - 1, Math.sin(ga) * gr * 0.9).applyMatrix4(m);
                 B.dot(fz, mix([1, 1, 1], [1, 0.78, 0.45], clamp((rip - 0.85) * 2, 0, 0.6) * R(59, id * 9 + fq)));
               }
             }
@@ -2054,7 +2071,7 @@
         });
       }
     }
-    if (BR && !dead) {
+    const SPR = (() => { // sprays of small flowers on a stalk: separate-sex plants and herb flower spikes share it
       const lin = c => c.map(x => Math.pow(x / 255, 2.2));
       const flMat = k => solid(k, () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: k === 'msac' ? 0.58 : 0.5, side: k === 'msep' ? T.DoubleSide : T.FrontSide, vertexColors: true }));
       const sacM = flMat('msac'), sepM = flMat('msep'), antM = flMat('manther'), pedM = flMat('mped'), SACG = HI ? sacHi : sacLo, stemC = lin(stemCol.map(v => v * 1.05));
@@ -2083,6 +2100,14 @@
           }
         }
       };
+      return spray;
+    })();
+    if (BR && !dead) {
+      const lin = c => c.map(x => Math.pow(x / 255, 2.2));
+      const flMat = k => solid(k, () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: k === 'msac' ? 0.58 : 0.5, side: k === 'msep' ? T.DoubleSide : T.FrontSide, vertexColors: true }));
+      const sacM = flMat('msac'), sepM = flMat('msep'), antM = flMat('manther'), pedM = flMat('mped'), SACG = HI ? sacHi : sacLo, stemC = lin(stemCol.map(v => v * 1.05));
+      /* ---------- the other separate-sex plants ---------- */
+      const spray = SPR;
       if (BR.kind === 'papaya' && (p.stage === 'flower' || p.stage === 'fruit') && BR.male) {
         // male papaya: long, dangling flower stalks from the leaf bases under the crown, clusters of creamy trumpets at the ends
         const crownY = H * 0.55, n = 5 + Math.floor(R(470, 1) * 4), L = clamp(H * 0.38, 14, 80);
@@ -2109,10 +2134,14 @@
       const PD = /^pepper/.test(S.id) && GP && GP.pod ? GP.pod : null; // this chilli's own pod genes
       const F = PD ? Object.assign({}, M.fruit, { shape: 'pod', size: PD.L, color: PD.ripe, unripe: PD.un }) : GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit';
       const unitG = PD ? clamp(0.3 * Math.pow(PD.L, 3) * PD.W * PD.W * (1 - PD.RD * 0.3), 0.25, 400) : clamp(0.35 * Math.pow(F.size, 2.3), 0.4, 2500);
-      const count = BR && BR.male ? 0 : fruiting ? clamp(Math.round(p.yieldMass * S.yield.fresh / unitG), 1, PD ? Math.round((unitG > 100 ? 6 : unitG > 25 ? 14 : 30) * (PD.cluster ? 1.6 : 1)) : F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
+      const daisyLike = F.shape === 'daisy' || F.shape === 'spikelet';
+      const podCap = PD ? Math.round((unitG > 100 ? 6 : unitG > 25 ? 14 : 30) * (PD.cluster ? 1.6 : 1)) : 0;
+      const podSet = PD && fruiting ? Math.round(podCap * (PD.pods || 1) * clamp(p.nodes / 22, 0.35, 1) * clamp((p.stageH / 24 + 4) / 24, 0, 1) * clamp(p.health / 90, 0.4, 1)) : 0; // a chilli sets most of its pods in the first three weeks, long before they gain their full weight
+      const count = BR && BR.male ? 0 : daisyLike ? clamp(Math.round(tips.length * (fruiting ? 1.2 + Math.min(1, p.ripe || 0) * 0.8 : 0.8)), 3, HI ? 36 : 16) : fruiting ? clamp(Math.max(podSet, Math.round(p.yieldMass * S.yield.fresh / unitG)), 1, PD ? podCap : F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
       const hangs = !/daisy|spikelet|capsule/.test(F.shape);
       const flowerCol = PD ? PD.flw : S.id.includes('tomato') ? [242, 212, 60] : S.family === 'Cucurbitaceae' ? [244, 196, 48] : S.id.includes('eggplant') ? [169, 139, 214] : [244, 242, 234];
       const branches = tips.filter(t => !t.trunk), pool = branches.length ? branches : tips;
+      let DPOOL = null;
       // fruiting sites: nodes along branches (or the stem on a single-stem plant)
       const site = (i, minY) => {
         const trunk = S.family === 'Cucurbitaceae' && tips.find(x => x.trunk);
@@ -2231,10 +2260,12 @@
       let made = 0;
       for (let i = 0; made < count && pool.length && i < 60; i++) {
         const rip = clamp(p.ripe * (1 + (R(16, i) - 0.5) * 0.5 * ((FM.fruit && FM.fruit.ripen) || 1)), 0, 1.2);
-        if (F.shape === 'daisy' || F.shape === 'spikelet') {
-          const tp = pool[i % pool.length];
-          const top = tp.c.getPoint(1).add(V((R(15, i) - 0.5) * 3, 1.5 + R(19, i) * 2, (R(23, i) - 0.5) * 3));
-          B.add('stem', stemMat, null, tube([tp.c.getPoint(0.85), top.clone().add(V(0, -1, 0)), top], 0.12, 0.08, 4), ID, [1, 1, 1]);
+        if (daisyLike) { // flower heads ride on stalks at the shoot ends, the highest tips first, never down by the soil
+          const dp = DPOOL || (DPOOL = (() => { const hiT = tips.filter(t => t.c.getPoint(1).y > H * 0.45).sort((a, b) => b.c.getPoint(1).y - a.c.getPoint(1).y); return hiT.length ? hiT : tips.slice().sort((a, b) => b.c.getPoint(1).y - a.c.getPoint(1).y); })());
+          const tp = dp[i % dp.length], lap = Math.floor(i / dp.length), from = tp.c.getPoint(lap ? clamp(0.92 - lap * 0.12, 0.5, 0.92) : 1), tg = tp.c.getTangent(1).lerp(UP, 0.7).normalize();
+          const sideA = R(15, i) * TAU, reach = F.shape === 'spikelet' ? 4 + R(19, i) * 3 : 2 + R(19, i) * 2.5 + lap * 1.2;
+          const top = from.clone().addScaledVector(tg, reach).add(V(Math.cos(sideA) * (lap ? 1.6 : 0.5), 0, Math.sin(sideA) * (lap ? 1.6 : 0.5)));
+          B.add('stem', stemMat, null, tube([from, from.clone().lerp(top, 0.55).add(V(Math.cos(sideA) * 0.3, 0, Math.sin(sideA) * 0.3)), top], 0.1, 0.07, 4), ID, [1, 1, 1]);
           const pc = (GP && GP.petal) || F.color || [240, 240, 236], open = fruiting ? clamp(0.4 + p.ripe * 0.6, 0, 1) : 0.3;
           if (F.shape === 'daisy') {
             const pm = solid('petal' + pc.join(), () => new T.MeshStandardMaterial({ color: col3(pc), roughness: 0.55, side: T.DoubleSide, vertexColors: true }));
@@ -2243,12 +2274,12 @@
             const cm = solid('dcenter', () => new T.MeshStandardMaterial({ color: col3([214, 160, 40]), roughness: 0.8, vertexColors: true }));
             const m = new T.Matrix4().makeScale(sz * 0.35, sz * 0.22, sz * 0.35); m.setPosition(top); B.add('dcenter', cm, null, sphere, m, [1, 1, 1]);
           } else {
-            const lm = solid('spk' + pc.join(), () => new T.MeshStandardMaterial({ color: col3(pc), roughness: 0.6, vertexColors: true }));
-            for (let k = 0; k < 14; k++) { const m = new T.Matrix4().makeScale(0.22, 0.3, 0.22); m.setPosition(top.x + Math.cos(k * 2.4) * 0.3, top.y + k * 0.42, top.z + Math.sin(k * 2.4) * 0.3); B.add('spk' + pc.join(), lm, null, lowSphere, m, [0.9 + R(24, k) * 0.2, 1, 1]); }
+            // lavender: whorls of tiny tubular flowers in woolly purple calyxes up a square spike, the lowest open first
+            SPR(top.clone().addScaledVector(tg, -0.4), tg, 3.2 + R(24, i) * 1.6, { id: 700 + i, n: HI ? 9 : 6, from: 0.08, per: HI ? 7 : 4, sz: 0.2, el: 1.5, ped: 0.05, open: clamp(open * 0.7, 0.1, 0.7), bud: pc.map(v => v * 0.62), bud2: pc.map(v => v * 0.78), petal: pc.map(v => Math.min(255, v * 1.12)), pet: 1.2, r: 0.07 });
           }
           made++; continue;
         }
-        let size = F.size * (fruiting ? 0.45 + Math.min(1, p.ripe) * 0.55 : 0.6) * 0.5;
+        let size = F.size * (fruiting ? (PD ? 0.4 + 0.6 * clamp(rip * 1.8, 0, 1) : 0.45 + Math.min(1, p.ripe) * 0.55) : 0.6) * 0.5; // chilli pods swell to full size green, then colour
         if (F.shape === 'cuke') size *= 0.72; // the cuke mesh is 2.8 long: keep fruit at its real length
         const longF = /long|cuke|bean|banana|cacao/.test(F.shape) ? 2.6 : 2;
         const st = site(i, size * longF + 2);
@@ -2294,9 +2325,42 @@
         made++;
       }
     }
-    if (blooming && M.flower === 'spike') {
-      const fm = solid('spike', () => new T.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.5, vertexColors: true }));
-      tips.forEach((tp, j) => { const tip = tp.c.getPoint(1); for (let k = 0; k < 10; k++) { const m = new T.Matrix4().makeScale(0.22, 0.16, 0.22); m.setPosition(tip.x + Math.cos(k * 2.4) * 0.45, tip.y + k * 0.6, tip.z + Math.sin(k * 2.4) * 0.45); B.add('spike', fm, null, sphere, m, [1, 1, 1]); } });
+    if (blooming && M.flower === 'spike' && !dead) {
+      // herb flower spikes on real stalks: basil whorls, cilantro and dill umbels, tobacco trumpets. Each grows out of a shoot tip over a few weeks.
+      const prog = clamp((p.stage === 'stretch' ? 0.3 : 1) * (p.stageH / 24 + 3) / 22, 0.15, 1), lin2 = c => c.map(x => Math.pow(x / 255, 2.2));
+      const umbel = /cilantro|dill|coriander|fennel/.test(S.id), tob = /tobacco/.test(S.id);
+      const top = tips.slice().sort((a, b) => b.c.getPoint(1).y - a.c.getPoint(1).y).slice(0, HI ? (umbel ? 7 : 10) : (umbel ? 4 : 5));
+      const stalkC = lin2(/thai|purple|holy/.test(S.id) ? [118, 70, 96] : stemCol);
+      const pedM = solid('mped', () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, vertexColors: true }));
+      if (umbel) {
+        const dill = /dill|fennel/.test(S.id), fc = lin2(dill ? [226, 204, 62] : [246, 244, 236]), fm = solid('floret', () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, vertexColors: true }));
+        top.forEach((tp, j) => {
+          const tip = tp.c.getPoint(1), d = tp.c.getTangent(1).lerp(UP, 0.75).normalize(), Ls = (dill ? 9 : 6) * prog * (0.7 + R(480, j) * 0.6);
+          const cap = tip.clone().addScaledVector(d, Ls).add(V((R(481, j) - 0.5) * 1.2, 0, (R(482, j) - 0.5) * 1.2));
+          B.add('mped', pedM, null, tube([tip, tip.clone().lerp(cap, 0.5).add(V(0.25, 0, -0.2)), cap], dill ? 0.16 : 0.12, 0.08, 5), ID, stalkC);
+          const nr = dill ? 12 : 6, rl = (dill ? 4.5 : 1.8) * (0.5 + prog * 0.5);
+          for (let r = 0; r < nr; r++) { // rays fan out from one point and end level, like an umbrella
+            const az = r * 2.39996 + R(483, j * 31 + r), ry = V(Math.cos(az) * 0.85, 0.6, Math.sin(az) * 0.85).normalize(), e = cap.clone().addScaledVector(ry, rl * (0.8 + R(484, j * 31 + r) * 0.3));
+            B.add('mped', pedM, null, tube([cap, cap.clone().lerp(e, 0.6).add(V(0, rl * 0.06, 0)), e], 0.045, 0.03, 3), ID, stalkC);
+            const nf = HI ? 9 : 5, ur = dill ? 0.55 : 0.4;
+            for (let f = 0; f < nf; f++) { // the umbellet: tiny florets on short stalks, a little dome
+              const fa = f * 2.39996 + R(485, r * 13 + f), fr = ur * Math.sqrt((f + 0.5) / nf), fp = e.clone().add(V(Math.cos(fa) * fr, 0.25 + (ur - fr) * 0.4, Math.sin(fa) * fr));
+              if (HI) B.add('mped', pedM, null, tube([e, fp], 0.018, 0.014, 3), ID, stalkC);
+              const m = new T.Matrix4().makeScale(dill ? 0.11 : 0.14, dill ? 0.08 : 0.06, dill ? 0.11 : 0.14); m.setPosition(fp.x, fp.y, fp.z);
+              B.add('floret', fm, null, HI ? sphere : lowSphere, m, fc.map(v => v * (0.9 + R(486, r * 13 + f) * 0.15)));
+            }
+          }
+        });
+      } else {
+        const pet = tob ? (/rustica|mapacho/.test(S.id) ? [214, 222, 150] : [236, 156, 186]) : /purple/.test(S.id) ? [222, 180, 226] : /thai/.test(S.id) ? [196, 150, 214] : /holy|tulsi/.test(S.id) ? [230, 196, 228] : /cinnamon/.test(S.id) ? [232, 206, 228] : [248, 246, 238];
+        const bud = tob ? [150, 176, 104] : /purple|thai/.test(S.id) ? [120, 76, 110] : [118, 152, 86];
+        top.forEach((tp, j) => {
+          const tip = tp.c.getPoint(1), d = tp.c.getTangent(1).lerp(UP, 0.8).normalize();
+          const L = tob ? 6 + 14 * prog : 2 + 11 * prog * (0.75 + R(487, j) * 0.5);
+          SPR(tip, d, L, tob ? { id: 600 + j, n: 4 + Math.round(prog * 3), from: 0.35, per: 3, sz: 0.55, el: 3.2, ped: 0.5, open: clamp(prog * 1.1 - 0.15, 0, 0.85), bud, petal: pet, pet: 1.6, r: 0.22 }
+            : { id: 600 + j, n: Math.max(3, Math.round(L / 1.1)), from: 0.05, per: HI ? 6 : 4, sz: 0.2, el: 1.2, ped: 0.15, open: clamp(prog * 1.3, 0.2, 0.9), bud, petal: pet, pet: 1.3, r: 0.1 });
+        });
+      }
     }
     if (M.root && p.yieldMass > 0.3) {
       const Rt = M.root, rr = clamp(Math.pow(p.yieldMass / S.photo.harvestMass, 0.5), 0.2, 1.4) * Rt.size * 0.5;
@@ -2483,7 +2547,7 @@
     icam.position.set(s.target.x + Math.sin(s.yaw) * cp * s.dist, s.target.y + Math.sin(s.pitch) * s.dist, s.target.z + Math.cos(s.yaw) * cp * s.dist);
     icam.lookAt(s.target);
     const nr = clamp(s.dist * 0.04, 0.4, 2); if (Math.abs(icam.near - nr) > 0.05) { icam.near = nr; icam.updateProjectionMatrix(); } // keep the near plane tiny so nothing in front of the camera gets sliced away
-    WIND.t.value = performance.now() / 1000; WIND.amp.value = 1;
+    WIND.t.value = performance.now() / 1000; WIND.amp.value = clamp(s.dist / ((s.home && s.home.d) || s.dist || 1), 0.2, 1) * 0.8; // close up, the camera rides with the plant: far less sway in the frame
     IR.render(iscene, icam);
   }
   function flyTo(t1, d1) { state.anim = { k: 0, t0: state.target.clone(), t1, d0: state.dist, d1 }; }
@@ -2524,6 +2588,17 @@
   }
   function inspectUpdate(p) { if (!state) return; state.p = p; rebuildInspect(false); }
   function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
+  // where the plant sits on screen (CSS px inside the Inspect canvas), so Inspect can float its aroma round it; zoomed in, it is the visible part
+  const _bb = new T.Box3(), _pv = new T.Vector3();
+  function inspectBox() {
+    if (!state || !igrp || !icam) return null;
+    const el = IR.domElement, w = el.clientWidth, h = el.clientHeight; if (!w || !h) return null;
+    if (!igrp.userData.bb) igrp.userData.bb = new T.Box3().setFromObject(igrp);
+    const b = igrp.userData.bb; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < 8; i++) { _pv.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(icam); if (_pv.z > 1) continue; const x = (_pv.x + 1) / 2 * w, y = (1 - _pv.y) / 2 * h; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x0 > x1) return null;
+    return { x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(w, x1), y1: Math.min(h, y1), w, h };
+  }
   function inspectHome() { if (state && state.home) flyTo(state.home.t.clone(), state.home.d); }
 
   // camera control for scripted views: dist is a fraction of the home distance, ty a fraction of plant height
@@ -2832,7 +2907,7 @@
     const w = Tn.w * 100, d = Tn.d * 100, st = Tn.style || 'tent';
     if (st === 'multi') { const pos = []; for (let t = 0; t < 2; t++) for (let i = 0; i < 4; i++) pos.push([(t ? 1 : -1) * 82 + (i % 2 ? 28 : -28), (i < 2 ? 27 : -27)]); return { st, y: 0, pos, cellW: 54, tents: [-82, 82] }; }
     if (st === 'room' || st === 'bench' || st === 'warehouse') {
-      const rows = st === 'room' ? 2 : st === 'bench' ? 2 : 4, per = Math.ceil(ns / rows), pitch = st === 'room' ? 82 : st === 'bench' ? 110 : 135;
+      const rows = st === 'room' ? 2 : st === 'bench' ? 2 : 4, per = Math.ceil(ns / rows), pitch = Math.min(st === 'room' ? 82 : st === 'bench' ? 110 : 135, (w - 40) / per);
       const rowZ = st === 'room' ? [42, -42] : st === 'bench' ? [95, -95] : [210, 70, -70, -210], pairs = st === 'room' ? 1 : 2;
       const pos = []; for (let i = 0; i < ns; i++) { const r = Math.floor(i / per), c = i % per; pos.push([(c - (per - 1) / 2) * pitch, rowZ[r]]); }
       const zs = st === 'room' ? [0] : st === 'bench' ? [95, -95] : [210, 70, -70, -210];
@@ -3587,6 +3662,49 @@
       }
     }
   }
+  /* garden gear you own, in the scene: fans, wire cages over the pots, an electric fence, an owl decoy, a sprinkler, bee hotel, bird bath, rain barrel and weather station */
+  function wireTex(hex) { const k = 'wire' + hex; return gtxC[k] || (gtxC[k] = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.strokeStyle = hex ? 'rgba(200,204,206,1)' : 'rgba(150,156,160,1)'; g.lineWidth = hex ? 3 : 3.4;
+    if (hex) { for (let y = 0; y < 128; y += 22) for (let x = 0; x < 128; x += 26) { const o = (y / 22) % 2 ? 13 : 0; g.beginPath(); for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; g.lineTo(x + o + Math.cos(a) * 12, y + Math.sin(a) * 12); } g.stroke(); } }
+    else { for (let i = 0; i <= 128; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); } }
+    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; return t; })()); }
+  function gardenGear(G, w, d, LY, sx, sz, cwid, cdep, parent) {
+    const own = id => GARDEN.own(G, id) && !GARDEN.isOff(G, id);
+    const steel = gtx('m_glpole', () => new T.MeshStandardMaterial({ color: col3([34, 35, 37]), metalness: 0.6, roughness: 0.45 }));
+    const white = gtx('m_gwhite', () => new T.MeshStandardMaterial({ color: col3([226, 228, 224]), roughness: 0.5 }));
+    const wood = gtx('m_gwood', () => new T.MeshStandardMaterial({ color: col3([126, 88, 56]), roughness: 0.8 }));
+    // a fan head: wire guard front and back, a rim, three blades and a small motor behind; it faces the plants
+    const fanHead = (x, z, H, yaw, r) => { const g = new T.Group(); g.position.set(x, H, z); g.rotation.y = yaw == null ? Math.atan2(-x, -z) : yaw; parent.add(g);
+      const guard = gtx('m_fguard', () => new T.MeshStandardMaterial({ map: (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const q = cv.getContext('2d'); q.strokeStyle = '#e8eae6'; q.lineWidth = 2; for (let k = 1; k <= 6; k++) { q.beginPath(); q.arc(64, 64, k * 10.5, 0, 7); q.stroke(); } for (let k = 0; k < 24; k++) { const a = k / 24 * 7; q.beginPath(); q.moveTo(64 + Math.cos(a) * 8, 64 + Math.sin(a) * 8); q.lineTo(64 + Math.cos(a) * 63, 64 + Math.sin(a) * 63); q.stroke(); } const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; return t; })(), transparent: true, alphaTest: 0.3, side: T.DoubleSide, metalness: 0.5, roughness: 0.4 }));
+      for (const zz of [r * 0.22, -r * 0.18]) { const f = new T.Mesh(new T.CircleGeometry(r, 28), guard); f.position.z = zz; g.add(f); }
+      const rim = new T.Mesh(new T.TorusGeometry(r, r * 0.04, 6, 32), white); g.add(rim); rim.position.z = r * 0.02;
+      const bladeM = gtx('m_fblade', () => new T.MeshStandardMaterial({ color: col3([200, 214, 222]), transparent: true, opacity: 0.85, roughness: 0.3, side: T.DoubleSide }));
+      for (let k = 0; k < 3; k++) { const bl = new T.Mesh(new T.CircleGeometry(r * 0.8, 10, k * 2.094, 0.75), bladeM); bl.position.z = r * 0.02; g.add(bl); }
+      const hub = new T.Mesh(new T.SphereGeometry(r * 0.14, 12, 8), white); hub.position.z = r * 0.12; g.add(hub);
+      const mot = new T.Mesh(new T.CylinderGeometry(r * 0.22, r * 0.26, r * 0.4, 16), white); mot.rotation.x = Math.PI / 2; mot.position.z = -r * 0.4; g.add(mot); return g; };
+    const front = d / 2 + 30;
+    if (own('air_pedestal')) { const x = -w / 2 - 10, z = front - 10; cyl(14, 16, 2, steel, x, 1, z, parent, 20); cyl(1.4, 1.4, 105, steel, x, 53, z, parent, 8); fanHead(x, z, 112, null, 20); }
+    if (own('air_mistfan')) { const x = w / 2 + 12, z = front - 10; cyl(16, 18, 3, white, x, 1.5, z, parent, 20); cyl(2, 2, 95, white, x, 50, z, parent, 8); const mh = fanHead(x, z, 102, null, 22); const ring = new T.Mesh(new T.TorusGeometry(24, 0.8, 6, 30), steel); ring.position.z = 6; mh.add(ring); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, nz = new T.Mesh(new T.CylinderGeometry(0.8, 0.8, 2.5, 6), steel); nz.rotation.x = Math.PI / 2; nz.position.set(Math.cos(a) * 24, Math.sin(a) * 24, 7); mh.add(nz); } }
+    if (own('air_clip_solar')) { for (const s of [-1, 1]) { const x = s * (w / 2 - 8), z = front - 25; cyl(0.8, 0.8, 70, steel, x, 35, z, parent, 6); fanHead(x, z, 70, null, 9); } const pnl = box(30, 1.2, 20, gtx('m_solar', () => new T.MeshStandardMaterial({ color: col3([20, 30, 60]), metalness: 0.4, roughness: 0.2 })), -w / 2 + 10, 74, front - 25, parent); pnl.rotation.x = -0.5; }
+    if ((own('air_haf') || own('air_exhaust')) && GARDEN.structOf(G)) { const h = 200; if (own('air_haf')) for (const s of [-1, 1]) fanHead(s * w * 0.3, 0, h, s > 0 ? Math.PI / 2 : -Math.PI / 2, 18); if (own('air_exhaust')) { fanHead(0, -d / 2 - 22, 150, 0, 30); } }
+    // wire cages over each pot: chicken wire (hexagonal) or hardware cloth (square)
+    const cageId = own('wild_hardware') ? 'h' : own('wild_chicken_wire') ? 'c' : '';
+    if (cageId) { const mat = gtx('m_cage' + cageId, () => new T.MeshStandardMaterial({ map: wireTex(cageId === 'c'), transparent: true, alphaTest: 0.35, side: T.DoubleSide, metalness: 0.7, roughness: 0.35, color: col3(cageId === 'c' ? [210, 214, 216] : [170, 174, 176]) }));
+      for (const p of G.plants) { if (p.health <= 0) continue; const r = 18 * Math.cbrt(SIM.potL(p) / 19) + 4, top = SIM.potH(p) + Math.min(110, p.height + 14), y0 = p.ground ? (LY.bedH || 0) : SIM.potH(p) - 4, x = sx(p.slot), z = sz(p.slot);
+        const c = new T.Mesh(new T.CylinderGeometry(r * 0.92, r, top - y0, 20, 1, true), mat); c.position.set(x, y0 + (top - y0) / 2, z); c.material.map.repeat.set(cageId === 'c' ? 14 : 18, Math.max(2, (top - y0) / (cageId === 'c' ? 9 : 7))); parent.add(c);
+        const lid = new T.Mesh(new T.CircleGeometry(r * 0.92, 20), mat); lid.rotation.x = -Math.PI / 2; lid.position.set(x, top, z); parent.add(lid); }
+    }
+    if (own('wild_efence')) { const W2 = w / 2 + 40, D2 = d / 2 + 40, posts = [[-W2, D2 * 0.6], [-W2, -D2], [W2, -D2], [W2, D2 * 0.6]], tape = gtx('m_etape', () => new T.MeshStandardMaterial({ color: col3([230, 236, 240]), roughness: 0.6 }));
+      for (const [x, z] of posts) { cyl(1, 1, 80, gtx('m_epost', () => new T.MeshStandardMaterial({ color: col3([240, 240, 236]), roughness: 0.5 })), x, 40, z, parent, 6); }
+      for (let i = 0; i < 3; i++) { const [x0, z0] = posts[i], [x1, z1] = posts[i + 1], L = Math.hypot(x1 - x0, z1 - z0); for (const y of [18, 42, 66]) { const m = box(L, 0.6, 0.3, tape, (x0 + x1) / 2, y, (z0 + z1) / 2, parent); m.rotation.y = -Math.atan2(z1 - z0, x1 - x0); } }
+      box(14, 10, 6, steel, -W2 + 8, 60, -D2, parent); const pv = box(16, 1, 12, gtx('m_solar', () => new T.MeshStandardMaterial({ color: col3([20, 30, 60]), metalness: 0.4, roughness: 0.2 })), -W2 + 8, 68, -D2 + 3, parent); pv.rotation.x = -0.5; }
+    const back = -d / 2 - 40;
+    if (own('wild_owl')) { cyl(1.5, 1.5, 120, wood, w / 2 + 20, 60, back + 10, parent, 8); const o = new T.Group(); o.position.set(w / 2 + 20, 128, back + 10); parent.add(o); const brown = gtx('m_owl', () => new T.MeshStandardMaterial({ color: col3([110, 84, 60]), roughness: 0.8 })); const bd = new T.Mesh(new T.SphereGeometry(8, 14, 10), brown); bd.scale.set(1, 1.4, 0.9); o.add(bd); const hd = new T.Mesh(new T.SphereGeometry(6.5, 14, 10), brown); hd.position.y = 13; o.add(hd); for (const s of [-1, 1]) { const e = new T.Mesh(new T.SphereGeometry(1.8, 8, 6), gtx('m_owleye', () => new T.MeshStandardMaterial({ color: col3([230, 170, 40]), roughness: 0.3 }))); e.position.set(s * 2.6, 14, 5.6); o.add(e); } }
+    if (own('wild_sprinkler_pir')) { const x = w / 2 + 8, z = back + 30; cyl(1, 1, 30, steel, x, 15, z, parent, 6); box(5, 4, 5, gtx('m_pir', () => new T.MeshStandardMaterial({ color: col3([40, 120, 60]), roughness: 0.5 })), x, 33, z, parent); }
+    if (own('wild_beehotel')) { const x = -w / 2 - 50, z = back + 15; cyl(1.6, 1.6, 100, wood, x, 50, z, parent, 8); const hb = box(26, 30, 14, wood, x, 112, z, parent); const tubes = gtx('m_tubes', () => new T.MeshStandardMaterial({ map: canvasTex(64, (g, N) => { g.fillStyle = '#7a5a3a'; g.fillRect(0, 0, N, N); for (let y = 4; y < N; y += 8) for (let x2 = 4; x2 < N; x2 += 8) { g.fillStyle = '#2a1c10'; g.beginPath(); g.arc(x2, y, 2.6, 0, 7); g.fill(); } }), roughness: 0.9 })); const f = new T.Mesh(new T.PlaneGeometry(24, 28), tubes); f.position.set(x, 112, z + 7.1); parent.add(f); }
+    if (own('wild_birdbath')) { const x = -w / 2 - 80, z = 10; const stone = gtx('m_bstone', () => new T.MeshStandardMaterial({ color: col3([190, 184, 172]), roughness: 0.85 })); cyl(8, 12, 60, stone, x, 30, z, parent, 16); cyl(26, 18, 8, stone, x, 64, z, parent, 24); const wt = new T.Mesh(new T.CircleGeometry(23, 24), gtx('m_bwater', () => new T.MeshStandardMaterial({ color: col3([120, 150, 170]), metalness: 0.2, roughness: 0.05 }))); wt.rotation.x = -Math.PI / 2; wt.position.set(x, 68.2, z); parent.add(wt); }
+    if (own('water_barrel200') || own('water_ibc1000')) { const x = w / 2 + 50, z = back + 20; if (own('water_ibc1000')) { box(100, 100, 120, gtx('m_ibc', () => new T.MeshStandardMaterial({ color: col3([226, 226, 220]), transparent: true, opacity: 0.85, roughness: 0.4 })), x + 30, 55, z, parent); for (let k = 0; k < 4; k++) box(102, 2, 2, steel, x + 30, 15 + k * 28, z + 61, parent); } else { cyl(28, 26, 90, gtx('m_barrel', () => new T.MeshStandardMaterial({ color: col3([38, 70, 52]), roughness: 0.6 })), x, 45, z, parent, 24); cyl(1.5, 1.5, 160, steel, x - 20, 110, z - 20, parent, 6); } }
+    if (own('tool_station')) { const x = w / 2 + 95, z = back + 10; cyl(1.2, 1.2, 150, steel, x, 75, z, parent, 6); for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; const cup = new T.Mesh(new T.SphereGeometry(3, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), white); cup.position.set(x + Math.cos(a) * 9, 160, z + Math.sin(a) * 9); cup.rotation.z = Math.PI / 2; parent.add(cup); cyl(0.4, 0.4, 9, steel, x + Math.cos(a) * 4.5, 160, z + Math.sin(a) * 4.5, parent, 4, 0, Math.PI / 2).rotation.y = -a; } box(12, 16, 8, white, x, 138, z, parent); }
+  }
   function structMesh(W, w, d, parent) {
     const st = GARDEN.structOf(W); if (!st) return;
     const glass = new T.MeshStandardMaterial({ color: col3([220, 235, 240]), transparent: true, opacity: 0.12, roughness: 0.1, metalness: 0, depthWrite: false, side: T.DoubleSide });
@@ -3617,7 +3735,7 @@
     const skyKey = [Math.round(wx.el * 20), Math.round(wx.cloud * 5), wx.raining ? 1 : 0].join(':');
     if (skyKey !== gSky) { gSky = skyKey; if (gscene.background && gscene.background.dispose) gscene.background.dispose(); gscene.background = skyTex(wx.el, wx.cloud, wx.raining); const fc = mix([20, 26, 44], [175, 205, 230], clamp(Math.sin(wx.el) * 3, 0, 1)); gscene.fog = new T.Fog(col3(fc), 900, 3200); gNeed = true; }
     const E = GARDEN.effects(G);
-    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(','), LY.id, GARDEN.owned(G, 'companion').map(x => x.id).join('.'), JSON.stringify(G.glight || 0) + (GARDEN.glAt(G, G.hour).ppfd > 0 ? 'L' : '')].join('|');
+    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(','), LY.id, GARDEN.owned(G, 'companion').map(x => x.id).join('.'), GARDEN.owned(G).filter(x => /^(air|wild|water|tool)_/.test(x.id) && !GARDEN.isOff(G, x.id)).map(x => x.id).join('.'), JSON.stringify(G.glight || 0) + (GARDEN.glAt(G, G.hour).ppfd > 0 ? 'L' : '')].join('|');
     if (dKey !== gKeyD) {
       gKeyD = dKey; gNeed = true;
       if (gdyn) { gscene.remove(gdyn); gdyn.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); if (o.isMesh && o.geometry && !o.userData.shared) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
@@ -3655,6 +3773,7 @@
       compPlant(G, w, d, LY, slotX3, slotZ3, cwid, cdep, gdyn);
       glightMesh(G, w, d, LY, slotZ3, nrow, ncol, gdyn);
       structMesh(G, w, d, gdyn);
+      gardenGear(G, w, d, LY, slotX3, slotZ3, cwid, cdep, gdyn);
       // rain: streaks that fall a little further each frame
       gRain = null;
       if (wx.raining) { const n = Math.round(Math.min(2600, 600 + wx.mm * 120)), pos = new Float32Array(n * 6); for (let k = 0; k < n; k++) { const x = (Math.random() - 0.5) * 900, y = Math.random() * 600, z = (Math.random() - 0.5) * 700 + 100; pos.set([x, y, z, x + 2, y - 14, z], k * 6); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); gRain = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.35 })); gdyn.add(gRain); }
@@ -3720,7 +3839,17 @@
   }
 
   /* ---------- processing room: tiled kitchen-lab with stainless benches and the machines you own ---------- */
-  let lscene = null, lstat = null, lKey = '', lCam = null, lNeed = true, lDims = '', lAnch = {};
+  let lscene = null, lstat = null, ldyn = null, lKey = '', lDynKey = '', lCam = null, lNeed = true, lDims = '', lAnch = {}, lLed = {}, lGeo = null, LED_GEO = null, CRATE_GEO = null;
+  // free everything a set made: geometry, its own materials and textures, and light shadow maps (shared LM materials stay)
+  function disposeDeep(root) {
+    const keep = new Set(Object.values(LM)), keepT = new Set(); for (const m of keep) for (const k in m) if (m[k] && m[k].isTexture) keepT.add(m[k]);
+    if (LED_GEO) keepT.add(LED_GEO); if (CRATE_GEO) keepT.add(CRATE_GEO);
+    root.traverse(o => {
+      if (o.geometry && !keepT.has(o.geometry)) o.geometry.dispose();
+      if (o.material) for (const m of [].concat(o.material)) { if (keep.has(m)) continue; for (const k in m) if (m[k] && m[k].isTexture && !keepT.has(m[k])) m[k].dispose(); m.dispose(); }
+      if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; }
+    });
+  }
   const lOut = document.createElement('canvas');
   const LM = {};
   function canvasTex(N, draw, rep) { const cv = document.createElement('canvas'); cv.width = cv.height = N; draw(cv.getContext('2d'), N); const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 8; if (rep) t.repeat.set(rep[0], rep[1]); return t; }
@@ -3819,6 +3948,10 @@
     extractor: g => { lbox(70, 90, 50, LM.white, 0, 45, 0, g); lbox(60, 40, 1, LM.glass, 0, 60, 25.3, g); for (const x of [-18, 0, 18]) { cyl(5, 5, 34, LM.glass, x, 60, 10, g, 18); cyl(4.4, 4.4, 14 + x * 0.3, new T.MeshStandardMaterial({ color: col3([255, 220, 140]), transparent: true, opacity: 0.8, emissive: col3([120, 80, 10]), emissiveIntensity: 0.3 }), x, 50, 10, g, 16); } const scr = new T.Mesh(new T.PlaneGeometry(24, 14), new T.MeshBasicMaterial({ color: col3([40, 220, 200]) })); scr.position.set(0, 25, 25.4); g.add(scr); lbox(70, 4, 50, LM.steelD, 0, 92, 0, g); return [70, 96]; },
   };
   // extra detail layered on the kitchen machines: knobs, handles, labels, displays
+  // v0.83 curing gear
+  EQB.curebags = g => { const m = new T.MeshStandardMaterial({ color: col3([196, 186, 150]), roughness: 0.55, metalness: 0.15 }); for (let i = 0; i < 3; i++) { const b = lbox(11, 18 - i * 2, 4, m, -12 + i * 12, (18 - i * 2) / 2, (i % 2) * 2, g); b.rotation.z = (i - 1) * 0.08; lbox(11.2, 1.6, 4.4, LM.black, -12 + i * 12, 17 - i * 2, (i % 2) * 2, g); } return [36, 18]; };
+  EQB.humipacks = g => { const m = new T.MeshStandardMaterial({ color: col3([220, 232, 240]), roughness: 0.7 }); lbox(16, 6, 10, LM.wood, 0, 3, 0, g); for (let i = 0; i < 4; i++) lbox(6, 0.8, 8, m, -4.5 + (i % 2) * 9, 6.4 + Math.floor(i / 2) * 0.9, 0, g); return [16, 8]; };
+  EQB.curecab = g => { lbox(56, 150, 52, LM.steel, 0, 75, 0, g); const gl = new T.Mesh(new T.PlaneGeometry(44, 118), LM.glass); gl.position.set(0, 86, 26.2); g.add(gl); for (let i = 0; i < 5; i++) { lbox(48, 1.2, 44, LM.chrome, 0, 34 + i * 24, 0, g); for (let j = 0; j < 4; j++) { lathe([[0, 0], [3.6, 0], [3.6, 13], [2.8, 15]], LM.glass, g, -16 + j * 10.6, 35 + i * 24, 6, 14); } } const lcd = new T.Mesh(new T.PlaneGeometry(16, 5), new T.MeshBasicMaterial({ map: lcdTex('60%', '#3cf0c8') })); lcd.position.set(0, 14, 26.3); g.add(lcd); return [56, 150]; };
   const EQX = {
     stove: g => { lbox(60, 3, 8, LM.black, 0, 1.5, 25, g); for (let i = 0; i < 4; i++) { const k = new T.Mesh(new T.CircleGeometry(1.4, 14), new T.MeshBasicMaterial({ color: i === 0 ? 0xff5a3a : 0x6a6a70 })); k.rotation.x = -Math.PI / 2; k.position.set(-18 + i * 6, 3.05, 25); g.add(k); }
       const lcd = new T.Mesh(new T.PlaneGeometry(9, 2.6), new T.MeshBasicMaterial({ map: lcdTex('7', '#ff5a3a') })); lcd.rotation.x = -Math.PI / 2; lcd.position.set(14, 3.06, 25); g.add(lcd);
@@ -3834,7 +3967,7 @@
     curejars: g => { for (let i = 0; i < 5; i++) { const hy = new T.Mesh(new T.CircleGeometry(1.4, 14), new T.MeshBasicMaterial({ map: lcdTex('62', '#c8f0ff') })); hy.position.set(-16 + i * 8, 11, 3.5); g.add(hy); } },
   };
   for (const k in EQX) { const base = EQB[k]; if (base) EQB[k] = g => { const r = base(g); try { EQX[k](g); } catch (e) { } return r; }; }
-  const FLOOR_EQ = { dehydrator_pro: 1, freezedryer: 1, crock: 1, distiller_pro: 1, spiritstill: 1, extractor: 1 };
+  const FLOOR_EQ = { curecab: 1, dehydrator_pro: 1, freezedryer: 1, crock: 1, distiller_pro: 1, spiritstill: 1, extractor: 1 };
   function produceColor(it) {
     const S = SIM.species(it.sp), f = S.morph && S.morph.fruit;
     if (it.prod) { const m = { pickle: [150, 160, 70], ferment: [180, 170, 110], kimchi: [190, 70, 40], hotsauce: [190, 40, 20], fruithot: [230, 120, 30], jam: [150, 30, 50], passata: [180, 40, 30], pesto: [70, 120, 40], herboil: [200, 170, 60], eo: [220, 190, 120], hydrosol: [220, 230, 230], tincture: [110, 70, 30], tea: [130, 140, 80], chocolate: [70, 40, 25], nibs: [90, 55, 35], roastcoffee: [60, 38, 25], greencoffee: [150, 160, 110], blackgarlic: [30, 25, 20], cured: [100, 120, 60], rosin: [220, 170, 60], kief: [180, 170, 120], cannoil: [190, 160, 60], gummies: [220, 80, 90] }; return m[it.prod] || (f && f.color) || [140, 130, 90]; }
@@ -3873,8 +4006,8 @@
     const tail = new T.Mesh(new T.TorusGeometry(10, 2.2, 8, 20, Math.PI * 1.1), fur); tail.rotation.x = Math.PI / 2; tail.position.set(0, 3, 4); cg.add(tail);
   }
   function buildLab(G, W, D, Hh) {
-    if (lstat) { lscene.remove(lstat); lstat.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
-    const grp = lstat = new T.Group(); lscene.add(grp); lAnch = {};
+    if (lstat) { lscene.remove(lstat); disposeDeep(lstat); } if (ldyn) { lscene.remove(ldyn); disposeDeep(ldyn); ldyn = null; }
+    const grp = lstat = new T.Group(); lscene.add(grp); lAnch = {}; lLed = {};
     // a homely kitchen to start; it turns into a steel production kitchen once you own pro gear (or four mid-range machines)
     const ownT = t => PROC.EQ.filter(e => PROC.owned(G, e.id) && e.tier === t).length, pro = ownT('Pro') >= 1 || ownT('Mid-range') >= 4;
     const M = pro ? { floor: LM.floor, tile: LM.tile, paint: LM.paint, top: LM.steel, shelf: LM.steelD, leg: LM.steelD, wshelf: LM.steel, rack: LM.chrome, rackS: LM.steelD } : { floor: LM.oak, tile: LM.wtile, paint: LM.cream, top: LM.block, shelf: LM.oak, leg: LM.cab, wshelf: LM.oak, rack: LM.wood, rackS: LM.oak };
@@ -3906,18 +4039,7 @@
     for (const x of [rx - 44, rx + 44]) for (const z of [-D / 2 + 2, -D / 2 + 46]) { if (pro) cyl(1.2, 1.2, 185, M.rack, x, 92.5, z, grp, 10); else lbox(3.4, 185, 3.4, M.rack, x, 92.5, z, grp); }
     const shelfY = [16, 66, 116, 166];
     for (const y of shelfY) lbox(90, pro ? 1.4 : 3, 46, M.rackS, rx, y, -D / 2 + 24, grp);
-    const st = (G.stock || []).filter(i => i.g > 0);
-    st.filter(i => !i.prod).slice(0, 8).forEach((it, k) => {
-      const y = shelfY[Math.floor(k / 2)] + 0.7, x = rx - 21 + (k % 2) * 42, z = -D / 2 + 24;
-      const cr = new T.Group(); cr.position.set(x, y, z); grp.add(cr);
-      for (const [w, h, d, xx, zz] of [[38, 14, 1.4, 0, 15], [38, 14, 1.4, 0, -15], [1.4, 14, 30, 18.3, 0], [1.4, 14, 30, -18.3, 0], [38, 1.4, 30, 0, 0]]) lbox(w, h, d, LM.wood, xx, w === 38 && d === 30 ? 0.7 : 7, zz, cr);
-      const c = produceColor(it); for (let i = 0; i < 14; i++) { const b = new T.Mesh(new T.SphereGeometry(3.2 + hash(i, k) * 1.4, 10, 8), new T.MeshStandardMaterial({ color: col3(mix(c, [0, 0, 0], hash(i, k + 5) * 0.25)), roughness: 0.45 })); b.position.set(-14 + (i % 5) * 7, 11 + hash(i, 2) * 2, -9 + Math.floor(i / 5) * 8); b.castShadow = true; cr.add(b); }
-    });
-    st.filter(i => i.prod).slice(0, 14).forEach((it, k) => {
-      const x = bx0 + 18 + k * Math.min(22, (bl * 0.85) / 14), z = -D / 2 + 13, y = 177.3, c = produceColor(it), tall = it.unit === 'mL';
-      if (tall) { lathe([[0, 0], [3, 0], [3, 9], [1.2, 11], [1.2, 13]], LM.amber, grp, x, y, z); cyl(1.4, 1.4, 2, LM.black, x, y + 14, z, grp, 10); }
-      else { lathe([[0, 0], [5, 0], [5, 12], [4.4, 13]], LM.glass, grp, x, y, z, 20); cyl(4.6, 4.6, 10, new T.MeshStandardMaterial({ color: col3(c), roughness: 0.5 }), x, y + 5.4, z, grp, 18); cyl(4.6, 4.6, 1.6, new T.MeshStandardMaterial({ color: col3([200, 160, 60]), metalness: 0.9, roughness: 0.3 }), x, y + 13.6, z, grp, 18); }
-    });
+    lGeo = { rx, shelfY, D, bx0, bl };
     // machines: small ones on the bench left to right, big ones on the floor along the left wall
     const run = new Set((G.batches || []).flatMap(b => b.eq));
     let x = bx0 + 6, xu = bx0 + 6, fz = -D / 2 + 110;
@@ -3930,9 +4052,8 @@
       if (FLOOR_EQ[e.id]) { m.position.set(-W / 2 + 46, 0, fz); m.rotation.y = Math.PI / 2; ax = -W / 2 + 46; ay = h + 6; az = fz; fz += w + 18; }
       else if (x + w <= bx1 - 4 || h > 62) { m.position.set(x + w / 2, top, bz + 2); ax = x + w / 2; ay = top + h + 6; az = bz + 2; x += w + 7; }
       else { m.position.set(xu + w / 2, 18.8, bz + 4); ax = xu + w / 2; ay = 18.8 + h + 6; az = bz + 4; xu += w + 6; }
-      const led = new T.Mesh(new T.SphereGeometry(1.3, 12, 8), run.has(e.id) ? LM.led : LM.ledOff); led.position.set(0, h * 0.75, 0); m.add(led);
+      const led = new T.Mesh(LED_GEO || (LED_GEO = new T.SphereGeometry(1.3, 12, 8)), LM.ledOff); led.position.set(0, h * 0.75, 0); m.add(led); lLed[e.id] = led;
       if (FLOOR_EQ[e.id]) led.position.set(0, h * 0.8, w * 0.32); else led.position.set(w * 0.35, Math.max(4, h * 0.3), 22);
-      if (run.has(e.id)) { const pl = new T.PointLight(col3([120, 255, 140]), 0.3, 60, 2); pl.position.copy(led.position); m.add(pl); }
       lAnch[e.id] = [ax, ay, az];
     }
     // character: herb pots on the sill, a drying rail of herbs and chillies, copper pans, chalkboard, clock and a runner rug
@@ -3976,11 +4097,35 @@
     grp.add(new T.HemisphereLight(col3([210, 220, 235]), col3([60, 58, 54]), 0.45));
     const fill = new T.PointLight(col3([255, 240, 220]), 0.35, 0, 0); fill.position.set(W * 0.4, 220, D * 0.9); grp.add(fill);
   }
+  /* v0.83: things that change often (stock on the shelves, product jars, machine lights) live in their own small group,
+     so starting a batch or selling no longer rebuilds the whole kitchen. Rebuilding it each time leaked GPU memory
+     (shadow maps, materials, textures) and added or removed lights, which recompiles every shader: phones froze or crashed. */
+  function buildLabDyn(G) {
+    if (ldyn) { lscene.remove(ldyn); disposeDeep(ldyn); }
+    const grp = ldyn = new T.Group(); lscene.add(grp);
+    const { rx, shelfY, D, bx0, bl } = lGeo;
+    const run = new Set((G.batches || []).flatMap(b => b.eq));
+    for (const id in lLed) lLed[id].material = run.has(id) ? LM.led : LM.ledOff;
+    const st = (G.stock || []).filter(i => i.g > 0);
+    st.filter(i => !i.prod).slice(0, 8).forEach((it, k) => {
+      const y = shelfY[Math.floor(k / 2)] + 0.7, x = rx - 21 + (k % 2) * 42, z = -D / 2 + 24;
+      const cr = new T.Group(); cr.position.set(x, y, z); grp.add(cr);
+      for (const [w, h, d, xx, zz] of [[38, 14, 1.4, 0, 15], [38, 14, 1.4, 0, -15], [1.4, 14, 30, 18.3, 0], [1.4, 14, 30, -18.3, 0], [38, 1.4, 30, 0, 0]]) lbox(w, h, d, LM.wood, xx, w === 38 && d === 30 ? 0.7 : 7, zz, cr);
+      const c = produceColor(it), cm = [0, 0.12, 0.24].map(d => new T.MeshStandardMaterial({ color: col3(mix(c, [0, 0, 0], d)), roughness: 0.45 })); for (let i = 0; i < 14; i++) { const b = new T.Mesh(CRATE_GEO || (CRATE_GEO = new T.SphereGeometry(1, 10, 8)), cm[i % 3]); b.scale.setScalar(3.2 + hash(i, k) * 1.4); b.position.set(-14 + (i % 5) * 7, 11 + hash(i, 2) * 2, -9 + Math.floor(i / 5) * 8); b.castShadow = true; cr.add(b); }
+    });
+    st.filter(i => i.prod).slice(0, 14).forEach((it, k) => {
+      const x = bx0 + 18 + k * Math.min(22, (bl * 0.85) / 14), z = -D / 2 + 13, y = 177.3, c = produceColor(it), tall = it.unit === 'mL';
+      if (tall) { lathe([[0, 0], [3, 0], [3, 9], [1.2, 11], [1.2, 13]], LM.amber, grp, x, y, z); cyl(1.4, 1.4, 2, LM.black, x, y + 14, z, grp, 10); }
+      else { lathe([[0, 0], [5, 0], [5, 12], [4.4, 13]], LM.glass, grp, x, y, z, 20); cyl(4.6, 4.6, 10, new T.MeshStandardMaterial({ color: col3(c), roughness: 0.5 }), x, y + 5.4, z, grp, 18); cyl(4.6, 4.6, 1.6, new T.MeshStandardMaterial({ color: col3([200, 160, 60]), metalness: 0.9, roughness: 0.3 }), x, y + 13.6, z, grp, 18); }
+    });
+  }
   function lab(G, W, H, dpr) {
     if (!lscene) labInit();
     const RW = 540, RD = 330, RH = 270;
-    const key = [Object.keys(G.procEq || {}).sort().join(','), (G.batches || []).map(b => b.eq.join('+')).join(','), (G.stock || []).filter(i => i.g > 0).map(i => i.u).join(',')].join('|');
-    if (key !== lKey) { lKey = key; buildLab(G, RW, RD, RH); lNeed = true; }
+    const key = Object.entries(G.procEq || {}).filter(e => e[1]).map(e => e[0] + (e[1] > 1 ? 'x' + e[1] : '')).sort().join(',');
+    if (key !== lKey) { lKey = key; lDynKey = ''; buildLab(G, RW, RD, RH); lNeed = true; }
+    const dk = [(G.batches || []).map(b => b.eq.join('+')).join(','), (G.stock || []).filter(i => i.g > 0).map(i => i.u).slice(0, 40).join(',')].join('|');
+    if (dk !== lDynKey) { lDynKey = dk; buildLabDyn(G); lNeed = true; }
     const aspect = W / H, wide = aspect > 1.1, vf = wide ? 38 : 50, vfr = vf * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vfr / 2) * aspect);
     const fitW = wide ? 500 : 290, dist = Math.min(900, Math.max((fitW / 2) / Math.tan(hf / 2), 120 / Math.tan(vfr / 2)));
     const yaw = wide ? 0.3 : 0.16, target = V(wide ? -20 : -50, wide ? 98 : 112, -RD / 2 + 80);
@@ -4220,5 +4365,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();

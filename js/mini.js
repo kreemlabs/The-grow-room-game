@@ -77,24 +77,64 @@
     let el = $('#mini');
     if (!el) { el = document.createElement('div'); el.id = 'mini'; document.body.appendChild(el); }
     el.style.setProperty('--mk', cfg.col || '#3cf0c8');
-    el.innerHTML = `<div class="mbox"><div class="mhd"><small>${esc(title || '')}</small><b>${esc(cfg.t)}</b><p>${esc(cfg.goal)}</p></div><div class="mplay"></div><div class="mft"><span class="mscore"></span><button class="mauto">Auto run · no bonus</button></div></div>`;
+    const lb = st && st.o && st.o.learn ? `<div class="mlearn">Learner bonus: +${Math.round(st.o.learn * 100)} on your score (practice run ${(st.o.tries || 0) + 1} of 2)</div>` : '';
+    el.innerHTML = `<div class="mbox"><div class="mhd"><small>${esc(title || '')}</small><b>${esc(cfg.t)}</b><p>${esc(cfg.goal)}</p></div>${lb}<div class="mplay"></div><div class="mft"><button class="mauto">Auto run · no bonus</button><button class="mstart">Start</button></div></div>`;
     el.hidden = false; requestAnimationFrame(() => el.classList.add('on'));
     el.querySelector('.mauto').onclick = () => finish(0.5, true);
     return el.querySelector('.mplay');
   }
   function finish(score, auto) {
     if (!st) return; const s = st; st = null; cancelAnimationFrame(s.raf); if (s.off) s.off();
-    const el = $('#mini'), sc = clamp(score, 0, 1);
+    const el = $('#mini'), raw = clamp(score, 0, 1), learn = !auto && s.o && s.o.learn || 0, sc = clamp(raw + learn, 0, 1);
     if (!auto) {
       const pct = Math.round(sc * 100), qd = Math.round((sc - 0.5) * 24);
-      el.querySelector('.mplay').innerHTML = `<div class="mres"><b>${pct}%</b><small>${pct >= 85 ? 'Excellent' : pct >= 65 ? 'Good' : pct >= 40 ? 'Fair' : 'Rough'} run</small><p>Quality ${qd >= 0 ? '+' : ''}${qd}%</p><button class="mgo">Start the batch</button></div>`;
-      el.querySelector('.mauto').hidden = true;
+      el.querySelector('.mplay').innerHTML = `<div class="mres"><b>${pct}%</b><small>${pct >= 85 ? 'Excellent' : pct >= 65 ? 'Good' : pct >= 40 ? 'Fair' : 'Rough'} run</small>${learn ? `<p class="mlb">You scored ${Math.round(raw * 100)}% · learner bonus +${Math.round(learn * 100)}</p>` : ''}<p>Quality ${qd >= 0 ? '+' : ''}${qd}%</p><button class="mgo">Start the batch</button></div>`;
+      el.querySelector('.mauto').hidden = true; const sb = el.querySelector('.mstart'); if (sb) sb.hidden = true;
       el.querySelector('.mgo').onclick = () => close(s, sc);
       tick(pct >= 65 ? 'buy' : 'tick');
-    } else close(s, sc);
+    } else { s.played = false; close(s, sc); }
   }
-  function close(s, sc) { const el = $('#mini'); el.classList.remove('on'); setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 250); if (s.cb) s.cb(sc); }
+  function close(s, sc) { const el = $('#mini'); el.classList.remove('on'); setTimeout(() => { if (!st) { el.hidden = true; el.innerHTML = ''; } }, 250); if (s.cb) s.cb(sc, !!s.played); }
 
+
+  /* ---------- demonstrations: a ghost finger plays the move, with numbered steps ----------
+     path(k, W, H) gives the finger at phase k (0..1 of one loop): [x, y, pressed] */
+  const sl = (W, H, k, a, b) => [W - 26, H - 22 - (H - 44) * lerp(a, b, k), true];
+  const DEMO = {
+    heat: { P: 3, steps: ['Drag the handle on the right up or down', 'The gauge follows slowly: ease off early', 'Keep the needle in the green band'], path: (k, W, H) => k < 0.15 ? [W - 26, H * 0.75, false] : k < 0.55 ? sl(W, H, (k - 0.15) / 0.4, 0.2, 0.8) : k < 0.8 ? sl(W, H, (k - 0.55) / 0.25, 0.8, 0.55) : [W - 26, H * 0.45, false] },
+    still: { P: 3.4, steps: ['Drag the heat handle to hold a steady run', 'Watch the colour of the run', 'Tap the jars to switch when the colour changes'], path: (k, W, H) => k < 0.5 ? sl(W, H, k / 0.5, 0.3, 0.65) : [W * 0.5, H * 0.6, k > 0.65 && k < 0.75] },
+    steam: { P: 3.6, steps: ['Drag the steam handle up and hold it in the band', 'When it says drain, hold the screen to open the tap', 'Let go when the water reaches the line'], path: (k, W, H) => k < 0.45 ? sl(W, H, k / 0.45, 0.2, 0.6) : [W * 0.58, H * 0.7, k > 0.55 && k < 0.9] },
+    sep: { P: 3.6, steps: ['Swipe side to side to shake', 'Wait while the layers settle', 'Hold to drain the bottom layer to the line'], path: (k, W, H) => k < 0.45 ? [W * (0.35 + 0.3 * Math.sin(k * 40)), H * 0.5, true] : [W * 0.5, H * 0.7, k > 0.65 && k < 0.95] },
+    press: { P: 2.6, steps: ['Press and drag down to build pressure', 'It gives as it flows: keep pushing gently', 'Too hard and the bag bursts'], path: (k, W, H) => [W * 0.5, H * (0.25 + 0.45 * clamp(k * 1.4, 0, 1)), k < 0.75] },
+    pump: { P: 1.6, steps: ['Drag the handle down in strokes', 'Each stroke pulls the gauge back up', 'Keep the needle in the band'], path: (k, W, H) => [W * 0.5, H * (0.3 + 0.4 * Math.sin(k * Math.PI)), true] },
+    crock: { P: 2.6, steps: ['Tap pieces that float up to push them under', 'Swipe across white film to skim it off'], path: (k, W, H) => k < 0.4 ? [W * 0.42, H * 0.45, k > 0.2] : [W * (0.3 + (k - 0.4) * 0.8), H * 0.35, k > 0.55] },
+    siphon: { P: 3, steps: ['Hold the siphon tip and drag it', 'Keep it in the wine, just above the sediment', 'Follow the level down as it drops'], path: (k, W, H) => [W * 0.5, H * (0.3 + 0.35 * k), k > 0.1] },
+    pour: { P: 2.4, steps: ['Hold anywhere to pour', 'Let go on the mark', 'It keeps rising a little after you let go'], path: (k, W, H) => [W * 0.5, H * 0.6, k > 0.15 && k < 0.7] },
+    lift: { P: 2.6, steps: ['Wait for a jar ring to turn green', 'Drag that jar up slowly', 'Fast lifts slosh and lose points'], path: (k, W, H) => [W * 0.3, H * (0.75 - 0.45 * clamp((k - 0.2) / 0.6, 0, 1)), k > 0.2 && k < 0.85] },
+    burp: { P: 3, steps: ['Each jar has a humidity dial', 'Tap a jar to open it when the dial runs high', 'Tap again to close it once it is back in the green'], path: (k, W, H) => { const i = Math.floor(k * 4) % 4, f = k * 4 % 1; return [10 + (W - 20) / 4 * (i + 0.5), H * 0.55, f > 0.4 && f < 0.6]; } },
+    shake: { P: 2, steps: ['Hold and swipe side to side', 'Steady, medium shakes work best', 'Too hard pushes green bits through'], path: (k, W, H) => [W * (0.5 + 0.22 * Math.sin(k * Math.PI * 4)), H * 0.5, true] },
+    circle: { P: 2.4, steps: ['Hold and turn in circles', 'Keep a slow, steady speed'], path: (k, W, H) => [W * 0.5 + Math.cos(k * 6.283) * W * 0.18, H * 0.5 + Math.sin(k * 6.283) * H * 0.22, true] },
+    flip: { P: 2.6, steps: ['The back of each tray runs hot', 'Tap a tray to turn it around', 'Turn each one before it browns'], path: (k, W, H) => { const i = Math.floor(k * 3) % 3, f = k * 3 % 1; return [W * 0.5, H * (0.3 + i * 0.22), f > 0.4 && f < 0.6]; } },
+    tamp: { P: 1.6, steps: ['Tap to tamp the cone', 'Stop when it reaches the line', 'Then wait for the next cone'], path: (k, W, H) => [W * 0.5, H * 0.45, (k * 3 % 1) > 0.4 && (k * 3 % 1) < 0.6] },
+    tap: { P: 2, steps: ['Follow the hint under the picture'], path: (k, W, H) => [W * 0.5, H * 0.5, k > 0.4 && k < 0.6] }
+  };
+  function demoDraw(g, c, D, t) {
+    const { W, H } = g, k = (t % D.P) / D.P;
+    c.fillStyle = 'rgba(2,10,14,.35)'; c.fillRect(0, 0, W, H);
+    // trail
+    c.strokeStyle = rgba('#ffffff', 0.35); c.lineWidth = 3; c.lineCap = 'round'; c.beginPath();
+    for (let i = 0; i <= 10; i++) { const kk = k - i * 0.02; if (kk < 0) break; const q = D.path(kk, W, H); if (!q[2]) break; i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); }
+    c.stroke(); c.lineWidth = 1;
+    const [x, y, dn] = D.path(k, W, H);
+    if (dn) { const r = 16 + 8 * Math.sin(t * 9); c.strokeStyle = rgba(g.mk, 0.7); c.lineWidth = 2; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.lineWidth = 1; }
+    c.fillStyle = dn ? rgba('#ffffff', 0.92) : rgba('#ffffff', 0.55); c.beginPath(); c.arc(x, y, dn ? 10 : 12, 0, 7); c.fill();
+    c.strokeStyle = '#031014'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, dn ? 10 : 12, 0, 7); c.stroke(); c.lineWidth = 1;
+    // steps
+    const n = D.steps.length, cur = Math.floor(t / D.P) % n; c.fillStyle = 'rgba(2,10,14,.88)'; c.fillRect(8, H - 26 - n * 17, Math.min(W - 16, 300), n * 17 + 18);
+    D.steps.forEach((s, i) => txt(c, `${i + 1}. ${s}`, 16, H - 16 - (n - 1 - i) * 17, { s: 11, w: i === cur ? 700 : 500, c: i === cur ? '#ffffff' : '#8fb6c2' }));
+    c.fillStyle = 'rgba(2,10,14,.92)'; c.fillRect(0, 0, W, 24);
+    txt(c, 'HOW TO PLAY · TAP START WHEN READY', W / 2, 16, { s: 10, w: 700, a: 'center', c: g.mk });
+  }
   /* ---------- canvas engine ---------- */
   function run(box, cfg, spec) {
     box.innerHTML = `<canvas class="mcv"></canvas><div class="mhud"><span class="mtip"></span><i class="mtm"><b></b></i></div>`;
@@ -109,15 +149,25 @@
     g.end = sc => { if (g.done) return; g.done = true; finish(sc); };
     const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
     let lastT = 0;
-    const down = e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) { } const q = pos(e); Object.assign(g.p, q, { down: true, vx: 0, vy: 0, dx: 0, dy: 0 }); lastT = performance.now(); spec.down && spec.down(g, g.p); };
-    const move = e => { const q = pos(e), now = performance.now(), dt = Math.max(0.008, (now - lastT) / 1000); lastT = now; g.p.dx = q.x - g.p.x; g.p.dy = q.y - g.p.y; g.p.vx = lerp(g.p.vx, g.p.dx / dt, 0.5); g.p.vy = lerp(g.p.vy, g.p.dy / dt, 0.5); g.p.x = q.x; g.p.y = q.y; spec.move && spec.move(g, g.p); };
+    const down = e => { e.preventDefault(); if (g.demo) { begin(); return; } try { cv.setPointerCapture(e.pointerId); } catch (x) { } const q = pos(e); Object.assign(g.p, q, { down: true, vx: 0, vy: 0, dx: 0, dy: 0 }); lastT = performance.now(); spec.down && spec.down(g, g.p); };
+    const move = e => { if (g.demo) return; const q = pos(e), now = performance.now(), dt = Math.max(0.008, (now - lastT) / 1000); lastT = now; g.p.dx = q.x - g.p.x; g.p.dy = q.y - g.p.y; g.p.vx = lerp(g.p.vx, g.p.dx / dt, 0.5); g.p.vy = lerp(g.p.vy, g.p.dy / dt, 0.5); g.p.x = q.x; g.p.y = q.y; spec.move && spec.move(g, g.p); };
     const up = e => { if (!g.p.down) return; g.p.down = false; spec.up && spec.up(g, g.p); };
     cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     st.off = () => { cv.removeEventListener('pointerdown', down); cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up); };
     spec.init && spec.init(g); MINI._g = g;
     let t0 = performance.now();
+    // v0.83: a short demonstration first. A ghost finger shows the move over the real machine; nothing counts until Start.
+    const D = DEMO[cfg.g] || DEMO.tap, sb = $('#mini .mstart');
+    g.demo = true; g.dt0 = 0; const tip0 = tipEl.textContent;
+    const begin = () => { if (!g.demo) return; g.demo = false; st.played = true; if (sb) sb.hidden = true; g.tip(tip0 || ''); t0 = performance.now(); };
+    if (sb) sb.onclick = begin;
     const loop = t => {
       if (!st || g.done) return;
+      if (g.demo) {
+        const dt = Math.min(0.05, (t - t0) / 1000); t0 = t; g.dt0 += dt;
+        bg(g); spec.draw(g, c); demoDraw(g, c, D, g.dt0);
+        st.raf = requestAnimationFrame(loop); return;
+      }
       const dt = Math.min(0.05, (t - t0) / 1000); t0 = t; g.t += dt;
       if (!g.p.down) { g.p.vx *= 0.8; g.p.vy *= 0.8; }
       spec.step(g, dt);
@@ -651,14 +701,15 @@
   }
 
   /* ---------- burp: curing jars ---------- */
-  function mBurp() {
+  function mBurp(cfg) {
+    const slow = (cfg && cfg.slow) || 1;
     const lo = 58, hi = 65;
     return {
       T: 16,
       init(g) { g.jars = Array.from({ length: 4 }, () => ({ rh: rnd(61, 70), r: rnd(0.45, 1.25), open: false, ot: 0 })); g.acc = 0; g.n = 0; g.ot = 0; g.tip('Tap a jar to open · tap again to close'); },
       down(g, p) { const w = (g.W - 20) / 4; const i = Math.floor((p.x - 10) / w); const j = g.jars[i]; if (j) { j.open = !j.open; tick(j.open ? 'open' : 'tick'); } },
       step(g, dt) {
-        let s = 0; for (const j of g.jars) { if (j.open) { j.rh -= dt * 2.6; g.ot += dt; } else { j.rh += dt * j.r * (1 + 0.5 * Math.sin(g.t * 0.7 + j.r * 9)); } j.rh = clamp(j.rh, 45, 80); s += credit(j.rh, lo, hi, 4); }
+        let s = 0; for (const j of g.jars) { if (j.open) { j.rh -= dt * 2.6; g.ot += dt; } else { j.rh += dt * j.r * slow * (1 + 0.5 * Math.sin(g.t * 0.7 + j.r * 9)); } j.rh = clamp(j.rh, 45, 80); s += credit(j.rh, lo, hi, 4); }
         g.acc += s / 4 * dt; g.n += dt;
       },
       draw(g, c) {
@@ -814,15 +865,16 @@
 
   const MECH = { heat: mHeat, still: mStill, steam: mSteam, sep: mSep, press: mPress, pump: mPump, crock: mCrock, siphon: mSiphon, pour: mPour, lift: mLift, burp: mBurp, shake: mShake, circle: mCircle, flip: mFlip, tamp: mTamp };
 
-  function play(cfg, title, cb) {
-    if (!cfg || !MECH[cfg.g]) { cb(0.5); return; }
-    if (window.__noMini) { cb(0.5); return; }
+  // o: { learn: bonus added to the score on practice runs, tries: practice runs so far }
+  function play(cfg, title, cb, o) {
+    if (!cfg || !MECH[cfg.g]) { cb(0.5, false); return; }
+    if (window.__noMini) { cb(0.5, false); return; }
     if (st) { const s = st; st = null; cancelAnimationFrame(s.raf); if (s.off) s.off(); }
-    st = { cb, raf: 0 };
+    st = { cb, raf: 0, o: o || {} };
     const box = shell(cfg, title);
     requestAnimationFrame(() => { if (st && st.cb === cb) run(box, cfg, MECH[cfg.g](cfg)); });
   }
   const qualMul = s => 0.88 + 0.24 * clamp(s == null ? 0.5 : s, 0, 1);
   // EV is kept (empty) so older add-ons that write MINI.EV.x still load; no game asks questions any more.
-  window.MINI = { play, forEq, qualMul, GAMES: G, EV: {}, MECH };
+  window.MINI = { play, forEq, qualMul, GAMES: G, EV: {}, MECH, DEMO };
 })();

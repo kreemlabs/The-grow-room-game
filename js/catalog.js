@@ -16,9 +16,10 @@
     { id: 't150', name: '150 × 150 × 200 cm tent (5 × 5 ft)', w: 1.5, d: 1.5, h: 200, slots: 5, cost: 230 },
     { id: 't240', name: '120 × 240 × 200 cm tent (4 × 8 ft)', w: 2.4, d: 1.2, h: 200, slots: 6, cost: 320 },
     { id: 'r2x4', name: 'Spare room with two 4 × 4 tents', w: 3.0, d: 2.0, h: 240, slots: 8, cost: 950, style: 'multi', desc: 'Two 120 × 120 tents side by side in a spare room. A second extraction fan is included.', hv: { cfm: 400 } },
-    { id: 'r300', name: 'Grow room 3 × 3 m, insulated', w: 3.0, d: 3.0, h: 240, slots: 6, cost: 1900, pro: true, style: 'room', desc: 'White insulated panel room, epoxy floor, a rolling bench for six pots.' },
-    { id: 'r460', name: 'Commercial flower room 6 × 4 m', w: 6.0, d: 4.0, h: 300, slots: 12, cost: 6800, pro: true, style: 'bench', desc: 'Two rolling benches, 12 sites, ceiling HVAC, dehumidifiers and a control wall included.', hv: { ac: 9000, acEff: 4, dehum: 2200, dehumW: 700, heat: 3000, cfm: 1400, air: 4, co2: 1, ctrl: 1 } },
-    { id: 'wh24', name: 'Warehouse bay 9 × 6 m', w: 9.0, d: 6.0, h: 450, slots: 24, cost: 19500, pro: true, style: 'warehouse', desc: 'Four bench rows, 24 sites, industrial HVAC with ducting, CO2 and a control station included.', hv: { ac: 24000, acEff: 4.5, dehum: 5500, dehumW: 1700, heat: 7000, cfm: 3600, air: 8, co2: 2, ctrl: 1 } }
+    { id: 'r300', name: 'Grow room 4 × 3 m, insulated', w: 4.0, d: 3.0, h: 240, slots: 10, cost: 1900, pro: true, style: 'room', desc: 'White insulated panel room, epoxy floor, two rolling benches for ten pots.' },
+    { id: 'r460', name: 'Commercial flower room 6 × 4 m', w: 6.0, d: 4.0, h: 300, slots: 12, cost: 5600, pro: true, style: 'bench', desc: 'Two rolling benches, 12 sites, ceiling HVAC, dehumidifiers and a control wall included.', hv: { ac: 9000, acEff: 4, dehum: 2200, dehumW: 700, heat: 3000, cfm: 1400, air: 4, co2: 1, ctrl: 1 } },
+    { id: 'r16', name: 'Flower room 8 × 4.5 m, two long benches', w: 8.0, d: 4.5, h: 300, slots: 16, cost: 9500, pro: true, style: 'bench', desc: 'Two long rolling benches, 16 sites, ceiling HVAC, dehumidifiers, CO₂ and a control wall included.', hv: { ac: 14000, acEff: 4, dehum: 3200, dehumW: 1000, heat: 4500, cfm: 2000, air: 5, co2: 1.4, ctrl: 1 } },
+    { id: 'wh24', name: 'Warehouse bay 9 × 6 m', w: 9.0, d: 6.0, h: 450, slots: 24, cost: 14500, pro: true, style: 'warehouse', desc: 'Four bench rows, 24 sites, industrial HVAC with ducting, CO2 and a control station included.', hv: { ac: 24000, acEff: 4.5, dehum: 5500, dehumW: 1700, heat: 7000, cfm: 3600, air: 8, co2: 2, ctrl: 1 } }
   ];
 
   /* ---------- lights ---------- */
@@ -114,8 +115,58 @@
     g('ties', 'Soft plant ties and LST clips', 12, 'Needed for low-stress training and supercropping.', { ties: 1 }),
     g('yoyo', 'Yo-yo plant supports (8)', 18, 'Holds up heavy colas and fruit trusses so they don\'t snap.', { stake: 1 }),
     g('stakes', 'Bamboo stakes and twine', 8, 'Supports heavy branches.', { stake: 1 }),
-    g('shears', 'Precision pruning snips', 14, 'Clean cuts heal faster (shorter recovery after topping and pruning).', { snips: 1 })
+    g('shears', 'Precision pruning snips', 14, 'Clean cuts heal faster (shorter recovery after topping and pruning).', { snips: 1 }),
+    g('lstpegs', 'Pot-rim LST hooks (12)', 16, 'Hooks clip to the pot rim and hold branches flat. The flattest, most even canopy for low-stress training.', { ties: 1 }),
+    g('twistties', 'Soft rubber twist ties', 7, 'A strong, cushioned grip: holds supercropped knuckles and hard bends firmly.', { ties: 1 }),
+    g('plantwire', 'Plant wire roll, 50 m', 5, 'Cheap and strong, but it can bite into stems as they thicken.', { ties: 1 }),
+    g('tcage', 'Tomato cages (4)', 24, 'Cone cages that hold up bushy tomatoes, peppers and aubergines and their fruit, no ties needed.', { stake: 1 })
   ];
+  /* pluses and minuses for every piece of tent gear, so swapping one for another is a real choice */
+  E.gearPM = {
+    clipfan: [['Cheap, moves air through the canopy', 'Helps pollination and stem strength'], ['One spot only: corners stay still']],
+    clipfan2: [['Corner-to-corner flow, no dead spots'], ['Two more motors humming']],
+    oscfan: [['Strong whole-canopy airflow: lowest mould risk'], ['Too strong for seedlings: leaves claw and dry at the edges']],
+    oscfan_pro: [['The most airflow, quiet, six speeds'], ['Windburns seedlings at full blast', 'Costs the most']],
+    humidifier: [['Fast, cheap mist: seedlings and clones love it'], ['Tap water leaves white mineral dust on leaves']],
+    humidifier_l: [['Bigger tank, quieter'], ['A little less output than the ultrasonic']],
+    humidifier_xl: [['Keeps a big room humid with strong exhaust'], ['Overkill and costly in a small tent']],
+    humidifier_pro: [['Plumbed in: never runs dry'], ['Expensive']],
+    dehumidifier_s: [['Fits small tents'], ['Undersized for a full flowering tent', 'Adds heat']],
+    dehumidifier: [['Pulls humidity down to the target'], ['Adds about 280 W of heat']],
+    dehumidifier_l: [['Handles late flower in big tents'], ['Adds about 600 W of heat']],
+    dehumidifier_pro: [['The answer to bud rot in big rooms'], ['Expensive and hot']],
+    heater: [['Gentle, even heat for night time'], ['Slow to warm up']],
+    heater_m: [['Fast heat with a thermostat'], ['Dries the air as it heats']],
+    heater_l: [['Heats big spaces'], ['High power draw']],
+    ac_s: [['Cools to the target, dries the air a little'], ['Uses a lot of power']],
+    ac: [['Lets you run hot lights in summer'], ['Power-hungry and loud']],
+    ac_split: [['Efficient and quiet', 'Cheapest cooling to run'], ['Costly to buy and fit']],
+    ac_split_l: [['Cools full rooms with 1000 W+ of light'], ['Expensive']],
+    co2: [['20–30% faster growth under strong light'], ['Only works with the exhaust at 30% or less', 'Refills cost money']],
+    co2_bag: [['Cheap, no setup'], ['Weak: 100–200 ppm in a small sealed tent']],
+    co2_gen: [['Strong CO₂ for rooms'], ['Adds heat and moisture']],
+    controller: [['Smooth fan and climate control'], ['Needs climate gear to control']],
+    controller_pro: [['Holds the ideal VPD for each stage by itself'], ['Expensive']],
+    phpen: [['pH to 0.1'], ['Needs calibrating']],
+    combo_pro: [['Lab-grade pH and EC in one'], ['Expensive']],
+    airpump: [['Keeps hydro roots alive'], ['Weak buffer against root rot in warm water']],
+    airpump_pro: [['High oxygen: big buffer against root rot'], ['Louder']],
+    chiller: [['Holds reservoirs cool: the best defence against Pythium'], ['Adds heat to the room', 'High power']],
+    drip: [['Waters each plant with its recipe when it dries'], ['Can overwater heavy soil']],
+    blumat: [['Waters soil only when it dries, never overwaters'], ['Slower to refill a thirsty plant']],
+    autopot: [['Keeps coco evenly moist'], ['Coco only, trays take space']],
+    net: [['SCROG: an even canopy, every top in the light'], ['Plants are locked in: hard to move pots']],
+    ties: [['Low-stress training and supercropping', 'Gentle on stems'], ['Average grip']],
+    lstpegs: [['The flattest canopy: most tops in the light'], ['Pots only, not beds or the ground']],
+    twistties: [['Strongest hold for bends and supercrops'], ['Can bruise very soft stems']],
+    plantwire: [['Cheap and strong'], ['Bites into stems as they thicken']],
+    yoyo: [['Holds heavy colas up into the light: a little more yield'], ['Needs something above to hang from']],
+    stakes: [['Cheap support for heavy branches'], ['No yield gain, just no flopping']],
+    tcage: [['Holds bushy plants and fruit without ties: a little more fruit'], ['Too short for tall vines']],
+    shears: [['Clean cuts on soft stems: faster healing'], ['Too fine for woody stems']],
+    loupe: [['See trichomes to time the harvest'], ['Hard to hold steady']],
+    microscope: [['Sharp trichome reads and early pest spotting'], ['Needs a phone or laptop']],
+  };
 
   /* ---------- pots and media ---------- */
   E.pots = [
