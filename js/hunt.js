@@ -95,7 +95,7 @@
     for (const o of live) {
       const s = sc(o), odd = o.notes.some(n => Object.values(VIS_MUT).includes(n) || /needle|paddle/.test(n));
       o.score = s;
-      o.tier = o.notes.some(n => /Champion/.test(n)) || (d >= 18 && s >= cut && s > 1.04) ? 'special' : odd ? 'strange' : s >= hi && s > 0.98 ? 'strong' : s < lo || (o.vig || 1) < 0.85 ? 'weak' : 'avg';
+      o.tier = o.notes.some(n => /Champion/.test(n)) || (d >= 18 && s >= cut && s > 1.04) ? 'special' : odd ? 'strange' : s >= hi ? 'strong' : s < lo ? 'weak' : 'avg';
     }
     return L;
   }
