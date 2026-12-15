@@ -700,6 +700,8 @@
     const fx = trainFx(G, p, act), tl = fx.tool, snip = fx.rec || 1, rnd = hash01(p.id * 13 + (G.hour | 0), 7);
     if (tl) (t.tools = t.tools || {})[act] = tl.name;
     if (tl && tl.slot === 'cut' && tl.d.tear && act !== 'pinch' && rnd < tl.d.tear) { p.health -= 3; p.mold = (p.mold || 0) + 0.1; log(G, `${S.name}: the stem tore instead of cutting cleanly. Sharp snips or secateurs heal faster.`, 'warn'); }
+    if (act === 'top' || act === 'fim' || act === 'mainline' || act === 'pinch') t.cutH = G.hour; // the 3D plant grows the new shoots out from this hour
+    if (act === 'lst' && !t.lst) t.lstH = G.hour;
     if (act === 'top') { if (!t.topped) t.topAt = { n: p.nodes, h: G.hour }; t.topped++; p.colas *= 2; p.recoverH = Math.round((S.lifecycle === 'auto' ? 120 : 72) * snip); p.height *= 0.85; p.nodeProg -= 1; }
     if (act === 'lst') { const d = tl ? tl.d : KIT.tie.none; t.lst = true; t.lstK = d.tops; p.height *= d.h; if (d.snap && rnd < d.snap) { p.health -= 4; log(G, `${S.name}: the string slipped and a branch snapped. Proper ties hold better.`, 'warn'); } if (d.bite && rnd < d.bite) { p.health -= 5; log(G, `${S.name}: the plant wire is biting into a stem as it thickens. Softer ties avoid this.`, 'warn'); } }
     if (act === 'scrog') { t.scrog = true; p.height *= 0.9; }
