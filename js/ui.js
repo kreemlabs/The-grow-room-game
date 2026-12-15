@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.82';
+  const APP_VERSION = 'v0.86';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -2993,13 +2993,23 @@
     el.hidden = false; insp = { id: p.id, key: inspKey(p) };
     el.querySelector('.ititle').innerHTML = `<b>${esc(shortName(S))}</b><small>${inspStats(p)}</small>`;
     if (!el.querySelector('.iviews')) { const v = document.createElement('div'); v.className = 'iviews'; el.appendChild(v); const h = document.createElement('div'); h.className = 'ihealth'; h.hidden = true; el.appendChild(h); }
+    if (!el.querySelector('.iaroma')) { // aroma drifts in its own layer under the panels; the pheno card and trait banners sit over it
+      const a = document.createElement('div'); a.className = 'iaroma'; el.insertBefore(a, el.querySelector('.itop'));
+      const ph = document.createElement('div'); ph.className = 'iphbox'; el.appendChild(ph);
+      const d = document.createElement('div'); d.className = 'idisc'; el.appendChild(d);
+      el.querySelector('.ihost').addEventListener('pointerdown', e => { const r = el.getBoundingClientRect(); inspTap = [e.clientX - r.left, e.clientY - r.top]; }, { passive: true });
+    }
+    el.querySelector('.iaroma').innerHTML = ''; el.querySelector('.idisc').innerHTML = ''; el.querySelector('.iphbox').innerHTML = inspHero(p);
+    clearInterval(airT); airT = setInterval(airTick, 350);
     const flowering = p.stage === 'flower' || p.stage === 'fruit';
-    el.querySelector('.iviews').innerHTML = Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || flowering).map(([k, v]) => `<button class="ichip" data-iview="${k}">${v[4]}</button>`).join('') + `<button class="ichip hc" data-isense="1">${ic('drop')} Smell & feel</button><button class="ichip hc" data-ihealth="1">${ic('heart')} Health check</button><button class="ichip hc" data-itime="1">${ic('clock')} Timeline</button>`;
+    el.querySelector('.iviews').innerHTML = Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || flowering).map(([k, v]) => `<button class="ichip" data-iview="${k}">${v[4]}</button>`).join('') + `<button class="ichip hc" data-isoil="1">${ic('drop')} Feel the soil</button><button class="ichip hc" data-ihealth="1">${ic('heart')} Health check</button><button class="ichip hc" data-itime="1">${ic('clock')} Timeline</button>`;
     el.querySelector('.ihealth').hidden = true;
     { const t = el.querySelector('.itop'), v = el.querySelector('.iviews'); v.style.top = t.offsetHeight + 'px'; } // a long name wraps on phones: keep the view chips below the header, not over Close
     el.querySelector('.icard').hidden = true; el.querySelector('.ihint').hidden = false;
-    if (!PLANT3D.inspectOpen(el.querySelector('.ihost'), p, S, leafCard)) { closeInspect(); toast('Inspect could not start on this device.', 'warn'); }
+    if (!PLANT3D.inspectOpen(el.querySelector('.ihost'), p, S, leafCard)) { closeInspect(); toast('Inspect could not start on this device.', 'warn'); return; }
+    inspDiscover(p);
   }
+  let airT = 0, inspTap = null;
   const IVIEWS = { whole: [0.5, 0.28, 1, 0.5, 'Whole plant'], canopy: [0.6, 0.95, 0.55, 0.95, 'Canopy'], under: [1.8, -0.05, 0.45, 0.32, 'Under the canopy'], stem: [2.6, 0.05, 0.38, 0.12, 'Stem & base'], buds: [0.9, 0.32, 0.3, 0.88, 'Flowers & fruit'] };
   const ISIGNS = [
     ['n', 'Lower leaves yellowing from the bottom up', 'Nitrogen running low', 0.2], ['p', 'Dark, dull leaves with purple leaf stems', 'Phosphorus running low', 0.45],
@@ -3012,6 +3022,105 @@
   function inspSenses(p) {
     const S = SIM.species(p.sp), rows = window.PHENO ? PHENO.senses(p, S, G) : [], c = window.PHENO ? PHENO.card(p, S) : null;
     return `<div class="ihd"><b>Smell & feel</b><button class="ibtn sm" data-ihealth="0">Close</button></div>${rows.map(([k, t]) => `<div class="isense"><small>${esc(k)}</small><p>${esc(t)}</p></div>`).join('')}${window.PHENO && PHENO.hiddenList ? PHENO.hiddenList(p, S).map(t => `<div class="isense"><small>${esc(t.k)}${t.seen ? '' : ' · ' + esc(t.when)}</small><p>${esc(t.v)}</p></div>`).join('') : ''}${c && c.drift !== 'none' ? `<div class="isense ph"><small>Phenotype · ${esc(c.drift)} variation</small><p><b>${esc(c.name)}</b></p>${c.rare ? `<p class="phrare">★ Rare: <b>${esc(c.rare.name)}</b>. ${esc(c.rare.txt)}</p>` : ''}${c.traits.length ? `<ul>${c.traits.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${c.hiddenTxt ? `<p class="sub">${esc(c.hiddenTxt)}</p>` : ''}<p class="sub">${esc(c.why)}</p></div>` : c ? `<div class="isense ph"><small>Phenotype</small><p>${esc(c.why)}</p></div>` : ''}${c && c.muts && c.muts.length && !(p.stage === 'seedling' && p.stageH < 144) ? c.muts.map(m => `<div class="isense ph mut"><small>Mutation</small><p><b>${esc(m.name)}</b></p><p>${esc(m.seen)}</p><p class="sub">${esc(m.why)}</p></div>`).join('') : ''}`;
+  }
+  /* ----- Inspect: the phenotype is the star. A hero card, a full pheno sheet, and a banner the first time each trait shows ----- */
+  const PH_EXPL = {
+    type: 'The indica–sativa balance in its genes. It sets leaflet width, node spacing and how far it stretches once flowering starts.',
+    leaves: 'Leaflet width, finger count and fan size are inherited. Broad paddles go with short, dense plants; thin blades let light into tall ones.',
+    'leaf colour': 'Leaf pigment genes. Colours that only show late are anthocyanins, unmasked as chlorophyll fades in the last weeks.',
+    aroma: 'Its terpene chemotype: which aroma molecules its resin glands make. Sisters from one seed packet can smell completely different.',
+    'bud structure': 'Calyx size and leaf-to-calyx ratio decide how dense the buds stack and how much trimming they need.',
+    'pistil colour': 'Pistil pigment is genetic. It shows as the hairs age, so the colour arrives a few weeks into flower.',
+    'bud colour': 'Anthocyanin genes. Purples, reds and blacks appear as it ripens and deepen with cool nights; a green pheno stays green whatever you do.',
+    frost: 'Trichome density: how many resin glands it builds. Heavier frost means more resin, more potency and a louder nose.',
+    density: 'How tightly the flowers stack. Dense buds weigh more but hold moisture; airy ones shrug off mould.',
+    'keeper potential': 'It beats its sisters on several traits at once. Growers keep plants like this as mothers and take cuttings.',
+    'growth habit': 'Branching pattern: how long the side branches run against the main stem (apical dominance). Training works with it, not against it.',
+    'fruit shape': 'Fruit size and shape genes differ between seedlings of open-pollinated seed.',
+    'leaf form': 'Leaf frill and how tightly the head closes are inherited.',
+    'pod shape': 'Pod shape genes from both parents. Shape traits blend, so crosses land between the parents.',
+    'ripe colour': 'Ripe colour follows real chilli genetics: red is dominant over yellow and orange, brown needs the chlorophyll-retainer gene.',
+    'unripe colour': 'Unripe colour is its own gene: green or purple-black before the ripe colour takes over.',
+    heat: 'Capsaicin genes. Heat is set by the plant, then pushed up a little by stress and dry spells.',
+    'pod set': 'How many pods it sets compared with its sisters: an inherited vigour trait.',
+    flavour: 'Fruit chemistry genes: sugars, acids and aroma volatiles.',
+  };
+  const phExpl = k => PH_EXPL[String(k).toLowerCase()] || 'Expressed by this plant’s own genes. Siblings from the same seed packet can show it differently.';
+  function phInfo(p) {
+    const S = SIM.species(p.sp); if (!window.PHENO) return null;
+    const c = PHENO.card(p, S), hl = PHENO.hiddenList ? PHENO.hiddenList(p, S) : [];
+    const mutOk = !(p.stage === 'seedling' && p.stageH < 144) && p.germ !== 0;
+    const shown = (c.items || []).map(x => ({ key: 'tr:' + x.k, title: x.t.split(':')[0], txt: x.t.includes(':') ? x.t.slice(x.t.indexOf(':') + 1).trim() : x.t, why: x.k === 'aroma' && S.category !== 'Cannabis' ? 'Smell and flavour chemistry (sugars, acids and aroma compounds) differs from seedling to seedling.' : phExpl(x.k), kind: 'tr' }))
+      .concat(hl.filter(t => t.seen).map(t => ({ key: 'hd:' + t.k, title: t.k, txt: t.v, why: 'A hidden trait: you only find out by growing it. ' + (t.k === 'Vigour' ? 'It sets how fast it grows next to its siblings, so a slow plant stays smaller at the same age.' : t.k === 'Size' ? 'It sets how tall it wants to get and how many nodes it stacks.' : 'It decides how this plant copes compared with its sisters.'), kind: 'hd', tone: t.tone })));
+    const muts = mutOk ? (c.muts || []).map(m => ({ key: 'mu:' + m.k, title: m.name, txt: m.seen, why: m.why, kind: 'mu' })) : [];
+    const rare = c.rare ? [{ key: 'ra:' + c.rare.k, title: c.rare.name, txt: c.rare.txt, why: `A rare phenotype: about one plant in ${S.category === 'Cannabis' ? 40 : 100} shows it. Its harvest sells for about ${Math.round((c.rare.val - 1) * 100)}% more, and cuttings keep it.`, kind: 'ra' }] : [];
+    const locked = (c.lock || []).map(l => ({ title: l.k, when: l.when })).concat(hl.filter(t => !t.seen).map(t => ({ title: t.k, when: t.when })));
+    return { c, S, shown, muts, rare, locked, all: rare.concat(muts, shown) };
+  }
+  function phTier(I) {
+    if (I.rare.length) return ['rare', '★ Rare · ' + I.rare[0].title];
+    if (I.muts.length) return ['mut', 'Mutation · ' + I.muts[0].title];
+    if (I.c.drift === 'none') return ['', 'True to type'];
+    if (I.shown.some(s => /keeper/i.test(s.title))) return ['keep', 'Keeper'];
+    return ['', I.c.drift === 'high' ? 'Unique pheno' : 'Seed-grown pheno'];
+  }
+  function inspHero(p) {
+    const I = phInfo(p); if (!I) return '';
+    const [cls, tier] = phTier(I), n = I.all.length, tot = n + I.locked.length, next = I.locked.length ? I.locked.reduce((a, b) => a, I.locked[0]) : null;
+    const pct = tot ? Math.round(n / tot * 100) : 100;
+    return `<button class="iphen ${cls}" data-iphen="1" aria-label="Phenotype details"><span class="iph-k">Phenotype</span><b>${esc(I.c.name)}</b><span class="iph-t">${esc(tier)}</span>
+      <span class="iph-bar"><i style="width:${pct}%"></i></span><small>${n} of ${tot} traits expressed${next ? ` · next ${esc(next.when)}` : ' · fully revealed'}</small></button>`;
+  }
+  function inspPheno(p) {
+    const I = phInfo(p), head = `<div class="ihd"><b>Phenotype</b><button class="ibtn sm" data-ihealth="0">Close</button></div>`;
+    if (!I) return head;
+    const [cls, tier] = phTier(I), seen = new Set(p.phSeen || []);
+    const row = x => `<div class="iptr ${x.kind}${x.tone ? ' ' + x.tone : ''}"><small>${esc(x.title)}${seen.has(x.key) ? '' : ' <em>new</em>'}</small><p>${esc(x.txt)}</p><p class="sub">${esc(x.why)}</p></div>`;
+    return head + `<div class="iphead ${cls}"><b>${esc(I.c.name)}</b><span>${esc(tier)}</span></div>`
+      + (I.rare.length || I.muts.length ? I.rare.concat(I.muts).map(row).join('') : '')
+      + (I.shown.length ? `<h5 class="iph5">Expressed</h5>` + I.shown.map(row).join('') : `<p class="sub">Nothing to read yet. Traits show as the plant grows: shape in veg, aroma and colour in flower.</p>`)
+      + (I.locked.length ? `<h5 class="iph5">Still hidden</h5>` + I.locked.map(l => `<div class="iptr lock"><small>🔒 ${esc(l.title)}</small><p class="sub">Shows ${esc(l.when)}</p></div>`).join('') : '')
+      + `<p class="sub" style="margin-top:8px">${esc(I.c.why)}</p>`;
+  }
+  // the first time each trait shows, it is announced on screen and explained once
+  function inspDiscover(p) {
+    const I = phInfo(p); if (!I) return;
+    const first = !p.phSeen; p.phSeen = p.phSeen || [];
+    const fresh = I.all.filter(x => !p.phSeen.includes(x.key));
+    if (!fresh.length) return;
+    p.phSeen.push(...fresh.map(x => x.key));
+    const box = $('#inspect .idisc'); if (!box) return;
+    const show = fresh.slice(0, 3), more = fresh.length - show.length;
+    show.forEach((x, i) => setTimeout(() => {
+      if (!insp) return;
+      const d = document.createElement('button'); d.className = 'idc ' + x.kind; d.dataset.iphen = '1';
+      d.innerHTML = `<small>${x.kind === 'ra' ? '★ Rare phenotype' : x.kind === 'mu' ? 'Mutation' : first ? 'Trait expressed' : 'New trait expressed'}</small><b>${esc(x.title)}: ${esc(x.txt)}</b><p>${esc(x.why)}</p>${i === show.length - 1 && more > 0 ? `<p class="sub">+${more} more in the Phenotype card</p>` : ''}`;
+      box.appendChild(d); snd(x.kind === 'ra' || x.kind === 'mu' ? 'harvest' : 'tick');
+      setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 600); }, 7000 + i * 600);
+    }, 700 + i * 1300));
+  }
+  // aroma drifts up off the plant on its own: louder plants, more often
+  function airTick() {
+    if (!insp || document.hidden) return;
+    const p = G.plants.find(x => x.id === insp.id) || (MAIN.nursery && MAIN.nursery.plants.find(x => x.id === insp.id)); if (!p || !window.PHENO || !PHENO.airNotes) return;
+    const A = PHENO.airNotes(p, SIM.species(p.sp)); if (!A || !A.words.length) return;
+    const now = performance.now(); if (now < (insp.nextAir || 0)) return;
+    insp.nextAir = now + (5200 - A.loud * 3600) * (0.7 + Math.random() * 0.6);
+    const lay = $('#inspect .iaroma'); if (!lay || lay.childElementCount > 2 + A.loud * 6) return;
+    const bx = PLANT3D.inspectBox && PLANT3D.inspectBox(); if (!bx) return;
+    const second = A.second && Math.random() < 0.3, w = second ? A.second[Math.floor(Math.random() * A.second.length)] : A.words[Math.floor(Math.random() * A.words.length)];
+    const top = bx.y0 + (bx.y1 - bx.y0) * 0.2, bot = bx.y0 + (bx.y1 - bx.y0) * 0.7, pad = (bx.x1 - bx.x0) * 0.15;
+    wisp(lay, w, bx.x0 - pad + Math.random() * (bx.x1 - bx.x0 + pad * 2), top + Math.random() * (bot - top), second ? A.col2 : A.col, 0.6 + A.loud * 0.4);
+  }
+  function wisp(lay, w, x, y, col, o, quick) {
+    const d = document.createElement('span'); d.className = 'iwisp'; d.textContent = w;
+    d.style.cssText = `left:${Math.round(Math.max(40, Math.min(lay.clientWidth - 40, x)))}px;top:${Math.round(Math.max(90, y))}px;--c:${col};--o:${o.toFixed(2)};--dx:${Math.round((Math.random() - 0.5) * 60)}px;--d:${quick ? 3.6 : 6 + Math.random() * 2}s`;
+    lay.appendChild(d); d.addEventListener('animationend', () => d.remove());
+  }
+  function aromaPuff(x, y) { // squeeze a bud or rub a leaf: a burst of its smell where you touched
+    const p = insp && G.plants.find(q => q.id === insp.id), lay = $('#inspect .iaroma'); if (!p || !lay || !window.PHENO || !PHENO.airNotes) return;
+    const A = PHENO.airNotes(p, SIM.species(p.sp)); if (!A) return;
+    A.words.slice(0, 3).forEach((w, i) => setTimeout(() => wisp(lay, w, x + (i - 1) * 46, y - 10 - i * 8, i === 2 && A.col2 ? A.col2 : A.col, 0.95, true), i * 220));
   }
   let imode = 'health';
   // the plant's life so far: height and health by day, stage bands, and every event (training, stress, moves)
@@ -3035,17 +3144,18 @@
   function inspHealth(p) {
     if (imode === 'sense') return inspSenses(p);
     if (imode === 'time') return inspTimeline(p);
+    if (imode === 'pheno') return inspPheno(p);
     const S = SIM.species(p.sp), Y = RENDER.computeSym(p, S), rows = ISIGNS.filter(([k]) => (Y[k] || 0) > 0.12).sort((a, b) => (Y[b[0]] || 0) - (Y[a[0]] || 0));
     if (p.health <= 0) return `<div class="ihd"><b>Health check</b><button class="ibtn sm" data-ihealth="0">Close</button></div><p class="sub">This plant has died: brown, brittle leaves that crumble. Remove it from the Harvest tab to free the site.</p>`;
     return `<div class="ihd"><b>Health check</b><button class="ibtn sm" data-ihealth="0">Close</button></div>${rows.length ? rows.map(([k, seen, cause, ty]) => `<button class="isign" data-ilook="${ty}"><span class="ib ${(Y[k] || 0) > 0.5 ? 'bad' : 'warn'}"></span><span><b>${esc(seen)}</b><small>${guided() ? esc(cause) : 'Tap to look closer'}${(Y[k] || 0) < 0.3 ? ' · faint' : ''}</small></span></button>`).join('') : `<p class="sub">No visible problems. Leaves are even in colour, firm and flat.</p>`}<p class="sub" style="margin-top:8px">${guided() ? 'Signs show on the plant before any warning appears.' : 'Grower mode: you see the signs, not the cause. Your notebook learns what they mean.'}</p>`;
   }
-  function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); $('#inspect').hidden = true; insp = null; renderCoach(); }
+  function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); clearInterval(airT); $('#inspect').hidden = true; insp = null; renderCoach(); }
   function inspLive() {
     if (!insp) return;
     const p = G.plants.find(x => x.id === insp.id) || (MAIN.nursery && MAIN.nursery.plants.find(x => x.id === insp.id));
     if (!p) { closeInspect(); return; }
     const k = inspKey(p);
-    if (k !== insp.key) { insp.key = k; PLANT3D.inspectUpdate(p); const S = SIM.species(p.sp); $('#inspect .ititle small').textContent = inspStats(p); const hp = $('#inspect .ihealth'); if (hp && !hp.hidden) hp.innerHTML = inspHealth(p); }
+    if (k !== insp.key) { insp.key = k; PLANT3D.inspectUpdate(p); const S = SIM.species(p.sp); $('#inspect .ititle small').textContent = inspStats(p); const hp = $('#inspect .ihealth'); if (hp && !hp.hidden) hp.innerHTML = inspHealth(p); const hb = $('#inspect .iphbox'); if (hb) hb.innerHTML = inspHero(p); inspDiscover(p); }
   }
   // what a grower would see on the part they tapped (Grower mode never names the cause)
   function leafCard(info) {
@@ -3084,6 +3194,12 @@
       if (old) seen.push(`Old damage that has not healed: ${OLD[old.k]}.${top || f > 0.8 ? '' : ' New growth above is clean.'}`);
       if (!seen.length) seen.push('Firm, even green. No spots, curling or discoloured edges.');
     }
+    // touch: what it feels like in your fingers, and its smell puffs up where you touched
+    if (window.PHENO) { const sn = PHENO.senses(p, S, G), get = k => (sn.find(r => r[0] === k) || [])[1], A = PHENO.airNotes ? PHENO.airNotes(p, S) : null;
+      const feel = info.kind === 'bud' ? get('Buds') || get('Fruit') || get('Growth') : info.kind === 'stem' ? get('Stem') : get('Leaves');
+      if (feel) seen.unshift(`${info.kind === 'bud' ? 'Squeeze' : info.kind === 'stem' ? 'Grip' : 'Feel'}: ${feel}`);
+      if (A && A.rub && info.kind === 'bud') seen.splice(1, 0, `Rub it: ${A.rub}.`);
+      if (inspTap && info.kind !== 'stem') aromaPuff(inspTap[0], inspTap[1]); }
     card.innerHTML = `<h4>${title}</h4><ul>${seen.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       ${cause.length ? guided() ? `<p class="icause">Likely: ${esc([...new Set(cause)].join('; '))}.</p>` : `<p class="icause">Grower mode: work out the cause from the leaves, the readings and your notebook.</p>` : ''}
       <div class="iacts"><button class="ibtn" data-info="leaves">Reading the leaves</button></div>`;
@@ -3166,6 +3282,8 @@
     if (d.act === 'inspclose') { closeInspect(); return; }
     if (d.iview) { const v = IVIEWS[d.iview]; if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .ichip').forEach(c => c.classList.toggle('on', c === b)); $('#inspect .icard').hidden = true; return; }
     if (d.itime) { imode = 'time'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspTimeline(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; return; }
+    if (d.iphen) { imode = 'pheno'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspPheno(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; document.querySelectorAll('#inspect .idc').forEach(x => x.remove()); return; }
+    if (d.isoil) { const q = insp && G.plants.find(x => x.id === insp.id), card = $('#inspect .icard'); if (!q || !window.PHENO) return; const sn = PHENO.senses(q, SIM.species(q.sp), G), soil = (sn.find(r => r[0] === 'Soil and roots') || [])[1]; card.innerHTML = `<h4>${ic('drop')} Finger in the pot</h4><ul><li>${esc(soil || '')}</li></ul>`; card.hidden = false; $('#inspect .ihint').hidden = true; $('#inspect .ihealth').hidden = true; return; }
     if (d.isense) { imode = 'sense'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspSenses(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; return; }
     if (d.ihealth) { if (d.ihealth === '1') imode = 'health'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = d.ihealth === '0'; if (!hp.hidden) { hp.innerHTML = inspHealth(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; } return; }
     if (d.ilook) { const ty = +d.ilook; PLANT3D.inspectView(ty < 0.4 ? 1.9 : 0.7, ty < 0.4 ? 0.02 : ty > 0.9 ? 0.75 : 0.3, 0.42, ty, true); return; }
@@ -3685,5 +3803,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
+  window.GAME = { get: () => MAIN, info, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle };
 }
