@@ -1,4 +1,4 @@
-/* v0.92 scent and flavour vocabulary.
+/* v0.94 scent and flavour vocabulary.
  * Every plant gets a layered profile built from its aroma genes (cannabis: the two TERP families from
  * pheno.js / genes.js, plus a hidden third accent) and its own seed, so sisters from one packet never read
  * alike. Layers follow how growers and tasters describe flower and produce:
