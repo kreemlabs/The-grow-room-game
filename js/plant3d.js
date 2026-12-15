@@ -2907,7 +2907,7 @@
     const w = Tn.w * 100, d = Tn.d * 100, st = Tn.style || 'tent';
     if (st === 'multi') { const pos = []; for (let t = 0; t < 2; t++) for (let i = 0; i < 4; i++) pos.push([(t ? 1 : -1) * 82 + (i % 2 ? 28 : -28), (i < 2 ? 27 : -27)]); return { st, y: 0, pos, cellW: 54, tents: [-82, 82] }; }
     if (st === 'room' || st === 'bench' || st === 'warehouse') {
-      const rows = st === 'room' ? 2 : st === 'bench' ? 2 : 4, per = Math.ceil(ns / rows), pitch = st === 'room' ? 82 : st === 'bench' ? 110 : 135;
+      const rows = st === 'room' ? 2 : st === 'bench' ? 2 : 4, per = Math.ceil(ns / rows), pitch = Math.min(st === 'room' ? 82 : st === 'bench' ? 110 : 135, (w - 40) / per);
       const rowZ = st === 'room' ? [42, -42] : st === 'bench' ? [95, -95] : [210, 70, -70, -210], pairs = st === 'room' ? 1 : 2;
       const pos = []; for (let i = 0; i < ns; i++) { const r = Math.floor(i / per), c = i % per; pos.push([(c - (per - 1) / 2) * pitch, rowZ[r]]); }
       const zs = st === 'room' ? [0] : st === 'bench' ? [95, -95] : [210, 70, -70, -210];
@@ -3662,6 +3662,49 @@
       }
     }
   }
+  /* garden gear you own, in the scene: fans, wire cages over the pots, an electric fence, an owl decoy, a sprinkler, bee hotel, bird bath, rain barrel and weather station */
+  function wireTex(hex) { const k = 'wire' + hex; return gtxC[k] || (gtxC[k] = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.strokeStyle = hex ? 'rgba(200,204,206,1)' : 'rgba(150,156,160,1)'; g.lineWidth = hex ? 3 : 3.4;
+    if (hex) { for (let y = 0; y < 128; y += 22) for (let x = 0; x < 128; x += 26) { const o = (y / 22) % 2 ? 13 : 0; g.beginPath(); for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; g.lineTo(x + o + Math.cos(a) * 12, y + Math.sin(a) * 12); } g.stroke(); } }
+    else { for (let i = 0; i <= 128; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); } }
+    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; return t; })()); }
+  function gardenGear(G, w, d, LY, sx, sz, cwid, cdep, parent) {
+    const own = id => GARDEN.own(G, id) && !GARDEN.isOff(G, id);
+    const steel = gtx('m_glpole', () => new T.MeshStandardMaterial({ color: col3([34, 35, 37]), metalness: 0.6, roughness: 0.45 }));
+    const white = gtx('m_gwhite', () => new T.MeshStandardMaterial({ color: col3([226, 228, 224]), roughness: 0.5 }));
+    const wood = gtx('m_gwood', () => new T.MeshStandardMaterial({ color: col3([126, 88, 56]), roughness: 0.8 }));
+    // a fan head: wire guard front and back, a rim, three blades and a small motor behind; it faces the plants
+    const fanHead = (x, z, H, yaw, r) => { const g = new T.Group(); g.position.set(x, H, z); g.rotation.y = yaw == null ? Math.atan2(-x, -z) : yaw; parent.add(g);
+      const guard = gtx('m_fguard', () => new T.MeshStandardMaterial({ map: (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const q = cv.getContext('2d'); q.strokeStyle = '#e8eae6'; q.lineWidth = 2; for (let k = 1; k <= 6; k++) { q.beginPath(); q.arc(64, 64, k * 10.5, 0, 7); q.stroke(); } for (let k = 0; k < 24; k++) { const a = k / 24 * 7; q.beginPath(); q.moveTo(64 + Math.cos(a) * 8, 64 + Math.sin(a) * 8); q.lineTo(64 + Math.cos(a) * 63, 64 + Math.sin(a) * 63); q.stroke(); } const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; return t; })(), transparent: true, alphaTest: 0.3, side: T.DoubleSide, metalness: 0.5, roughness: 0.4 }));
+      for (const zz of [r * 0.22, -r * 0.18]) { const f = new T.Mesh(new T.CircleGeometry(r, 28), guard); f.position.z = zz; g.add(f); }
+      const rim = new T.Mesh(new T.TorusGeometry(r, r * 0.04, 6, 32), white); g.add(rim); rim.position.z = r * 0.02;
+      const bladeM = gtx('m_fblade', () => new T.MeshStandardMaterial({ color: col3([200, 214, 222]), transparent: true, opacity: 0.85, roughness: 0.3, side: T.DoubleSide }));
+      for (let k = 0; k < 3; k++) { const bl = new T.Mesh(new T.CircleGeometry(r * 0.8, 10, k * 2.094, 0.75), bladeM); bl.position.z = r * 0.02; g.add(bl); }
+      const hub = new T.Mesh(new T.SphereGeometry(r * 0.14, 12, 8), white); hub.position.z = r * 0.12; g.add(hub);
+      const mot = new T.Mesh(new T.CylinderGeometry(r * 0.22, r * 0.26, r * 0.4, 16), white); mot.rotation.x = Math.PI / 2; mot.position.z = -r * 0.4; g.add(mot); return g; };
+    const front = d / 2 + 30;
+    if (own('air_pedestal')) { const x = -w / 2 - 10, z = front - 10; cyl(14, 16, 2, steel, x, 1, z, parent, 20); cyl(1.4, 1.4, 105, steel, x, 53, z, parent, 8); fanHead(x, z, 112, null, 20); }
+    if (own('air_mistfan')) { const x = w / 2 + 12, z = front - 10; cyl(16, 18, 3, white, x, 1.5, z, parent, 20); cyl(2, 2, 95, white, x, 50, z, parent, 8); const mh = fanHead(x, z, 102, null, 22); const ring = new T.Mesh(new T.TorusGeometry(24, 0.8, 6, 30), steel); ring.position.z = 6; mh.add(ring); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, nz = new T.Mesh(new T.CylinderGeometry(0.8, 0.8, 2.5, 6), steel); nz.rotation.x = Math.PI / 2; nz.position.set(Math.cos(a) * 24, Math.sin(a) * 24, 7); mh.add(nz); } }
+    if (own('air_clip_solar')) { for (const s of [-1, 1]) { const x = s * (w / 2 - 8), z = front - 25; cyl(0.8, 0.8, 70, steel, x, 35, z, parent, 6); fanHead(x, z, 70, null, 9); } const pnl = box(30, 1.2, 20, gtx('m_solar', () => new T.MeshStandardMaterial({ color: col3([20, 30, 60]), metalness: 0.4, roughness: 0.2 })), -w / 2 + 10, 74, front - 25, parent); pnl.rotation.x = -0.5; }
+    if ((own('air_haf') || own('air_exhaust')) && GARDEN.structOf(G)) { const h = 200; if (own('air_haf')) for (const s of [-1, 1]) fanHead(s * w * 0.3, 0, h, s > 0 ? Math.PI / 2 : -Math.PI / 2, 18); if (own('air_exhaust')) { fanHead(0, -d / 2 - 22, 150, 0, 30); } }
+    // wire cages over each pot: chicken wire (hexagonal) or hardware cloth (square)
+    const cageId = own('wild_hardware') ? 'h' : own('wild_chicken_wire') ? 'c' : '';
+    if (cageId) { const mat = gtx('m_cage' + cageId, () => new T.MeshStandardMaterial({ map: wireTex(cageId === 'c'), transparent: true, alphaTest: 0.35, side: T.DoubleSide, metalness: 0.7, roughness: 0.35, color: col3(cageId === 'c' ? [210, 214, 216] : [170, 174, 176]) }));
+      for (const p of G.plants) { if (p.health <= 0) continue; const r = 18 * Math.cbrt(SIM.potL(p) / 19) + 4, top = SIM.potH(p) + Math.min(110, p.height + 14), y0 = p.ground ? (LY.bedH || 0) : SIM.potH(p) - 4, x = sx(p.slot), z = sz(p.slot);
+        const c = new T.Mesh(new T.CylinderGeometry(r * 0.92, r, top - y0, 20, 1, true), mat); c.position.set(x, y0 + (top - y0) / 2, z); c.material.map.repeat.set(cageId === 'c' ? 14 : 18, Math.max(2, (top - y0) / (cageId === 'c' ? 9 : 7))); parent.add(c);
+        const lid = new T.Mesh(new T.CircleGeometry(r * 0.92, 20), mat); lid.rotation.x = -Math.PI / 2; lid.position.set(x, top, z); parent.add(lid); }
+    }
+    if (own('wild_efence')) { const W2 = w / 2 + 40, D2 = d / 2 + 40, posts = [[-W2, D2 * 0.6], [-W2, -D2], [W2, -D2], [W2, D2 * 0.6]], tape = gtx('m_etape', () => new T.MeshStandardMaterial({ color: col3([230, 236, 240]), roughness: 0.6 }));
+      for (const [x, z] of posts) { cyl(1, 1, 80, gtx('m_epost', () => new T.MeshStandardMaterial({ color: col3([240, 240, 236]), roughness: 0.5 })), x, 40, z, parent, 6); }
+      for (let i = 0; i < 3; i++) { const [x0, z0] = posts[i], [x1, z1] = posts[i + 1], L = Math.hypot(x1 - x0, z1 - z0); for (const y of [18, 42, 66]) { const m = box(L, 0.6, 0.3, tape, (x0 + x1) / 2, y, (z0 + z1) / 2, parent); m.rotation.y = -Math.atan2(z1 - z0, x1 - x0); } }
+      box(14, 10, 6, steel, -W2 + 8, 60, -D2, parent); const pv = box(16, 1, 12, gtx('m_solar', () => new T.MeshStandardMaterial({ color: col3([20, 30, 60]), metalness: 0.4, roughness: 0.2 })), -W2 + 8, 68, -D2 + 3, parent); pv.rotation.x = -0.5; }
+    const back = -d / 2 - 40;
+    if (own('wild_owl')) { cyl(1.5, 1.5, 120, wood, w / 2 + 20, 60, back + 10, parent, 8); const o = new T.Group(); o.position.set(w / 2 + 20, 128, back + 10); parent.add(o); const brown = gtx('m_owl', () => new T.MeshStandardMaterial({ color: col3([110, 84, 60]), roughness: 0.8 })); const bd = new T.Mesh(new T.SphereGeometry(8, 14, 10), brown); bd.scale.set(1, 1.4, 0.9); o.add(bd); const hd = new T.Mesh(new T.SphereGeometry(6.5, 14, 10), brown); hd.position.y = 13; o.add(hd); for (const s of [-1, 1]) { const e = new T.Mesh(new T.SphereGeometry(1.8, 8, 6), gtx('m_owleye', () => new T.MeshStandardMaterial({ color: col3([230, 170, 40]), roughness: 0.3 }))); e.position.set(s * 2.6, 14, 5.6); o.add(e); } }
+    if (own('wild_sprinkler_pir')) { const x = w / 2 + 8, z = back + 30; cyl(1, 1, 30, steel, x, 15, z, parent, 6); box(5, 4, 5, gtx('m_pir', () => new T.MeshStandardMaterial({ color: col3([40, 120, 60]), roughness: 0.5 })), x, 33, z, parent); }
+    if (own('wild_beehotel')) { const x = -w / 2 - 50, z = back + 15; cyl(1.6, 1.6, 100, wood, x, 50, z, parent, 8); const hb = box(26, 30, 14, wood, x, 112, z, parent); const tubes = gtx('m_tubes', () => new T.MeshStandardMaterial({ map: canvasTex(64, (g, N) => { g.fillStyle = '#7a5a3a'; g.fillRect(0, 0, N, N); for (let y = 4; y < N; y += 8) for (let x2 = 4; x2 < N; x2 += 8) { g.fillStyle = '#2a1c10'; g.beginPath(); g.arc(x2, y, 2.6, 0, 7); g.fill(); } }), roughness: 0.9 })); const f = new T.Mesh(new T.PlaneGeometry(24, 28), tubes); f.position.set(x, 112, z + 7.1); parent.add(f); }
+    if (own('wild_birdbath')) { const x = -w / 2 - 80, z = 10; const stone = gtx('m_bstone', () => new T.MeshStandardMaterial({ color: col3([190, 184, 172]), roughness: 0.85 })); cyl(8, 12, 60, stone, x, 30, z, parent, 16); cyl(26, 18, 8, stone, x, 64, z, parent, 24); const wt = new T.Mesh(new T.CircleGeometry(23, 24), gtx('m_bwater', () => new T.MeshStandardMaterial({ color: col3([120, 150, 170]), metalness: 0.2, roughness: 0.05 }))); wt.rotation.x = -Math.PI / 2; wt.position.set(x, 68.2, z); parent.add(wt); }
+    if (own('water_barrel200') || own('water_ibc1000')) { const x = w / 2 + 50, z = back + 20; if (own('water_ibc1000')) { box(100, 100, 120, gtx('m_ibc', () => new T.MeshStandardMaterial({ color: col3([226, 226, 220]), transparent: true, opacity: 0.85, roughness: 0.4 })), x + 30, 55, z, parent); for (let k = 0; k < 4; k++) box(102, 2, 2, steel, x + 30, 15 + k * 28, z + 61, parent); } else { cyl(28, 26, 90, gtx('m_barrel', () => new T.MeshStandardMaterial({ color: col3([38, 70, 52]), roughness: 0.6 })), x, 45, z, parent, 24); cyl(1.5, 1.5, 160, steel, x - 20, 110, z - 20, parent, 6); } }
+    if (own('tool_station')) { const x = w / 2 + 95, z = back + 10; cyl(1.2, 1.2, 150, steel, x, 75, z, parent, 6); for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; const cup = new T.Mesh(new T.SphereGeometry(3, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), white); cup.position.set(x + Math.cos(a) * 9, 160, z + Math.sin(a) * 9); cup.rotation.z = Math.PI / 2; parent.add(cup); cyl(0.4, 0.4, 9, steel, x + Math.cos(a) * 4.5, 160, z + Math.sin(a) * 4.5, parent, 4, 0, Math.PI / 2).rotation.y = -a; } box(12, 16, 8, white, x, 138, z, parent); }
+  }
   function structMesh(W, w, d, parent) {
     const st = GARDEN.structOf(W); if (!st) return;
     const glass = new T.MeshStandardMaterial({ color: col3([220, 235, 240]), transparent: true, opacity: 0.12, roughness: 0.1, metalness: 0, depthWrite: false, side: T.DoubleSide });
@@ -3692,7 +3735,7 @@
     const skyKey = [Math.round(wx.el * 20), Math.round(wx.cloud * 5), wx.raining ? 1 : 0].join(':');
     if (skyKey !== gSky) { gSky = skyKey; if (gscene.background && gscene.background.dispose) gscene.background.dispose(); gscene.background = skyTex(wx.el, wx.cloud, wx.raining); const fc = mix([20, 26, 44], [175, 205, 230], clamp(Math.sin(wx.el) * 3, 0, 1)); gscene.fog = new T.Fog(col3(fc), 900, 3200); gNeed = true; }
     const E = GARDEN.effects(G);
-    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(','), LY.id, GARDEN.owned(G, 'companion').map(x => x.id).join('.'), JSON.stringify(G.glight || 0) + (GARDEN.glAt(G, G.hour).ppfd > 0 ? 'L' : '')].join('|');
+    const dKey = [Math.round(wx.el * 30), Math.round(wx.az * 10), Math.round(wx.cloud * 6), wx.raining ? 1 : 0, G.struct || '', G.cells.map(c => (c.shade || '') + (c.mulch || '')).join(','), G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.height / 20)).join(','), LY.id, GARDEN.owned(G, 'companion').map(x => x.id).join('.'), GARDEN.owned(G).filter(x => /^(air|wild|water|tool)_/.test(x.id) && !GARDEN.isOff(G, x.id)).map(x => x.id).join('.'), JSON.stringify(G.glight || 0) + (GARDEN.glAt(G, G.hour).ppfd > 0 ? 'L' : '')].join('|');
     if (dKey !== gKeyD) {
       gKeyD = dKey; gNeed = true;
       if (gdyn) { gscene.remove(gdyn); gdyn.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); if (o.isMesh && o.geometry && !o.userData.shared) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
@@ -3730,6 +3773,7 @@
       compPlant(G, w, d, LY, slotX3, slotZ3, cwid, cdep, gdyn);
       glightMesh(G, w, d, LY, slotZ3, nrow, ncol, gdyn);
       structMesh(G, w, d, gdyn);
+      gardenGear(G, w, d, LY, slotX3, slotZ3, cwid, cdep, gdyn);
       // rain: streaks that fall a little further each frame
       gRain = null;
       if (wx.raining) { const n = Math.round(Math.min(2600, 600 + wx.mm * 120)), pos = new Float32Array(n * 6); for (let k = 0; k < n; k++) { const x = (Math.random() - 0.5) * 900, y = Math.random() * 600, z = (Math.random() - 0.5) * 700 + 100; pos.set([x, y, z, x + 2, y - 14, z], k * 6); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); gRain = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.35 })); gdyn.add(gRain); }

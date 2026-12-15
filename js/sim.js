@@ -340,7 +340,7 @@
     // training raises light capture during bloom (more tops in the sweet spot)
     let trainMul = 1;
     const blooming = p.stage === 'stretch' || p.stage === 'flower' || p.stage === 'fruit';
-    if (blooming) trainMul = 1 + 0.07 * p.train.topped + (p.train.lst ? 0.1 : 0) + (p.train.scrog ? 0.14 : 0) + (p.train.lollipop ? 0.05 : 0) + (p.train.supercrop ? 0.05 : 0) + (p.train.mainline ? 0.16 : 0) + (p.train.fim ? 0.08 : 0) + [-0.05, 0, 0.05, 0.02][p.prune == null ? 1 : p.prune] + (on ? Math.min(0.15, C.uc / A / 2400) * clamp(p.height / 60, 0, 1) : 0);
+    if (blooming) trainMul = 1 + 0.07 * p.train.topped + (p.train.lst ? (p.train.lstK != null ? p.train.lstK : 0.1) : 0) + (p.train.supK || 0) + (p.train.trellis ? p.train.trellisK || 0.05 : 0) + (p.train.scrog ? 0.14 : 0) + (p.train.lollipop ? 0.05 : 0) + (p.train.supercrop ? 0.05 : 0) + (p.train.mainline ? 0.16 : 0) + (p.train.fim ? 0.08 : 0) + [-0.05, 0, 0.05, 0.02][p.prune == null ? 1 : p.prune] + (on ? Math.min(0.15, C.uc / A / 2400) * clamp(p.height / 60, 0, 1) : 0);
     if (S.id === 'tomato_cherry' && blooming && G.hour - p.train.suckerH > 24 * 9) trainMul *= 0.85;
     if (S.id === 'strawberry_dn' && p.ageH > 24 * 35 && G.hour - p.train.runnerH > 24 * 10) trainMul *= 0.85;
 
@@ -465,7 +465,7 @@
     // disease and disorders
     const air = 1 / (1 + C.air * 1.4);
     const pruneMold = [1.3, 1, 0.8, 0.65][p.prune == null ? 1 : p.prune];
-    const defol = G.hour - p.train.defolH < 24 * 14 ? 0.7 : 1;
+    const defol = (G.hour - p.train.defolH < 24 * 14 ? 0.7 : 1) * (p.train.trellis ? 0.8 : 1);
     if ((p.stage === 'flower' || p.stage === 'fruit') && S.risks.botrytis) {
       const dense = clamp(p.yieldMass / 40, 0.2, 1.5);
       p.mold += R.rh > 60 ? (R.rh - 60) / 100 * S.risks.botrytis * dense * air * defol * pruneMold * 0.6 * (window.PHENO ? PHENO.hidden(p, S).mould : 1) : -0.02;
@@ -477,6 +477,7 @@
       p.pm = clamp(p.pm + (swing ? 0.012 * S.risks.mildew * air * clamp(la / 0.3, 0.3, 1.5) : -0.004), 0, 3);
       if (p.pm > 1.5) s.mildew = (p.pm - 1.5) * 0.15;
     }
+    { const aD = C.air / Math.max(1, Math.sqrt(area(G) / 1.44)); if (!G.outdoor && aD > 2.4 && (p.stage === "seedling" || p.height < 12)) s.windburn = (aD - 2.4) * 0.3; } // a strong fan right on a seedling
     if (S.risks.tipburn && net > 0) {
       const t = (p.st.ca < 0.9 ? 1 : 0) + (R.rh > 78 ? 0.6 : 0) + (C.air ? 0 : 0.4) + (R.t > 24 ? 0.4 : 0);
       p.tipburn = clamp(p.tipburn + (t > 0.9 ? 0.004 * t : -0.001), 0, 1);
@@ -610,42 +611,110 @@
     if (!auto) log(G, `${species(p.sp).name}: ${recipe.flush ? 'flushed with plain water' : p.mk === 'hydro' ? (recipe.change ? 'reservoir changed' : 'reservoir topped up') : ec > 0 ? 'fed' : 'watered'}${ec > 0 && !recipe.flush ? ` at EC ${ec.toFixed(1)}` : ''}, pH ${ph.toFixed(1)}.`);
   }
 
+  // more ways to train the plants growers really train: peppers and tomatoes get lollipopping and LST, vines climb a trellis
+  (function moreTraining() {
+    const add = (S, ks) => { S.training = S.training || []; for (const k of ks) if (!S.training.includes(k)) S.training.push(k); };
+    for (const S of (window.PLANTS || [])) {
+      const id = S.id, tr = S.training || [];
+      if (S.category === 'Peppers') add(S, ['lollipop', 'scrog']);
+      else if (S.category === 'Tomatoes' && tr.includes('top')) add(S, ['lst', 'lollipop', 'trellis']);
+      else if (S.category === 'Tomatoes' && !/dwarf/.test(id)) add(S, ['lollipop']);
+      else if (/^eggplant_/.test(id)) add(S, ['lst', 'lollipop']);
+      if (/^(cucumber_|melon_|squash_|bean_|pea_)|passionfruit|dragon_fruit|vanilla/.test(id)) add(S, ['trellis']);
+      if (S.category === 'Cannabis' && S.lifecycle === 'auto') add(S, ['lollipop', 'scrog']);
+    }
+  })();
   const TRAIN = {
     top:      { label: 'Top', desc: 'Cut the main tip above the 4th–5th node. Two main colas, shorter plant, 3 days of recovery.', ok: p => p.stage === 'veg' && p.nodes >= 5 && p.train.topped < 2 },
     lst:      { label: 'Low-stress train', desc: 'Tie branches outward and down. Flatter canopy, more tops in the light.', ok: p => (p.stage === 'veg' || p.stage === 'stretch') && !p.train.lst && p.nodes >= 4 },
-    scrog:    { label: 'SCROG net', desc: 'Weave branches through a net for an even canopy. Needs the trellis net.', ok: (p, G) => cap(G).net && (p.stage === 'veg' || p.stage === 'stretch') && !p.train.scrog },
+    scrog:    { label: 'SCROG net', desc: 'Weave branches through a net for an even canopy. Needs the trellis net.', ok: (p, G) => (cap(G).net || hasKit(G, 'sup', ['trellis'])) && (p.stage === 'veg' || p.stage === 'stretch') && !p.train.scrog },
     defoliate:{ label: 'Defoliate', desc: 'Strip big fan leaves that shade bud sites. Better airflow; one day of stress.', ok: (p, G) => p.leaf > 2 && G.hour - p.train.defolH > 24 * 10 },
     fim:      { label: 'FIM', desc: '"F*** I missed": pinch about 80% of the newest tip. Often gives 3–4 new tops instead of 2, with less stress than topping.', ok: p => p.stage === 'veg' && p.nodes >= 4 && !p.train.fim },
     mainline: { label: 'Mainline / manifold', desc: 'Top to the 3rd node, strip below, then top again symmetrically: 8 even colas from one hub. Needs a long veg and a week of recovery.', ok: p => p.stage === 'veg' && p.nodes >= 6 && !p.train.mainline && p.train.topped === 0 },
-    supercrop:{ label: 'Supercrop (bend)', desc: 'Pinch and bend tall stems 90° so the inner tissue gives. The knuckle heals thicker and the top drops back into the light. Needs plant ties.', ok: (p, G) => cap(G).ties && (p.stage === 'veg' || p.stage === 'stretch') && G.hour - (p.train.superH || -999) > 24 * 5 },
-    stake:    { label: 'Stake / yo-yo', desc: 'Support heavy colas or fruit so branches don\'t flop. Needs stakes or yo-yos.', ok: (p, G) => cap(G).stake && !p.train.staked },
+    supercrop:{ label: 'Supercrop (bend)', desc: 'Pinch and bend tall stems 90° so the inner tissue gives. The knuckle heals thicker and the top drops back into the light. Needs plant ties.', ok: (p, G) => (cap(G).ties || Object.keys(tkit(G).tie).length) && (p.stage === 'veg' || p.stage === 'stretch') && G.hour - (p.train.superH || -999) > 24 * 5 },
+    stake:    { label: 'Stake / yo-yo', desc: 'Support heavy colas or fruit so branches don\'t flop. Needs stakes or yo-yos.', ok: (p, G) => (cap(G).stake || Object.keys(tkit(G).sup).length) && !p.train.staked },
     lollipop: { label: 'Lollipop', desc: 'Remove weak lower growth that never gets light, so energy goes to the tops.', ok: p => (p.stage === 'veg' || p.stage === 'stretch' || (p.stage === 'flower' && p.stageH < 24 * 7)) && !p.train.lollipop && p.nodes >= 6 },
     sucker:   { label: 'Prune suckers', desc: 'Remove side shoots from leaf axils. Keeps a tomato to 1–2 stems with bigger fruit. Repeat weekly.', ok: (p, G) => p.stage !== 'seedling' && G.hour - p.train.suckerH > 24 * 3 },
     pollinate:{ label: 'Pollinate', desc: 'Shake trusses or buzz flowers to release pollen.', ok: p => p.stage === 'flower' },
     pinch:    { label: 'Pinch top', desc: 'Pinch above a leaf pair. Doubles the tips and delays flowering.', ok: p => p.stage !== 'seedling' && p.nodes >= 6 },
     deflower: { label: 'Remove flower spikes', desc: 'Pinch off flower spikes to push the plant back to leafy growth.', ok: p => p.stage === 'flower' },
+    trellis:  { label: 'Train up a trellis', desc: 'Clip the vine to a net, strings or a frame as it climbs. Needs a trellis net, a climbing frame or trellis clips.', ok: (p, G) => p.stage !== 'seedling' && !p.train.trellis && (cap(G).net || hasKit(G, 'sup', ['trellis', 'frame']) || hasKit(G, 'tie', ['clips'])) },
     runners:  { label: 'Cut runners', desc: 'Snip runners so the crown puts energy into fruit.', ok: (p, G) => p.ageH > 24 * 20 && G.hour - p.train.runnerH > 24 * 3 }
   };
+
+  /* ---------- the training kit: the tools you own change how each technique turns out ---------- */
+  // cut: recovery multiplier on soft and woody stems. tie: extra tops in the light (yield in bloom), height kept, side risks. sup: what it holds up.
+  const KIT = {
+    cut: { none: { n: 'Fingers or kitchen scissors', soft: 1.3, wood: 1.6, tear: 0.15 }, snips: { n: 'Precision snips', soft: 0.75, wood: 1.15 }, secateurs: { n: 'Bypass secateurs', soft: 0.85, wood: 0.7 }, loppers: { n: 'Bypass loppers', soft: 1.25, wood: 0.6 }, saw: { n: 'Pruning saw', soft: 1.4, wood: 0.65 } },
+    tie: { none: { n: 'Garden string', tops: 0.04, h: 0.94, snap: 0.15 }, ties: { n: 'Soft ties and LST clips', tops: 0.1, h: 0.88 }, velcro: { n: 'Velcro plant tape', tops: 0.1, h: 0.9, gentle: 1 }, twist: { n: 'Soft rubber twist ties', tops: 0.12, h: 0.87, heal: 0.6 }, clips: { n: 'Trellis clips', tops: 0.06, h: 0.91 }, pegs: { n: 'Pot-rim LST hooks', tops: 0.15, h: 0.82, pots: 1 }, wire: { n: 'Plant wire', tops: 0.12, h: 0.86, bite: 0.3 } },
+    sup: { none: { n: 'No support' }, stake: { n: 'Stake' }, yoyo: { n: 'Yo-yo hangers', bloom: 0.05 }, cage: { n: 'Tomato cage', fruit: 0.05 }, spiral: { n: 'Spiral stake', fruit: 0.02 }, trellis: { n: 'Trellis net', vine: 0.08 }, frame: { n: 'Climbing frame', vine: 0.06 } }
+  };
+  const KIT_ORDER = { cut: ['snips', 'secateurs', 'loppers', 'saw'], tie: ['pegs', 'twist', 'ties', 'velcro', 'wire', 'clips'], sup: ['yoyo', 'cage', 'trellis', 'frame', 'spiral', 'stake'] };
+  const TENT_KIT = { shears: ['cut', 'snips'], ties: ['tie', 'ties'], lstpegs: ['tie', 'pegs'], plantwire: ['tie', 'wire'], twistties: ['tie', 'twist'], yoyo: ['sup', 'yoyo'], stakes: ['sup', 'stake'], tcage: ['sup', 'cage'], net: ['sup', 'trellis'] };
+  // hand tools go wherever you go: the tent's and the garden's both count
+  function tkit(G) {
+    const M = G.main || G, out = { cut: {}, tie: {}, sup: {} };
+    for (const id in (M.gear || {})) { const m = TENT_KIT[id]; if (m) out[m[0]][m[1]] = byId(EQUIPMENT.gear, id).name; }
+    const gi = (M.garden && M.garden.items) || {};
+    if (window.GARDEN) for (const x of GARDEN.ITEMS) if (x.kit && gi[x.id] > 0) for (const k in x.kit) if (!out[k][x.kit[k]]) out[k][x.kit[k]] = x.name;
+    return out;
+  }
+  const woody = S => S.category === 'Fruit & trees' || /^(tree_|leaf_shrub_)/.test(S.id) || !!perennial(S) && !/herb|basil|mint|thyme|oregano/.test(S.id);
+  const KIT_USE = { top: 'cut', fim: 'cut', mainline: 'cut', lollipop: 'cut', defoliate: 'cut', sucker: 'cut', deflower: 'cut', runners: 'cut', pinch: 'cut', lst: 'tie', supercrop: 'tie', stake: 'sup', trellis: 'sup' };
+  // the tool a technique will use: your pick if you own it, else the best you own
+  function toolFor(G, p, act) {
+    const slot = KIT_USE[act]; if (!slot) return null;
+    const K = tkit(G)[slot], M = G.main || G, pick = (M.kitPick || {})[slot];
+    let id = pick && K[pick] ? pick : KIT_ORDER[slot].find(k => K[k]) || 'none';
+    if (slot === 'tie' && id === 'pegs' && p.ground) id = KIT_ORDER.tie.find(k => K[k] && k !== 'pegs') || 'none';
+    if (act === 'trellis' && !['trellis', 'frame'].includes(id)) id = K.trellis ? 'trellis' : K.frame ? 'frame' : 'clips';
+    return { slot, id, name: id === 'none' ? KIT[slot].none.n : K[id] || (KIT[slot][id] || {}).n, d: KIT[slot][id] || KIT[slot].none, own: K };
+  }
+  // what a technique will do with that tool, in plain words (the Train sheet shows this before you commit)
+  function trainFx(G, p, act) {
+    const S = species(p.sp), tl = toolFor(G, p, act), out = []; if (!tl) return { tool: null, lines: out };
+    const d = tl.d, wd = woody(S);
+    if (tl.slot === 'cut') {
+      const k = act === 'pinch' && tl.id === 'none' ? 1 : wd ? d.wood : d.soft;
+      out.push(k < 0.95 ? `Clean cut: heals about ${Math.round((1 - k) * 100)}% faster` : k > 1.05 ? `Ragged cut: heals about ${Math.round((k - 1) * 100)}% slower` : 'Normal healing');
+      if (d.tear && act !== 'pinch') out.push(`${Math.round(d.tear * 100)}% chance of tearing the stem`);
+      if (wd && tl.id === 'snips') out.push('Too fine for woody stems: secateurs suit this plant');
+      if (!wd && /loppers|saw/.test(tl.id)) out.push('Too heavy for soft stems');
+      return { tool: tl, lines: out, rec: k };
+    }
+    if (tl.slot === 'tie') {
+      if (act === 'lst') { out.push(`+${Math.round(d.tops * 100)}% yield from tops spread into the light`, `Plant ${Math.round((1 - d.h) * 100)}% shorter`); if (d.snap) out.push(`${Math.round(d.snap * 100)}% chance a branch snaps`); if (d.bite) out.push(`${Math.round(d.bite * 100)}% chance the wire bites into a stem`); if (d.gentle) out.push('Never damages stems'); if (d.pots) out.push('Flattest canopy of all'); }
+      if (act === 'supercrop') out.push(d.heal ? `Holds the bend firmly: knuckle heals ${Math.round((1 - d.heal) * 100)}% faster` : d.snap ? 'Slips: the bend may not hold' : 'Holds the bend while it heals');
+      return { tool: tl, lines: out, tops: d.tops, h: d.h };
+    }
+    if (act === 'stake') { if (d.bloom) out.push(`+${Math.round(d.bloom * 100)}% yield: colas held up in the light`); if (d.fruit) out.push(`+${Math.round(d.fruit * 100)}% fruit: branches never sag or snap`); out.push('No more flopping in flower'); }
+    if (act === 'trellis') out.push(`+${Math.round((d.vine || 0.05) * 100)}% fruit, straighter and cleaner`, 'Better airflow: less mould on fruit and leaves');
+    return { tool: tl, lines: out };
+  }
+  const hasKit = (G, slot, ids) => { const K = tkit(G)[slot]; return ids.some(i => K[i]); };
 
   function train(G, p, act) {
     const S = species(p.sp), t = p.train, T = TRAIN[act];
     if (!T || !T.ok(p, G)) return;
     tlEv(G, p, T.label, 'act');
-    const snip = cap(G).snips ? 0.75 : 1;
+    const fx = trainFx(G, p, act), tl = fx.tool, snip = fx.rec || 1, rnd = hash01(p.id * 13 + (G.hour | 0), 7);
+    if (tl) (t.tools = t.tools || {})[act] = tl.name;
+    if (tl && tl.slot === 'cut' && tl.d.tear && act !== 'pinch' && rnd < tl.d.tear) { p.health -= 3; p.mold = (p.mold || 0) + 0.1; log(G, `${S.name}: the stem tore instead of cutting cleanly. Sharp snips or secateurs heal faster.`, 'warn'); }
     if (act === 'top' || act === 'fim' || act === 'mainline' || act === 'pinch') t.cutH = G.hour; // the 3D plant grows the new shoots out from this hour
     if (act === 'lst' && !t.lst) t.lstH = G.hour;
     if (act === 'top') { if (!t.topped) t.topAt = { n: p.nodes, h: G.hour }; t.topped++; p.colas *= 2; p.recoverH = Math.round((S.lifecycle === 'auto' ? 120 : 72) * snip); p.height *= 0.85; p.nodeProg -= 1; }
-    if (act === 'lst') { t.lst = true; p.height *= 0.88; }
+    if (act === 'lst') { const d = tl ? tl.d : KIT.tie.none; t.lst = true; t.lstK = d.tops; p.height *= d.h; if (d.snap && rnd < d.snap) { p.health -= 4; log(G, `${S.name}: the string slipped and a branch snapped. Proper ties hold better.`, 'warn'); } if (d.bite && rnd < d.bite) { p.health -= 5; log(G, `${S.name}: the plant wire is biting into a stem as it thickens. Softer ties avoid this.`, 'warn'); } }
     if (act === 'scrog') { t.scrog = true; p.height *= 0.9; }
-    if (act === 'defoliate') { p.leaf *= 0.8; p.biomass -= p.leaf * 0.05; t.defolH = G.hour; t.defols = (t.defols || []).concat([{ h: G.hour, n: p.nodes, H: Math.round((p.natH || p.height) * 10) / 10 }]).slice(-4); /* which nodes were stripped: the 3D plant keeps them bare */ p.recoverH = Math.max(p.recoverH, 24); }
+    if (act === 'defoliate') { p.leaf *= 0.8; p.biomass -= p.leaf * 0.05; t.defolH = G.hour; t.defols = (t.defols || []).concat([{ h: G.hour, n: p.nodes, H: Math.round((p.natH || p.height) * 10) / 10 }]).slice(-4); /* which nodes were stripped: the 3D plant keeps them bare */ p.recoverH = Math.max(p.recoverH, Math.round(24 * snip)); }
     if (act === 'fim') { t.fim = true; p.colas = Math.min(16, p.colas * 3); p.recoverH = Math.round(48 * snip); p.height *= 0.92; }
     if (act === 'mainline') { t.mainline = true; t.topped = 3; p.colas = 8; p.recoverH = Math.round(168 * snip); p.height *= 0.6; p.leaf *= 0.75; p.biomass *= 0.85; }
-    if (act === 'supercrop') { t.supercrop = true; t.superH = G.hour; p.height *= 0.9; p.recoverH = Math.max(p.recoverH, Math.round(48 * snip)); p.health -= 2; }
-    if (act === 'stake') { t.staked = true; }
-    if (act === 'lollipop') { t.lollipop = true; p.biomass *= 0.95; p.leaf *= 0.92; p.recoverH = Math.max(p.recoverH, 24); }
+    if (act === 'supercrop') { const d = tl ? tl.d : KIT.tie.none; t.supercrop = true; t.superH = G.hour; p.height *= 0.9; p.recoverH = Math.max(p.recoverH, Math.round(48 * (d.heal || (d.snap ? 1.3 : 1)))); p.health -= 2; }
+    if (act === 'stake') { const d = tl ? tl.d : {}; t.staked = true; t.sup = tl ? tl.id : 'stake'; t.supK = (d.bloom && S.yield.part === 'flower' ? d.bloom : 0) + (d.fruit && S.yield.part === 'fruit' ? d.fruit : 0); }
+    if (act === 'trellis') { const d = tl ? tl.d : {}; t.trellis = true; t.trellisK = d.vine || 0.05; t.staked = true; }
+    if (act === 'lollipop') { t.lollipop = true; p.biomass *= 0.95; p.leaf *= 0.92; p.recoverH = Math.max(p.recoverH, Math.round(24 * snip)); }
     if (act === 'sucker') { t.suckerH = G.hour; p.leaf *= 0.95; }
     if (act === 'pollinate') p.pollen = clamp(p.pollen + 0.35, 0, 1);
-    if (act === 'pinch') { t.pinched++; t.lastPinch = G.hour; p.colas = Math.min(16, p.colas * 2); p.height *= 0.88; p.recoverH = 36; if (S.lifecycle === 'fruiting') p.nodeProg -= 1; }
+    if (act === 'pinch') { t.pinched++; t.lastPinch = G.hour; p.colas = Math.min(16, p.colas * 2); p.height *= 0.88; p.recoverH = Math.round(36 * snip); if (S.lifecycle === 'fruiting') p.nodeProg -= 1; }
     if (act === 'deflower') { p.stage = 'veg'; p.stageH = 0; t.lastPinch = G.hour; p.leaf *= 0.95; }
     if (act === 'runners') t.runnerH = G.hour;
     log(G, `${S.name}: ${T.label.toLowerCase()}.`);
@@ -738,6 +807,8 @@
   }
 
   // o: { mode: 'cut' | 'pick' for leaf crops, sell: true to sell straight away, false to keep in the store } (defaults follow the settings)
+  // pull a plant out at any stage: nothing harvested, the pot and mix stay with you
+  function remove(G, p) { invSync(G); const S = species(p.sp); tlEv(G, p, 'Pulled out', 'act'); G.plants = G.plants.filter(x => x !== p); if (G.sel === p.id) G.sel = null; log(G, `Pulled the ${S.name} out of ${G.outdoor ? 'the garden' : 'the tent'} and composted it.`); }
   function harvest(G, p, o) {
     invSync(G); // the pot and its mix stay with you when the plant goes
     if (typeof o === 'string') o = { mode: o };
@@ -814,6 +885,7 @@
     }
     if (p.mold > 1.5) add('bad', 'Botrytis risk high', `RH ${Math.round(R.rh)}% with dense ${S.yield.part === 'flower' ? 'colas' : 'fruit'}. ${G.outdoor ? 'Keep rain off with a cover, thin inner leaves for airflow, space the pots and cut out any grey buds.' : 'Bring RH under 55%, add a circulation fan, defoliate.'}`);
     if (s.mildew) add('warn', 'Powdery mildew', G.outdoor ? 'White powder on leaves, from humid nights and shade. Space the pots, prune for airflow, give it morning sun and spray milk or sulphur.' : 'White powder on leaves, from humid nights and still air. Lower night RH and move air.');
+    if (s.windburn) add('warn', 'Windburn', 'A strong fan is blasting this seedling: leaves claw down and dry at the edges. Turn the oscillating fan off or swap to a clip fan until it has a few more nodes.');
     if (p.tipburn > 0.2) add('warn', 'Tipburn', 'Inner leaf edges browning: calcium can\'t reach fast-growing leaves. Add airflow and keep RH 50–70%.');
     if (p.ber > 0.05) add('warn', 'Blossom-end rot', `${Math.round(p.ber * 100)}% of fruit has black, sunken ends. Keep moisture even and calcium up.`);
     if (window.BREED) BREED.diag(G, p, S, add);
@@ -857,5 +929,5 @@
     return p;
   }
   const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  window.SIM = { kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, cutKind, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { remove, KIT, tkit, toolFor, trainFx, woody, kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, cutKind, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();

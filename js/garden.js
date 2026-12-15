@@ -44,10 +44,14 @@
   const ITEMS = [];
   const add = (o) => { ITEMS.push(Object.assign({ tier: 1, uses: 0 }, o)); };
   const CATS = [
-    ['shade', 'Shade cloth', 'sun'], ['cover', 'Covers & structures', 'tent'], ['mulch', 'Mulch', 'layers'], ['feed', 'Organic feeds & soil', 'flask'],
-    ['pest', 'Pest & disease control', 'bug'], ['bene', 'Beneficial insects', 'bug'], ['water', 'Irrigation', 'drop'], ['support', 'Supports & ties', 'ruler'],
-    ['tool', 'Tools & meters', 'scissors'], ['companion', 'Companion plants', 'sprout'], ['wild', 'Wildlife & weather guards', 'shield'], ['bed', 'Beds & drainage', 'layers'], ['light', 'Garden lighting', 'sun'],
+    ['shade', 'Shade cloth', 'sun'], ['cover', 'Covers & structures', 'tent'], ['air', 'Fans & airflow', 'wind'], ['light', 'Garden lighting', 'sun'],
+    ['water', 'Irrigation', 'drop'], ['mulch', 'Mulch', 'layers'], ['bed', 'Beds & drainage', 'layers'], ['feed', 'Organic feeds & soil', 'flask'],
+    ['pest', 'Pest & disease control', 'bug'], ['bene', 'Beneficial insects', 'bug'], ['guard', 'Animal guards', 'shield'], ['wild', 'Pollinators & frost gear', 'shield'],
+    ['support', 'Supports & ties', 'ruler'], ['tool', 'Tools & meters', 'scissors'], ['companion', 'Companion plants', 'sprout'],
   ];
+  // the garden shop in four groups, so each list stays short: weather, soil and water, pests and animals, plants and tools
+  const GROUPS = [['weather', 'Weather', 'sun', ['shade', 'cover', 'air', 'light']], ['soil', 'Soil & water', 'drop', ['water', 'mulch', 'bed', 'feed']], ['pests', 'Pests & animals', 'bug', ['pest', 'bene', 'guard', 'wild']], ['plants', 'Plants & tools', 'scissors', ['support', 'tool', 'companion']]];
+  const groupOf = cat => (GROUPS.find(g => g[3].includes(cat)) || GROUPS[0])[0];
   // shade cloth: density x colour x brand; installed per pot
   const SHADE_COL = [
     ['black', 'Black knitted HDPE', 0, 1, 'Absorbs heat; leaf temperature drops with the light but the cloth itself gets hot.'],
@@ -222,7 +226,8 @@
     ['clips', 'Trellis clips (50)', 'verde', 6, { ties: 1 }, 'Clip stems to strings.'],
     ['yoyo', 'Plant yo-yos (8)', 'hort', 16, { ties: 1, stake: 1 }, 'Spring-loaded hangers that hold up heavy colas.'],
   ];
-  for (const [id, name, br, cost, eff, desc, tier] of SUP) add({ id: 'sup_' + id, cat: 'support', brand: br, name, cost, eff, desc, tier: tier || 1 });
+  const SUPKIT = { bamboo: { sup: 'stake' }, cage: { sup: 'cage' }, spiral: { sup: 'spiral' }, trellis: { sup: 'trellis' }, obelisk: { sup: 'frame' }, panel: { sup: 'frame' }, velcro: { tie: 'velcro' }, twist: { tie: 'twist' }, clips: { tie: 'clips' }, yoyo: { sup: 'yoyo', tie: 'clips' } };
+  for (const [id, name, br, cost, eff, desc, tier] of SUP) add(Object.assign({ kit: SUPKIT[id] }, { id: 'sup_' + id, cat: 'support', brand: br, name, cost, eff, desc, tier: tier || 1 }));
   // tools and meters
   const TOOLS = [
     ['snips', 'Micro-tip pruning snips', 'steel', 14, { snips: 1 }, 'Precise cuts for trimming and harvesting.'],
@@ -249,7 +254,8 @@
     ['gloves', 'Nitrile garden gloves', 'verde', 5, {}, 'Essential for superhot peppers.'],
     ['kneeler', 'Garden kneeler', 'verde', 15, {}, 'Your knees will thank you.'],
   ];
-  for (const [id, name, br, cost, eff, desc, tier] of TOOLS) add({ id: 'tool_' + id, cat: 'tool', brand: br, name, cost, eff, desc, tier: tier || 1 });
+  const TOOLKIT = { snips: { cut: 'snips' }, secateurs: { cut: 'secateurs' }, loppers: { cut: 'loppers' }, saw: { cut: 'saw' } };
+  for (const [id, name, br, cost, eff, desc, tier] of TOOLS) add({ kit: TOOLKIT[id], id: 'tool_' + id, cat: 'tool', brand: br, name, cost, eff, desc, tier: tier || 1 });
   // companion plants
   const COMP = [
     ['marigold', 'French marigold border', 6, { whitefly: 0.3, aphid: 0.1 }, 'Root exudates deter nematodes; the smell confuses whitefly.'],
@@ -274,16 +280,25 @@
     ['polebar', 'IP66 LED grow bars on poles', 'hort', 520, { mode: 'extend', ppfd: 230, watts: 960 }, 'Full-spectrum bars on steel poles above each row. They hold veg and give real growing light after dusk, so plants keep building in short-day seasons.', 2],
   ];
   for (const [id, name, br, cost, eff, desc, tier] of GLIGHT) add({ id: 'glight_' + id, cat: 'light', brand: br, name, cost, eff, desc, tier: tier || 1 });
+  // fans and airflow: dry the leaves after rain and on still nights, so less mould and mildew. They also dry the pots and cost power.
+  const FANS = [
+    ['clip_solar', 'Solar clip fans (pair)', 'verde', 28, { air: 0.5, solar: 1, watts: 0 }, 'Two small fans clipped to the pot frames, run by their own solar panel. Free to run, but they only spin in sunshine, so they do nothing on wet nights.'],
+    ['pedestal', 'Outdoor pedestal fan, IP44', 'aqua', 65, { air: 1, watts: 55, dry: 0.12 }, 'A weatherproof standing fan aimed through the pots. Dries leaves after rain and moves the still, muggy air that brings mildew.'],
+    ['mistfan', 'Misting fan', 'aqua', 120, { air: 0.9, watts: 70, mistcool: 4, dry: 0.05 }, 'A fan with a ring of fine misting nozzles. Cools the plants by up to 4 °C on hot, dry afternoons, but in humid weather it only wets the leaves.', 2],
+    ['haf', 'Greenhouse circulation fans (2 × HAF)', 'hort', 150, { air: 1.2, watts: 90, under: 1.6, humidCut: 0.5, pollin: 0.12 }, 'Horizontal airflow fans hung in a greenhouse or tunnel. They keep the air turning so the damp layer around the leaves never settles. Weak in the open air.', 2],
+    ['exhaust', 'Greenhouse exhaust fan with louvre and thermostat', 'fort', 280, { air: 0.8, watts: 160, under: 1.4, humidCut: 0.8, heatCut: 0.5 }, 'Pulls hot, wet air out of a greenhouse or tunnel when it gets warm, so it never cooks or sweats. Only does something under a cover.', 3],
+  ];
+  for (const [id, name, br, cost, eff, desc, tier] of FANS) add({ id: 'air_' + id, cat: 'air', brand: br, name, cost, eff, desc, tier: tier || 1 });
   // wildlife and weather guards
   const WILD = [
     ['coppertape', 'Copper slug tape', 'eco', 9, { pest: { slug: 0.55 } }, 'Slugs get a tiny shock crossing copper.'],
-    ['chicken_wire', 'Chicken wire cages', 'field', 20, { pest: { mammal: 0.5, bird: 0.6 } }, 'Simple cages over pots.'],
-    ['hardware', 'Hardware cloth cages', 'steel', 35, { pest: { mammal: 0.75, bird: 0.7 } }, 'Rat-proof 6 mm steel mesh.'],
-    ['efence', 'Solar electric fence', 'fort', 160, { pest: { mammal: 0.85 } }, 'Stops monkeys, deer and rabbits.', 3],
+    ['chicken_wire', 'Chicken wire cages', 'field', 20, { pest: { mammal: 0.5, bird: 0.6 }, guard: 0.8 }, 'Galvanised wire cages over each pot. Keeps most animals from digging up seedlings, stealing fruit or dragging small plants away. Rats can chew through and monkeys can lift a loose cage.'],
+    ['hardware', 'Hardware cloth cages', 'steel', 35, { pest: { mammal: 0.75, bird: 0.7 }, guard: 0.95 }, 'Rat-proof 6 mm welded steel mesh, pegged down. Almost nothing gets in, but you lift a cage every time you water, prune or pick.'],
+    ['efence', 'Solar electric fence', 'fort', 160, { pest: { mammal: 0.85 }, guard: 0.9 }, 'Stops monkeys, deer, boar and rabbits around the whole garden. Rats and squirrels still slip under the bottom wire.', 3],
     ['scaretape', 'Bird scare tape', 'field', 5, { pest: { bird: 0.3 } }, 'Shiny tape that flashes and hums in the wind. Birds get used to it.'],
-    ['owl', 'Owl decoy with moving head', 'field', 25, { pest: { bird: 0.35, mammal: 0.1 } }, 'Move it every few days.'],
-    ['ultrasonic', 'Ultrasonic animal repeller', 'aqua', 40, { pest: { mammal: 0.35 } }, 'Motion-activated; works on some animals some of the time.'],
-    ['sprinkler_pir', 'Motion-activated sprinkler', 'aqua', 60, { pest: { mammal: 0.6, bird: 0.3 } }, 'A burst of water scares off monkeys, cats and birds.', 2],
+    ['owl', 'Owl decoy with moving head', 'field', 25, { pest: { bird: 0.35, mammal: 0.1 }, guard: 0.1 }, 'Move it every few days or the birds learn it is fake.'],
+    ['ultrasonic', 'Ultrasonic animal repeller', 'aqua', 40, { pest: { mammal: 0.35 }, guard: 0.3 }, 'Motion-activated; works on some animals some of the time, and they get used to it.'],
+    ['sprinkler_pir', 'Motion-activated sprinkler', 'aqua', 60, { pest: { mammal: 0.6, bird: 0.3 }, guard: 0.55, water: 1 }, 'A burst of water scares off monkeys, cats and birds. It also splashes the pots, so leaves stay wetter.', 2],
     ['beehotel', 'Solitary bee hotel', 'eco', 25, { pollin: 0.25 }, 'Home for mason and leafcutter bees.'],
     ['bumble', 'Bumblebee hive (60 workers)', 'natur', 90, { pollin: 0.6 }, 'Buzz pollination: tomatoes and peppers set much better.', 2],
     ['stingless', 'Stingless bee (kelulut) log hive', 'natur', 120, { pollin: 0.55 }, 'Native Malaysian stingless bees: gentle pollinators, plus a little honey.', 2],
@@ -294,7 +309,8 @@
     ['heatcable', 'Soil heating cable', 'hort', 45, { soilheat: 4 }, 'Keeps roots warm in cold climates.', 2],
     ['thermal', 'Water barrels for thermal mass', 'eco', 30, { frost: 1, heat: -0.5 }, 'Black barrels soak up the day\'s heat and release it at night.'],
   ];
-  for (const [id, name, br, cost, eff, desc, tier] of WILD) add({ id: 'wild_' + id, cat: 'wild', brand: br, name, cost, eff, desc, tier: tier || 1 });
+  const GUARDS = ['coppertape', 'chicken_wire', 'hardware', 'efence', 'scaretape', 'owl', 'ultrasonic', 'sprinkler_pir'];
+  for (const [id, name, br, cost, eff, desc, tier] of WILD) add({ id: 'wild_' + id, cat: GUARDS.includes(id) ? 'guard' : 'wild', brand: br, name, cost, eff, desc, tier: tier || 1 });
   // beds and drainage (garden-wide)
   const BEDS = [
     ['potfeet', 'Pot feet (12)', 'terra', 8, { drain: 0.3 }, 'Lifts pots off the patio so water drains and roots breathe.'],
@@ -308,6 +324,82 @@
   ];
   for (const [id, name, br, cost, eff, desc, tier] of BEDS) add({ id: 'bed_' + id, cat: 'bed', brand: br, name, cost, eff, desc, tier: tier || 1 });
   const ITEM = id => ITEMS.find(x => x.id === id);
+  /* ---------- pluses and minuses: every item helps with something and costs you something, as in real gardens ---------- */
+  const PM = {
+    cloche_glass: [['A mini greenhouse for one seedling', 'Stops slugs and birds getting at it'], ['Cooks the plant on hot, sunny days', 'Only fits seedlings']],
+    cloche_plastic: [['Cheap warmth for seedlings'], ['Blows away in storms', 'Overheats in strong sun']],
+    fleece_17: [['Light frost cover that keeps insects off'], ['Blocks 12% of the light: take it off on warm days']],
+    fleece_30: [['About 3 °C of frost protection'], ['Blocks 20% of the light']],
+    fleece_50: [['The most frost protection you can lay on a plant'], ['Blocks a third of the light: daytime growth suffers if left on']],
+    rain_umbrella: [['Keeps rain off buds and fruit', 'Cheap and quick to put up'], ['Sideways rain still gets in', 'Shades the plants a little']],
+    rain_shelter: [['No rain on the plants with full airflow', 'The best answer to bud rot in the tropics'], ['Costly', 'Roof cuts 12% of the light']],
+    coldframe: [['Strong frost and wind protection', 'Ideal for hardening off'], ['Low: tall plants do not fit', 'Overheats unless you open the lid']],
+    minigh: [['Cheap season extension'], ['Blows over in storms', 'Passes only 80% of the light']],
+    polytunnel: [['Big warmth gain, frost-free nights', 'Keeps most animals out'], ['Humid inside: mould and mildew unless fans or vents move the air', 'Very hot on sunny days in warm climates']],
+    hoophouse: [['Roll-up sides vent heat and damp', 'Keeps animals out'], ['Expensive']],
+    gh_poly: [['Holds heat well at night', 'Diffuse light reaches the lower leaves'], ['Humid inside without fans', 'Cooks plants in tropical heat']],
+    gh_glass: [['Best light of any greenhouse', 'Auto vents open on hot days'], ['The most expensive cover']],
+    insect_mesh: [['Keeps moths, whitefly and fruit flies off'], ['Keeps bees out too: hand-pollinate fruit crops', 'Cuts airflow a little']],
+    bird_net: [['Cheap fruit protection from birds'], ['Animals tear it; it only slows them down']],
+    butterfly_net: [['Stops caterpillar moths and birds, lets bees in'], ['Small insects get through']],
+    hail_net: [['Takes the hit from hail and heavy drops'], ['Slight shade']],
+    windbreak_mesh: [['Halves wind, so fewer snapped stems'], ['Still air holds more damp: watch for mildew']],
+    windbreak_fence: [['Permanent wind shelter without turbulence'], ['Costly', 'Still air behind it holds damp']],
+    wall_o_water: [['Strong frost protection for single young plants'], ['Only for small plants', 'Fiddly to fill']],
+    air_clip_solar: [['Free to run, no wiring'], ['Only works in sunshine', 'Weak airflow']],
+    air_pedestal: [['Strong airflow: leaves dry fast after rain', 'Tougher stems that stand up to storms'], ['Uses power', 'Pots dry out about 12% faster']],
+    air_mistfan: [['Cools plants by up to 4 °C on hot, dry days'], ['In humid weather it only wets the leaves: more mildew', 'Uses power']],
+    air_haf: [['Keeps greenhouse air moving: far less mould under cover', 'Moves pollen in a closed house'], ['Uses power', 'Weak outside a greenhouse or tunnel']],
+    air_exhaust: [['Stops a greenhouse cooking or sweating', 'Removes damp air under cover'], ['Uses the most power', 'Does nothing in the open air']],
+    wild_coppertape: [['Slugs will not cross it'], ['Only slugs']],
+    wild_chicken_wire: [['Stops most animals stealing fruit or digging up plants', 'Cheap'], ['Rats chew through it', 'Monkeys can lift a loose cage']],
+    wild_hardware: [['Almost nothing gets in', 'Rat-proof'], ['You lift the cage every time you tend the plant']],
+    wild_efence: [['Protects the whole garden from monkeys, deer and boar'], ['Rats and squirrels slip under it', 'Expensive']],
+    wild_scaretape: [['Very cheap'], ['Birds get used to it in days']],
+    wild_owl: [['Scares birds for a while'], ['Animals soon learn it is fake']],
+    wild_ultrasonic: [['No mess, no cages'], ['Only works on some animals, some of the time']],
+    wild_sprinkler_pir: [['A real fright for monkeys, cats and birds'], ['Wets the leaves at night: more mildew']],
+    wild_beehotel: [['More pollination for fruit crops'], ['Takes a season to fill up']],
+    wild_bumble: [['Buzz pollination: tomatoes and peppers set much better'], ['Colony lasts about 8 weeks']],
+    wild_birdbath: [['Insect-eating birds visit'], ['Birds also peck fruit']],
+    wild_heatcable: [['Warm roots in cold soil'], ['Uses power']],
+    water_soaker: [['Water goes to the soil, leaves stay dry'], ['Needs a timer to be automatic']],
+    water_drip_kit: [['Even water to every pot'], ['Clogs without a filter']],
+    water_mister: [['Cools the air on hot, dry afternoons'], ['Raises mildew risk in humid climates']],
+    water_olla: [['Waters slowly for days with no power'], ['Only for big pots and beds']],
+    bed_saucers: [['Pots hold water longer'], ['Waterlogged roots in the rainy season']],
+    bed_caddy: [['Roll pots under cover on bad days'], ['Wheels rust and jam']],
+    sup_bamboo: [['Cheap single stake'], ['Holds one main stem only']],
+    sup_cage: [['Holds bushy tomatoes, peppers and aubergines without ties', 'Fruit stays off the ground'], ['Too short for tall vines']],
+    sup_spiral: [['No ties: wind the stem up the spiral'], ['Only for single-stem plants']],
+    sup_trellis: [['SCROG outdoors, and climbing vines go up it'], ['Branches are woven in for good: hard to move the pot']],
+    sup_velcro: [['Gentle and reusable: never cuts into stems'], ['Holds a little less firmly']],
+    sup_twist: [['Strong grip for bending and supercropping'], ['Can bruise soft stems if pulled tight']],
+    sup_clips: [['Quick to clip vines to strings'], ['Weak for bending branches down']],
+    sup_yoyo: [['Holds heavy colas and trusses up into the light'], ['Needs something above to hang from']],
+    tool_snips: [['Clean cuts on soft stems: fast healing'], ['Too fine for woody branches']],
+    tool_secateurs: [['Clean cuts on woody stems'], ['Crushes very soft stems a little']],
+    tool_loppers: [['Thick woody branches'], ['Useless on soft plants']],
+    glight_nightbreak: [['Cheap way to hold veg'], ['Too dim to add any growth']],
+    glight_floodext: [['Holds veg and adds a little light'], ['Uneven light, uses power']],
+    glight_polebar: [['Real growing light after dusk'], ['Expensive to buy and run']],
+  };
+  const fmtP = v => Math.round(v);
+  function prosCons(x) {
+    const e = x.eff || {}, pm = PM[x.id] || PM[x.id.replace(/^(mulch|feed|spray|bene|comp)_/, '')] || [[], []], P = pm[0].slice(), M = (pm[1] || []).slice();
+    const has = (L, re) => L.some(t => re.test(t));
+    if (e.light && e.light < 0.95 && !has(M, /light/i)) M.push(`Blocks ${fmtP((1 - e.light) * 100)}% of the light`);
+    if (e.watts && !has(M, /power/i)) M.push(`Uses ${e.watts} W`);
+    if (e.humid && !has(M, /humid/i)) M.push('Traps humidity: more mould and mildew unless the air is moved');
+    if (e.drain < 0 && !has(M, /water/i)) M.push('Holds water: soggy roots in wet weather');
+    if (e.pest) { for (const k in e.pest) if (e.pest[k] < 0 && PESTS[k]) M.push(`Draws in ${PESTS[k].name.toLowerCase()}`); }
+    if (x.cat === 'mulch') { if (e.soilT >= 2) P.push('Warms cold soil'); if (e.soilT >= 2) M.push('Too hot around roots in tropical sun'); if (e.evap >= 0.45) P.push('Holds moisture: less watering'); if (e.feed) P.push('Feeds the soil as it rots'); if (e.slug > 1) M.push('Slugs hide under it'); }
+    if (x.cat === 'feed') { const n = e.npk || [0, 0, 0, 0]; if (n[0] >= 4) M.push('Strong nitrogen: burns young plants if overdone'); if (e.days >= 60) P.push('Feeds for months from one dose'); if (e.days <= 15) M.push('Used up fast'); if ((e.fx || {}).ph > 0) M.push('Raises pH'); if ((e.fx || {}).ph < 0) M.push('Lowers pH'); }
+    if (x.spray && !x.bene) { if (x.phi) M.push(`Wait ${x.phi * 3} days before harvest`); if (/pyrethrin|spinosad|soap|hortoil/.test(x.id)) M.push('Kills beneficial insects you released'); }
+    if (x.bene) M.push('Insecticide sprays kill them');
+    if (!P.length) { const ks = Object.keys(e.pest || {}).filter(k => PESTS[k] && e.pest[k] > 0).sort((a, b) => e.pest[b] - e.pest[a]); if (ks.length) P.push('Protects against ' + ks.slice(0, 3).map(k => PESTS[k].name.toLowerCase()).join(', ')); }
+    return [P, M];
+  }
 
   /* ---------- the garden world ---------- */
   const SHARED = ['money', 'xp', 'earned', 'spent', 'sold', 'made', 'kwh', 'nutSpend', 'stock', 'stockUid', 'batches', 'procEq', 'goals', 'opt', 'log', 'harvests', 'hour', 'story', 'nextId', 'nut', 'notes'];
@@ -519,18 +611,28 @@
 
   /* ---------- effects of what you own ---------- */
   const own = (W, id) => (W.items || {})[id] > 0;
+  // light covers (fleece, nets, umbrellas) and fans can be taken off or switched off without selling them
+  const TOGGLE = x => x && (x.cat === 'air' || (x.cat === 'cover' && !((x.eff.heat || 0) >= 2.5 || (x.eff.rain || 0) >= 0.7 && !/umbrella/.test(x.id))));
+  const isOff = (W, id) => !!(W.off && W.off[id]);
+  function setOn(W, id, on) { W.off = W.off || {}; if (on) delete W.off[id]; else W.off[id] = 1; W._fx = null; }
   function owned(W, cat) { return ITEMS.filter(x => (!cat || x.cat === cat) && own(W, x.id)); }
   function structOf(W) { return W.struct && own(W, W.struct) ? ITEM(W.struct) : null; }
   function combine(list) { let keep = 1; for (const e of list) keep *= 1 - clamp(e, -0.5, 0.98); return 1 - keep; }
   function effects(W) { // whole-garden effects, cached per hour
-    if (W._fx && W._fx.h === W.hour && W._fx.n === JSON.stringify(W.items).length + (W.struct || '').length + JSON.stringify(W.sprays || {}).length) return W._fx;
-    const st = structOf(W), E = { h: W.hour, n: JSON.stringify(W.items).length + (W.struct || '').length + JSON.stringify(W.sprays || {}).length, heat: 0, frost: 0, rain: 0, wind: 0, light: 1, humid: 0, vent: 0, hail: 0, pest: {}, dis: { pm: 0, mold: 0, blight: 0 }, auto: 0, timer: 0, rainskip: 0, rainwater: 0, mist: 0, drain: 0, pollin: 0, soilheat: 0, rootRoom: 1, C: {} };
+    const fxN = JSON.stringify(W.items).length + (W.struct || '').length + JSON.stringify(W.sprays || {}).length + JSON.stringify(W.off || {});
+    if (W._fx && W._fx.h === W.hour && W._fx.n === fxN) return W._fx;
+    const st = structOf(W), E = { h: W.hour, n: fxN, fanAir: 0, solarAir: 0, fanW: 0, dry: 0, humidCut: 0, heatCut: 0, mistcool: 0, guard: 0, guardBy: [], fans: [], heat: 0, frost: 0, rain: 0, wind: 0, light: 1, humid: 0, vent: 0, hail: 0, pest: {}, dis: { pm: 0, mold: 0, blight: 0 }, auto: 0, timer: 0, rainskip: 0, rainwater: 0, mist: 0, drain: 0, pollin: 0, soilheat: 0, rootRoom: 1, C: {} };
     const pestL = {}; PKEYS.forEach(k => pestL[k] = []);
     const dL = { pm: [], mold: [], blight: [] };
     const takeTool = e => { for (const k of ['snips', 'ph', 'ec', 'par', 'loupe', 'scope', 'ties', 'stake', 'net']) if (e[k]) E.C[k] = Math.max(E.C[k] || 0, e[k]); };
     if (st) { const e = st.eff; E.heat = e.heat || 0; E.frost = e.frost || 0; E.rain = e.rain || 0; E.wind = e.wind || 0; E.light = e.light || 1; E.humid = e.humid || 0; E.vent = e.vent || 0; E.hail = e.hail || 0; for (const k in (e.pest || {})) pestL[k].push(e.pest[k]); }
+    const guards = [];
+    if (st && st.eff.pest && st.eff.pest.mammal >= 0.6) { guards.push(st.eff.pest.mammal * 0.9); E.guardBy.push(st.name); }
     for (const x of owned(W)) {
       const e = x.eff || {};
+      if (isOff(W, x.id)) continue; // taken off or switched off in the Garden panel
+      if (x.cat === 'air') { const k = st ? (e.under || 1) : (e.under ? 0.5 : 1); if (e.solar) E.solarAir += e.air * k; else E.fanAir += e.air * k; E.fanW += e.watts || 0; E.dry += e.dry || 0; if (st) { E.humidCut = Math.max(E.humidCut, e.humidCut || 0); E.heatCut = Math.max(E.heatCut, e.heatCut || 0); if (e.pollin) E.pollin += e.pollin; } E.mistcool = Math.max(E.mistcool, e.mistcool || 0); E.fans.push(x); continue; }
+      if (e.guard) { guards.push(e.guard); E.guardBy.push(x.name); }
       if (x.cat === 'cover' && x.id !== W.struct) {
         // light covers (fleece, nets, windbreaks, umbrellas) stack with a structure
         if (/fleece|wall_o/.test(x.id)) { E.frost = Math.max(E.frost, (st ? st.eff.frost || 0 : 0) + (e.frost || 0) * 0.6); }
@@ -539,7 +641,7 @@
       }
       if (x.cat === 'water') { E.auto = Math.max(E.auto, e.auto || 0); E.timer = Math.max(E.timer, e.timer || 0); E.rainskip = Math.max(E.rainskip, e.rainskip || 0); E.rainwater = Math.max(E.rainwater, e.rainwater || 0); E.mist = Math.max(E.mist, e.mist || 0); }
       if (x.cat === 'support' || x.cat === 'tool') takeTool(e);
-      if (x.cat === 'companion' || x.cat === 'wild') { for (const k in (e.pest || {})) pestL[k].push(e.pest[k]); E.pollin += e.pollin || 0; E.frost = Math.max(E.frost, e.frost || 0); E.soilheat = Math.max(E.soilheat, e.soilheat || 0); if (e.windc) E.wind = Math.max(E.wind, e.windc); }
+      if (x.cat === 'companion' || x.cat === 'wild' || x.cat === 'guard') { for (const k in (e.pest || {})) pestL[k].push(e.pest[k]); E.pollin += e.pollin || 0; E.frost = Math.max(E.frost, e.frost || 0); E.soilheat = Math.max(E.soilheat, e.soilheat || 0); if (e.windc) E.wind = Math.max(E.wind, e.windc); }
       if (x.cat === 'bed') { E.drain += e.drain || 0; E.rootRoom = Math.max(E.rootRoom, e.rootRoom || 1); E.auto = Math.max(E.auto, e.auto || 0); }
       if (x.id === 'tool_sprayer16' || x.id === 'tool_sprayer5' || x.id === 'tool_sprayer1') E.sprayer = Math.max(E.sprayer || 1, e.sprayer);
     }
@@ -548,6 +650,8 @@
     for (const k of PKEYS) E.pest[k] = combine(pestL[k]);
     for (const k in dL) E.dis[k] = combine(dL[k]);
     E.pollin = Math.min(1, E.pollin);
+    E.guard = combine(guards);
+    if (st && E.humidCut) E.humid *= 1 - E.humidCut;
     E.drain = clamp(E.drain, -0.3, 0.9);
     E.auto = E.timer ? Math.max(E.auto, 0) : E.auto * 0.6; // a timer turns a soaker/drip into true automation
     W._fx = E;
@@ -556,7 +660,7 @@
   // the sim's capability object for the garden
   function cap(W) {
     const E = effects(W), MAIN = W.main || {}, mg = MAIN.gear || {};
-    const C = { air: 1 + Math.min(1.5, (W.wx ? W.wx.wind : 2) / 3), hum: 0, dehum: 0, dehumW: 0, heat: 0, ac: 0, acEff: 2.8, co2: 0, co2heat: 0, ctrl: 0, ph: 0, ec: 0, par: 0, leaf: 0, loupe: 0, scope: 0, air_rz: 1, chill: 0, drip: E.auto >= 0.7 ? 1 : 0, soilsafe: E.drain >= 0.5 ? 1 : 0, net: 0, ties: 0, stake: 0, snips: 0, uc: 0, uv: 0, uvb: 0, fr: 0 };
+    const C = { air: 1 + Math.min(1.5, (W.room && W.room.wind != null ? W.room.wind : W.wx ? W.wx.wind : 2) / 3) * (structOf(W) && !E.vent ? 0.4 : 1) + (W.fanAir || 0), hum: 0, dehum: 0, dehumW: 0, heat: 0, ac: 0, acEff: 2.8, co2: 0, co2heat: 0, ctrl: 0, ph: 0, ec: 0, par: 0, leaf: 0, loupe: 0, scope: 0, air_rz: 1, chill: 0, drip: E.auto >= 0.7 ? 1 : 0, soilsafe: E.drain >= 0.5 ? 1 : 0, net: 0, ties: 0, stake: 0, snips: 0, uc: 0, uv: 0, uvb: 0, fr: 0 };
     // hand tools you own for the tent work in the garden too
     for (const id in mg) { if (!mg[id]) continue; const g = window.EQUIPMENT && EQUIPMENT.gear.find(x => x.id === id); if (!g) continue; for (const k of ['ties', 'stake', 'snips', 'loupe', 'scope', 'ph', 'ec', 'net', 'leaf']) if (g.eff[k]) C[k] = Math.max(C[k], g.eff[k]); }
     for (const k in E.C) C[k] = Math.max(C[k] || 0, E.C[k]);
@@ -592,12 +696,16 @@
     if (GL.ppfd && W.main) { const kw = GL.x.eff.watts / 1000; W.main.kwh = (W.main.kwh || 0) + kw; W.money -= kw * 0.15; }
     // air the plants feel: a structure warms by day (with the sun) and holds some heat at night
     const sunK = clamp(wx.ppfd / 1500, 0, 1);
-    let T = wx.T + E.heat * (0.35 + 0.65 * sunK) * (E.vent ? 0.6 : 1);
+    // fans: solar ones turn with the sun, mains ones cost power every hour they run
+    const fanAir = E.fanAir + E.solarAir * sunK; W.fanAir = fanAir;
+    if (E.fanW && W.main) { const kw = E.fanW / 1000; W.main.kwh = (W.main.kwh || 0) + kw; W.money -= kw * 0.15; }
+    let T = wx.T + E.heat * (0.35 + 0.65 * sunK) * (E.vent ? 0.6 : 1) * (1 - (wx.T > 22 ? E.heatCut : 0));
+    if (E.mistcool && wx.rh < 65 && wx.T > 27) T -= E.mistcool * (1 - wx.rh / 100);
     if (wx.T < 4) T += E.frost * clamp((4 - wx.T) / 4, 0, 1);
     if (E.mist && wx.rh < 60 && wx.T > 28) T -= 3 * (1 - wx.rh / 100);
-    const ahOut = satAH(wx.T) * wx.rh / 100, ah = ahOut + (E.humid ? E.humid * (W.plants.length ? 0.6 : 0.2) : 0) + (E.mist && wx.T > 28 ? 2 : 0);
+    const ahOut = satAH(wx.T) * wx.rh / 100, ah = ahOut + (E.humid ? E.humid * (W.plants.length ? 0.6 : 0.2) : 0) + (E.mist && wx.T > 28 ? 2 : 0) + (E.mistcool && wx.T > 27 ? 1.2 : 0);
     const R = W.room;
-    R.t = T; R.ah = ah; R.rh = clamp(ah / satAH(T) * 100, 8, 99); R.co2 = 420; R.on = wx.ppfd + W.glit > 5; R.fan = 0; R.wind = wx.wind * (1 - E.wind); R.watts = 0;
+    R.t = T; R.ah = ah; R.rh = clamp(ah / satAH(T) * 100, 8, 99); R.co2 = 420; R.on = wx.ppfd + W.glit > 5; R.fan = Math.min(1, fanAir / 2); R.wind = wx.wind * (1 - E.wind); R.watts = E.fanW;
     W.C = cap(W);
     W.tmin = Math.min(W.tmin, T); W.tmax = Math.max(W.tmax, T);
     if (((h % 24) + 24) % 24 === 0) { if (W.tmin < 0 && W.plants.some(q => q.health > 0)) (W.flags = W.flags || {}).frost = 1; W.yday = { tmin: W.tmin, tmax: W.tmax, rain: W.rainToday }; W.tmin = 99; W.tmax = -99; W.rainToday = 0; }
@@ -630,12 +738,12 @@
           
         }
         // rain on flowers and fruit raises rot; dense colas stay wet for hours
-        if ((p.stage === 'flower' || p.stage === 'fruit') && E.rain < 0.5) p.mold = (p.mold || 0) + 0.05 * (S.risks && S.risks.botrytis || 0.5) * (1 - E.dis.mold) * (p.rotPen ? 1.4 : 1);
-        if (!(mu && mu.splash > 0.5) && E.rain < 0.5 && S.risks && S.risks.mildew) p.pm = Math.min(3, (p.pm || 0) + 0.01);
+        if ((p.stage === 'flower' || p.stage === 'fruit') && E.rain < 0.5) p.mold = (p.mold || 0) + 0.05 * (S.risks && S.risks.botrytis || 0.5) * (1 - E.dis.mold) * (p.rotPen ? 1.4 : 1) / (1 + fanAir * 0.7); // fans dry wet buds and fruit faster
+        if (!(mu && mu.splash > 0.5) && E.rain < 0.5 && S.risks && S.risks.mildew) p.pm = Math.min(3, (p.pm || 0) + 0.01 / (1 + fanAir));
       }
       // sun and wind dry pots far faster than a tent: extra surface evaporation, cut by mulch
       if (p.mk !== 'hydro' && p.health > 0) {
-        const ev = (p.ground ? 0.012 * p.rz.cap / 19 : 0.025) * (p.rz.water / p.rz.cap) * (0.3 + sunK) * (1 + R.wind * 0.08) * (1 - (mu ? mu.evap : 0)) * (/fabric|air/.test(p.pot || '') ? 1.5 : 1);
+        const ev = (p.ground ? 0.012 * p.rz.cap / 19 : 0.025) * (p.rz.water / p.rz.cap) * (0.3 + sunK) * (1 + R.wind * 0.08 + E.dry) * (1 - (mu ? mu.evap : 0)) * (/fabric|air/.test(p.pot || '') ? 1.5 : 1);
         p.rz.water = Math.max(0, p.rz.water - ev);
         if (E.auto > 0 && E.auto < 0.7 && p.rz.water / p.rz.cap < 0.3 && !(E.rainskip && D.rainStart >= 0)) { p.rz.water += (p.rz.cap * 0.3) * E.auto; }
       }
@@ -679,11 +787,12 @@
       if (E.dis.pm) p.pm = Math.max(0, (p.pm || 0) - 0.01 * E.dis.pm);
       if (E.dis.mold) p.mold = Math.max(0, (p.mold || 0) - 0.02 * E.dis.mold);
       // wind and storms snap unsupported plants; hail shreds leaves
-      if (wx.storm && R.wind > 8 && p.height > 50 && !(W.C.stake || p.train.staked) && hash(p.id, h) < 0.04) { p.health -= 8; p.yieldMass *= 0.9; p.flopped = true; S0.log(W, `${S.name}: storm winds snapped branches. Stake tall plants and add a windbreak.`, 'bad'); }
+      if (wx.storm && R.wind > 8 && p.height > 50 && !(W.C.stake || p.train.staked) && hash(p.id, h) < 0.04 * (1 - Math.min(0.5, fanAir * 0.25))) { /* stems grown in moving air are thicker */ p.health -= 8; p.yieldMass *= 0.9; p.flopped = true; S0.log(W, `${S.name}: storm winds snapped branches. Stake tall plants and add a windbreak.`, 'bad'); }
       if (wx.hail && E.hail < 0.5 && E.rain < 0.9) { p.leaf *= 0.93; p.health -= 3; }
       // soil temperature
       p.soilT = T - 1.5 + (mu ? mu.soilT : 0) + (sunK * (/fabric/.test(p.pot || '') ? 2 : 5) * (mu ? 0.3 : 1)) + E.soilheat * (T < 15 ? 1 : 0);
     }
+    if (((h % 24) + 24) % 24 === 3) raids(W, h, E, C);
     if (wx.storm && hash(W.seed, h) < 0.15) S0.log(W, `Thunderstorm in the garden: ${Math.round(wx.mm)} mm of rain this hour, gusts around ${Math.round(R.wind * 3.6)} km/h.`, 'warn');
     if (((h % 24) + 24) % 24 === 7) {
       const di = Math.floor(h / 24), td = wxDay(W, di), yd = wxDay(W, di - 1);
@@ -696,6 +805,36 @@
     for (const p of W.plants) p.lightK = wx.ppfd > 5 ? Math.max(0, p.ppfdOut - (W.glit || 0)) / wx.ppfd : (p.lightK || 1);
     for (const p of W.plants) { const c = W.cells[p.slot]; const lit = p.ppfdOut > 5; p.lit = lit; p.ppfd45 = 0; S0.stepPlant(W, p, lit, 0); }
   }
+  /* ---------- night raids: animals steal fruit, dig up seedlings and drag off small plants unless something keeps them out ---------- */
+  const RAIDERS = { kl: ['Long-tailed macaques', 'Rats', 'A palm civet'], highland: ['Wild boar', 'Rats', 'A porcupine'], med: ['Rabbits', 'Rats', 'A fox'], temperate: ['Grey squirrels', 'A fox', 'Deer'], arid: ['Javelinas', 'Pack rats', 'Rabbits'], subtrop: ['Possums', 'Rats', 'A brush turkey'] };
+  function raids(W, h, E, C) {
+    const S0 = window.SIM, MAIN = W.main || {}, away = !!MAIN.awayRun, d = Math.floor(h / 24), who = RAIDERS[C.id] || RAIDERS.kl, L = layoutOf(W);
+    const DF = (S0.DIFF[(W.opt || {}).diff || 'real'] || S0.DIFF.real).pest;
+    for (const p of W.plants.slice()) {
+      if (p.health <= 0) continue;
+      const S = S0.species(p.sp), part = S.yield && S.yield.part;
+      const fruit = part === 'fruit' && (p.stage === 'fruit' || (p.ripe || 0) > 0.15) && p.yieldMass > 0;
+      const young = p.stage === 'seedling' || p.height < 15 || sprouting(p);
+      const leafy = part === 'leaf' || S.category === 'Leafy greens' || S.category === 'Microgreens';
+      const appeal = fruit ? 1 : young ? 0.7 : leafy ? 0.6 : part === 'root' ? 0.5 : 0.18;
+      const risk = (C.pests.mammal || 0.5) * appeal * 0.06 * DF * (away ? 1.6 : 1), roll = hash(W.seed + d * 31, p.id * 7 + 3);
+      if (roll >= risk) continue;
+      const a = who[Math.floor(hash(d, p.id) * who.length)], spot = `${L.id === 'pots' ? 'pot' : 'spot'} ${p.slot + 1}`;
+      if (roll >= risk * (1 - E.guard)) { // the guard held: say so now and then, so you can see it working
+        if (hash(d, p.id + 99) < 0.5) S0.log(W, `${a} came for the ${S.name} in ${spot} overnight, but the ${(E.guardBy[0] || 'guard').toLowerCase()} kept ${/^(A |Deer)/.test(a) ? 'it' : 'them'} out.`, 'good');
+        continue;
+      }
+      const r2 = hash(d + 7, p.id), when = away ? ' while you were away' : ' overnight';
+      p.raidH = h; W.raids = (W.raids || []).concat([{ h, slot: p.slot, sp: S.name, a }]).slice(-12);
+      if (fruit) { const k = 0.3 + r2 * 0.35; p.yieldMass *= 1 - k; p.health -= 3; S0.log(W, `${a} raided the ${S.name} in ${spot}${when} and took about ${Math.round(k * 100)}% of the fruit. Chicken wire or hardware cloth cages keep them off.`, 'bad'); continue; }
+      if (young && !p.ground && r2 < 0.5) { W.plants = W.plants.filter(q => q !== p); if (W.sel === p.id) W.sel = null; S0.log(W, `${a} dug up and carried off the young ${S.name} from ${spot}${when}. The pot is empty. Cage seedlings with chicken wire.`, 'bad'); continue; }
+      if (!p.ground && p.height < 40 && !young && r2 < 0.25) { W.plants = W.plants.filter(q => q !== p); if (W.sel === p.id) W.sel = null; S0.log(W, `${a} knocked over the pot in ${spot}${when} and dragged the ${S.name} away. Chicken wire cages or an electric fence stop this.`, 'bad'); continue; }
+      if (leafy || young) { p.leaf *= 0.55; p.health -= young ? 25 : 10; S0.log(W, `${a} ate the ${S.name} in ${spot} down to stubs${when}.`, 'bad'); continue; }
+      if (part === 'root') { p.yieldMass *= 0.6; p.health -= 8; S0.log(W, `${a} dug into the ${S.name} in ${spot}${when} and ate some of the roots.`, 'bad'); continue; }
+      p.health -= 10; p.leaf *= 0.85; S0.log(W, `${a} climbed through the ${S.name} in ${spot}${when} and snapped some branches.`, 'warn');
+    }
+  }
+  const sprouting = p => window.SIM && SIM.sprouting ? SIM.sprouting(p) : false;
   // after the clock ticks: show this hour's sky and sunlight (plants grew on last hour's)
   function refresh(MAIN) {
     const W = MAIN.garden; if (!W) return; if (!W.main) link(MAIN);
@@ -731,6 +870,8 @@
     if (p.lit && p.shadeK === 0 && p.stress.light) add('warn', 'Sun scorch', `Full sun is ${Math.round(wx.ppfd || 0)} PPFD at midday, more than this plant handles. Add shade cloth from the garden panel.`);
     if (S.lifecycle === 'shortday' && p.stage === 'veg' && (W.cells[p.slot] || {}).hours <= S.photo.critical) add('info', 'Short days', `Days here are only ${fmt1((W.cells[p.slot] || {}).hours)} h, so short-day plants flower as soon as they are old enough.`);
     if (p.mk !== 'hydro' && W.hour - (p.leachedH || -999) < 72 && !(p.slow && p.slow.length) && Math.min(p.st.n, p.st.k) < 0.9) add('info', 'Rain is washing out food', 'Heavy rain flushes nutrients out of the pot. Top-dress a slow-release organic feed from the Garden panel, or feed a little stronger after storms.');
+    if (p.raidH != null && W.hour - p.raidH < 96) add('bad', 'Raided by animals', `${(W.raids || []).filter(r => r.slot === p.slot).slice(-1).map(r => r.a)[0] || 'Animals'} got at this plant in the night. ${E.guard > 0.7 ? 'Your guards are up now.' : 'Chicken wire or hardware cloth cages (Shop › Garden › Animal guards) stop it happening again.'}`);
+    if (E.fanAir + E.solarAir === 0 && structOf(W) && (structOf(W).eff.humid || 0) > 0 && (p.mold > 0.8 || p.pm > 0.8)) add('warn', 'Still, damp air under cover', 'The greenhouse traps the damp the plants breathe out. Circulation fans or an exhaust fan (Shop › Garden › Fans & airflow) keep the leaves dry.');
     if ((W.phiUntil || 0) > W.hour) add('info', 'Spray waiting period', `Do not harvest for ${Math.ceil((W.phiUntil - W.hour) / 24)} more day(s) after the last spray.`);
   }
   const fmt1 = v => (Math.round(v * 10) / 10).toString();
@@ -774,5 +915,5 @@
     return { ppfd: on ? e.ppfd : 0, hours: Math.max(dl, GL.hours), x: GL.x };
   }
   function setGlight(W, o) { W.glight = Object.assign({ id: null, on: false, hours: 18 }, W.glight || {}, o); }
-  window.GARDEN = { SEASONS, seasonName, curDoy, heatAt, spellAt, LAYOUTS, SOILS, layoutOf, soilOf, setLayout, ground, compost, shadeBy, refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea, compRel, compFor, compShort, CLASH, COMPS, glightOf, glAt, setGlight };
+  window.GARDEN = { GROUPS, groupOf, prosCons, PM, setOn, isOff, TOGGLE, RAIDERS, SEASONS, seasonName, curDoy, heatAt, spellAt, LAYOUTS, SOILS, layoutOf, soilOf, setLayout, ground, compost, shadeBy, refresh, START, MONTHS, setStart, season, cropDays, monthFit, CLIMATES, climate, ITEMS, ITEM, CATS, BR, PESTS, PKEYS, link, create, step, cap, effects, wxHour, wxDay, forecast, sunInfo, sunAt, dayLength, doy, own, owned, buy, use, setStruct, shadeOf, mulchOf, structOf, diag, pestText, potArea, compRel, compFor, compShort, CLASH, COMPS, glightOf, glAt, setGlight };
 })();

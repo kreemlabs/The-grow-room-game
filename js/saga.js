@@ -11,7 +11,7 @@
   const HOME = [
     { name: 'The flat', sub: 'One 4 × 4 tent in the corner', space: null, bg: 'room' },
     { name: 'Spare room', sub: 'Two 4 × 4 tents side by side', space: 'r2x4', bg: 'spare' },
-    { name: 'Rented unit', sub: 'Insulated 3 × 3 m grow room', space: 'r300', bg: 'unit' },
+    { name: 'Rented unit', sub: 'Insulated 4 × 3 m grow room', space: 'r300', bg: 'unit' },
     { name: 'Commercial floor', sub: 'Flower room, 12 sites', space: 'r460', bg: 'floor' },
     { name: 'Warehouse', sub: 'Bay with 24 sites', space: 'wh24', bg: 'warehouse' },
   ];
