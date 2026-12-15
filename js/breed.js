@@ -132,10 +132,11 @@
   /* ---------- genetics: a snapshot of a parent, and a child that mixes two ---------- */
   function snap(p, S) {
     if (window.PHENO) PHENO.hidden(p, S); // fills ph.hid so vigour, size, resin and potency are inherited
-    const ph = JSON.parse(JSON.stringify(p.ph || {}));
-    return { sp: p.sp, strain: (ph.cross && ph.cross.name) || S.name, name: window.PHENO ? PHENO.nameOf(p, S) : S.name, ph, gen: (ph.cross && ph.cross.gen) || 0, fem: p.sex !== 'm' };
+    if (window.GENES && GENES.is(S)) GENES.attach(p, S); // cannabis: the real genome (genes.js)
+    const ph = JSON.parse(JSON.stringify(p.ph || {})); delete ph.par;
+    return { sp: p.sp, strain: (ph.cross && (ph.cross.line || ph.cross.name)) || S.name, name: window.PHENO ? PHENO.nameOf(p, S) : S.name, ph, gen: (ph.cross && ph.cross.gen) || 0, fem: p.sex !== 'm' };
   }
-  const SKIP = new Set(['seed', 'drift', 'x', 'mut', 'rare', 'cross', 'name', 'traits', 'keeper']);
+  const SKIP = new Set(['seed', 'drift', 'x', 'mut', 'rare', 'cross', 'name', 'traits', 'keeper', 'gn', 'par', 'coa']);
   function blend(a, b, fresh, rnd, depth) {
     if (b == null) return a;
     if (typeof a === 'number' && typeof b === 'number') {
@@ -154,6 +155,7 @@
   }
   function inherit(p, S, e) {
     if (!p.ph || !e.mom || !e.dad) return;
+    if (window.GENES && GENES.is(S) && GENES.child(p, S, e)) return; // cannabis: Mendelian genes from both parents
     const fresh = p.ph, rnd = Math.random, mom = e.mom.ph, dad = e.dad.ph;
     const ph = blend(mom, dad, fresh, rnd, 0);
     // linked traits travel together from one parent (or, now and then, from further back in the line)
@@ -173,7 +175,8 @@
   }
   function crossName(a, b) {
     const s = x => x.strain.replace(/ Auto$/, '');
-    return s(a) === s(b) ? `${s(a)} (own seed)` : `${s(a)} × ${s(b)}`;
+    if (s(a) !== s(b)) return `${s(a)} × ${s(b)}`;
+    return a.name && b.name && a.name !== b.name && !/^Stud/.test(b.name) ? `${s(a)} (${a.name} × ${b.name})` : `${s(a)} (own seed)`;
   }
 
   /* ---------- the hourly tick: sex showing, pollen drifting through each space ---------- */
@@ -213,6 +216,8 @@
     tickWorld(M, M);
     if (M.garden) tickWorld(M.garden, M);
     if (M.nursery) tickWorld(M.nursery, M);
+    if (window.GENES) GENES.tick(M); // lab results landing
+    if (window.HUNT) HUNT.tick(M); // pheno hunt bench
   }
 
   /* ---------- actions ---------- */
@@ -289,6 +294,7 @@
     // a stud male the seller selected: roll his genes as if he had been grown out
     const tmp = { id: -1, sp: spId, sex: 'm', ageH: 0, stage: 'veg', stageH: 0, seed: Math.random() };
     if (window.PHENO) PHENO.assign(tmp, S);
+    if (window.GENES && GENES.is(S)) { GENES.attach(tmp, S); tmp.ph.gn.tested = 1; } // the seller's gene card comes with the vial
     const sn = snap(tmp, S); sn.fem = false; sn.name = `Stud male #${Math.floor(tmp.seed * 900 + 100)}`;
     M.money -= st.cost; M.spent = (M.spent || 0) + st.cost;
     M.pollenUid = (M.pollenUid || 0) + 1;
@@ -313,6 +319,7 @@
     const gen = Math.max(mom.gen || 0, dad.gen || 0) + 1;
     M.seedUid = (M.seedUid || 0) + 1;
     const e = { id: M.seedUid, sp: p.sp, name: crossName(mom, dad), mom, dad, n: y.n, fem, gen, h: M.hour };
+    if (p.ph && p.ph.cross && p.ph.cross.line && mom.strain === dad.strain) e.line = p.ph.cross.line; // your named line, kept pure
     bank(G).unshift(e);
     SIM.log(G, `Seeds: ${y.n} ${fem ? 'feminized ' : ''}seeds of ${e.name} (F${gen}) went into your seed vault. Plant them from the seed list.`, 'good');
     return Object.assign({ entry: e }, y);
@@ -348,5 +355,5 @@
     if (p.seeded > 0.02) { const y = seedYield(G, p, p.yieldMass || 10), d = Math.max(0, Math.ceil(35 - y.age)); add(p.handPoll ? 'info' : 'warn', p.handPoll ? 'Pollinated' : 'Seeded by stray pollen', `${Math.round(p.seeded * 100)}% of flowers are making seeds.${d > 0 ? ` Seeds need about ${d} more days to ripen.` : ' Seeds are ripe.'} Seeded buds yield and sell less.`); }
   }
 
-  window.BREED = { isRaw, kind, budKind, fruitKind, dio, seedOpts, seedCost, bank, pollen, bankEntry, assign, shows, maleProg, shedding, receptive, phase, snap, inherit, tick, canCollect, collect, canPollinate, pollinate, canReverse, reverse, REV_COST, studs, buyPollen, seedYield, harvestSeeds, sexLabel, diag };
+  window.BREED = { crossName, isRaw, kind, budKind, fruitKind, dio, seedOpts, seedCost, bank, pollen, bankEntry, assign, shows, maleProg, shedding, receptive, phase, snap, inherit, tick, canCollect, collect, canPollinate, pollinate, canReverse, reverse, REV_COST, studs, buyPollen, seedYield, harvestSeeds, sexLabel, diag };
 })();
