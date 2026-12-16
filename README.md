@@ -1,4 +1,6 @@
-# Grow Room
+# The Grow Room Game (TGRG)
+
+Presented by Budalogue.
 
 A realistic indoor grow-room simulator, built as a plain-HTML progressive web app.
 
@@ -120,4 +122,5 @@ Growing content is horticulture only: environment, feeding, training and harvest
 - Wild smells come from breeding (v1.04): seed-bank strains are stable lines, so a packet smells like the strain is known for (lemon strains lemony, cookie strains doughy, diesel strains fuel), with only small differences between sisters. A first cross (F1) is fairly even and mostly blends the parents. F2 and later crosses between two different strains shuffle the genes, so sisters can smell wildly different, and only those can throw clashing "wild" combinations and the oddest hints. The Phenotype sheet says which kind of line a plant comes from. Stable seed-bank lines now mostly carry two copies of their own aroma gene.
 - 3D is back everywhere (v1.05): since v1.03, every leaf that wasn't a cannabis leaflet (seed leaves, tomatoes, herbs, tobacco and so on) hit a drawing error, and after a few tries the game switched the grow room, garden and kitchen to the old flat pictures for the rest of the session. The leaf drawing is fixed. A plant that fails to build no longer takes the whole 3D view down, the 3D always tries again (after 3, 6, then every 10 seconds) instead of giving up for good, and the last 3D picture stays on screen while it waits. The kitchen's 3D room also shows before you own any kitchen gear.
 - Quick menus (v1.07): tapping a Home tile drops down that area's menus (Grow room: plants, climate, plant, gear, plant guide; Market: overview, orders, sell, my stuff, web shop, back room; and so on). The Kitchen and the Market are now separate menus: the Kitchen makes things (Make, Machines), the Market sells them. When you close a room's panel, a small button at the bottom left of the room reopens that room's menu. The plant guide is one tap away from Home (Guide), from the Notebook tile and from the Grow room, Garden and Nursery menus.
+- New name and logo (v1.09): the game is now The Grow Room Game (TGRG), presented by Budalogue. New app icon (a G-shaped grow room with a light bar and a seedling), shown on the title screen and the loading screen. Home screen name is TGRG.
 - Mixed pheno hunts (v1.08): the hunt bench takes a batch of up to six strains (bought packs and your own vault seeds together), up to 100 plugs, with packs of 5 to 100 per strain. Each extra strain adds a rising mixing fee (+$25 for the 2nd, +$50 for the 3rd, +$75 for the 4th and so on) on top of the seeds and plugs. Seedlings are ranked against the whole batch, each card names its strain, and a per-strain line shows how many came up and how many look special or strong.
