@@ -239,3 +239,77 @@ html body .pov-c .pov-s svg{width:12px;height:12px}
 html body .pov-c.pov-bad{border-color:rgba(255,77,94,.55);box-shadow:inset 3px 0 0 #ff4d5e}
 html body .pov-c.pov-good{border-color:rgba(61,255,138,.45);box-shadow:inset 3px 0 0 #3dff8a}
 html body .pov-c.empty .pring{width:40px;height:40px;display:grid;place-items:center}
+
+/* ================= v1.16 command deck: panels grow out of the bottom-left area button ================= */
+/* the panel's section menu moves from the top of the panel to the deck bar along the bottom */
+html body #view .placeseg,html body #view .seg.shopat,html body #view .seg.segtop,html body #view .subtabs:not(.pstick .subtabs){display:none!important}
+html body .scrim{display:none!important}
+/* panel: anchored bottom-left, opens by growing out of the corner */
+html body .panel{left:0!important;right:auto!important;top:calc(max(10px,env(safe-area-inset-top,0px)) + 96px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 74px)!important;width:var(--drawerW)!important;height:auto!important;transform:scale(.04)!important;transform-origin:22px 100%;opacity:0;visibility:hidden;border-radius:0!important;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .18s,visibility 0s .3s!important}
+html body .dr-open .panel{transform:none!important;opacity:1;visibility:visible;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .14s!important}
+html body .panel{clip-path:polygon(0 0,calc(100% - var(--cut,14px)) 0,100% var(--cut,14px),100% 100%,var(--cut,14px) 100%,0 calc(100% - var(--cut,14px)))!important}
+html body .dr-open .stage{--cr:0px!important;--cl:var(--drawerW)}
+html body .dr-open .stage .strip{left:calc(var(--cl) + 14px)}
+html body .dr-open .areaal{left:calc(var(--drawerW) + 14px)}
+html body .dr-open .stage .toast{left:calc(var(--cl) + (100% - var(--cl)) / 2)}
+html body .phd{padding-top:12px!important}
+/* deck bar (panel open): area button + section rail + close */
+.qabtn .dk-bar{display:flex;align-items:stretch;gap:6px}
+.qabtn.deck{left:0;bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
+.qabtn.deck .dk-bar{width:var(--drawerW);height:52px;padding:4px;box-sizing:border-box;border:1px solid var(--ln2);border-top:2px solid var(--h);background:rgba(4,12,16,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);animation:dkIn .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes dkIn{from{clip-path:polygon(0 0,46px 0,46px 100%,46px 100%,0 100%)}}
+.qabtn.deck .qa-b{height:42px;border-top-width:1px;box-shadow:none;background:rgba(63,243,255,.06)}
+.dk-rail{flex:1;min-width:0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;align-items:stretch}
+.dk-rail::-webkit-scrollbar{display:none}
+.dk-r{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 12px;cursor:pointer;color:var(--dim);font:600 12.5px/1 var(--ui,sans-serif);white-space:nowrap;border:1px solid rgba(63,243,255,.12);background:rgba(63,243,255,.03);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.dk-r .ico,.dk-r svg{width:15px;height:15px;stroke:currentColor}
+.dk-r small{font-size:10px;opacity:.75}
+.dk-r.on{color:var(--ink);border-color:var(--h);background:color-mix(in srgb,var(--h) 16%,transparent);box-shadow:inset 0 -2px 0 var(--h)}
+.dk-r[disabled]{opacity:.4}
+.dk-t{align-self:center;padding:0 8px;font:600 11px/1 var(--mono,monospace);letter-spacing:.16em;text-transform:uppercase;color:var(--h);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dk-c{flex:0 0 42px;cursor:pointer;color:var(--ink);font-size:22px;line-height:1;border:1px solid var(--ln2);background:rgba(255,255,255,.03)}
+.dk-c:active{background:rgba(255,77,94,.2)}
+/* the menu: every area, the chosen area's actions, extras. Grows out of the corner, scrolls */
+html body .qa-pop{width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - max(10px,env(safe-area-inset-top,0px)) - 150px);overflow-y:auto;overscroll-behavior:contain;gap:8px;padding:10px;transform-origin:0 100%;animation:dkPop .24s cubic-bezier(.2,.8,.2,1);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%)}
+@keyframes dkPop{from{opacity:0;transform:scale(.15)}to{opacity:1;transform:none}}
+.dk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.dk-a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:58px;padding:6px 4px;cursor:pointer;color:var(--dim);font:600 11px/1.1 var(--ui,sans-serif);border:1px solid rgba(63,243,255,.12);border-top:2px solid color-mix(in srgb,var(--h) 45%,transparent);background:rgba(63,243,255,.03);clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
+.dk-a .ico{width:20px;height:20px;stroke:var(--h);fill:none}
+.dk-a.here span::after{content:' •';color:var(--h)}
+.dk-a.on{color:var(--ink);border-color:var(--h);background:color-mix(in srgb,var(--h) 14%,transparent)}
+.dk-a.on .ico{filter:drop-shadow(0 0 6px var(--h))}
+.dk-a em{position:absolute;top:3px;right:4px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;font:700 9.5px/15px var(--mono,monospace);font-style:normal;text-align:center;background:var(--badc);color:#fff}
+.dk-a em.good{background:var(--good);color:#04140d}
+.dk-sec{border-top:1px solid var(--ln2);padding-top:6px;animation:qaIn .16s ease-out}
+.dk-sec .qa-hd{color:var(--h)}.dk-sec .qa-hd .ico{stroke:var(--h)}
+.dk-sec .qa-hd small{margin-left:auto;font-size:9.5px;letter-spacing:.12em;color:var(--dim)}
+.dk-list{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.dk-list .dk-next{grid-column:1/-1;border-color:var(--holo)}
+.dk-list .dk-next.bad{border-color:var(--badc)}.dk-list .dk-next.bad .ico{stroke:var(--badc)}
+.dk-list .dk-next.go .ico{stroke:var(--good)}
+.dk-list .dk-next b{white-space:normal}
+.dk-ex{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--ln2);padding-top:8px}
+.dk-x2{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 6px;cursor:pointer;color:var(--dim);font:600 10px/1 var(--ui,sans-serif);border:1px solid rgba(63,243,255,.1);background:transparent}
+.dk-x2 .ico{width:17px;height:17px;stroke:var(--holo)}
+.qabtn.deck .qa-pop{margin-left:4px}
+/* phones: the panel rises from the bar and leaves the plants in view above it; tap or drag its handle to resize */
+@media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){
+ html body .panel{left:6px!important;right:6px!important;width:auto!important;top:auto!important;bottom:calc(env(safe-area-inset-bottom,0px) + 66px)!important;height:var(--drawerH,56dvh)!important;max-height:calc(100dvh - max(8px,env(safe-area-inset-top,0px)) - 112px);transform-origin:24px 100%}
+ html body .dr-open .stage{--cl:0px;--cb:calc(var(--drawerH,56dvh) + 66px + env(safe-area-inset-bottom,0px))}
+ html body .app.in-lab.dr-open .stage{--cb:calc(var(--drawerH,56dvh) + 66px + env(safe-area-inset-bottom,0px))}
+ html body .dr-open .stage .strip{left:14px}
+ html body .dr-open .areaal{left:10px}
+ html body .dr-open .stage .toast{left:50%}
+ html body .phd{touch-action:none;cursor:grab;padding:16px 10px 6px 14px!important}
+ html body .phd .grab{display:block;position:absolute;left:50%;top:6px;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:color-mix(in srgb,var(--hue,#3ff3ff) 55%,transparent)}
+ html body .dr-open ~ .coach,html body .dr-open .coach{bottom:calc(env(safe-area-inset-bottom,0px) + 72px)!important}
+ .qabtn.deck{left:6px;right:6px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+ .qabtn.deck .dk-bar{width:100%}
+ .dk-r{padding:0 10px;font-size:12px}
+}
+.dk-r.coach-hl{clip-path:none;outline-offset:-2px}
+/* short landscape screens: the panel starts right under the top bar so it keeps a usable height */
+@media (max-height:500px) and (min-width:561px){
+ html body .panel{top:calc(max(6px,env(safe-area-inset-top,0px)) + 50px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 64px)!important}
+ .qabtn.deck{bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}
+}

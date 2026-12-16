@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.15';
+  const APP_VERSION = 'v1.16';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -482,7 +482,7 @@
   const dockOf = () => tab === 'room' ? 'plant' : tab === 'plant' && world === 'garden' ? 'garden' : tab;
   // keep the selected chip in sight on narrow screens (sideways-scrolling chip bars)
   function chipsToOn(root) { if (!root) return; root.querySelectorAll('.chipbar').forEach(cb => { const b = cb.querySelector('button.on'); if (b && cb.scrollWidth > cb.clientWidth) cb.scrollLeft = Math.max(0, b.offsetLeft - cb.offsetLeft - 12); }); }
-  function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); const dk = dockOf(); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && (b.dataset.t === dk || (b.dataset.t === 'home' && /^(nurs|shop|notes)$/.test(dk))))); }
+  function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); const dk = dockOf(); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && (b.dataset.t === dk || (b.dataset.t === 'home' && /^(nurs|shop|notes)$/.test(dk))))); try { qaSync(true); } catch (e) { } }
   let tentSub = 'plant', gardenSub = 'garden';
   function placeSeg() {
     const gd = world === 'garden', cur = tab;
@@ -2575,7 +2575,7 @@
   function storyStep() { const s = story(); if (!s) return null; const st = STEPS[s.step]; if (st && !st.next && !st.pause && s.step > 2 && tp() && tp().health > 0 && tp().stress && tp().stress.light) return LIGHT_ASIDE; return st; }
   // the highlighted control that is actually on screen (the quick bar can hold a copy scrolled out of view)
   function coachTarget(st) {
-    const els = [...document.querySelectorAll(st.hl)].map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width && r.height);
+    const els = [...document.querySelectorAll(st.hl), ...document.querySelectorAll('#qabtn .dk-r.coach-hl')].map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width && r.height);
     const inView = els.find(([, r]) => r.left >= -2 && r.right <= innerWidth + 2); return (inView || els[0] || [])[1] || null;
   }
   function coachShow(st) {
@@ -3322,11 +3322,11 @@
     // the portrait gets fresh SVG ids on every call, so compare a key instead: re-rendering each tick swallowed taps and reset "Tap again to skip"
     if (force || key !== coachHtml) { coachHtml = key; el.innerHTML = html; }
     { const ie = $("#inspect"); el.hidden = !!(ie && !ie.hidden); } // out of the way while the close-up is open
-    if (st.hl) document.querySelectorAll(st.hl).forEach(e => e.classList.add('coach-hl'));
+    if (st.hl) { document.querySelectorAll(st.hl).forEach(e => e.classList.add('coach-hl')); try { qaSync(); } catch (e) { } } // the deck bar mirrors a highlighted section button
     // phone: the coach sits at the bottom, but moves to the top when it would cover the thing it points at
     let top = false;
     if (phoneLay() && drawer && st.hl) { const h = coachTarget(st);
-      if (h) { const dock = $('#tabs').getBoundingClientRect().top || innerHeight, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
+      if (h) { const dock = $('#tabs').getBoundingClientRect().top || innerHeight - 66, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
     el.classList.toggle('coach-top', top);
   }
   function storyTick() {
@@ -3415,7 +3415,7 @@
   { const SN = [34, 56, 88]; let d = null; const ph = $('#phd'), root = document.documentElement;
     const setH = v => { root.style.setProperty('--drawerH', v + 'dvh'); };
     try { const v = +localStorage.getItem('growroom.drawerH'); if (SN.includes(v)) setH(v); } catch (e) { }
-    ph.addEventListener('pointerdown', e => { if (true) return; d = { y: e.clientY, h: $('#panel') ? $('#panel').getBoundingClientRect().height : innerHeight * 0.56, moved: false }; ph.setPointerCapture(e.pointerId); root.classList.add('dragging'); });
+    ph.addEventListener('pointerdown', e => { if (!phoneLay() || e.target.closest('button')) return; d = { y: e.clientY, h: $('#panel') ? $('#panel').getBoundingClientRect().height : innerHeight * 0.56, moved: false }; ph.setPointerCapture(e.pointerId); root.classList.add('dragging'); });
     ph.addEventListener('pointermove', e => { if (!d) return; const dy = e.clientY - d.y; if (Math.abs(dy) > 4) d.moved = true; setH(Math.max(18, Math.min(92, (d.h - dy) / innerHeight * 100))); });
     const end = e => { if (!d) return; root.classList.remove('dragging'); const dy = e.clientY - d.y, vh = (d.h - dy) / innerHeight * 100;
       if (!d.moved) { const cur = SN.find(x => Math.abs(x - d.h / innerHeight * 100) < 6) || 56, nx = SN[(SN.indexOf(cur) + 1) % SN.length]; setH(nx); try { localStorage.setItem('growroom.drawerH', nx); } catch (er) { } }
@@ -4497,24 +4497,55 @@
     if (k === 'notes') { notes(id); return; }
   }
   // which area's menu the bottom button opens: wherever the 3D scene is now
-  const qaArea = () => tab === 'proc' ? (procKit() ? 'kitchen' : 'market') : tab === 'nurs' ? 'nurs' : place === 'lab' ? 'kitchen' : world === 'garden' ? 'garden' : 'tent';
-  let qaOpen = false, qaH = '';
-  function qaPop(on) { qaOpen = !!on; qaSync(true); }
+  const qaArea = () => drawer && tab === 'notes' ? 'notes' : drawer && tab === 'shop' ? 'shop' : tab === 'proc' ? (procKit() ? 'kitchen' : 'market') : tab === 'nurs' ? 'nurs' : place === 'lab' ? 'kitchen' : world === 'garden' ? 'garden' : 'tent';
+  /* ---------- v1.16 command deck: everything hangs off the bottom-left area button. Closed, it is the small
+     area button. With a panel open it becomes a bar along the bottom: area button, the panel's own section menu
+     (moved down from the top of the panel), close. Tapping the area button opens the menu: every area of the game,
+     the chosen area's actions and the extras, scrollable, growing out of the corner. ---------- */
+  let qaOpen = false, qaH = '', qaView = null;
+  function qaPop(on) { qaOpen = !!on; if (!qaOpen) qaView = null; qaSync(true); }
+  // the panel's top-level section menu (not the plant's own tabs): its buttons are mirrored on the deck bar
+  function deckSeg() {
+    const v = $('#view'); if (!v || !drawer) return null;
+    return v.querySelector('.placeseg, .seg.shopat, .seg.segtop') || [...v.querySelectorAll('.subtabs')].find(x => !x.closest('.pstick')) || null;
+  }
+  function qaMenu(cur) {
+    const v = qaView || cur, A = areaScan(), D = homeData();
+    const tiles = [['home', 'Home', 'home', '#3ff3ff']].concat(HTILES).map(([k, nm, icn, hue]) => {
+      const t = D[k], al = A[k] || [], n = (t && t.badge) || al.length, bad = al.some(a => a[3] === 'bad') || (t && t.tone === 'bad');
+      return `<button class="dk-a ${k === v ? 'on' : ''} ${k === cur ? 'here' : ''}" data-qav="${k}" style="--h:${hue}">${ic(icn)}<span>${nm}</span>${n ? `<em class="${bad ? '' : 'good'}">${n}</em>` : ''}</button>`; }).join('');
+    const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
+    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings']].filter(Boolean)
+      .map(([k, icn, nm]) => `<button class="dk-x2" data-hgo="${k}">${ic(icn)}<span>${nm}</span></button>`).join('');
+    const hv = v === 'home', N = hv ? homeNext() : null;
+    const list = hv ? `<button class="qa-i dk-next ${N.tone}" ${N.data}>${ic(N.ic)}<b>${esc(N.t)}</b><small>${esc(N.s)}</small></button><button class="qa-i" data-qahome="1">${ic('layers')}<b>Open Home overview</b></button>` : qaList(v);
+    const hue = v === 'home' ? '#3ff3ff' : QA_HUE[v];
+    return `<div class="dk-grid">${tiles}</div><div class="dk-sec" style="--h:${hue}"><div class="qa-hd">${ic(v === 'home' ? 'home' : QA_IC[v])}<b>${v === 'home' ? 'Home' : QA_NAME[v]}</b>${v === cur && !hv ? '<small>you are here</small>' : ''}</div><div class="dk-list">${list}</div></div><div class="dk-ex">${ex}</div>`;
+  }
   function qaSync(force) {
     const el = $('#qabtn'); if (!el) return;
-    const ie = $('#inspect'), co = $('#coach'), hide = drawer || homeOn || (co && !co.hidden && phoneLay()) || !!photo || (ie && !ie.hidden) || (window.CINE && CINE.busy()) || document.body.classList.contains('cine-on') || !MAIN;
-    if (hide) { if (!el.hidden) { el.hidden = true; qaOpen = false; } return; }
+    const ie = $('#inspect'), co = $('#coach'), hide = homeOn || (!drawer && co && !co.hidden && phoneLay()) || !!photo || (ie && !ie.hidden) || (window.CINE && CINE.busy()) || document.body.classList.contains('cine-on') || !MAIN;
+    if (hide) { if (!el.hidden) { el.hidden = true; qaOpen = false; qaView = null; } return; }
     const k = qaArea(), A = areaScan(), al = A[k] || [], bad = al.some(a => a[3] === 'bad');
-    const h = `<div class="qa-pop" ${qaOpen ? '' : 'hidden'}><div class="qa-hd">${ic(QA_IC[k])}<b>${QA_NAME[k]}</b></div>${qaList(k)}</div><button class="qa-b ${qaOpen ? 'on' : ''}" data-qab="1" aria-label="${QA_NAME[k]} menu" title="${QA_NAME[k]} menu">${ic(QA_IC[k])}<i class="qa-car">${qaOpen ? '▾' : '▴'}</i>${al.length ? `<em class="${bad ? '' : 'good'}">${al.length}</em>` : ''}</button>`;
-    el.style.setProperty('--h', QA_HUE[k]);
-    if (force || h !== qaH) { qaH = h; el.innerHTML = h; }
-    // sit just above the plant strip when it shows, else at the bottom edge
-    const st = $('#strip'), r = st && st.offsetParent && st.children.length ? st.getBoundingClientRect() : null;
-    el.style.bottom = (r && r.height > 0 && getComputedStyle(st).opacity !== '0' ? Math.round(innerHeight - r.top + 10) : 16) + 'px';
+    const seg = deckSeg(), rail = seg ? [...seg.querySelectorAll('button')].map((b, i) => `<button class="dk-r ${b.classList.contains('on') ? 'on' : ''} ${b.classList.contains('coach-hl') ? 'coach-hl' : ''}" data-rail="${i}" ${b.disabled ? 'disabled' : ''}>${b.innerHTML}</button>`).join('') : '';
+    const ttl = ($('#ptitle') || {}).textContent || QA_NAME[k];
+    const h = `<div class="qa-pop" ${qaOpen ? '' : 'hidden'}>${qaOpen ? qaMenu(k) : ''}</div><div class="dk-bar"><button class="qa-b ${qaOpen ? 'on' : ''}" data-qab="1" aria-label="Menu" title="Menu">${ic(QA_IC[k])}<i class="qa-car">${qaOpen ? '▾' : '▴'}</i>${al.length ? `<em class="${bad ? '' : 'good'}">${al.length}</em>` : ''}</button>${drawer ? `<div class="dk-rail">${rail || `<span class="dk-t">${esc(ttl)}</span>`}</div><button class="dk-c" data-dkc="1" aria-label="Close panel">×</button>` : ''}</div>`;
+    el.style.setProperty('--h', QA_HUE[k]); el.classList.toggle('deck', !!drawer);
+    if (force || h !== qaH) { qaH = h; el.innerHTML = h; const r = el.querySelector('.dk-rail'), on = r && r.querySelector('.on'); if (on && r.scrollWidth > r.clientWidth) r.scrollLeft = Math.max(0, on.offsetLeft - r.offsetLeft - (r.clientWidth - on.offsetWidth) / 2); }
+    // closed: sit just above the plant strip when it shows, else at the bottom edge. Open: the bar docks at the bottom (CSS)
+    if (drawer) el.style.bottom = '';
+    else { const st = $('#strip'), r = st && st.offsetParent && st.children.length ? st.getBoundingClientRect() : null;
+      el.style.bottom = (r && r.height > 0 && getComputedStyle(st).opacity !== '0' ? Math.round(innerHeight - r.top + 10) : 16) + 'px'; }
     if (el.hidden) el.hidden = false;
   }
   $('#qabtn').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; snd('tick');
     if (b.dataset.qab) { qaPop(!qaOpen); return; }
+    if (b.dataset.qav) { qaView = b.dataset.qav; qaSync(true); return; }
+    if (b.dataset.qahome) { qaPop(false); setHome(true); return; }
+    if (b.dataset.dkc) { qaPop(false); setDrawer(false); return; }
+    if (b.dataset.rail != null) { const s = deckSeg(), o = s && s.querySelectorAll('button')[+b.dataset.rail]; if (o) o.click(); qaSync(true); return; }
+    if (b.dataset.hgo) { qaPop(false); homeGo(b.dataset.hgo, b.dataset); return; }
+    if (b.dataset.dgo || b.dataset.goarea || b.dataset.next) { qaPop(false); onClick(e); return; }
     if (b.dataset.qa) { const [k, id] = b.dataset.qa.split(':'); qaGo(k, id); } });
   document.addEventListener('pointerdown', e => { if (qaOpen && !e.target.closest('#qabtn')) qaPop(false); }, true);
   let homeMenu = null;
