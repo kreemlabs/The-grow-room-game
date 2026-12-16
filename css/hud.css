@@ -421,3 +421,6 @@ body.title-on .qabtn,body.title-on #qabtn{display:none!important}
 }
 /* sowing is a list to browse: the nursery panel opens tall on phones while Sow seeds is showing */
 @media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){body.nsow{--drawerH:88dvh}}
+/* ---- v1.20 Update banner: sits above the title screen (z 190) in the HUD look, never faint behind it ---- */
+.updbar,html body .updbar{z-index:205;top:calc(12px + env(safe-area-inset-top,0px));width:max-content;max-width:calc(100% - 24px);padding:8px 8px 8px 14px;border-radius:0;background:rgba(2,14,18,.97);border:1px solid rgba(63,243,255,.45);box-shadow:0 10px 30px rgba(0,0,0,.6),0 0 18px rgba(63,243,255,.12);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.08em;color:#eaffff}
+.updbar span{flex:1 1 auto;min-width:0}.updbar svg{stroke:#3ff3ff!important}.updbar .btn{flex:none;border-radius:0}
