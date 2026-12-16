@@ -1,16 +1,23 @@
-/* Pheno hunt bench: sow a pack of 10 to 100 cannabis seeds (bought, or your own from the seed vault) in plugs
- * on a rack. They grow on their own for four weeks with no care from you. The bench shows only what four
+/* Pheno hunt bench: sow up to 100 cannabis seeds (bought packs, or your own from the seed vault) in plugs
+ * on a rack. A batch can mix up to six strains; each extra strain adds a rising mixing fee. They grow on their own for four weeks with no care from you. The bench shows only what four
  * weeks of veg can show a real grower: vigour, size, frame, leaf shape, mutations, sex, a stem-rub hint of
  * the nose and any purple in the stems. Aroma, bud colour, frost and potency still need a real grow-out,
  * so the bench saves the boring culling, not the payoff: keep the few that stand out and flower them. */
 (function () {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const DAY = 24, DAYS = 28, HOLD = 14, BENCH_COST = 200, PLUG = 0.5, TEST = 6;
-  const SIZES = [10, 25, 50, 100], PACK = { 10: 8, 25: 18, 50: 32, 100: 55 }; // pack price in single seeds: bulk is cheaper per seed
+  const SIZES = [5, 10, 25, 50, 100], PACK = { 5: 5, 10: 8, 25: 18, 50: 32, 100: 55 }; // pack price in single seeds: bulk is cheaper per seed
+  const CAP = 100, MAX_LOTS = 6, MIX = 25; // the bench holds 100 plugs; each extra strain costs more than the last to label, zone and keep apart
   const sp = id => SIM.species(id);
   const get = M => (M.hunt = M.hunt || { bench: 0, cur: null, done: 0 });
-  const packPrice = (S, n, fem) => Math.round(S.seedCost * (fem ? 1.5 : 1) * PACK[n]);
+  const packPrice = (S, n, fem) => Math.round(S.seedCost * (fem ? 1.5 : 1) * (PACK[n] || n));
   const cost = (S, n, fem, vault) => (vault ? 0 : packPrice(S, n, fem)) + Math.round(n * PLUG);
+  // mixing fee: 2nd strain +$25, 3rd +$50, 4th +$75 ... (separate drip zones, tags and sorting)
+  const mixFee = k => { let f = 0; for (let j = 2; j <= k; j++) f += MIX * (j - 1); return f; };
+  const nextMix = k => k >= 1 ? MIX * k : 0; // what adding one more strain would add
+  const lotsOf = o => o.lots ? o.lots : o.sp ? [{ sp: o.sp, n: o.n, fem: o.fem, vault: o.vault }] : [];
+  const lotKey = l => l.vault ? 'v' + l.vault : l.sp + (l.fem ? ':f' : ':r');
+  function batchCost(lots) { let c = 0; for (const l of lots) { const S = sp(l.sp); if (S) c += cost(S, l.n, l.fem, l.vault); } return c + mixFee(lots.length); }
   function buyBench(M) {
     const H = get(M); if (H.bench) return 'You already have a bench.';
     if (M.money < BENCH_COST) return 'Not enough money';
@@ -22,39 +29,52 @@
   function canStart(M, o) {
     const H = get(M); if (!H.bench) return 'Set up a bench first.';
     if (H.cur) return 'A hunt is already on the bench.';
-    const S = sp(o.sp); if (!S || !GENES.is(S)) return 'Pick a cannabis strain.';
-    if (!SIZES.includes(o.n)) return 'Pick a pack size.';
-    if (o.vault) { const e = BREED.bank(M).find(x => x.id === o.vault); if (!e || e.sp !== S.id) return 'Seed not found.'; if (e.n < o.n) return `Only ${e.n} seeds of that cross.`; }
-    if (M.money < cost(S, o.n, o.fem, o.vault)) return 'Not enough money';
+    const lots = lotsOf(o); if (!lots.length) return 'Pick some seeds first.';
+    if (lots.length > MAX_LOTS) return `The bench takes up to ${MAX_LOTS} strains at once.`;
+    const keys = new Set(); let tot = 0;
+    for (const l of lots) {
+      const S = sp(l.sp); if (!S || !GENES.is(S)) return 'Pick a cannabis strain.';
+      if (!SIZES.includes(l.n)) return 'Pick a pack size.';
+      if (keys.has(lotKey(l))) return `${S.name} is in the batch twice.`; keys.add(lotKey(l));
+      if (l.vault) { const e = BREED.bank(M).find(x => x.id === l.vault); if (!e || e.sp !== S.id) return 'Seed not found.'; if (e.n < l.n) return `Only ${e.n} seeds of that cross.`; }
+      tot += l.n;
+    }
+    if (tot > CAP) return `The bench holds ${CAP} plugs: this batch is ${tot}.`;
+    if (M.money < batchCost(lots)) return 'Not enough money';
     return null;
   }
   function start(M, o) {
     const why = canStart(M, o); if (why) return why;
-    const H = get(M), S = sp(o.sp), c = cost(S, o.n, o.fem, o.vault);
+    const H = get(M), lots = lotsOf(o), c = batchCost(lots);
     M.money -= c; M.spent = (M.spent || 0) + c;
-    const list = [];
-    let e = null;
-    if (o.vault) {
-      const B = BREED.bank(M); e = B.find(x => x.id === o.vault);
-      const mg = e.mom.ph.gn || GENES.attach({ ph: e.mom.ph, seed: e.mom.ph.seed || 0.31, id: -11 }, S), dg = e.dad.ph.gn || GENES.attach({ ph: e.dad.ph, seed: e.dad.ph.seed || 0.67, id: -12 }, sp(e.dad.sp) || S);
-      for (let i = 0; i < o.n; i++) list.push({ s: Math.random(), sex: e.fem ? 'f' : Math.random() < 0.5 ? 'm' : 'f', gn: GENES.cross(mg, dg), up: Math.random() < 0.9 });
-      e = JSON.parse(JSON.stringify(e)); B.find(x => x.id === o.vault).n -= o.n;
-      const left = B.find(x => x.id === o.vault); if (left.n <= 0) B.splice(B.indexOf(left), 1);
-    } else for (let i = 0; i < o.n; i++) list.push({ s: Math.random(), sex: o.fem ? 'f' : Math.random() < 0.5 ? 'm' : 'f', up: Math.random() < (o.fem ? 0.9 : 0.93) });
+    const list = [], L = [];
+    lots.forEach((l, li) => {
+      const S = sp(l.sp); let e = null;
+      if (l.vault) {
+        const B = BREED.bank(M); e = B.find(x => x.id === l.vault);
+        const mg = e.mom.ph.gn || GENES.attach({ ph: e.mom.ph, seed: e.mom.ph.seed || 0.31, id: -11 }, S), dg = e.dad.ph.gn || GENES.attach({ ph: e.dad.ph, seed: e.dad.ph.seed || 0.67, id: -12 }, sp(e.dad.sp) || S);
+        for (let i = 0; i < l.n; i++) list.push({ l: li, s: Math.random(), sex: e.fem ? 'f' : Math.random() < 0.5 ? 'm' : 'f', gn: GENES.cross(mg, dg), up: Math.random() < 0.9 });
+        e = JSON.parse(JSON.stringify(e)); const left = B.find(x => x.id === l.vault); left.n -= l.n; if (left.n <= 0) B.splice(B.indexOf(left), 1);
+      } else for (let i = 0; i < l.n; i++) list.push({ l: li, s: Math.random(), sex: l.fem ? 'f' : Math.random() < 0.5 ? 'm' : 'f', up: Math.random() < (l.fem ? 0.9 : 0.93) });
+      L.push({ sp: S.id, n: l.n, fem: !!(l.fem || (e && e.fem)), e: e ? { id: e.id, name: e.name, mom: e.mom, dad: e.dad, gen: e.gen, fem: e.fem, line: e.line } : null, name: e ? e.name : S.name });
+    });
+    const n = list.length, one = L.length === 1;
     H.uid = (H.uid || 0) + 1;
-    H.cur = { id: H.uid, sp: S.id, n: o.n, fem: !!(o.fem || (e && e.fem)), h0: M.hour || 0, list, e: e ? { id: e.id, name: e.name, mom: e.mom, dad: e.dad, gen: e.gen, fem: e.fem, line: e.line } : null, name: e ? e.name : S.name };
-    SIM.log(M, `Pheno hunt: sowed ${o.n} ${e ? e.name : S.name} seeds in plugs on the bench. In ${DAYS} days you can pick the ones worth growing out.`, 'good');
+    H.cur = { id: H.uid, n, h0: M.hour || 0, list, lots: L, sp: L[0].sp, fem: L.every(x => x.fem), e: one ? L[0].e : null, name: one ? L[0].name : `${L.length}-strain mix` };
+    SIM.log(M, `Pheno hunt: sowed ${n} seeds in plugs on the bench (${L.map(x => `${x.n} ${x.name}`).join(', ')}${one ? '' : `, mixing fee $${mixFee(L.length)}`}). In ${DAYS} days you can pick the ones worth growing out.`, 'good');
     return H.cur;
   }
+  // which lot a seedling came from (old saves had one strain per hunt)
+  const lotAt = (C, x) => (C.lots && C.lots[x.l || 0]) || { sp: C.sp, n: C.n, fem: C.fem, e: C.e, name: C.name };
   /* ---------- the seedlings: rebuilt from their seed (and stored genes) whenever they are looked at ---------- */
   const cache = new Map();
   function model(M, i) {
     const H = get(M), C = H.cur; if (!C) return null;
     const key = C.id + ':' + i; if (cache.has(key)) return cache.get(key);
-    const x = C.list[i], S = sp(C.sp);
-    const p = { id: -(7000 + C.id * 200 + i), sp: C.sp, seed: x.s, ageH: DAY * DAYS, stage: 'veg', stageH: DAY * 18, health: 100, biomass: 2, nodes: 5, sex: x.sex };
+    const x = C.list[i], Lt = lotAt(C, x), S = sp(Lt.sp);
+    const p = { id: -(7000 + C.id * 200 + i), sp: Lt.sp, seed: x.s, ageH: DAY * DAYS, stage: 'veg', stageH: DAY * 18, health: 100, biomass: 2, nodes: 5, sex: x.sex };
     PHENO.assign(p, S);
-    if (x.gn) { p.ph.gn = JSON.parse(JSON.stringify(x.gn)); GENES.express(p, S); if (C.e) { p.ph.par = { mom: GENES.sumOf(C.e.mom.ph, C.e.mom.strain, C.e.mom.name, true), dad: GENES.sumOf(C.e.dad.ph, C.e.dad.strain, C.e.dad.name, C.e.dad.fem) }; p.ph.cross = { name: C.e.line || C.e.name, mom: C.e.mom.strain, dad: C.e.dad.strain, gen: C.e.gen, line: C.e.line || null }; p.ph.drift = 'high'; } }
+    if (x.gn) { p.ph.gn = JSON.parse(JSON.stringify(x.gn)); GENES.express(p, S); const E = Lt.e; if (E) { p.ph.par = { mom: GENES.sumOf(E.mom.ph, E.mom.strain, E.mom.name, true), dad: GENES.sumOf(E.dad.ph, E.dad.strain, E.dad.name, E.dad.fem) }; p.ph.cross = { name: E.line || E.name, mom: E.mom.strain, dad: E.dad.strain, gen: E.gen, line: E.line || null }; p.ph.drift = 'high'; } }
     else GENES.attach(p, S);
     if (x.t) p.ph.gn.tested = 1;
     cache.set(key, p); return p;
@@ -64,9 +84,9 @@
   // what a grower can see on day d (0..28+) of the hunt
   function look(M, i) {
     const C = get(M).cur, x = C.list[i];
-    if (!x.up) return { i, dead: true, tier: 'none' };
-    const p = model(M, i), h = PHENO.hidden(p, sp(C.sp)), ph = p.ph, d = ((M.hour || 0) - C.h0) / DAY;
-    const o = { i, keep: !!x.k, tested: !!x.t, sex: null, vig: null, size: null, notes: [], tier: 'avg' };
+    if (!x.up) return { i, l: x.l || 0, dead: true, tier: 'none' };
+    const Lt = lotAt(C, x), p = model(M, i), h = PHENO.hidden(p, sp(Lt.sp)), ph = p.ph, d = ((M.hour || 0) - C.h0) / DAY;
+    const o = { i, l: x.l || 0, strain: Lt.name, keep: !!x.k, tested: !!x.t, sex: null, vig: null, size: null, notes: [], tier: 'avg' };
     if (d >= 10) o.vig = h.vig;
     if (d >= 18) {
       o.size = h.size;
@@ -76,7 +96,7 @@
       if (ph.rare === 'champion') o.notes.push('★ Champion: outgrows every sibling');
     }
     if (d >= DAYS - 2) {
-      o.sex = C.fem ? 'f' : x.sex;
+      o.sex = lotAt(C, x).fem ? 'f' : x.sex;
       const pur = ph.colour === 'purple' || ph.colour === 'black';
       if ((pur && hash(x.s, 3) < 0.65) || (!pur && hash(x.s, 4) < 0.06)) o.notes.push('purple in the stems');
       const r = hash(x.s, 5), a = r < 0.65 ? ph.aroma[0] : r < 0.9 ? ph.aroma[1] : GENES.TERP_DOM[Math.floor(hash(x.s, 6) * 10)];
@@ -102,7 +122,8 @@
   const TIERS = [['special', 'Special'], ['strong', 'Strong'], ['strange', 'Strange'], ['avg', 'Average'], ['weak', 'Weak']];
   function summary(M) {
     const L = looks(M), c = {}; for (const o of L) if (!o.dead) c[o.tier] = (c[o.tier] || 0) + 1;
-    return { counts: c, dead: L.filter(o => o.dead).length, text: TIERS.filter(([k]) => c[k]).map(([k, n]) => `${c[k]} ${n.toLowerCase()}`).join(' · ') };
+    const C = get(M).cur, lots = (C && C.lots && C.lots.length > 1) ? C.lots.map((lt, li) => { const g = L.filter(o => !o.dead && o.l === li); return { name: lt.name, n: lt.n, up: g.length, special: g.filter(o => o.tier === 'special').length, strong: g.filter(o => o.tier === 'strong').length }; }) : null;
+    return { counts: c, lots, dead: L.filter(o => o.dead).length, text: TIERS.filter(([k]) => c[k]).map(([k, n]) => `${c[k]} ${n.toLowerCase()}`).join(' · ') };
   }
   const dayOf = M => { const C = get(M).cur; return C ? ((M.hour || 0) - C.h0) / DAY : 0; };
   const ready = M => dayOf(M) >= DAYS;
@@ -123,14 +144,14 @@
     if (!keep.length) return 'Tap the seedlings you want to keep first.';
     const N = NURSERY.get(M), free = NURSERY.cap(N) - N.plants.length;
     if (free < keep.length) return `The nursery tray has ${free} free cell${free === 1 ? '' : 's'}: keep fewer, or free some cells.`;
-    const S = sp(C.sp), moved = [];
+    const moved = [];
     for (const [x, i] of keep) {
-      const before = M.money;
-      const p = NURSERY.sow(M, C.sp, 'reg'); if (typeof p === 'string') return p;
+      const Lt = lotAt(C, x), S = sp(Lt.sp), before = M.money;
+      const p = NURSERY.sow(M, Lt.sp, 'reg'); if (typeof p === 'string') return p;
       M.money = before; // the seed was paid for in the pack
       const m = model(M, i), h = PHENO.hidden(m, S);
-      p.seed = x.s; p.ph = JSON.parse(JSON.stringify(m.ph)); p.sex = C.fem ? 'f' : x.sex; p.seedType = C.e ? 'bred' : C.fem ? 'fem' : 'reg'; p.sexAt = DAY * 25; p.sexShown = true;
-      if (C.e) p.bred = C.e.id;
+      p.seed = x.s; p.ph = JSON.parse(JSON.stringify(m.ph)); p.sex = Lt.fem ? 'f' : x.sex; p.seedType = Lt.e ? 'bred' : Lt.fem ? 'fem' : 'reg'; p.sexAt = DAY * 25; p.sexShown = true;
+      if (Lt.e) p.bred = Lt.e.id;
       delete p.germ; delete p.germH; delete p.hLeft;
       const v = h.vig || 1, z = h.size || 1;
       p.stage = 'veg'; p.ageH = DAY * DAYS; p.stageH = DAY * 18;
@@ -155,5 +176,5 @@
     if (d >= DAYS && !H.cur.told) { H.cur.told = 1; SIM.log(M, `Pheno hunt of ${H.cur.name} is ready: open the bench in the Nursery and pick your keepers. The plugs get root-bound in ${HOLD} days.`, 'good'); }
     if (d >= DAYS + HOLD) end(M, 'the plugs got root-bound');
   }
-  window.HUNT = { DAYS, HOLD, BENCH_COST, TEST, SIZES, get, packPrice, cost, buyBench, strains, canStart, start, model, look, looks, summary, TIERS, dayOf, ready, toggle, test, move, end, tick };
+  window.HUNT = { DAYS, HOLD, BENCH_COST, TEST, SIZES, CAP, MAX_LOTS, MIX, get, packPrice, cost, mixFee, nextMix, batchCost, lotKey, lotAt, buyBench, strains, canStart, start, model, look, looks, summary, TIERS, dayOf, ready, toggle, test, move, end, tick };
 })();
