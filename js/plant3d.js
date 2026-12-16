@@ -315,7 +315,7 @@
       const geo = merge(b.items);
       const mesh = new T.Mesh(geo, b.mat); mesh.castShadow = true; mesh.receiveShadow = true;
       if (key !== 'post' && key !== 'root' && key !== 'net') windify(b.mat, !!b.depth);
-      if (b.depth) mesh.customDepthMaterial = b.depth;
+      if (b.depth) mesh.customDepthMaterial = b.depth; // shadows are cast without the wind, so sway frames skip the shadow passes (plant3d shadowMode); if wind ever moves shadows, sway must set rNeed/gNeed
       if (/^fruit/.test(key)) mesh.userData.fruit = true;
       mesh.userData.items = b.items.filter(it => it.info).map(it => ({ t0: it.t0, t1: it.t1, info: it.info }));
       grp.add(mesh);
