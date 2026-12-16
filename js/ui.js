@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.05';
+  const APP_VERSION = 'v1.07';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1223,7 +1223,7 @@
       <div class="row"><button class="btn ghost" data-gx="namesug">Suggest another</button><button class="btn pri" data-gx="namesave">Save name</button></div>`;
   }
   /* pheno hunt bench */
-  const hSel = { sp: null, vault: null, n: 25, fem: false, q: '', more: false };
+  const hSel = { sp: null, vault: null, n: 25, fem: false, q: '', more: false, lots: [] };
   function huntCard() {
     if (!window.HUNT) return '';
     const H = HUNT.get(MAIN), C = H.cur;
@@ -1241,27 +1241,40 @@
       const vault = BREED.bank(MAIN).filter(e => !e.caps && GENES.is(SIM.species(e.sp)));
       const q = hSel.q.trim().toLowerCase(), list = HUNT.strains().filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, q ? 40 : 14);
       const S = hSel.sp && SIM.species(hSel.sp), ve = hSel.vault && vault.find(e => e.id === hSel.vault);
-      const price = S ? HUNT.cost(S, hSel.n, hSel.fem, !!ve) : 0, w = S ? HUNT.canStart(MAIN, { sp: hSel.sp, n: hSel.n, fem: hSel.fem, vault: ve ? ve.id : null }) : 'Pick seeds first.';
-      return `${sheetHead('search', 'Start a pheno hunt', 'Pick the seeds, then the pack size.')}
+      hSel.lots = hSel.lots.filter(l => !l.vault || vault.some(e => e.id === l.vault && e.n >= l.n));
+      const lots = hSel.lots, used = lots.reduce((a, l) => a + l.n, 0);
+      const cur = S ? { sp: hSel.sp, n: hSel.n, fem: ve ? false : hSel.fem, vault: ve ? ve.id : null } : null, ck = cur && HUNT.lotKey(cur);
+      const inB = cur && lots.find(l => HUNT.lotKey(l) === ck), room = HUNT.CAP - used + (inB ? inB.n : 0);
+      const addCost = cur ? HUNT.cost(S, cur.n, cur.fem, !!ve) + (inB ? 0 : HUNT.nextMix(lots.length)) : 0;
+      const addWhy = !cur ? 'Pick seeds first.' : cur.n > room ? `Only ${room} plugs left on the bench.` : !inB && lots.length >= HUNT.MAX_LOTS ? `Up to ${HUNT.MAX_LOTS} strains per batch.` : null;
+      const lotName = l => { const e = l.vault && vault.find(x => x.id === l.vault); return e ? e.name : (SIM.species(l.sp) || {}).name || l.sp; };
+      const mix = HUNT.mixFee(lots.length), total = HUNT.batchCost(lots), w = lots.length ? HUNT.canStart(MAIN, { lots }) : 'Add some seeds to the batch first.';
+      const batch = lots.length ? `<h4 class="lh">Your batch <small>${used} of ${HUNT.CAP} plugs · ${lots.length} strain${lots.length > 1 ? 's' : ''}</small></h4>
+        <div class="list tight">${lots.map((l, i) => { const LS = SIM.species(l.sp); return `<div class="lrow"><span class="ltx"><b>${esc(lotName(l))}</b><small>${l.n} seeds · ${l.vault ? 'your own' : l.fem ? 'feminized' : 'regular'}</small></span><span class="lrt"><em>${money(HUNT.cost(LS, l.n, l.fem, !!l.vault))}</em></span><button class="btn ghost" data-gx="hdrop" data-i="${i}" aria-label="Remove">✕</button></div>`; }).join('')}
+        ${lots.length > 1 ? `<div class="lrow"><span class="ltx"><b>Mixing fee</b><small>separate drip zones, tags and sorting for ${lots.length} strains</small></span><span class="lrt"><em>${money(mix)}</em></span></div>` : ''}</div>
+        ${gxBtn('hstart', `Sow ${used} seeds · ${money(total)}`, w, 'pri', `Ready in ${HUNT.DAYS} days, no care needed.${lots.length > 1 ? ' Seedlings are ranked against the whole batch, so you see which strain wins.' : ''}`)}` : '';
+      return `${sheetHead('search', 'Start a pheno hunt', `Add one or more strains, up to ${HUNT.CAP} seeds. Each extra strain costs more to mix in.`)}
+        ${batch}
         ${vault.length ? `<h4 class="lh">Your own seeds <small>the best way to find a unicorn</small></h4><div class="list tight">${vault.map(e => `<button class="lrow ${ve === e ? 'on' : ''}" data-gx="hpick" data-sp="${e.sp}" data-vault="${e.id}"><span class="ltx"><b>${esc(e.name)}</b><small>F${e.gen} · ${e.fem ? 'feminized' : 'regular'} · ${e.n} seeds</small></span></button>`).join('')}</div>` : ''}
         <h4 class="lh">Buy a pack</h4><input id="huntq" class="search" type="search" placeholder="Search strains" value="${esc(hSel.q)}" autocomplete="off">
         <div class="list tight plist">${list.map(s => `<button class="lrow ${hSel.sp === s.id && !ve ? 'on' : ''}" data-gx="hpick" data-sp="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || '')}</small></span><span class="lrt"><em>$${s.seedCost}/seed</em></span></button>`).join('')}</div>
         ${S ? `<div class="pickbar"><b>${esc(ve ? ve.name : S.name)}</b>
-          <div class="seg seedseg">${HUNT.SIZES.map(n => `<button data-gx="hsize" data-n="${n}" class="${hSel.n === n ? 'on' : ''}" ${ve && ve.n < n ? 'disabled' : ''}>${n} seeds${ve ? '' : ` <small>${money(HUNT.packPrice(S, n, hSel.fem))}</small>`}</button>`).join('')}</div>
+          <div class="seg seedseg">${HUNT.SIZES.map(n => `<button data-gx="hsize" data-n="${n}" class="${hSel.n === n ? 'on' : ''}" ${(ve && ve.n < n) || n > room ? 'disabled' : ''}>${n}${ve ? '' : ` <small>${money(HUNT.packPrice(S, n, hSel.fem))}</small>`}</button>`).join('')}</div>
           ${ve ? '' : `<div class="seg seedseg"><button data-gx="hfem" data-v="0" class="${hSel.fem ? '' : 'on'}">Regular · males for breeding</button><button data-gx="hfem" data-v="1" class="${hSel.fem ? 'on' : ''}">♀ Feminized</button></div>`}
-          ${gxBtn('hstart', `Sow ${hSel.n} seeds · ${money(price)}`, w, 'pri', `${ve ? 'Your own seeds are free: you pay only for the plugs.' : 'Bigger packs cost less per seed.'} Ready in ${HUNT.DAYS} days, no care needed.`)}</div>` : ''}
+          ${gxBtn('hadd', `${inB ? 'Change to' : 'Add'} ${hSel.n} seeds · ${money(addCost)}`, addWhy, lots.length ? 'ghost' : 'pri', inB ? `Already in the batch with ${inB.n} seeds.` : lots.length ? `Mixing in strain ${lots.length + 1} adds ${money(HUNT.nextMix(lots.length))}.` : `${ve ? 'Your own seeds are free: you pay only for the plugs.' : 'Bigger packs cost less per seed.'} You can add more strains after this.`)}</div>` : ''}
         <p class="sub">${why}</p>`;
     }
     const d = HUNT.dayOf(MAIN), rd = HUNT.ready(MAIN), L = HUNT.looks(MAIN), sm = HUNT.summary(MAIN), keep = L.filter(o => o.keep).length;
     const N = NURSERY.get(MAIN), free = NURSERY.cap(N) - N.plants.length;
-    const TL = { special: 'Special', strong: 'Strong', strange: 'Strange', avg: 'Average', weak: 'Weak' };
-    const card = o => `<div class="hcard ${o.tier} ${o.keep ? 'keep' : ''}"><button class="hmain" data-gx="hkeep" data-i="${o.i}" ${rd ? '' : 'disabled'}><span class="htop"><em>#${o.i + 1}</em>${o.sex ? `<b class="hsex ${o.sex}">${o.sex === 'm' ? '♂' : '♀'}</b>` : ''}${o.keep ? '<b class="hk">✓ keep</b>' : ''}</span>
+    const mixed = !!(sm.lots && sm.lots.length > 1);
+    const card = o => `<div class="hcard ${o.tier} ${o.keep ? 'keep' : ''}"><button class="hmain" data-gx="hkeep" data-i="${o.i}" ${rd ? '' : 'disabled'}><span class="htop"><em>#${o.i + 1}</em>${o.sex ? `<b class="hsex ${o.sex}">${o.sex === 'm' ? '♂' : '♀'}</b>` : ''}${o.keep ? '<b class="hk">✓ keep</b>' : ''}</span>${mixed ? `<small class="hn hstr">${esc(o.strain)}</small>` : ''}
         ${o.vig != null ? `<span class="hbar"><small>vigour</small><i style="width:${Math.round(Math.max(0.05, Math.min(1, (o.vig - 0.7) / 0.6)) * 100)}%"></i></span>` : ''}${o.size != null ? `<span class="hbar"><small>size</small><i style="width:${Math.round(Math.max(0.05, Math.min(1, (o.size - 0.6) / 0.8)) * 100)}%"></i></span>` : ''}
         ${o.notes.length ? `<small class="hn">${esc(o.notes.join(' · '))}</small>` : ''}${o.rub ? `<small class="hn">stem rub: ${esc(o.rub)}?</small>` : ''}${o.chemo ? `<small class="hn lab">${esc(o.chemo.split(' (')[0])}${o.carry && o.carry.length ? ' · carries ' + esc(o.carry.join(', ')) : ''}</small>` : ''}</button>
         ${o.tested ? '' : `<button class="htest" data-gx="htest" data-i="${o.i}" ${d >= 10 ? '' : 'disabled'}>Gene test $${HUNT.TEST}</button>`}</div>`;
     const groups = d < 10 ? `<p class="sub">Seeds are cracking and the first leaves are opening. Vigour shows from day 10, structure and leaves from day 18, sex at day ${HUNT.DAYS - 2}.</p>` : HUNT.TIERS.map(([k, n]) => { const g = L.filter(o => !o.dead && o.tier === k).sort((a, b) => (b.score || 0) - (a.score || 0)); if (!g.length) return ''; const big = (k === 'avg' || k === 'weak') && !hSel.more; return `<h4 class="lh">${n} <small>${g.length}</small></h4>${big ? `<button class="linky sub" data-gx="hmore">Show ${g.length} ${n.toLowerCase()}</button>` : `<div class="hgrid">${g.map(card).join('')}</div>`}`; }).join('');
     return `${sheetHead('search', `Pheno hunt · ${esc(C.name)}`, rd ? `Day ${Math.floor(d) + 1} · ${sm.text}${sm.dead ? ` · ${sm.dead} didn't sprout` : ''}` : `Day ${Math.floor(d) + 1} of ${HUNT.DAYS} · ${C.n} seeds`)}
       ${rd ? `<p class="sub tight">Tap the ones to keep (${keep} picked, ${free} free nursery cell${free === 1 ? '' : 's'}). The rest are culled when you end the hunt, or in ${Math.max(0, Math.ceil(HUNT.DAYS + HUNT.HOLD - d))} days when the plugs get root-bound.</p>` : ''}
+      ${mixed && d >= 10 ? `<div class="list tight">${sm.lots.map(l => `<div class="lrow"><span class="ltx"><b>${esc(l.name)}</b><small>${l.up} of ${l.n} up${l.special ? ` · ${l.special} special` : ''}${l.strong ? ` · ${l.strong} strong` : ''}</small></span></div>`).join('')}</div>` : ''}
       ${groups}
       ${rd ? `${gxBtn('hmove', `Move ${keep || ''} keeper${keep === 1 ? '' : 's'} to the nursery`, keep ? (keep > free ? `Only ${free} free nursery cell${free === 1 ? '' : 's'}.` : null) : 'Tap the seedlings you want to keep.', 'pri')}<button class="btn ghost wide" data-gx="hend">End the hunt (cull the rest)</button>` : ''}
       <p class="sub">${why}</p>`;
@@ -1280,10 +1293,12 @@
       case 'odds': { const e = BREED.pollen(MAIN).find(x => x.id === +d.pid); if (e && p) { gxCross = { mom: BREED.snap(p, S), dad: e.src, title: `${pName(p, S)} × ${e.src.strain}`, sub: 'If you pollinate this plant with that pollen' }; openSheet(crossSheet); } break; }
       case 'hunt': hSel.more = false; openSheet(huntSheet); break;
       case 'huntbench': res(HUNT.buyBench(MAIN), 'Bench set up. Pick some seeds to hunt.'); renderSheet(true); view(); break;
-      case 'hpick': hSel.sp = d.sp; hSel.vault = d.vault ? +d.vault : null; if (hSel.vault) { const e = BREED.bank(MAIN).find(x => x.id === hSel.vault); if (e && e.n < hSel.n) hSel.n = HUNT.SIZES.filter(n => n <= e.n).pop() || 10; } renderSheet(true); break;
+      case 'hpick': { hSel.sp = d.sp; hSel.vault = d.vault ? +d.vault : null; const room = HUNT.CAP - hSel.lots.reduce((a, l) => a + l.n, 0); let mx = room; if (hSel.vault) { const e = BREED.bank(MAIN).find(x => x.id === hSel.vault); if (e) mx = Math.min(mx, e.n); } if (hSel.n > mx) hSel.n = HUNT.SIZES.filter(n => n <= mx).pop() || 5; renderSheet(true); break; }
       case 'hsize': hSel.n = +d.n; renderSheet(true); break;
       case 'hfem': hSel.fem = d.v === '1'; renderSheet(true); break;
-      case 'hstart': { const r = HUNT.start(MAIN, { sp: hSel.sp, n: hSel.n, fem: hSel.fem, vault: hSel.vault }); if (typeof r === 'string') toast(r, 'bad'); else { snd('water'); toast(`Sowed ${r.n} seeds on the bench. Ready in ${HUNT.DAYS} days.`, 'good'); hSel.vault = null; } renderSheet(true); view(); break; }
+      case 'hadd': { if (!hSel.sp) break; const l = { sp: hSel.sp, n: hSel.n, fem: hSel.vault ? false : hSel.fem, vault: hSel.vault || null }, k = HUNT.lotKey(l), j = hSel.lots.findIndex(x => HUNT.lotKey(x) === k); if (j >= 0) hSel.lots[j] = l; else hSel.lots.push(l); snd('tap'); hSel.sp = null; hSel.vault = null; renderSheet(true); break; }
+      case 'hdrop': hSel.lots.splice(+d.i, 1); snd('tap'); renderSheet(true); break;
+      case 'hstart': { const r = HUNT.start(MAIN, { lots: hSel.lots }); if (typeof r === 'string') toast(r, 'bad'); else { snd('water'); toast(`Sowed ${r.n} seeds on the bench. Ready in ${HUNT.DAYS} days.`, 'good'); hSel.vault = null; hSel.sp = null; hSel.lots = []; } renderSheet(true); view(); break; }
       case 'hmore': hSel.more = true; renderSheet(true); break;
       case 'hkeep': { const r = HUNT.toggle(MAIN, +d.i); if (r) toast(r, 'bad'); else snd('tap'); renderSheet(true); break; }
       case 'htest': { const r = HUNT.test(MAIN, +d.i); if (r) toast(r, 'bad'); else snd('buy'); renderSheet(true); break; }
