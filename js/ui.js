@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.06';
+  const APP_VERSION = 'v1.09';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -310,7 +310,7 @@
   function setFocus(i, keepTab) {
     const n = SIM.slots(G); focus = ((i % n) + n) % n;
     const q = G.plants.find(x => x.slot === focus); G.sel = q ? q.id : null;
-    // v1.06: the plant chooser belongs to one empty site. Moving to a plant closes it; moving to another empty site while choosing follows along
+    // v1.09: the plant chooser belongs to one empty site. Moving to a plant closes it; moving to another empty site while choosing follows along
     if (q) plantingSlot = null; else if (plantingSlot != null) plantingSlot = focus;
     if (!keepTab) { tab = 'plant'; plantingSlot = null; drawer = true; }
     view();
@@ -491,11 +491,11 @@
   }
   function view() {
     setDrawer(drawer); document.body.dataset.tab = tab;
-    { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: ['04', 'Market & lab'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
+    { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: procKit() ? ['04', 'Kitchen'] : ['04', 'Market'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
       if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
-    $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? pName(sel(), SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
+    $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? pName(sel(), SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: procKit() ? 'Kitchen' : 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
-    // v1.06: never offer to plant a site that already holds a plant (planted elsewhere, moved in, or a site from the other area)
+    // v1.09: never offer to plant a site that already holds a plant (planted elsewhere, moved in, or a site from the other area)
     if (plantingSlot != null && (plantingSlot >= SIM.slots(G) || G.plants.some(q => q.slot === plantingSlot))) plantingSlot = null;
     if (plantingSlot != null) focus = plantingSlot; else if (sel()) focus = sel().slot;
     if (tab === 'plant') v.innerHTML = placeSeg() + `<div class="pots" id="pots">${potCards()}</div>` + (plantingSlot != null ? plantChooser() : plantView());
@@ -526,6 +526,7 @@
     if (tab === 'plant' && !sheetHold) { const ps = $('#pots'); if (ps) ps.innerHTML = potCards(); }
     if (sheetFn && sheetFn.live) renderSheet();
     if (ctlKind) ctlLive();
+    qaSync();
   }
 
   /* ----- plant chooser ----- */
@@ -1227,7 +1228,7 @@
       <div class="row"><button class="btn ghost" data-gx="namesug">Suggest another</button><button class="btn pri" data-gx="namesave">Save name</button></div>`;
   }
   /* pheno hunt bench */
-  const hSel = { sp: null, vault: null, n: 25, fem: false, q: '', more: false };
+  const hSel = { sp: null, vault: null, n: 25, fem: false, q: '', more: false, lots: [] };
   function huntCard() {
     if (!window.HUNT) return '';
     const H = HUNT.get(MAIN), C = H.cur;
@@ -1245,27 +1246,40 @@
       const vault = BREED.bank(MAIN).filter(e => !e.caps && GENES.is(SIM.species(e.sp)));
       const q = hSel.q.trim().toLowerCase(), list = HUNT.strains().filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, q ? 40 : 14);
       const S = hSel.sp && SIM.species(hSel.sp), ve = hSel.vault && vault.find(e => e.id === hSel.vault);
-      const price = S ? HUNT.cost(S, hSel.n, hSel.fem, !!ve) : 0, w = S ? HUNT.canStart(MAIN, { sp: hSel.sp, n: hSel.n, fem: hSel.fem, vault: ve ? ve.id : null }) : 'Pick seeds first.';
-      return `${sheetHead('search', 'Start a pheno hunt', 'Pick the seeds, then the pack size.')}
+      hSel.lots = hSel.lots.filter(l => !l.vault || vault.some(e => e.id === l.vault && e.n >= l.n));
+      const lots = hSel.lots, used = lots.reduce((a, l) => a + l.n, 0);
+      const cur = S ? { sp: hSel.sp, n: hSel.n, fem: ve ? false : hSel.fem, vault: ve ? ve.id : null } : null, ck = cur && HUNT.lotKey(cur);
+      const inB = cur && lots.find(l => HUNT.lotKey(l) === ck), room = HUNT.CAP - used + (inB ? inB.n : 0);
+      const addCost = cur ? HUNT.cost(S, cur.n, cur.fem, !!ve) + (inB ? 0 : HUNT.nextMix(lots.length)) : 0;
+      const addWhy = !cur ? 'Pick seeds first.' : cur.n > room ? `Only ${room} plugs left on the bench.` : !inB && lots.length >= HUNT.MAX_LOTS ? `Up to ${HUNT.MAX_LOTS} strains per batch.` : null;
+      const lotName = l => { const e = l.vault && vault.find(x => x.id === l.vault); return e ? e.name : (SIM.species(l.sp) || {}).name || l.sp; };
+      const mix = HUNT.mixFee(lots.length), total = HUNT.batchCost(lots), w = lots.length ? HUNT.canStart(MAIN, { lots }) : 'Add some seeds to the batch first.';
+      const batch = lots.length ? `<h4 class="lh">Your batch <small>${used} of ${HUNT.CAP} plugs · ${lots.length} strain${lots.length > 1 ? 's' : ''}</small></h4>
+        <div class="list tight">${lots.map((l, i) => { const LS = SIM.species(l.sp); return `<div class="lrow"><span class="ltx"><b>${esc(lotName(l))}</b><small>${l.n} seeds · ${l.vault ? 'your own' : l.fem ? 'feminized' : 'regular'}</small></span><span class="lrt"><em>${money(HUNT.cost(LS, l.n, l.fem, !!l.vault))}</em></span><button class="btn ghost" data-gx="hdrop" data-i="${i}" aria-label="Remove">✕</button></div>`; }).join('')}
+        ${lots.length > 1 ? `<div class="lrow"><span class="ltx"><b>Mixing fee</b><small>separate drip zones, tags and sorting for ${lots.length} strains</small></span><span class="lrt"><em>${money(mix)}</em></span></div>` : ''}</div>
+        ${gxBtn('hstart', `Sow ${used} seeds · ${money(total)}`, w, 'pri', `Ready in ${HUNT.DAYS} days, no care needed.${lots.length > 1 ? ' Seedlings are ranked against the whole batch, so you see which strain wins.' : ''}`)}` : '';
+      return `${sheetHead('search', 'Start a pheno hunt', `Add one or more strains, up to ${HUNT.CAP} seeds. Each extra strain costs more to mix in.`)}
+        ${batch}
         ${vault.length ? `<h4 class="lh">Your own seeds <small>the best way to find a unicorn</small></h4><div class="list tight">${vault.map(e => `<button class="lrow ${ve === e ? 'on' : ''}" data-gx="hpick" data-sp="${e.sp}" data-vault="${e.id}"><span class="ltx"><b>${esc(e.name)}</b><small>F${e.gen} · ${e.fem ? 'feminized' : 'regular'} · ${e.n} seeds</small></span></button>`).join('')}</div>` : ''}
         <h4 class="lh">Buy a pack</h4><input id="huntq" class="search" type="search" placeholder="Search strains" value="${esc(hSel.q)}" autocomplete="off">
         <div class="list tight plist">${list.map(s => `<button class="lrow ${hSel.sp === s.id && !ve ? 'on' : ''}" data-gx="hpick" data-sp="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || '')}</small></span><span class="lrt"><em>$${s.seedCost}/seed</em></span></button>`).join('')}</div>
         ${S ? `<div class="pickbar"><b>${esc(ve ? ve.name : S.name)}</b>
-          <div class="seg seedseg">${HUNT.SIZES.map(n => `<button data-gx="hsize" data-n="${n}" class="${hSel.n === n ? 'on' : ''}" ${ve && ve.n < n ? 'disabled' : ''}>${n} seeds${ve ? '' : ` <small>${money(HUNT.packPrice(S, n, hSel.fem))}</small>`}</button>`).join('')}</div>
+          <div class="seg seedseg">${HUNT.SIZES.map(n => `<button data-gx="hsize" data-n="${n}" class="${hSel.n === n ? 'on' : ''}" ${(ve && ve.n < n) || n > room ? 'disabled' : ''}>${n}${ve ? '' : ` <small>${money(HUNT.packPrice(S, n, hSel.fem))}</small>`}</button>`).join('')}</div>
           ${ve ? '' : `<div class="seg seedseg"><button data-gx="hfem" data-v="0" class="${hSel.fem ? '' : 'on'}">Regular · males for breeding</button><button data-gx="hfem" data-v="1" class="${hSel.fem ? 'on' : ''}">♀ Feminized</button></div>`}
-          ${gxBtn('hstart', `Sow ${hSel.n} seeds · ${money(price)}`, w, 'pri', `${ve ? 'Your own seeds are free: you pay only for the plugs.' : 'Bigger packs cost less per seed.'} Ready in ${HUNT.DAYS} days, no care needed.`)}</div>` : ''}
+          ${gxBtn('hadd', `${inB ? 'Change to' : 'Add'} ${hSel.n} seeds · ${money(addCost)}`, addWhy, lots.length ? 'ghost' : 'pri', inB ? `Already in the batch with ${inB.n} seeds.` : lots.length ? `Mixing in strain ${lots.length + 1} adds ${money(HUNT.nextMix(lots.length))}.` : `${ve ? 'Your own seeds are free: you pay only for the plugs.' : 'Bigger packs cost less per seed.'} You can add more strains after this.`)}</div>` : ''}
         <p class="sub">${why}</p>`;
     }
     const d = HUNT.dayOf(MAIN), rd = HUNT.ready(MAIN), L = HUNT.looks(MAIN), sm = HUNT.summary(MAIN), keep = L.filter(o => o.keep).length;
     const N = NURSERY.get(MAIN), free = NURSERY.cap(N) - N.plants.length;
-    const TL = { special: 'Special', strong: 'Strong', strange: 'Strange', avg: 'Average', weak: 'Weak' };
-    const card = o => `<div class="hcard ${o.tier} ${o.keep ? 'keep' : ''}"><button class="hmain" data-gx="hkeep" data-i="${o.i}" ${rd ? '' : 'disabled'}><span class="htop"><em>#${o.i + 1}</em>${o.sex ? `<b class="hsex ${o.sex}">${o.sex === 'm' ? '♂' : '♀'}</b>` : ''}${o.keep ? '<b class="hk">✓ keep</b>' : ''}</span>
+    const mixed = !!(sm.lots && sm.lots.length > 1);
+    const card = o => `<div class="hcard ${o.tier} ${o.keep ? 'keep' : ''}"><button class="hmain" data-gx="hkeep" data-i="${o.i}" ${rd ? '' : 'disabled'}><span class="htop"><em>#${o.i + 1}</em>${o.sex ? `<b class="hsex ${o.sex}">${o.sex === 'm' ? '♂' : '♀'}</b>` : ''}${o.keep ? '<b class="hk">✓ keep</b>' : ''}</span>${mixed ? `<small class="hn hstr">${esc(o.strain)}</small>` : ''}
         ${o.vig != null ? `<span class="hbar"><small>vigour</small><i style="width:${Math.round(Math.max(0.05, Math.min(1, (o.vig - 0.7) / 0.6)) * 100)}%"></i></span>` : ''}${o.size != null ? `<span class="hbar"><small>size</small><i style="width:${Math.round(Math.max(0.05, Math.min(1, (o.size - 0.6) / 0.8)) * 100)}%"></i></span>` : ''}
         ${o.notes.length ? `<small class="hn">${esc(o.notes.join(' · '))}</small>` : ''}${o.rub ? `<small class="hn">stem rub: ${esc(o.rub)}?</small>` : ''}${o.chemo ? `<small class="hn lab">${esc(o.chemo.split(' (')[0])}${o.carry && o.carry.length ? ' · carries ' + esc(o.carry.join(', ')) : ''}</small>` : ''}</button>
         ${o.tested ? '' : `<button class="htest" data-gx="htest" data-i="${o.i}" ${d >= 10 ? '' : 'disabled'}>Gene test $${HUNT.TEST}</button>`}</div>`;
     const groups = d < 10 ? `<p class="sub">Seeds are cracking and the first leaves are opening. Vigour shows from day 10, structure and leaves from day 18, sex at day ${HUNT.DAYS - 2}.</p>` : HUNT.TIERS.map(([k, n]) => { const g = L.filter(o => !o.dead && o.tier === k).sort((a, b) => (b.score || 0) - (a.score || 0)); if (!g.length) return ''; const big = (k === 'avg' || k === 'weak') && !hSel.more; return `<h4 class="lh">${n} <small>${g.length}</small></h4>${big ? `<button class="linky sub" data-gx="hmore">Show ${g.length} ${n.toLowerCase()}</button>` : `<div class="hgrid">${g.map(card).join('')}</div>`}`; }).join('');
     return `${sheetHead('search', `Pheno hunt · ${esc(C.name)}`, rd ? `Day ${Math.floor(d) + 1} · ${sm.text}${sm.dead ? ` · ${sm.dead} didn't sprout` : ''}` : `Day ${Math.floor(d) + 1} of ${HUNT.DAYS} · ${C.n} seeds`)}
       ${rd ? `<p class="sub tight">Tap the ones to keep (${keep} picked, ${free} free nursery cell${free === 1 ? '' : 's'}). The rest are culled when you end the hunt, or in ${Math.max(0, Math.ceil(HUNT.DAYS + HUNT.HOLD - d))} days when the plugs get root-bound.</p>` : ''}
+      ${mixed && d >= 10 ? `<div class="list tight">${sm.lots.map(l => `<div class="lrow"><span class="ltx"><b>${esc(l.name)}</b><small>${l.up} of ${l.n} up${l.special ? ` · ${l.special} special` : ''}${l.strong ? ` · ${l.strong} strong` : ''}</small></span></div>`).join('')}</div>` : ''}
       ${groups}
       ${rd ? `${gxBtn('hmove', `Move ${keep || ''} keeper${keep === 1 ? '' : 's'} to the nursery`, keep ? (keep > free ? `Only ${free} free nursery cell${free === 1 ? '' : 's'}.` : null) : 'Tap the seedlings you want to keep.', 'pri')}<button class="btn ghost wide" data-gx="hend">End the hunt (cull the rest)</button>` : ''}
       <p class="sub">${why}</p>`;
@@ -1284,10 +1298,12 @@
       case 'odds': { const e = BREED.pollen(MAIN).find(x => x.id === +d.pid); if (e && p) { gxCross = { mom: BREED.snap(p, S), dad: e.src, title: `${pName(p, S)} × ${e.src.strain}`, sub: 'If you pollinate this plant with that pollen' }; openSheet(crossSheet); } break; }
       case 'hunt': hSel.more = false; openSheet(huntSheet); break;
       case 'huntbench': res(HUNT.buyBench(MAIN), 'Bench set up. Pick some seeds to hunt.'); renderSheet(true); view(); break;
-      case 'hpick': hSel.sp = d.sp; hSel.vault = d.vault ? +d.vault : null; if (hSel.vault) { const e = BREED.bank(MAIN).find(x => x.id === hSel.vault); if (e && e.n < hSel.n) hSel.n = HUNT.SIZES.filter(n => n <= e.n).pop() || 10; } renderSheet(true); break;
+      case 'hpick': { hSel.sp = d.sp; hSel.vault = d.vault ? +d.vault : null; const room = HUNT.CAP - hSel.lots.reduce((a, l) => a + l.n, 0); let mx = room; if (hSel.vault) { const e = BREED.bank(MAIN).find(x => x.id === hSel.vault); if (e) mx = Math.min(mx, e.n); } if (hSel.n > mx) hSel.n = HUNT.SIZES.filter(n => n <= mx).pop() || 5; renderSheet(true); break; }
       case 'hsize': hSel.n = +d.n; renderSheet(true); break;
       case 'hfem': hSel.fem = d.v === '1'; renderSheet(true); break;
-      case 'hstart': { const r = HUNT.start(MAIN, { sp: hSel.sp, n: hSel.n, fem: hSel.fem, vault: hSel.vault }); if (typeof r === 'string') toast(r, 'bad'); else { snd('water'); toast(`Sowed ${r.n} seeds on the bench. Ready in ${HUNT.DAYS} days.`, 'good'); hSel.vault = null; } renderSheet(true); view(); break; }
+      case 'hadd': { if (!hSel.sp) break; const l = { sp: hSel.sp, n: hSel.n, fem: hSel.vault ? false : hSel.fem, vault: hSel.vault || null }, k = HUNT.lotKey(l), j = hSel.lots.findIndex(x => HUNT.lotKey(x) === k); if (j >= 0) hSel.lots[j] = l; else hSel.lots.push(l); snd('tap'); hSel.sp = null; hSel.vault = null; renderSheet(true); break; }
+      case 'hdrop': hSel.lots.splice(+d.i, 1); snd('tap'); renderSheet(true); break;
+      case 'hstart': { const r = HUNT.start(MAIN, { lots: hSel.lots }); if (typeof r === 'string') toast(r, 'bad'); else { snd('water'); toast(`Sowed ${r.n} seeds on the bench. Ready in ${HUNT.DAYS} days.`, 'good'); hSel.vault = null; hSel.sp = null; hSel.lots = []; } renderSheet(true); view(); break; }
       case 'hmore': hSel.more = true; renderSheet(true); break;
       case 'hkeep': { const r = HUNT.toggle(MAIN, +d.i); if (r) toast(r, 'bad'); else snd('tap'); renderSheet(true); break; }
       case 'htest': { const r = HUNT.test(MAIN, +d.i); if (r) toast(r, 'bad'); else snd('buy'); renderSheet(true); break; }
@@ -1953,11 +1969,14 @@
     const d = 'M' + v.map((q, i) => (i / (v.length - 1) * (W - 40)).toFixed(1) + ' ' + y(q)).join('L');
     return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W - 40}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><path d="${d}L${W - 40} ${H}L0 ${H}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/><text x="${W - 36}" y="${y(hi) }" class="ax">${(hi * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(lo)}" class="ax">${(lo * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(avg)}" class="ax">avg</text></svg><div class="pcx"><span>${days} d ago</span><span>today</span></div></div>`;
   }
+  // v1.07: the Kitchen and the Market are two separate menus. The Kitchen makes things (Make, Machines); the Market sells
+  // them (Overview, Orders, Sell, My stuff, Web shop, Back room). Which one is open follows procTab.
+  const KTABS = ['make', 'gear'], procKit = () => KTABS.includes(procTab);
+  const backOn = () => !!(window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench')));
   function procView() {
-    const tabs = [['home', 'Overview'], ['orders', 'Orders'], ['make', 'Make'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
-    if (window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench'))) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
-    if (procTab === 'gear') procTab = 'make';
-    return `${ticker()}<div class="subtabs many">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
+    const kit = procKit(), tabs = kit ? [['make', 'Make'], ['gear', 'Machines']] : [['home', 'Overview'], ['orders', 'Orders'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
+    if (!kit && backOn()) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
+    return `${kit ? '' : ticker()}<div class="subtabs${kit ? '' : ' many'}">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
   }
   function batchCards() {
     return (G.batches || []).map(b => { const f = Math.min(1, (G.hour - b.start) / Math.max(1, b.done - b.start)), left = b.done - G.hour; return `<div class="batch"><div class="bhd"><b>${esc(b.name)}</b><small>${left > 48 ? fmt(left / 24, 1) + ' days' : left + ' h'} left</small></div><div class="bbar"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small class="sub">${amt(b.g1, 'g')} of ${esc(b.from.split(' · ')[0].toLowerCase())} · ${esc(b.eq.map(id => PROC.eq(id).name).join(' + '))}</small></div>`; }).join('');
@@ -2028,8 +2047,7 @@
     // make
     const vis = PROC.R.filter(r => !hidR(r) && !r.as), canMake = vis.filter(r => recState(r)[0] === 'good').length, bat = (G.batches || []).length;
     const ownEq = PROC.EQ.some(e => PROC.owned(G, e.id) && !e.street);
-    t.push({ k: 'make', ic: 'flask', n: 'Make', d: 'Turn crops into products', tone: canMake ? 'go' : '',
-      s: canMake ? `${canMake} ready to make` : bat ? `${bat} batch${bat > 1 ? 'es' : ''} running` : ownEq ? 'Nothing ready' : 'No machines yet' });
+    // v1.07: making things lives in the Kitchen now; Next up still points there when a recipe is ready
     // sell
     const st = (G.stock || []).filter(i => i.g > 0.01 && !PROC.backOnly(i)), sv = stockVal();
     t.push({ k: 'store', ic: 'gauge', n: 'Sell', d: "Cash in at today's price", tone: '', s: st.length ? `${st.length} item${st.length > 1 ? 's' : ''} · ${money$(sv)}` : 'Store is empty' });
@@ -2046,7 +2064,7 @@
         s: !STREET.visible(M) && !PROC.owned(M, 'backbench') ? 'Nobody has called' : `${dl.length ? `${dl.length} deal${dl.length > 1 ? 's' : ''}` : 'No deals'} · heat ${ht}` }); }
     // one clear next step
     const nx = oReady.length ? ['orders', `Deliver ${oReady.length} order${oReady.length > 1 ? 's' : ''}`, money(oPay)]
-      : canMake && st.length ? ['make', `Make something from your store`, `${canMake} recipe${canMake > 1 ? 's' : ''}`]
+      : canMake && st.length ? ['make', `Make something in the Kitchen`, `${canMake} recipe${canMake > 1 ? 's' : ''}`]
       : oLate.length ? ['orders', 'An order is due soon', `${Math.max(0, Math.round((oLate[0].due - M.hour) / 24))} d left`]
       : st.length ? ['store', 'Sell or keep your harvest', money(sv)]
       : O.length ? ['orders', 'See what buyers want', `${O.length} open`] : null;
@@ -2067,7 +2085,6 @@
       const rowOf = it => { const k = PROC.marketKey(it), h = PROC.hist(G, k, 14), c = chg(h[h.length - 2], h[h.length - 1]), uv = PROC.unitValue(G, it), [, sym] = PROC.keyInfo(k);
         return `<div class="trow ${PROC.fresh(G, it) < 1 ? 'aging' : ''}"><button class="tmain" data-info="stk:${it.u}"><b>${esc(it.name)}</b><small><em class="sym">${sym}</em> ${amt(it.g, it.unit)} · <span class="grade g${gradeOf(it.q).replace('+', 'p')}">${gradeOf(it.q)}</span> · ${freshTxt(it)}</small></button>${spark(h, 64, 26)}<span class="tpx"><b class="num">${uv < 0.1 ? '$' + uv.toFixed(3) : uv < 100 ? '$' + uv.toFixed(2) : money(uv)}<small>/${esc(it.unit.split(' ')[0])}</small></b>${chgTxt(c)}</span>${PROC.backOnly(it) ? `<button class="btn sm tsell" data-proctab="back"><span class="num">—</span><small>Contacts</small></button>` : `<button class="btn sm tsell" data-psell="${it.u}:1"><span class="num">${money(PROC.value(G, it))}</span><small>Sell</small></button>`}</div>`; };
       return `<div class="mixsum"><div class="mstat"><b>${money(stockVal())}</b><span>store value today</span></div><div class="mstat"><b>${money(G.sold || 0)}</b><span>sold so far</span></div><div class="mstat"><b>${(G.batches || []).length}</b><span>batches running</span></div></div>
-        ${(G.batches || []).length ? `<h3>In progress</h3>${batchCards()}` : ''}
         ${st.length ? `<div class="row" style="justify-content:space-between;align-items:center;margin:12px 0 4px"><h3 style="margin:0">In store</h3><button class="btn sm" data-psellall="1">Sell everything · ${money(stockVal())}</button></div>` : ''}
         ${raw.length ? `<div class="thead"><span>Produce</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${raw.map(rowOf).join('')}</div>` : ''}
         ${prod.length ? `<div class="thead"><span>Products</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${prod.map(rowOf).join('')}</div>` : ''}
@@ -3323,7 +3340,7 @@
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (t === 'home') { setHome(!homeOn); return; } if (homeOn) setHome(false); if (drawer && dockOf() === t) { setDrawer(false); return; } const prevTab = tab, wasOpen = drawer;
     if (tab === 'plant' || tab === 'room') { if (world === 'garden') gardenSub = tab === 'room' ? 'plant' : tab; else tentSub = tab; } else if (tab === 'garden') gardenSub = 'garden';
     if (t === 'shop') { openShop(hereNow(prevTab)); return; }
-    tab = t; drawer = true; $('#view').scrollTop = 0; plantingSlot = null; // v1.06: opening an area shows its plants, not a half-made planting choice
+    tab = t; drawer = true; $('#view').scrollTop = 0; plantingSlot = null; // v1.09: opening an area shows its plants, not a half-made planting choice
     if (t === 'proc') { place = 'lab'; if (prevTab !== 'proc' || !wasOpen) procTab = 'home'; } // v0.99: the dock opens the Market on its front page
     if (t === 'plant') { world = 'room'; place = 'grow'; tab = tentSub === 'room' ? 'room' : 'plant'; }
     if (t === 'garden') { world = 'garden'; place = 'garden'; tab = gardenSub === 'plant' && GW().plants.length ? 'plant' : 'garden'; }
@@ -3632,7 +3649,7 @@
     const cutFrom = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p])).filter(([, p]) => p.health > 0);
     const cuts = `<h3>Take cuttings <small>clones keep the mother's genetics</small></h3><div class="list">${cutFrom.length ? cutFrom.map(([W, p]) => { const S = SIM.species(p.sp), why = NURSERY.canCut(W, p); return `<div class="lrow"><span class="lic">${ic(W.outdoor ? 'leaf' : 'thermo')}</span><span class="ltx"><b>${esc(pName(p, S))}</b><small>${W.outdoor ? 'garden spot' : 'tent site'} ${p.slot + 1} · ${why ? esc(why) : `roots in about ${NURSERY.cloneDays(S)} days${N.gel > 0 ? ' · rooting gel ready' : ''}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-ncut="${W.outdoor ? 'g' : 'r'}:${p.id}" ${why ? 'disabled' : ''}>${ic('scissors')} Cut</button></div>`; }).join('') : '<p class="sub">Grow a plant in the tent or garden first. Take cuttings while it is in veg.</p>'}</div>`;
     const gear = nursGear(true);
-    return head + tips + cells + detail + ctl + `<div id="nbreed">${mroomCard()}${huntCard()}</div>` + cuts + gear;
+    return head + tips + cells + detail + ctl + `<div id="nbreed">${mroomCard()}<div id="nhunt">${huntCard()}</div></div>` + cuts + gear;
   }
   /* ----- mother and father room ----- */
   let mrSel = 0;
@@ -4146,14 +4163,14 @@
       const r = PROC.recipe(recSel.rid), ids = PROC.eqFor(G, r), u2 = r.in2 ? recSel.u2 : null, sel0 = Object.assign({}, recSel);
       if (ids.some(x => !x)) { toast('You need the equipment first.', 'bad'); return; }
       const b0 = ids.find(id => PROC.busy(G, id)); if (b0) { toast(`The ${PROC.eq(b0).name.toLowerCase()} is busy with another batch.`, 'bad'); return; }
-      const go = score => { const err = PROC.start(G, sel0.rid, sel0.u, sel0.g, u2, score); if (err) { toast(err, 'bad'); return; } toast(`${r.name} started${score != null && score !== 0.5 ? ` · run ${Math.round(score * 100)}%` : ''}.`, 'good'); tab = 'proc'; procTab = 'store'; place = 'lab'; drawer = true; save(); view(); };
+      const go = score => { const err = PROC.start(G, sel0.rid, sel0.u, sel0.g, u2, score); if (err) { toast(err, 'bad'); return; } toast(`${r.name} started${score != null && score !== 0.5 ? ` · run ${Math.round(score * 100)}%` : ''}.`, 'good'); tab = 'proc'; procTab = 'make'; place = 'lab'; drawer = true; save(); view(); };
       closeSheet(); miniRun(r, ids, go);
       return;
     }
     if (d.pall) {
       const r = PROC.recipe(d.pall), ids = PROC.eqFor(G, r);
       if (ids.some(x => !x)) { toast('You need the equipment first.', 'bad'); return; }
-      const go = score => { const res = PROC.startAll(G, r.id, score); if (res.err) { toast(res.err, 'bad'); return; } toast(`${res.n} batch${res.n > 1 ? 'es' : ''} started · ${amt(res.g, 'g')}${res.left > 0.5 ? ` · ${amt(res.left, 'g')} waits for a free set` : ''}.`, 'good'); tab = 'proc'; procTab = 'store'; place = 'lab'; drawer = true; save(); view(); };
+      const go = score => { const res = PROC.startAll(G, r.id, score); if (res.err) { toast(res.err, 'bad'); return; } toast(`${res.n} batch${res.n > 1 ? 'es' : ''} started · ${amt(res.g, 'g')}${res.left > 0.5 ? ` · ${amt(res.left, 'g')} waits for a free set` : ''}.`, 'good'); tab = 'proc'; procTab = 'make'; place = 'lab'; drawer = true; save(); view(); };
       closeSheet(); miniRun(r, ids, go);
       return;
     }
@@ -4403,6 +4420,77 @@
   const HTILES = [
     ['tent', 'Grow room', 'sprout', '#38ffb0'], ['garden', 'Garden', 'leaf', '#c6ff3d'], ['nurs', 'Nursery', 'tray', '#3dffd8'], ['breed', 'Breeding', 'dna', '#ff8adf'],
     ['kitchen', 'Kitchen', 'pot', '#ff9a3d'], ['market', 'Market', 'coin', '#ffd76a'], ['shop', 'Shop', 'box', '#b48cff'], ['notes', 'Notebook', 'book', '#ff5cc8']];
+  /* ---------- v1.07 quick menus: each Home tile drops down the menus of its area, and the same menu sits on a small
+     button at the bottom of every room once its panel is closed. One list per area, one action per item. ---------- */
+  const QA_NAME = { tent: 'Grow room', garden: 'Garden', nurs: 'Nursery', breed: 'Breeding', kitchen: 'Kitchen', market: 'Market', shop: 'Shop', notes: 'Notebook' };
+  const QA_IC = { tent: 'sprout', garden: 'leaf', nurs: 'tray', breed: 'dna', kitchen: 'pot', market: 'coin', shop: 'box', notes: 'book' };
+  const QA_HUE = { tent: '#38ffb0', garden: '#c6ff3d', nurs: '#3dffd8', breed: '#ff8adf', kitchen: '#ff9a3d', market: '#ffd76a', shop: '#b48cff', notes: '#ff5cc8' };
+  function qaItems(k) {
+    const n = (l, f) => (l || []).filter(f).length, guide = ['guide', 'Plant guide', 'book'];
+    if (k === 'tent') { const free = SIM.slots(MAIN) - MAIN.plants.length;
+      return [['plants', 'Plants', 'sprout', `${n(MAIN.plants, p => p.health > 0)}`], ['climate', 'Climate', 'thermo'], free > 0 ? ['plantnew', 'Plant', 'plus', `${free} free`] : null, ['gear', 'Tent gear', 'box'], guide]; }
+    if (k === 'garden') return [['plants', 'Plants', 'sprout', MAIN.garden && n(MAIN.garden.plants, p => p.health > 0) ? `${n(MAIN.garden.plants, p => p.health > 0)}` : ''], ['site', 'Site & weather', 'sun'], ['gear', 'Garden gear', 'box'], guide];
+    if (k === 'nurs') return [['open', 'Starts & clones', 'tray'], ['sow', 'Sow seeds', 'plus'], ['gear', 'Nursery gear', 'box'], guide];
+    if (k === 'breed') return [['mother', 'Mother room', 'sprout'], ['hunt', 'Pheno hunt', 'search'], ['sow', 'Seed vault', 'dna']];
+    if (k === 'kitchen') { const b = (MAIN.batches || []).length; return [['make', 'Make', 'flask', b ? `${b} on` : ''], ['machines', 'Machines', 'gauge'], ['book', 'Recipes', 'star'], ['gear', 'Buy machines', 'box']]; }
+    if (k === 'market') { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
+      return [['home', 'Overview', 'layers'], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers'], window.ESHOP ? ['web', 'Web shop', 'star'] : null, backOn() ? ['back', 'Back room', 'lock'] : null]; }
+    if (k === 'shop') return SHOP_PLACES.map(([id, nm, icn]) => [id, nm, icn]);
+    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], ['crew', 'Helper', 'user'], ['shows', 'Shows', 'cup']];
+    return [];
+  }
+  const qaList = k => qaItems(k).filter(Boolean).map(([id, nm, icn, s]) => `<button class="qa-i" data-qa="${k}:${id}">${ic(icn)}<b>${nm}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('');
+  function qaGo(k, id) {
+    if (sheetFn) closeSheet(); setHome(false); qaPop(false); plantingSlot = null; $('#view').scrollTop = 0;
+    const notes = t => { tab = 'notes'; notesTab = t; drawer = true; view(); };
+    if (id === 'guide') { notes('plants'); return; }
+    if (k === 'tent' || k === 'garden') {
+      if (id === 'gear') { openShop(k); return; }
+      world = k === 'garden' ? 'garden' : 'room'; place = k === 'garden' ? 'garden' : 'grow'; drawer = true;
+      if (id === 'plantnew') { let i = 0; while (MAIN.plants.some(p => p.slot === i)) i++; tab = 'plant'; tentSub = 'plant'; syncWorld(); plantingSlot = i; focus = i; view(); return; }
+      tab = id === 'climate' ? 'room' : id === 'site' ? 'garden' : 'plant';
+      if (k === 'garden' && tab === 'plant' && !GW().plants.length) tab = 'garden';
+      if (k === 'garden') gardenSub = tab; else tentSub = tab;
+      syncWorld(); view(); return;
+    }
+    if (k === 'nurs' || k === 'breed') {
+      if (id === 'gear') { openShop('nurs'); return; }
+      goArea('nurs');
+      if (id === 'sow') { sowQ = ''; info('sow'); return; }
+      const el = id === 'mother' ? '#nbreed' : id === 'hunt' ? '#nhunt' : null;
+      if (el) setTimeout(() => { const e = $(el); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80);
+      return;
+    }
+    if (k === 'kitchen' || k === 'market') {
+      if (id === 'gear') { openShop('kitchen'); return; }
+      if (id === 'book') { tab = 'notes'; notesTab = 'book'; bookTab = 'kitchen'; drawer = true; view(); return; }
+      tab = 'proc'; place = 'lab'; drawer = true; procTab = id === 'machines' ? 'gear' : id; syncWorld(); view(); return;
+    }
+    if (k === 'shop') { openShop(id); return; }
+    if (k === 'notes') { notes(id); return; }
+  }
+  // which area's menu the bottom button opens: wherever the 3D scene is now
+  const qaArea = () => tab === 'proc' ? (procKit() ? 'kitchen' : 'market') : tab === 'nurs' ? 'nurs' : place === 'lab' ? 'kitchen' : world === 'garden' ? 'garden' : 'tent';
+  let qaOpen = false, qaH = '';
+  function qaPop(on) { qaOpen = !!on; qaSync(true); }
+  function qaSync(force) {
+    const el = $('#qabtn'); if (!el) return;
+    const ie = $('#inspect'), co = $('#coach'), hide = drawer || homeOn || (co && !co.hidden && phoneLay()) || !!photo || (ie && !ie.hidden) || (window.CINE && CINE.busy()) || document.body.classList.contains('cine-on') || !MAIN;
+    if (hide) { if (!el.hidden) { el.hidden = true; qaOpen = false; } return; }
+    const k = qaArea(), A = areaScan(), al = A[k] || [], bad = al.some(a => a[3] === 'bad');
+    const h = `<div class="qa-pop" ${qaOpen ? '' : 'hidden'}><div class="qa-hd">${ic(QA_IC[k])}<b>${QA_NAME[k]}</b></div>${qaList(k)}</div><button class="qa-b ${qaOpen ? 'on' : ''}" data-qab="1" aria-label="${QA_NAME[k]} menu" title="${QA_NAME[k]} menu">${ic(QA_IC[k])}<i class="qa-car">${qaOpen ? '▾' : '▴'}</i>${al.length ? `<em class="${bad ? '' : 'good'}">${al.length}</em>` : ''}</button>`;
+    el.style.setProperty('--h', QA_HUE[k]);
+    if (force || h !== qaH) { qaH = h; el.innerHTML = h; }
+    // sit just above the plant strip when it shows, else at the bottom edge
+    const st = $('#strip'), r = st && st.offsetParent && st.children.length ? st.getBoundingClientRect() : null;
+    el.style.bottom = (r && r.height > 0 && getComputedStyle(st).opacity !== '0' ? Math.round(innerHeight - r.top + 10) : 16) + 'px';
+    if (el.hidden) el.hidden = false;
+  }
+  $('#qabtn').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; snd('tick');
+    if (b.dataset.qab) { qaPop(!qaOpen); return; }
+    if (b.dataset.qa) { const [k, id] = b.dataset.qa.split(':'); qaGo(k, id); } });
+  document.addEventListener('pointerdown', e => { if (qaOpen && !e.target.closest('#qabtn')) qaPop(false); }, true);
+  let homeMenu = null;
   function homeData() {
     const A = areaScan(), out = {}, n = (l, f) => (l || []).filter(f || (() => 1)).length;
     const tile = (k, sub, badge, tone) => { out[k] = { sub, badge: badge || 0, tone: tone || (badge ? 'go' : '') }; };
@@ -4442,8 +4530,8 @@
   function homeHTML() {
     const D = homeData(), N = homeNext(), L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((MAIN.xp || 0) - lo) / (hi - lo) * 100);
     const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
-    const tiles = HTILES.map(([k, name, icn, hue]) => { const t = D[k]; return `<button class="hm-t ${t.tone}" data-hgo="${k}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : ''}</button>`; }).join('');
-    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings']].filter(Boolean)
+    const tiles = HTILES.map(([k, name, icn, hue]) => { const t = D[k], on = homeMenu === k; return `<button class="hm-t ${t.tone}${on ? ' open' : ''}" data-hmenu="${k}" aria-expanded="${on}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : ''}<i class="hm-car">${on ? '▴' : '▾'}</i></button>${on ? `<div class="hm-dd" style="--h:${hue}">${qaList(k)}</div>` : ''}`; }).join('');
+    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['guide', 'book', 'Guide'], ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings']].filter(Boolean)
       .map(([k, icn, n]) => `<button class="hm-x" data-hgo="${k}">${ic(icn)}<span>${n}</span></button>`).join('');
     return `<div class="hm-card"><div class="hm-hd"><span class="hm-k">HOME · DAY ${day(MAIN.hour)}</span><button class="hm-lv" data-hgo="notes"><b>${L}</b><span><i style="width:${pct.toFixed(0)}%"></i></span></button><button class="hm-cl" data-hgo="close" aria-label="Close home">✕</button></div>
       <button class="hm-next ${N.tone}" ${N.data}><span class="hm-ni">${ic(N.ic)}</span><span class="hm-nt"><small>DO THIS NEXT</small><b>${esc(N.t)}</b><em>${esc(N.s)}</em></span><span class="hm-go">›</span></button>
@@ -4462,6 +4550,7 @@
   function setHome(on) {
     homeOn = !!on; const el = $('#home'); document.getElementById('app').classList.toggle('home-open', homeOn); $('#homebtn').classList.toggle('on', homeOn);
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', homeOn ? b.dataset.t === 'home' : drawer && b.dataset.t === dockOf()));
+    if (!homeOn) homeMenu = null; qaOpen = false;
     if (homeOn) { if (sheetFn) closeSheet(); setDrawer(false); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'home')); el.hidden = false; homeLive(true); requestAnimationFrame(() => el.classList.add('open')); }
     else { el.classList.remove('open'); setTimeout(() => { if (!homeOn) el.hidden = true; }, 200); }
   }
@@ -4475,6 +4564,7 @@
     if (k === 'kitchen' || k === 'market') { plantingSlot = null; tab = 'proc'; place = 'lab'; procTab = k === 'kitchen' ? 'make' : (MAIN.orders || []).some(o => window.ORDERS && ORDERS.canDeliver(MAIN, o)) ? 'orders' : 'home'; drawer = true; $('#view').scrollTop = 0; syncWorld(); view(); return; }
     if (k === 'notes' || k === 'crew' || k === 'shows') { plantingSlot = null; tab = 'notes'; notesTab = k === 'notes' ? 'journal' : k; drawer = true; $('#view').scrollTop = 0; view(); return; }
     if (k === 'plantat') { world = 'room'; place = 'grow'; tab = 'plant'; tentSub = 'plant'; syncWorld(); plantingSlot = +d.i; focus = +d.i; drawer = true; $('#view').scrollTop = 0; view(); return; }
+    if (k === 'guide') { qaGo('notes', 'guide'); return; }
     if (k === 'goals') { dailySheet(); return; }
     if (k === 'story') { campSheet(); return; }
     if (k === 'photo') { photoOpen(); return; }
@@ -4483,7 +4573,10 @@
   $('#homebtn').addEventListener('click', () => { snd('tick'); setHome(!homeOn); });
   $('#home').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) { if (e.target.id === 'home') setHome(false); return; }
-    snd('tick'); if (b.dataset.hgo) { homeGo(b.dataset.hgo, b.dataset); return; }
+    snd('tick');
+    if (b.dataset.hmenu) { homeMenu = homeMenu === b.dataset.hmenu ? null : b.dataset.hmenu; homeLive(true); return; }
+    if (b.dataset.qa) { const [k, id] = b.dataset.qa.split(':'); qaGo(k, id); return; }
+    if (b.dataset.hgo) { homeGo(b.dataset.hgo, b.dataset); return; }
     setHome(false); onClick(e);
   });
   function goArea(k, pid, kind) {
