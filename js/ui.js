@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.16';
+  const APP_VERSION = 'v1.17';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1153,12 +1153,12 @@
       if (nt.length) out.push(`<h4 class="lh">Breeder's notes <small>what came from where</small></h4><div class="gnotes">${nt.map(n => `<div class="gnote ${n.seen ? '' : 'unk'}"><em>${esc(n.k)}</em><b>${esc(n.v)}</b>${n.why ? `<small>${esc(n.why)}</small>` : ''}</div>`).join('')}</div>`);
       if (gn.tested) out.push(`<h4 class="lh">Gene panel</h4><div class="gpanel">${GENES.panelLines(gn).map(([k, v]) => `<div><em>${esc(k)}</em><b>${esc(v)}</b></div>`).join('')}</div>`);
       else if (L.panelAt) out.push(`<p class="sub">${ic('flask')} Leaf disc at the lab: gene panel back in about ${Math.max(1, Math.ceil((L.panelAt - MAIN.hour) / 24))} day${Math.ceil((L.panelAt - MAIN.hour) / 24) > 1 ? 's' : ''}.</p>`);
-      else out.push(gxBtn('panel', `${ic('search')} Gene panel · $${GENES.PANEL_COST}`, GENES.canPanel(G, p), 'ghost', 'A leaf punch: chemotype, the hidden copies it carries, how stable the line is.'));
+      else out.push(gxBtn('panel', `${ic('search')} Gene panel · $${GENES.PANEL_COST}`, GENES.canPanel(G, p), 'ghost', 'A leaf punch: chemotype, varin genes for THCV, the hidden copies it carries, how stable the line is.'));
     }
     if (L.coa && L.coaAt && MAIN.hour < L.coaAt) out.push(`<p class="sub">${ic('flask')} Sample at the lab: certificate back in about ${Math.max(1, Math.ceil((L.coaAt - MAIN.hour) / 24))} day${Math.ceil((L.coaAt - MAIN.hour) / 24) > 1 ? 's' : ''}.</p>`);
     else {
-      if (GENES.coaReady(G, p)) out.push(`<button class="btn pri wide" data-gx="coa">${ic('flask')} Lab certificate${L.coa.kind === 'canna' ? ` · THC ${fmt(L.coa.totalTHC, 1)}% · terpenes ${fmt(L.coa.terpTot, 1)}%` : L.coa.kind === 'pepper' ? ` · ${L.coa.shu.toLocaleString()} SHU` : ''}</button>`);
-      out.push(gxBtn('coasend', `${ic('flask')} ${L.coa ? 'Test again' : 'Send a sample to the lab'} · $${GENES.COA_COST}`, GENES.canCOA(G, p), 'ghost', L.coa ? 'Numbers climb as it ripens: test again near harvest for the final figures.' : canna ? 'Cannabinoids, terpenes and safety, worked out from its genes, ripeness and your care.' : null));
+      if (GENES.coaReady(G, p)) out.push(`<button class="btn pri wide" data-gx="coa">${ic('flask')} Lab certificate${L.coa.kind === 'canna' ? ` · THC ${fmt(L.coa.totalTHC, 1)}%${L.coa.minor && L.coa.minor.thcv >= 0.3 ? ` · THCV ${fmt(L.coa.minor.thcv, 1)}%` : ''} · terpenes ${fmt(L.coa.terpTot, 1)}%` : L.coa.kind === 'pepper' ? ` · ${L.coa.shu.toLocaleString()} SHU` : ''}</button>`);
+      out.push(gxBtn('coasend', `${ic('flask')} ${L.coa ? 'Test again' : 'Send a sample to the lab'} · $${GENES.COA_COST}`, GENES.canCOA(G, p), 'ghost', L.coa ? 'Numbers climb as it ripens: test again near harvest for the final figures.' : canna ? 'Cannabinoids (THC, CBD and the minor ones: THCV, CBG, CBC, CBDV), terpenes and safety, worked out from its genes, ripeness and your care.' : null));
     }
     if (canna && p.ph.cross && !p.ph.cross.line) out.push(`<button class="btn ghost wide" data-gx="name">${ic('star')} Name this line</button>`);
     return `<h3>Genetics and lab <small>${canna ? (p.ph.par ? 'your cross' : 'genes behind the looks') : 'lab results'}</small></h3><div class="card gxcard">${out.join('')}</div>`;
@@ -1171,8 +1171,9 @@
     if (L.kind === 'canna') {
       const max = L.terps[0] ? L.terps[0][1] : 1;
       body = `<div class="ctiles">${tile('Total THC', fmt(L.totalTHC, 1) + '%', L.vsAvg != null ? `${L.vsAvg >= 0 ? '+' : ''}${L.vsAvg}% vs strain avg` : '')}${tile('Total CBD', fmt(L.totalCBD, 2) + '%')}${tile('Terpenes', fmt(L.terpTot, 2) + '%')}${tile('Chemotype', esc(L.chemo.split(' (')[0]))}</div>
-        <h4 class="lh">Cannabinoids <small>% dry weight</small></h4>${tbl(L.canna, '%', 10)}
-        <p class="sub tight">Total THC = THCa × 0.877 + Δ9-THC. Raw flower holds most of it as the acid; heat converts it.</p>
+        ${L.minor ? `<h4 class="lh">Minor cannabinoids <small>totals, % dry weight</small></h4><div class="ctiles">${['thcv', 'cbg', 'cbc', 'cbdv'].map(k => tile({ thcv: 'THCV', cbg: 'CBG', cbc: 'CBC', cbdv: 'CBDV' }[k], fmt(L.minor[k], 2) + '%', GENES.minorRank(k, L.minor[k], L.totalTHC))).join('')}</div>${L.thcvRatio != null && L.minor.thcv >= 0.3 ? `<p class="sub tight">THCV to THC ${L.thcvRatio >= 1 ? fmt(L.thcvRatio, 1) + ' : 1' : '1 : ' + fmt(1 / Math.max(0.01, L.thcvRatio), 1)}. Varin genes turn part of the THC pool into THCV (and CBD into CBDV).</p>` : ''}` : ''}
+        <h4 class="lh">Cannabinoids <small>% dry weight</small></h4>${tbl(L.canna.filter(([k, v]) => v >= 0.01 || !/V|CBCa/.test(k)), '%', 10)}
+        <p class="sub tight">Total THC = THCa × 0.877 + Δ9-THC. Raw flower holds most of it as the acid; heat converts it. CBN isn't bred: it forms as THC ages.</p>
         <h4 class="lh">Terpenes <small>% dry weight</small></h4><div class="cterp">${L.terps.slice(0, 10).map(([k, v]) => `<div><span>${esc(k)}</span><i style="width:${Math.round(v / max * 100)}%"></i><b>${fmt(v, 3)}</b></div>`).join('')}</div>
         <p class="sub tight">Prenylthiol (the skunky sulfur note): ${L.vsc} ng/g${L.vsc > 150 ? ' · very loud' : L.vsc > 40 ? ' · present' : ' · trace'}</p>
         <h4 class="lh">Safety</h4><table class="coat">${[['Moisture', L.moist + '%'], ['Water activity', L.aw + ' aw'], ['Microbials (yeast and mould)', L.micro], ['Pesticides', L.pest], ['Heavy metals', L.metals]].map(([k, v]) => `<tr><td>${k}</td><td class="${/FAIL/.test(v) ? 'bad' : 'good'}">${esc(v)}</td></tr>`).join('')}</table>`;
@@ -5053,5 +5054,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, info, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), under: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet };
+  window.GAME = { get: () => MAIN, info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), under: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet };
 }
