@@ -4939,6 +4939,7 @@
     if (lr === COOP.lastRoom() && COOP.name()) { COOP.join(lr, COOP.name()).then(coopBar).catch(e => { coopErr(e); if (coopPend) { coopPend = false; holdSave = true; history.replaceState(null, '', location.pathname); setTimeout(() => location.reload(), 2500); } else history.replaceState(null, '', location.pathname); }); return true; }
     openSheet(coopView); return true;
   }
+  if (window.DAILY && window.COOP) { const b0 = DAILY.bump; DAILY.bump = function () { return COOP.guest() ? null : b0.apply(this, arguments); }; } // watchers don't tick off daily goals
   if (window.COOP) COOP.bind({
     main: () => (MAIN && !titleOn ? MAIN : null), hasGame: () => !!MAIN, version: () => APP_VERSION,
     apply: coopApply, bar: coopBar,
