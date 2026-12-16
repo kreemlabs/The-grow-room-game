@@ -3304,7 +3304,7 @@
     // phone: the coach sits at the bottom, but moves to the top when it would cover the thing it points at
     let top = false;
     if (phoneLay() && drawer && st.hl) { const h = coachTarget(st);
-      if (h) { const dock = $('#tabs').getBoundingClientRect().top, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
+      if (h) { const dock = $('#tabs').getBoundingClientRect().top || innerHeight, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
     el.classList.toggle('coach-top', top);
   }
   function storyTick() {
@@ -4438,14 +4438,14 @@
     if (!homeOn) return; const now = performance.now(); if (!force && now - homeT < 900) return; homeT = now;
     const el = $('#home'), h = homeHTML(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   }
-  // the Home dock button carries a badge for the areas that now live only on Home (nursery, breeding)
+  // v1.00: no bottom bar. The Home button in the top bar carries one badge for everything waiting on the Home tiles
   function homeBadge() {
-    const b = $('#tabs [data-t=home]'); if (!b) return; const D = homeData(), n = D.nurs.badge + D.breed.badge, bad = D.nurs.tone === 'bad';
+    const b = $('#homebtn'); if (!b) return; const D = homeData(), ks = Object.keys(D), n = ks.reduce((s, k) => s + D[k].badge, 0), bad = ks.some(k => D[k].badge && D[k].tone === 'bad');
     let bd = b.querySelector('.badge'); if (!n) { if (bd) bd.remove(); return; }
     if (!bd) { bd = document.createElement('i'); bd.className = 'badge'; b.appendChild(bd); } bd.textContent = n; bd.classList.toggle('good', !bad);
   }
   function setHome(on) {
-    homeOn = !!on; const el = $('#home'); document.getElementById('app').classList.toggle('home-open', homeOn);
+    homeOn = !!on; const el = $('#home'); document.getElementById('app').classList.toggle('home-open', homeOn); $('#homebtn').classList.toggle('on', homeOn);
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', homeOn ? b.dataset.t === 'home' : drawer && b.dataset.t === dockOf()));
     if (homeOn) { if (sheetFn) closeSheet(); setDrawer(false); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'home')); el.hidden = false; homeLive(true); requestAnimationFrame(() => el.classList.add('open')); }
     else { el.classList.remove('open'); setTimeout(() => { if (!homeOn) el.hidden = true; }, 200); }
@@ -4465,6 +4465,7 @@
     if (k === 'photo') { photoOpen(); return; }
     if (k === 'set') { openSettings(); return; }
   }
+  $('#homebtn').addEventListener('click', () => { snd('tick'); setHome(!homeOn); });
   $('#home').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) { if (e.target.id === 'home') setHome(false); return; }
     snd('tick'); if (b.dataset.hgo) { homeGo(b.dataset.hgo, b.dataset); return; }

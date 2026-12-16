@@ -187,3 +187,13 @@ html body .mh-t.back .mh-ic{border-color:rgba(143,176,191,.35);background:rgba(1
 html body .mh-t.back .mh-ic svg{stroke:var(--dim)!important}
 @media (max-width:420px){html body .mh-grid{grid-template-columns:1fr 1fr;gap:6px}html body .mh-t{min-height:100px;padding:10px}html body .mh-ic{width:28px;height:28px;margin-bottom:4px}}
 /* ================= v0.99 Home: one hub for every part of the game ==========
+/* ================= v1.00: no bottom bar. Home lives in the top bar; every area is reached from the Home tiles ================= */
+html body #tabs{display:none!important}
+html:root{--dockW:0px!important;--dockH:0px!important}
+@media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){html:root{--dockH:0px!important}}
+html body .chip.homec{position:relative;display:grid;place-items:center;padding:0 10px;cursor:pointer;pointer-events:auto;color:var(--holo)}
+html body .chip.homec .ico{width:20px;height:20px;stroke:var(--holo);fill:none;stroke-width:1.8;filter:drop-shadow(0 0 6px rgba(63,243,255,.5))}
+html body .chip.homec.on{background:rgba(63,243,255,.18)!important;border-color:var(--holo)!important}
+html body .chip.homec .badge{position:absolute;top:1px;right:1px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--badc);color:#fff;font:700 11px/17px var(--mono,monospace);font-style:normal;text-align:center;box-shadow:0 0 0 2px #050a0c}
+html body .chip.homec .badge.good{background:var(--good);color:#04140d}
+html body .scrim{top:calc(max(8px,env(safe-area-inset-top,0px)) + 46px)!important}
