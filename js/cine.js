@@ -44,7 +44,10 @@
   }
   function type(p, txt) {
     st.typing = true; el.classList.add('talk'); let n = 0; p.textContent = ''; const tok = st.tok = (st.tok || 0) + 1, me = st;
-    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { p.textContent = txt; el.classList.remove('talk'); arm(); return; } n += 2; p.textContent = txt.slice(0, n); if (n < txt.length) setTimeout(tick, 22); else { st.typing = false; arm(); setTimeout(() => { if (st === me && !st.typing) el.classList.remove('talk'); }, 260); } };
+    // the whole line is laid out from the start (the untyped rest is invisible), so the box never jumps or reflows while typing
+    const vis = document.createElement('span'), rest = document.createElement('span'); rest.className = 'tw'; p.textContent = ''; p.append(vis, rest); rest.textContent = txt;
+    const put = k => { vis.textContent = txt.slice(0, k); rest.textContent = txt.slice(k); };
+    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { put(txt.length); el.classList.remove('talk'); arm(); return; } n += 2; put(n); if (n < txt.length) setTimeout(tick, 22); else { st.typing = false; arm(); setTimeout(() => { if (st === me && !st.typing) el.classList.remove('talk'); }, 260); } };
     tick();
   }
   // illustrated scene behind the subtitles: crossfades when the set changes; when only the people change,
@@ -100,7 +103,7 @@
     if (b.do) try { b.do(); } catch (e) { }
     el.style.setProperty('--ck', c.col);
     const ex = ((st.scene && st.scene.chars) || []).find(q => q[0] === b.who);
-    el.querySelector('.cpt').innerHTML = b.who ? portrait(b.who, ex ? ex[2] : b.expr) : '';
+    const pk = b.who ? b.who + '|' + (ex ? ex[2] : b.expr || '') : '', pt = el.querySelector('.cpt'); if (pt.dataset.k !== pk) { pt.dataset.k = pk; pt.innerHTML = b.who ? portrait(b.who, ex ? ex[2] : b.expr) : ''; }
     const n = st.beats.length; el.querySelector('.cpips').innerHTML = n > 1 ? Array.from({ length: Math.min(n, 16) }, (_, j) => `<i class="${j < Math.round((st.i + 1) / n * Math.min(n, 16)) ? 'on' : ''}"></i>`).join('') : '';
     el.querySelector('.csub').classList.toggle('nar', !b.who);
     el.querySelector('.cwho').innerHTML = b.who ? `${esc(c.name)}<small>${esc(c.role)}</small>` : '';
@@ -134,7 +137,7 @@
     if (s.opts.onEnd) s.opts.onEnd({ skipped, choice: s.choice, choices: s.choices });
   }
   function play(beats, opts) {
-    root(); st = { beats: beats.slice(), opts: opts || {}, i: 0, typing: false, choice: null, choices: {}, scene: null, sKey: '' }; el.querySelector('.cart').innerHTML = ''; el.classList.toggle('auto', auto);
+    root(); st = { beats: beats.slice(), opts: opts || {}, i: 0, typing: false, choice: null, choices: {}, scene: null, sKey: '' }; el.querySelector('.cart').innerHTML = ''; el.querySelector('.cpt').dataset.k = ''; el.classList.toggle('auto', auto);
     el.hidden = false; document.body.classList.add('cine-on'); requestAnimationFrame(() => el.classList.add('on'));
     show();
   }
@@ -155,5 +158,5 @@
     let done = false; const fin = () => { if (done) return; done = true; c.classList.remove('on'); setTimeout(() => c.remove(), 500); if (onEnd) onEnd(); };
     c.addEventListener('click', fin); setTimeout(fin, x.recap || x.place ? 4200 : 3200);
   }
-  window.CINE = { CAST, portrait, play, call, card, busy: () => !!st };
+  window.CINE = { CAST, portrait, play, call, card, busy: () => !!st, cover: () => !!(st && el && el.classList.contains('art')) };
 })();
