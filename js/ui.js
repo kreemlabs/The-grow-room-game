@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.97';
+  const APP_VERSION = 'v0.98';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -419,7 +419,7 @@
       if (potMode) continue;
       const S = SIM.species(p.sp), d = SIM.diagnose(G, p), bad = d.filter(x => x.lvl === 'bad').length, warn = d.filter(x => x.lvl === 'warn').length;
       if (NS > 8 && !bad) continue; // big rooms: only flag plants that need you
-      html += `<button class="tag ${G.sel === p.id ? 'on' : ''}" data-slot="${i}" style="left:${x}px;top:${Math.min(fy + 6, $('#scene').clientHeight - 26)}px">${esc(narrow ? shortName(S).split(' ').pop() : shortName(S))}${bad ? ` <em class="b">●</em>` : warn ? ` <em>●</em>` : ''}</button>`;
+      html += `<button class="tag ${G.sel === p.id ? 'on' : ''}" data-slot="${i}" style="left:${x}px;top:${Math.min(fy + 6, $('#scene').clientHeight - 26)}px">${esc(narrow ? pShort(p, S) : pName(p, S))}${bad ? ` <em class="b">●</em>` : warn ? ` <em>●</em>` : ''}</button>`;
     }
     { const so = $('#slots'); if (so.dataset.h !== html) { so.dataset.h = html; so.innerHTML = html; } }
     const fp = G.plants.find(q => q.slot === focus);
@@ -529,7 +529,7 @@
   function catBar(cur, attr) { const qn = quickStarts().length; return `<div class="chipbar">${qn ? `<button data-${attr}="${QUICK}" class="${cur === QUICK ? 'on' : ''}">${QUICK} <small>${qn}</small></button>` : ''}${PLANT_CATEGORIES.filter(c => PLANTS.some(p => p.category === c)).map(c => `<button data-${attr}="${esc(c)}" class="${cur === c ? 'on' : ''}">${esc(c)} <small>${PLANTS.filter(p => p.category === c).length}</small></button>`).join('')}</div>`; }
   function vaultRows(ok, attr) {
     const B = BREED.bank(MAIN); if (!B.length) return '';
-    return `<h4 class="lh">Your seed vault</h4><div class="list tight">${B.slice(0, 8).map(e => row({ icon: 'sprout', title: esc(e.name), sub: e.caps && window.CAPS ? CAPS.vaultSub(e) : `F${e.gen} · ${e.fem ? "♀ feminized" : "regular, male or female"}`, right: pill(`${e.n} seed${e.n > 1 ? 's' : ''}`, 'good'), data: ok ? { [attr]: e.id } : {} })).join('')}</div>`;
+    return `<h4 class="lh">Your seed vault</h4><div class="list tight">${B.slice(0, 8).map(e => row({ icon: 'sprout', title: esc(e.name), sub: e.caps && window.CAPS ? CAPS.vaultSub(e) : `F${e.gen} · ${e.fem ? "♀ feminized" : "regular, male or female"}`, right: pill(`${e.n} seed${e.n > 1 ? 's' : ''}`, 'good'), data: { seedv: e.id, seedctx: ok ? attr : '' } })).join('')}</div>`;
   }
   function plantChooser() {
     const M = byId(EQUIPMENT.media, pickMed), S = pickSp ? SIM.species(pickSp) : null;
@@ -540,7 +540,7 @@
     const list = filterPlants(pickCat, pickQ);
     return `<div class="vhead"><h2>What to grow in site ${plantingSlot + 1}?</h2>${G.plants.length ? '<button class="btn ghost sm" data-act="cancelplant">Cancel</button>' : ''}</div>
       <input id="pickq" class="search" type="search" placeholder="Search ${PLANTS.length} plants: habanero, durian, lavender, basil…" value="${esc(pickQ)}" autocomplete="off">
-      ${!G.outdoor && !pickQ && MAIN.nursery && MAIN.nursery.plants.some(q => q.health > 0 && !q.cut) ? `<h4 class="lh">From your nursery</h4><div class="list tight">${MAIN.nursery.plants.filter(q => q.health > 0 && !q.cut).map(q => row({ icon: 'tray', title: esc(shortName(SIM.species(q.sp))), sub: `${fmt(q.height, 1)} cm · ${q.nodes} node${q.nodes > 1 ? 's' : ''} · ${esc(NURSERY.status(NW(), q).txt)}`, right: pill('Move here', 'good'), data: { ntpslot: q.id } })).join('')}</div>` : ''}
+      ${!G.outdoor && !pickQ && MAIN.nursery && MAIN.nursery.plants.some(q => q.health > 0 && !q.cut) ? `<h4 class="lh">From your nursery</h4><div class="list tight">${MAIN.nursery.plants.filter(q => q.health > 0 && !q.cut).map(q => row({ icon: 'tray', title: esc(pName(q, SIM.species(q.sp))), sub: `${fmt(q.height, 1)} cm · ${q.nodes} node${q.nodes > 1 ? 's' : ''} · ${esc(NURSERY.status(NW(), q).txt)}`, right: pill('Move here', 'good'), data: { ntpslot: q.id } })).join('')}</div>` : ''}
       ${pickQ ? '' : vaultRows(true, 'vault')}
       ${pickQ ? '' : catBar(pickCat, 'pcat')}
       <div class="list plist">${list.map(s => { const [dl, dt] = G.outdoor ? (sz => [sz.tag, sz.lvl])(GARDEN.season(G, s)) : difficulty(s); return `<button class="lrow ${pickSp === s.id ? 'on' : ''}" data-pick="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc([traitLine(s) || s.latin, timeToHarvest(s)].filter(Boolean).join(' · '))}</small></span><span class="lrt">${pill(dl, dt)}<em>$${s.seedCost}</em></span></button>`; }).join('') || '<p class="sub">No match.</p>'}</div>
@@ -551,7 +551,7 @@
           ${row({ icon: 'box', title: 'Medium', sub: esc(M.name) + (K.mixFree && M.kind !== 'hydro' ? ' · reused, feed sooner' : ''), right: K.mixFree ? 'reused' : '$' + M.cost, data: { info: 'pickmed' } })}
           ${M.kind === 'hydro' ? row({ icon: 'drop', title: 'Reservoir', sub: `${M.res} L, included`, data: { info: 'pickmed' } }) : row({ icon: 'box', title: 'Container', sub: esc(P.name) + (K.potFree ? ' · one you own' : ''), right: K.potFree ? 'free' : '$' + P.cost, data: { info: 'pickpot' } })}
         </div>${K.mixOld && M.kind !== 'hydro' ? `<div class="seg seedseg"><button data-fresh="0" class="${pickFresh ? '' : 'on'}">Reuse old mix · free</button><button data-fresh="1" class="${pickFresh ? 'on' : ''}">Fresh mix · $${M.cost}</button></div>` : ''}`}
-        ${vEnt ? `<div class="list tight">${row({ icon: 'sprout', tone: 'good', title: esc(vEnt.name), sub: `from your seed vault · ${vEnt.caps && window.CAPS ? CAPS.vaultSub(vEnt) : (vEnt.fem ? 'feminized' : 'regular: male or female') + ' · F' + vEnt.gen} · ${vEnt.n} left`, right: 'free' })}</div>${!vEnt.caps && window.GENES && GENES.is(S) ? `<button class="btn ghost sm wide" data-gx="vault" data-id="${vEnt.id}">${ic('sprout')} Parents and what the seeds can show ›</button>` : ''}` : sOpts ? `<div class="seg seedseg">${sOpts.map(o => `<button data-seedk="${o.k}" class="${pickSeed === o.k ? 'on' : ''}">${o.k === 'fem' ? '♀ ' : ''}${esc(o.name)} <small>$${o.cost}</small></button>`).join('')}</div><p class="sub tight">${esc((sOpts.find(o => o.k === pickSeed) || sOpts[0]).txt)}</p>` : ''}
+        ${vEnt ? `<div class="list tight">${row({ icon: 'sprout', tone: 'good', title: esc(vEnt.name), sub: `from your seed vault · ${vEnt.caps && window.CAPS ? CAPS.vaultSub(vEnt) : (vEnt.fem ? 'feminized' : 'regular: male or female') + ' · F' + vEnt.gen} · ${vEnt.n} left`, right: 'free' })}</div><button class="btn ghost sm wide" data-seedv="${vEnt.id}" data-seedctx="">${ic('sprout')} Parents and what the seeds can show ›</button>` : sOpts ? `<div class="seg seedseg">${sOpts.map(o => `<button data-seedk="${o.k}" class="${pickSeed === o.k ? 'on' : ''}">${o.k === 'fem' ? '♀ ' : ''}${esc(o.name)} <small>$${o.cost}</small></button>`).join('')}</div><p class="sub tight">${esc((sOpts.find(o => o.k === pickSeed) || sOpts[0]).txt)}</p>` : ''}
         <button class="btn pri wide" data-act="doplant" ${G.money >= cost ? '' : 'disabled'}>Plant for ${money(G.outdoor && GARDEN.layoutOf(G).L ? sc : cost)}</button>
       </div>` : '<p class="sub">Tap a plant to choose it.</p>'}`;
   }
@@ -1115,7 +1115,8 @@
   }
 
   /* ----- genetics, the lab and the pheno hunt bench (genes.js, hunt.js) ----- */
-  const pName = (p, S) => p && p.ph && p.ph.cross && (p.ph.cross.line || (p.ph.cross.name && window.GENES && GENES.is(S) ? p.ph.cross.name : null)) || shortName(S);
+  const pName = (p, S) => (p && p.ph && p.ph.cross && (p.ph.cross.line || p.ph.cross.name)) || shortName(S); // a sown cross keeps its cross name everywhere
+  const pShort = (p, S) => pName(p, S).split(' (')[0].split(' × ').map(x => x.trim().split(' ').pop()).join(' × '); // narrow screens: last word of each parent
   const gxBtn = (act, label, why, cls, note, extra) => `<button class="btn ${why ? 'ghost' : cls || 'pri'} wide" data-gx="${act}" ${extra || ''} ${why ? 'disabled' : ''}>${label}</button>${why ? `<p class="sub">${esc(why)}</p>` : note ? `<p class="sub">${esc(note)}</p>` : ''}`;
   function gxChips(x) {
     const T = t => ((PHENO.TERP.find(a => a.k === t) || {}).name || '');
@@ -1178,6 +1179,34 @@
       <h4 class="lh">What the seeds will likely show <small>from 400 imaginary seedlings</small></h4>
       <div class="gnotes">${lines.map(l => `<div class="gnote"><em>${esc(l.k)}</em><b>${esc(l.v)}</b></div>`).join('')}</div>
       <p class="sub">Recessive traits (purple, ghost, most rares, webbed leaves) need a copy from both parents. A first cross often hides them; grow its seeds on (F2) and about one in four can show them. A pheno hunt on the bench finds them fast.</p>`;
+  }
+  /* a seed from your vault: who its parents are and what it can show, before you sow it */
+  let seedView = null;
+  function seedSheet() {
+    const e = seedView && BREED.bank(MAIN).find(x => x.id === seedView.id);
+    if (!e) return sheetHead('sprout', 'Seed', 'All sown.');
+    const S = SIM.species(e.sp), mom = e.mom || {}, dad = e.dad || {}, canna = window.GENES && GENES.is(S) && !e.caps;
+    const sub = `${e.caps && window.CAPS ? CAPS.vaultSub(e) : `F${e.gen || 1} · ${e.fem ? 'feminized' : 'regular: male or female'}`} · ${e.n} seed${e.n > 1 ? 's' : ''} in the vault`;
+    let body = '';
+    if (canna && mom.ph && dad.ph) {
+      try {
+        const mg = mom.ph.gn || GENES.attach({ ph: mom.ph, seed: mom.ph.seed || 0.31, id: -11 }, S), dg = dad.ph.gn || GENES.attach({ ph: dad.ph, seed: dad.ph.seed || 0.67, id: -12 }, SIM.species(dad.sp) || S);
+        body = `${gxParents(GENES.sumOf(mom.ph, mom.strain, mom.name, true), GENES.sumOf(dad.ph, dad.strain, dad.name, dad.fem))}
+          <h4 class="lh">What the seeds will likely show <small>from 400 imaginary seedlings</small></h4>
+          <div class="gnotes">${GENES.preview(mg, dg).map(l => `<div class="gnote"><em>${esc(l.k)}</em><b>${esc(l.v)}</b></div>`).join('')}</div>`;
+      } catch (er) { body = ''; }
+    }
+    if (!body) {
+      const one = (x, sym) => `<div class="gpar"><span class="gsex">${sym}</span><b>${esc(x.strain || shortName(SIM.species(x.sp) || S))}</b><small>${esc(x.name || '')}</small></div>`;
+      body = `<div class="glin">${one(mom, '♀ Mom')}<span class="gxx">×</span>${one(dad, dad.fem === false ? '♂ Dad' : '♀ Pollen donor')}</div>`;
+      if (e.caps && window.CAPS && mom.cap && dad.cap) body += `<h4 class="lh">What the seeds will likely show</h4><p class="sub">${esc(CAPS.preview(mom.cap, dad.cap))}</p>`;
+      else if (!mom.ph) body += '<p class="sub">These seeds were saved in an older version of the game, so only the parent names were kept.</p>';
+    }
+    const ctx = seedView.ctx, freeN = MAIN.nursery ? NURSERY.cap(NW()) - NW().plants.length : 0;
+    const act = ctx === 'nvault' ? `<button class="btn pri wide" data-nvault="${e.id}" ${freeN > 0 ? '' : 'disabled'}>${ic('sprout')} Sow one in the nursery · $0.50 plug</button>${freeN > 0 ? '' : '<p class="sub">The tray is full.</p>'}`
+      : ctx === 'vault' && plantingSlot != null ? `<button class="btn pri wide" data-vault="${e.id}">${ic('sprout')} Plant one in site ${plantingSlot + 1}</button>` : '';
+    return `${sheetHead('sprout', esc(e.name), esc(sub))}${body}${act}
+      ${canna && mom.ph ? '<p class="sub">Recessive traits (purple, ghost, most rares, webbed leaves) need a copy from both parents. A first cross often hides them; grow its seeds on (F2) and about one in four can show them.</p>' : ''}`;
   }
   function nameSheet() {
     const p = sel(); if (!p) return '';
@@ -1266,7 +1295,7 @@
     return `<p class="sub">${esc(T.name.split(' (')[0])}</p>
       <div id="roomlive"></div>
       <h3>Lights <small class="sub">one per pot · tap to tune</small></h3>
-      <div class="list">${G.cells.map((cl, i) => { const q = G.plants.find(x => x.slot === i), Lm = SIM.lightModel(cl); return row({ icon: 'sun', tone: SIM.cellOn(G, i) ? 'good' : '', title: `Site ${i + 1} · ${q ? esc(shortName(SIM.species(q.sp))) : 'empty'}`, sub: Lm ? `${esc(Lm.name)} · ${cl.hours}/${24 - cl.hours} · ${cl.dim}%` : 'No fixture', right: Lm ? `${fmt(Lm.watts * cl.dim / 100)} W` : '', data: { site: i } }); }).join('')}
+      <div class="list">${G.cells.map((cl, i) => { const q = G.plants.find(x => x.slot === i), Lm = SIM.lightModel(cl); return row({ icon: 'sun', tone: SIM.cellOn(G, i) ? 'good' : '', title: `Site ${i + 1} · ${q ? esc(pName(q, SIM.species(q.sp))) : 'empty'}`, sub: Lm ? `${esc(Lm.name)} · ${cl.hours}/${24 - cl.hours} · ${cl.dim}%` : 'No fixture', right: Lm ? `${fmt(Lm.watts * cl.dim / 100)} W` : '', data: { site: i } }); }).join('')}
         ${spares.length ? spares.map(([id, n]) => row({ icon: 'box', title: esc(byId(EQUIPMENT.lights, id).name), sub: 'spare, ready to hang', right: '× ' + n, data: { info: 'item:l:' + id } })).join('') : ''}</div>
       ${(() => { const nx = nextSpace(); return `<h3>Grow space <small>${T.slots} site${T.slots > 1 ? 's' : ''} now · up to 24 as you level up</small></h3><div class="list">${nx ? row({ icon: 'box', title: `Next: ${esc(nx.name.split(' (')[0])}, ${nx.slots} sites`, sub: locked('t', nx) ? `Unlocks at grower level ${locked('t', nx)} (you are level ${level()})` : `Ready to buy · ${money(nx.cost)}`, tone: locked('t', nx) ? '' : 'good', data: { info: 'item:t:' + nx.id } }) : row({ icon: 'box', title: 'The biggest space there is', sub: 'Every site is yours to fill.' })}</div>`; })()}
       ${tents.length > 1 ? `<h3>Tent</h3><div class="seg" id="tentsel">${tents.map(t => `<button data-tent="${t.id}" class="${t.id === T.id ? 'on' : ''}">${esc(t.name.split(' (')[0].replace(' tent', ''))}</button>`).join('')}</div>` : ''}
@@ -1530,7 +1559,7 @@
       <div class="list tight">${tank.map(t => { const n = byId(NUTS(), t.id); return n ? row({ icon: 'drop', title: esc(n.name), sub: esc(nutRole(n) || n.brand), right: `${fmt(t.ml, 1)} mL/L`, data: { info: 'nut:' + n.id } }) : ''; }).join('')}</div>
       <div class="specs"><div><span>Strength in ${esc(WATER[water].name)}</span><b>EC ${fmt(c.ec, 2)}</b></div><div><span>pH before adjusting</span><b>${fmt(c.rawPh, 1)}</b></div><div><span>Cost</span><b>$${fmt(c.cost * 10, 2)} per 10 L</b></div><div><span>N · P · K · Ca/Mg</span><b>${['n', 'p', 'k', 'ca'].map(x => fmt(c.mix[x] * 100)).join(' · ')}%</b></div></div>
       ${P ? '<p class="sub">Loading scales the base nutrients to the strength the plant wants right now.</p>' : ''}
-      ${p ? `<button class="btn pri wide" data-loadmix="${esc(key)}">Load into ${esc(shortName(SIM.species(p.sp)))} (site ${p.slot + 1})</button>` : '<p class="sub">Select a plant to load this into its tank.</p>'}
+      ${p ? `<button class="btn pri wide" data-loadmix="${esc(key)}">Load into ${esc(pName(p, SIM.species(p.sp)))} (site ${p.slot + 1})</button>` : '<p class="sub">Select a plant to load this into its tank.</p>'}
       ${M ? `<button class="btn ghost wide warnb" data-delmix="${+id}">Delete this mix</button>` : ''}`;
   }
   function loadMix(key, p) {
@@ -1777,7 +1806,7 @@
       ${sec('What this type does', esc(GD.nut[n.type] || ''))}
       ${n.effect ? sec('Effect', esc(GD.nut.effects[n.effect] || '')) : ''}
       ${same.length ? `<div class="ssec"><h4>Same product from other makers</h4><div class="scroll"><table class="cmp"><thead><tr><th></th><th>EC per mL</th><th>$/L</th></tr></thead><tbody>${[n, ...same].map(o => `<tr class="${o.id === n.id ? 'me' : ''}" data-info="nut:${o.id}"><td>${esc(o.brand)}</td><td>${fmt(o.ec, 2)}</td><td>${fmt(o.price * 1000)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-      ${p ? `<button class="btn pri wide" data-addnut="${n.id}">Add to ${esc(shortName(SIM.species(p.sp)))}'s tank</button>` : ''}`;
+      ${p ? `<button class="btn pri wide" data-addnut="${n.id}">Add to ${esc(pName(p, SIM.species(p.sp)))}'s tank</button>` : ''}`;
   }
   function nutList() {
     const q = nutQ.trim().toLowerCase();
@@ -2726,7 +2755,7 @@
     if (!done.length) return `${crewName()} looked it over but this one needs you: ${dx[0].title.toLowerCase()}.`;
     if (s >= 0.6 && p.health > 10) p.health = Math.min(100, p.health + 2 + s * 3); // an experienced hand settles a stressed plant
     c.rescueDay = d; c.saves = (c.saves || 0) + 1; CREW.gain(c, 6); c.lastH = MAIN.hour; CREW.note(c, `Rescued the ${shortName(SIM.species(p.sp)).toLowerCase()}: ${done.join(', ')}.`);
-    SIM.log(W, `${crewName()} rescued the ${shortName(SIM.species(p.sp))}: ${done.join(', ')}.`, 'good'); save();
+    SIM.log(W, `${crewName()} rescued the ${pName(p, SIM.species(p.sp))}: ${done.join(', ')}.`, 'good'); save();
     return null;
   }
   // ask your helper about the room: the answer uses your own readings; a better helper gives numbers and a plan
@@ -3473,7 +3502,7 @@
         ${row({ icon: 'clock', title: 'Crop rotation', sub: rot.length ? `Last family in each spot: ${rot.join(' · ')}. Plant a different family next; beans and peas leave nitrogen behind.` : 'Nothing grown here yet. Rotate families between spots each crop to keep soil pests and disease down.' })}</div>`; })() : '';
     const pots = `<h3>Your ${NS} ${spotW.toLowerCase()}s <small>shade, mulch and slow feeds per ${spotW.toLowerCase()}</small></h3>${W.plants.some(q => q.health > 0) ? `<div class="row gwall"><button class="btn sm" data-act="gwaterall">${ic('drop')} Water all</button><button class="btn sm" data-act="gfeedall">${ic('flask')} Water and feed all</button></div>` : ''}<div class="gpots">${Array.from({ length: NS }, (_, i) => i).map(i => {
       const p = W.plants.find(q => q.slot === i), c = W.cells[i], mu = c.mulch ? GARDEN.ITEM(c.mulch) : null, S = p ? SIM.species(p.sp) : null, pests = p ? GARDEN.pestText(p) : [];
-      return `<div class="gpot"><div class="gph"><b>${spotW} ${i + 1}${p ? ' · ' + esc(shortName(S)) : ''}</b><small>${p ? `${stName(p)} · ${fmt(p.rz.water / p.rz.cap * 100)}% moist · roots ${fmt(p.soilT || R.t)} °C · ${fmt(p.ppfd)} PPFD${p.shadeN > 0.05 ? ` · ${fmt(p.shadeN * 100)}% shaded by neighbours` : ''}` : 'empty'}</small></div>
+      return `<div class="gpot"><div class="gph"><b>${spotW} ${i + 1}${p ? ' · ' + esc(pName(p, S)) : ''}</b><small>${p ? `${stName(p)} · ${fmt(p.rz.water / p.rz.cap * 100)}% moist · roots ${fmt(p.soilT || R.t)} °C · ${fmt(p.ppfd)} PPFD${p.shadeN > 0.05 ? ` · ${fmt(p.shadeN * 100)}% shaded by neighbours` : ''}` : 'empty'}</small></div>
         <label>Shade <select data-gshade="${i}"><option value="">None (full sun)</option>${shades.map(x => `<option value="${x.id}" ${c.shade === x.id ? 'selected' : ''}>${esc(x.name.replace(' shade cloth', ''))}</option>`).join('')}</select></label>
         <label>Mulch <select data-gmulch="${i}"><option value="">${mu ? esc(mu.name) : 'None'}</option>${mulches.map(x => `<option value="${x.id}">${esc(x.name)} (${W.items[x.id]} left)</option>`).join('')}</select></label>
         ${p ? `<label>Top-dress <select data-gfeed="${i}"><option value="">${p.slow && p.slow.length ? 'Feeding: ' + p.slow.map(s => esc(GARDEN.ITEM(s.id).name.split(' ')[0])).join(', ') : 'Choose a slow feed'}</option>${feeds.map(x => `<option value="${x.id}">${esc(x.name)} (${W.items[x.id]} left)</option>`).join('')}</select></label>` : ''}
@@ -3550,7 +3579,7 @@
     const lightCtl = L ? `<div class="lrow"><span class="lic">${ic('sun')}</span><span class="ltx"><b>${esc(L.name)}</b><small>hours of light per day</small></span><span class="seg">${[16, 18, 20, 24].map(h => `<button class="${N.hours === h ? 'on' : ''}" data-nhours="${h}">${h}</button>`).join('')}</span></div>${L.dim ? `<div class="lrow"><span class="lic">${ic('gauge')}</span><span class="ltx"><b>Dimmer</b><small>about ${fmt(L.ppfd * N.dimP / 100 * (N.tent ? 1.15 : 1))} PPFD · cuttings 100–200, seedlings 200–350</small></span><span class="seg">${[30, 60, 100].map(v => `<button class="${N.dimP === v ? 'on' : ''}" data-ndim="${v}">${v}%</button>`).join('')}</span></div>` : ''}` : '';
     const ctl = domeCtl || lightCtl ? `<h3>Controls</h3><div class="list">${domeCtl}${lightCtl}</div>` : '';
     const cutFrom = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p])).filter(([, p]) => p.health > 0);
-    const cuts = `<h3>Take cuttings <small>clones keep the mother's genetics</small></h3><div class="list">${cutFrom.length ? cutFrom.map(([W, p]) => { const S = SIM.species(p.sp), why = NURSERY.canCut(W, p); return `<div class="lrow"><span class="lic">${ic(W.outdoor ? 'leaf' : 'thermo')}</span><span class="ltx"><b>${esc(shortName(S))}</b><small>${W.outdoor ? 'garden spot' : 'tent site'} ${p.slot + 1} · ${why ? esc(why) : `roots in about ${NURSERY.cloneDays(S)} days${N.gel > 0 ? ' · rooting gel ready' : ''}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-ncut="${W.outdoor ? 'g' : 'r'}:${p.id}" ${why ? 'disabled' : ''}>${ic('scissors')} Cut</button></div>`; }).join('') : '<p class="sub">Grow a plant in the tent or garden first. Take cuttings while it is in veg.</p>'}</div>`;
+    const cuts = `<h3>Take cuttings <small>clones keep the mother's genetics</small></h3><div class="list">${cutFrom.length ? cutFrom.map(([W, p]) => { const S = SIM.species(p.sp), why = NURSERY.canCut(W, p); return `<div class="lrow"><span class="lic">${ic(W.outdoor ? 'leaf' : 'thermo')}</span><span class="ltx"><b>${esc(pName(p, S))}</b><small>${W.outdoor ? 'garden spot' : 'tent site'} ${p.slot + 1} · ${why ? esc(why) : `roots in about ${NURSERY.cloneDays(S)} days${N.gel > 0 ? ' · rooting gel ready' : ''}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-ncut="${W.outdoor ? 'g' : 'r'}:${p.id}" ${why ? 'disabled' : ''}>${ic('scissors')} Cut</button></div>`; }).join('') : '<p class="sub">Grow a plant in the tent or garden first. Take cuttings while it is in veg.</p>'}</div>`;
     const gear = nursGear(true);
     return head + tips + cells + detail + ctl + mroomCard() + huntCard() + cuts + gear;
   }
@@ -3563,7 +3592,7 @@
     const cells = Array.from({ length: T.n }, (_, i) => {
       const s = R.slots[i]; if (!s) return `<button class="ncell empty" data-mrsheet="1">${ic('plus')}<small>Keep a plant</small></button>`;
       const st = MROOM.status(MAIN, s);
-      return `<button class="ncell ${st.lvl}" data-mrsel="${i}">${nThumb(s.pl)}<b>${s.role === 'father' ? '♂' : '♀'} ${esc(shortName(SIM.species(s.sp)))}</b><small>${esc(st.txt)}</small></button>`;
+      return `<button class="ncell ${st.lvl}" data-mrsel="${i}">${nThumb(s.pl)}<b>${s.role === 'father' ? '♂' : '♀'} ${esc(pName(s.pl, SIM.species(s.sp)))}</b><small>${esc(st.txt)}</small></button>`;
     }).join('');
     return `<h3>${esc(T.name)} <small>${R.slots.length}/${T.n} · ${money(R.slots.length * MROOM.UPKEEP * 7)}/wk upkeep</small></h3><div class="ncells">${cells}</div>`;
   }
@@ -3585,7 +3614,7 @@
     const free = R.slots.length < T.n;
     return `${sheetHead('sprout', esc(T.name), `${R.slots.length}/${T.n} sites · ${money(MROOM.UPKEEP * 7)} a week per plant`)}
       ${R.slots.map(slot).join('') || '<p class="sub">Empty. Keep one of your plants below.</p>'}
-      ${free ? `<h4 class="lh">Keep a plant <small>a cutting goes into the room</small></h4><div class="list tight">${cand.length ? cand.map(([W, p]) => { const S = SIM.species(p.sp), why = MROOM.canKeep(MAIN, p), r = p.sex === 'm' ? 'father' : 'mother'; return `<div class="lrow"><span class="lic">${ic(W === MAIN ? 'thermo' : W.outdoor ? 'leaf' : 'tray')}</span><span class="ltx"><b>${esc(shortName(S))}</b><small>${why ? esc(why) : `as a ${r}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-mrkeep="${W === MAIN ? 't' : W.outdoor ? 'g' : 'n'}:${p.id}" ${why ? 'disabled' : ''}>Keep</button></div>`; }).join('') : '<p class="sub">Grow something first.</p>'}</div>` : ''}
+      ${free ? `<h4 class="lh">Keep a plant <small>a cutting goes into the room</small></h4><div class="list tight">${cand.length ? cand.map(([W, p]) => { const S = SIM.species(p.sp), why = MROOM.canKeep(MAIN, p), r = p.sex === 'm' ? 'father' : 'mother'; return `<div class="lrow"><span class="lic">${ic(W === MAIN ? 'thermo' : W.outdoor ? 'leaf' : 'tray')}</span><span class="ltx"><b>${esc(pName(p, S))}</b><small>${why ? esc(why) : `as a ${r}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-mrkeep="${W === MAIN ? 't' : W.outdoor ? 'g' : 'n'}:${p.id}" ${why ? 'disabled' : ''}>Keep</button></div>`; }).join('') : '<p class="sub">Grow something first.</p>'}</div>` : ''}
       ${nx ? `<div class="list">${upBtn}</div>` : ''}`;
   }
   // nursery gear: in the nursery you see what you own (to switch on and off); the shop lists everything to buy
@@ -3737,7 +3766,7 @@
     if (!window.PLANT3D || !PLANT3D.ok) { toast('Inspect needs WebGL, which this browser has turned off.', 'warn'); return; }
     const el = $('#inspect'), S = SIM.species(p.sp);
     el.hidden = false; insp = { id: p.id, key: inspKey(p) };
-    el.querySelector('.ititle').innerHTML = `<b>${esc(shortName(S))}</b><small>${inspStats(p)}</small>`;
+    el.querySelector('.ititle').innerHTML = `<b>${esc(pName(p, S))}</b><small>${inspStats(p)}</small>`;
     if (!el.querySelector('.iviews')) { const v = document.createElement('div'); v.className = 'iviews'; el.appendChild(v); const h = document.createElement('div'); h.className = 'ihealth'; h.hidden = true; el.appendChild(h); }
     if (!el.querySelector('.iaroma')) { // aroma drifts in its own layer under the panels; the pheno card and trait banners sit over it
       const a = document.createElement('div'); a.className = 'iaroma'; el.insertBefore(a, el.querySelector('.itop'));
@@ -4022,8 +4051,9 @@
     if (d.logf != null) { logF = d.logf; view(); return; }
     if (d.nsheet) { sowQ = ''; info(d.nsheet); return; }
     if (d.pinfo) { sheetBack = sheetFn; info('plant:' + d.pinfo); return; }
-    if (d.nvault) { const e = BREED.bank(MAIN).find(x => x.id === +d.nvault); if (e) { const r = NURSERY.sow(MAIN, e.sp, 'bank:' + e.id); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed a ${e.name} seed in the nursery.`, 'good'); snd('water'); } } renderSheet(true); view(); return; }
-    if (d.vault) { const e = BREED.bank(MAIN).find(x => x.id === +d.vault); if (e) { pickSp = e.sp; pickSeed = 'bank:' + e.id; } view(); return; }
+    if (d.seedv) { seedView = { id: +d.seedv, ctx: d.seedctx || '' }; sheetBack = sheetFn; openSheet(seedSheet); return; }
+    if (d.nvault) { const e = BREED.bank(MAIN).find(x => x.id === +d.nvault); if (e) { const r = NURSERY.sow(MAIN, e.sp, 'bank:' + e.id); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed a ${e.name} seed in the nursery.`, 'good'); snd('water'); } } if (sheetFn === seedSheet) { sheetBack = null; info('sow'); } else renderSheet(true); view(); return; }
+    if (d.vault) { const e = BREED.bank(MAIN).find(x => x.id === +d.vault); if (e) { pickSp = e.sp; pickSeed = 'bank:' + e.id; } if (sheetFn === seedSheet) closeSheet(); view(); return; }
     if (d.seedk) { pickSeed = d.seedk; view(); return; }
     if (d.buycpol) { const r = CAPS.buyPollen(G, d.buycpol); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(`Bought ${r.label}.`, 'good'); } renderSheet(true); live(); return; }
     if (d.mrsheet) { openSheet(mroomSheet); return; }
@@ -4260,9 +4290,9 @@
     const out = [], c = C();
     for (const p of G.plants) {
       const S = SIM.species(p.sp);
-      for (const d of SIM.diagnose(G, p)) if (d.lvl === 'bad' || ['Overwatered', 'Powdery mildew', 'Hermaphrodite', 'Cold stress'].includes(d.title)) out.push([`${p.id}:${d.title}`, `${shortName(S)}: ${d.title.toLowerCase()}`, p.id]);
-      const h = SIM.harvestInfo(G, p); if (h.can && !h.dead && !h.male) out.push([`${p.id}:harvest`, `${shortName(S)} is ready to harvest`, p.id]);
-      if (!c.drip && p.mk !== 'hydro' && p.rz.water / p.rz.cap < (guided() ? 0.4 : 0.3)) out.push([`${p.id}:water`, `${shortName(S)} needs water`, p.id]);
+      for (const d of SIM.diagnose(G, p)) if (d.lvl === 'bad' || ['Overwatered', 'Powdery mildew', 'Hermaphrodite', 'Cold stress'].includes(d.title)) out.push([`${p.id}:${d.title}`, `${pName(p, S)}: ${d.title.toLowerCase()}`, p.id]);
+      const h = SIM.harvestInfo(G, p); if (h.can && !h.dead && !h.male) out.push([`${p.id}:harvest`, `${pName(p, S)} is ready to harvest`, p.id]);
+      if (!c.drip && p.mk !== 'hydro' && p.rz.water / p.rz.cap < (guided() ? 0.4 : 0.3)) out.push([`${p.id}:water`, `${pName(p, S)} needs water`, p.id]);
     }
     return out;
   }
@@ -4273,7 +4303,7 @@
   function areaAlerts(k) {
     const W = k === 'tent' ? MAIN : k === 'garden' ? (MAIN.garden ? GW() : null) : MAIN.nursery ? NW() : null;
     if (!W || !W.plants || !W.plants.length) return [];
-    if (k === 'nurs') return W.plants.filter(p => p.health > 0).flatMap(p => { const S = SIM.species(p.sp), st = NURSERY.status(W, p); return p.health < 60 ? [[`n:${p.id}:sick`, `${shortName(S)} is struggling`, p.id, 'bad']] : st.txt === 'Ready to transplant' ? [[`n:${p.id}:tp`, `${shortName(S)} is ready to transplant`, p.id, 'good']] : []; });
+    if (k === 'nurs') return W.plants.filter(p => p.health > 0).flatMap(p => { const S = SIM.species(p.sp), st = NURSERY.status(W, p); return p.health < 60 ? [[`n:${p.id}:sick`, `${pName(p, S)} is struggling`, p.id, 'bad']] : st.txt === 'Ready to transplant' ? [[`n:${p.id}:tp`, `${pName(p, S)} is ready to transplant`, p.id, 'good']] : []; });
     const g0 = G; G = W; try { return alertsNow().map(a => [k[0] + ':' + a[0], a[1], a[2], /:harvest$/.test(a[0]) ? 'good' : 'bad']); } catch (e) { return []; } finally { G = g0; }
   }
   let areaT = 0, areaC = {}, areaKnown = null;
@@ -4363,7 +4393,7 @@
         if (n % 2 === 0 || MAIN.hour >= target) { const now = alertsNow(), fresh = now.filter(a => !known.has(a[0]) && !a[0].endsWith(':harvest') && !a[0].endsWith(':water')); known = new Set(now.map(a => a[0]));
           // a pot at 30% can wait for the morning; only a pot that is nearly bone dry wakes you
           const dry = MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : []).find(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.12 && !dry0.has(p.id));
-          if (dry && !fresh.length) fresh.push([dry.id + ':dry', `${shortName(SIM.species(dry.sp))} is drying out`, dry.id]);
+          if (dry && !fresh.length) fresh.push([dry.id + ':dry', `${pName(dry, SIM.species(dry.sp))} is drying out`, dry.id]);
           if (fresh.length && MAIN.hour < target) { stop = fresh[0]; break; } }
       }
     } finally { G = g0; mornBusy = false; }
@@ -4376,7 +4406,7 @@
     const rows = s0.plants.map(o => { const p = o.w.plants.find(q => q.id === o.id); if (!p) return ''; const S = SIM.species(p.sp), wf = p.mk === 'hydro' ? 1 : p.rz.water / p.rz.cap, dh = p.height - o.h, dhp = p.health - o.hp;
       const issues = SIM.diagnose(o.w, p).filter(x => x.lvl === 'bad' || x.lvl === 'warn').map(x => x.title).slice(0, 2);
       const bits = [dh >= 0.05 ? `+${fmt(dh, dh < 3 ? 1 : 0)} cm` : 'no growth', p.stage !== o.st ? `now ${stName(p).toLowerCase()}` : '', Math.abs(dhp) >= 1 ? `health ${dhp > 0 ? '+' : ''}${fmt(dhp)}` : ''].filter(Boolean).join(' · ');
-      return `<div class="mrow ${p.health <= 0 ? 'dead' : issues.length ? 'warn' : ''}"><span class="mw"><i style="height:${Math.round(wf * 100)}%" class="${wf < 0.3 ? 'low' : ''}"></i></span><span class="ltx"><b>${esc(shortName(S))} <em>${o.where}</em></b><small>${esc(bits)}</small>${issues.length ? `<small class="miss">${esc(issues.join(' · '))}</small>` : ''}</span><span class="mhp ${p.health < 70 ? 'bad' : ''}">${fmt(p.health)}%</span></div>`; }).join('');
+      return `<div class="mrow ${p.health <= 0 ? 'dead' : issues.length ? 'warn' : ''}"><span class="mw"><i style="height:${Math.round(wf * 100)}%" class="${wf < 0.3 ? 'low' : ''}"></i></span><span class="ltx"><b>${esc(pName(p, S))} <em>${o.where}</em></b><small>${esc(bits)}</small>${issues.length ? `<small class="miss">${esc(issues.join(' · '))}</small>` : ''}</span><span class="mhp ${p.health < 70 ? 'bad' : ''}">${fmt(p.health)}%</span></div>`; }).join('');
     const thirsty = MAIN.plants.some(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.5), gthirsty = MAIN.garden && MAIN.garden.plants.some(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.5);
     const dm = Math.round(MAIN.money - s0.money);
     openSheet(Object.assign(() => `<div class="shd"><b>${away ? 'While you were away' : stop ? 'Woken early' : 'Good morning'}</b><small>${away ? (away >= 48 ? Math.round(away / 24) + ' days' : away + ' h') + ' · ' : ''}Day ${day(MAIN.hour)} · ${hrs}${dm ? ` · ${dm > 0 ? '+' : ''}${money(dm)}` : ''}</small></div>
@@ -4421,7 +4451,7 @@
       G = W;
       for (let h = 1; h <= (hrs || 48) && !hit; h++) {
         SIM.step(W);
-        for (const p of all()) { if (p.health <= 0) continue; const w = W.garden && W.garden.plants.includes(p) ? W.garden : W, S = SIM.species(p.sp), nm = shortName(S);
+        for (const p of all()) { if (p.health <= 0) continue; const w = W.garden && W.garden.plants.includes(p) ? W.garden : W, S = SIM.species(p.sp), nm = pName(p, S);
           if (p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.2) { hit = { h, pid: p.id, kind: 'water', title: `${nm} needs water`, body: `The ${w.outdoor ? 'garden' : 'tent'} pot is nearly dry. Water it soon or it will wilt.` }; break; }
           const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open Grow Room and check on it.' }; break; }
           const hv = skipHarvest ? {} : SIM.harvestInfo(w, p); if (hv.can && !hv.dead) { hit = { h, title: `${nm} is ready to harvest`, body: 'Harvest it at its peak.' }; break; } }

@@ -155,6 +155,7 @@
   }
   function inherit(p, S, e) {
     if (!p.ph || !e.mom || !e.dad) return;
+    if (!e.mom.ph || !e.dad.ph) { p.ph.cross = { name: e.line || e.name || `${e.mom.strain} × ${e.dad.strain}`, mom: e.mom.strain, dad: e.dad.strain, gen: e.gen || 1, line: e.line || null }; p.bred = e.id; return; } // very old seeds kept only the parent names
     if (window.GENES && GENES.is(S) && GENES.child(p, S, e)) return; // cannabis: Mendelian genes from both parents
     const fresh = p.ph, rnd = Math.random, mom = e.mom.ph, dad = e.dad.ph;
     const ph = blend(mom, dad, fresh, rnd, 0);
