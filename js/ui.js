@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.24';
+  const APP_VERSION = 'v1.25';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -3372,6 +3372,7 @@
   function photoOpen() {
     if (photo || (window.CINE && CINE.busy())) return; closeSheet(); setDrawer(false);
     photo = { sp: speed, f: '', stamp: true }; speed = 0; markSpeed();
+    photoLogo();
     let el = $('#photomode'); if (!el) { el = document.createElement('div'); el.id = 'photomode'; document.body.appendChild(el); el.addEventListener('click', photoClick); }
     photoDraw(); el.hidden = false; document.body.classList.add('photo-on'); snd('open');
   }
@@ -3382,6 +3383,12 @@
     $('#scene').className = photo.f ? 'f-' + photo.f : '';
   }
   function photoClose() { if (!photo) return; speed = photo.sp; markSpeed(); photo = null; const el = $('#photomode'); if (el) el.hidden = true; document.body.classList.remove('photo-on'); $('#scene').className = ''; }
+  /* the logo mark stamped on photos: loaded once, used when ready */
+  let photoLogoImg = null;
+  function photoLogo() {
+    if (!photoLogoImg) { photoLogoImg = new Image(); photoLogoImg.onerror = () => { if (!/png$/.test(photoLogoImg.src)) photoLogoImg.src = 'icons/tgrg-logo-v125.png'; }; photoLogoImg.src = 'icons/tgrg-logo-v125.webp'; }
+    return photoLogoImg.complete && photoLogoImg.naturalWidth ? photoLogoImg : null;
+  }
   function photoShoot() {
     const src = $('#scene'); if (!src) return; const W = src.width, H = src.height;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
@@ -3390,10 +3397,12 @@
       const k = Math.max(W, H) / 800, p = place === 'grow' ? sel() : null, S = p ? SIM.species(p.sp) : null;
       const t1 = 'THE GROW ROOM GAME', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
       const gr = g.createLinearGradient(0, H * .72, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = gr; g.fillRect(0, H * .72, W, H * .28);
-      g.fillStyle = '#3ff3ff'; g.fillRect(28 * k, H - 104 * k, 4 * k, 78 * k);
-      g.fillStyle = '#3ff3ff'; g.font = `${Math.round(16 * k)}px "Share Tech Mono", monospace`; g.fillText(t1, 44 * k, H - 86 * k);
-      g.fillStyle = '#ffffff'; g.font = `700 ${Math.round(30 * k)}px "Chakra Petch", sans-serif`; g.fillText(t2, 44 * k, H - 52 * k);
-      g.fillStyle = 'rgba(220,240,250,.85)'; g.font = `${Math.round(17 * k)}px "Share Tech Mono", monospace`; g.fillText(t3, 44 * k, H - 26 * k);
+      const lg = photoLogo(), lx = lg ? 116 * k : 44 * k;
+      if (lg) { g.save(); g.shadowColor = 'rgba(63,243,255,.45)'; g.shadowBlur = 14 * k; g.drawImage(lg, 26 * k, H - 108 * k, 80 * k, 80 * k); g.restore(); }
+      else { g.fillStyle = '#3ff3ff'; g.fillRect(28 * k, H - 104 * k, 4 * k, 78 * k); }
+      g.fillStyle = '#3ff3ff'; g.font = `${Math.round(16 * k)}px "Share Tech Mono", monospace`; g.fillText(t1, lx, H - 86 * k);
+      g.fillStyle = '#ffffff'; g.font = `700 ${Math.round(30 * k)}px "Chakra Petch", sans-serif`; g.fillText(t2, lx, H - 52 * k);
+      g.fillStyle = 'rgba(220,240,250,.85)'; g.font = `${Math.round(17 * k)}px "Share Tech Mono", monospace`; g.fillText(t3, lx, H - 26 * k);
     }
     const fl = $('#photomode .pflash'); if (fl) { fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); } snd('top');
     const url = cv.toDataURL('image/jpeg', 0.92), name = `growroom-day${day(MAIN.hour)}.jpg`;
@@ -4822,7 +4831,7 @@
   }
   async function showCare(rem) {
     if (!document.hidden) return;
-    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192.png', badge: 'icons/icon-192.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192.png' }); } catch (e2) { } }
+    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192-v125.png', badge: 'icons/tgrg-badge-96-v125.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192.png' }); } catch (e2) { } }
   }
   async function enableRemind() {
     if (!('Notification' in window)) { toast('This browser cannot show notifications.', 'bad'); return false; }
@@ -4863,7 +4872,7 @@
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
       load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
     };
-    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/icon.svg" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
+    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/tgrg-logo-v125.webp" onerror="this.onerror=null;this.src='icons/tgrg-logo-v125.png'" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
   }
   function onTitle(e) {
     const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');
