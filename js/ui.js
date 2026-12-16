@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.17';
+  const APP_VERSION = 'v1.18';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -4803,12 +4803,10 @@
     const el = $('#title'); if (!el) return; const cur = slotInfo(curSlot), any = [1, 2, 3].some(i => slotInfo(i));
     const slotRow = (i, act) => { const s = slotInfo(i); return `<div class="tslot ${i === curSlot ? 'cur' : ''} ${act === 'new' && tNew.slot === i ? 'pick' : ''}"><button class="tsl" data-t="${act === 'new' ? 'nslot' : 'load'}" data-i="${i}"><b>Slot ${i}${i === curSlot ? ' · current' : ''}</b><small>${s ? `Day ${s.day} · ${esc(s.st)} · ${s.live} plant${s.live === 1 ? '' : 's'} · ${money(s.money)}${s.agoT ? ' · ' + s.agoT : ''}` : 'Empty'}</small></button>${act === 'load' && s ? (tDel === i ? `<button class="tdel sure" data-t="del" data-i="${i}">Delete?</button>` : `<button class="tdel" data-t="askdel" data-i="${i}" aria-label="Delete slot ${i}">✕</button>`) : ''}</div>`; };
     const panes = {
-      main: `${cur ? `<button class="tb pri" data-t="cont"><b>Continue</b><small>Day ${cur.day} · ${esc(cur.st)}</small></button>` : ''}
-        <button class="tb ${cur ? '' : 'pri'}" data-t="new"><b>New game</b><small>Story campaign or free play</small></button>
-        ${any ? `<button class="tb" data-t="loadp"><b>Load game</b><small>Three save slots</small></button>` : ''}
-        ${window.COOP ? `<button class="tb" data-t="coop"><b>Play together</b><small>Up to 4 people in one game</small></button>` : ''}
-        <div class="trow"><button class="tb sm" data-t="import">Import save file</button><button class="tb sm" data-t="set">Settings</button></div>
-        <button class="tver" data-t="ver" style="display:block;margin:10px auto 0;background:none;border:0;color:#7fa9b6;font:600 11px/1.3 var(--mono,monospace);letter-spacing:.12em;text-transform:uppercase;cursor:pointer">Version ${APP_VERSION}${verMsg ? ' · ' + verMsg : ''}</button>`,
+      main: `${cur ? `<button class="tb pri" data-t="cont"><b>Continue</b><small>Slot ${curSlot} · Day ${cur.day} · ${esc(cur.st)}</small><i class="tgo"></i></button>` : ''}
+        <button class="tb ${cur ? 'sec' : 'pri'}" data-t="new"><b>New game</b><small>Story campaign or free play</small><i class="tgo"></i></button>
+        <div class="tlinks">${any ? `<button class="tli" data-t="loadp"><b>Load game</b><small>3 save slots</small></button>` : ''}${window.COOP ? `<button class="tli" data-t="coop"><b>Play together</b><small>Up to 4 players</small></button>` : ''}</div>
+        <div class="trow"><button class="tlk" data-t="import">Import save</button><span></span><button class="tlk" data-t="set">Settings</button></div>`,
       new: `<h3>New game</h3><div class="tpick">${[['story', 'Story', 'Start as an apprentice at Halcyon Lab. Mara teaches you step by step, then you go solo.'], ['free', 'Free play', 'Your own tent and $1,500. No story, no deadlines.']].map(([k, t, d]) => `<button class="tk ${tNew.kind === k ? 'on' : ''}" data-t="kind" data-k="${k}"><b>${t}</b><small>${d}</small>${k === 'story' ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>
         <h4>Help</h4><div class="tseg">${[['guided', 'Guided', 'Ideal ranges shown'], ['grower', 'Grower', 'Learn by trial and error']].map(([k, t, d]) => `<button class="${tNew.mode === k ? 'on' : ''}" data-t="mode" data-k="${k}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>
         <h4>Save slot</h4>${[1, 2, 3].map(i => slotRow(i, 'new')).join('')}
@@ -4816,7 +4814,7 @@
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
       load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
     };
-    el.innerHTML = `<div class="tgrid"></div><div class="tin"><div class="tlogo"><small>HALCYON OS · TGRG</small><img class="tmark" src="icons/icon.svg" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p><div class="tpres">PRESENTED BY <b>BUDALOGUE</b></div></div><div class="tmenu">${panes[tPane]}</div></div>`;
+    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/icon.svg" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
   }
   function onTitle(e) {
     const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');
