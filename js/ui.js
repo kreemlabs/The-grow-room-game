@@ -586,7 +586,7 @@
       const p = G.plants.find(q => q.slot === i), on = i === focus, cell = SIM.cellOf(G, i);
       if (!p) return `<button class="potc empty ${on ? 'on' : ''}" data-sitesel="${i}"><span class="pring">${ic('plus')}</span><b>Site ${i + 1}</b><small>${cell ? 'empty · tap to plant' : 'no light yet'}</small></button>`;
       const S = SIM.species(p.sp), j = topJob(p), ht = p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad';
-      return `<button class="potc ${on ? 'on' : ''}" data-sitesel="${i}">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${stName(p)} · day ${Math.floor(p.ageH / 24) + 1}</small></span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
+      return `<button class="potc ${on ? 'on' : ''}" data-sitesel="${i}">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · day ${Math.floor(p.ageH / 24) + 1}</small></span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
     }).join('');
   }
 
@@ -3942,7 +3942,7 @@
     const [cls, tier] = phTier(I), n = I.all.length, tot = n + I.locked.length, next = I.locked.length ? I.locked.reduce((a, b) => a, I.locked[0]) : null;
     const pct = tot ? Math.round(n / tot * 100) : 100;
     return `<button class="iphen ${cls}" data-iphen="1" aria-label="Phenotype details"><span class="iph-k">Phenotype</span><b>${esc(I.c.name)}</b><span class="iph-t">${esc(tier)}</span>
-      <span class="iph-bar"><i style="width:${pct}%"></i></span><small>${n} of ${tot} traits expressed${next ? ` · next ${esc(next.when)}` : ' · fully revealed'}</small></button>`;
+      <span class="iph-bar"><i style="width:${pct}%"></i></span><small>${n} of ${tot} traits expressed${next ? ` · next ${esc(next.when)}` : ' · fully revealed'}</small>${(() => { const Lo = loudNow(p, I.S), X = Lo && scentNow(p, I.S); if (!Lo) return ''; const w = (X.prof.kind === 'canna' ? SCENT.live(X.prof, X.o.t) : X.prof).nose[0]; return `<span class="iph-nose lv${Lo.lv}" style="--sc:${scCol(X.prof)}">${loudBars(Lo.lv)}<b>${esc(Lo.word)} nose</b>${w ? ` · ${esc(w)}` : ''}</span>`; })()}</button>`;
   }
   // v0.98 layered scent card. Only what could really be known shows: the plant's smell and a squeeze while it grows;
   // jar, grind and taste once a dried bud has been tried; terpene numbers only from a paid lab test (COA).
@@ -3957,6 +3957,20 @@
     const coaOk = canna && window.GENES && GENES.coaReady && GENES.coaReady(G, p) && p.lab.coa.terps;
     return { prof, p, o: { t, dried: scDried(p), coa: coaOk ? p.lab.coa.terps.slice(0, 6) : null, coaTot: coaOk ? p.lab.coa.terpTot : null } };
   }
+  /* v1.23 aroma strength: a 5-bar meter and a word, so a loud plant is obvious at a glance */
+  function loudNow(p, S) {
+    if (!window.SCENT || !SCENT.loud) return null;
+    S = S || SIM.species(p.sp); const X = scentNow(p, S); if (!X) return null;
+    return SCENT.loud(p, S, X.prof.kind === 'canna' ? X.o.t : undefined);
+  }
+  const scCol = prof => (prof && prof.fam && prof.fam[0] && PHENO.TCOL && PHENO.TCOL[prof.fam[0]]) || (prof && prof.kind === 'chilli' ? '#e38a5a' : '#c9e8a8');
+  function loudBars(lv) { return `<span class="lbars">${[0, 1, 2, 3, 4].map(i => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</span>`; }
+  function loudHTML(Lo, canna, out, col) {
+    if (!Lo) return '';
+    const hint = (SCENT.LOUD_HINT[canna ? 'canna' : 'other'] || [])[Lo.lv] || '', h2 = canna && Lo.lv >= 3 && out ? 'outdoors, the neighbours will notice' : hint;
+    return `<div class="scloud lv${Lo.lv}" style="--sc:${col || '#c9e8a8'}">${loudBars(Lo.lv)}<b>${esc(Lo.word)}</b><small>${esc(h2)}</small></div>`;
+  }
+  function loudBadge(p, S) { const Lo = loudNow(p, S); return Lo && Lo.lv >= 3 ? `<span class="loudb lv${Lo.lv}" style="--sc:${scCol(SCENT.of(p, S || SIM.species(p.sp)))}">${loudBars(Lo.lv)}${Lo.lv >= 4 ? 'Room-filling' : 'Loud'}</span>` : ''; }
   function scentHTML(X, full) {
     if (!X || !X.prof || !window.SCENT) return '';
     const sc = X.prof, o = X.o || {}, K = SCENT.layers(sc, o), col = k => (PHENO.TCOL && PHENO.TCOL[k]) || '#9fd0a0';
@@ -3971,7 +3985,11 @@
     const dryBtn = full && live ? (X.p.ph.dryAt ? `<p class="sub scnote">A test bud is drying. Jar, grind and taste notes are ready on day ${Math.floor(X.p.ph.dryAt / 24) + 1}.</p>` : o.t >= 0.6 ? `<button class="btn ghost sm wide scdry" data-sctest="1">${ic('leaf')} Test-dry a small bud · ready in 3 days</button>` : '') : '';
     const whyH = full ? `<details class="scwhy"><summary>What each layer means</summary>${K.rows.map(r => `<p><b>${esc(r.lab)}</b> ${esc(r.why)}</p>`).join('')}${sc.kind === 'canna' ? `<p><b>Reads like</b> ${esc(SCENT.WHY.blend)}</p><p><b>Terpenes</b> ${esc(SCENT.WHY.terps)}</p>` : ''}</details>` : '';
     const linH = full && sc.lin && !o.item ? `<p class="sub sclin">${esc(SCENT.LIN[sc.lin] || '')}</p>` : '';
-    return `<div class="scent">${fams}${linH}${K.blend ? `<p class="scblend">Reads like <b>${esc(K.blend)}</b></p>` : ''}${open.map(rowH).join('')}${lockH}${full ? terps : ''}${full && !K.terps && K.comp ? `<p class="sub sccomp">Behind it: ${esc(K.comp)}</p>` : ''}${dryBtn}${whyH}</div>`;
+    let Lo = null; try { Lo = X.p && SCENT.loud ? SCENT.loud(X.p, SIM.species(X.p.sp), sc.kind === 'canna' ? o.t : undefined) : SCENT.fromS ? SCENT.fromS(sc.ls) : null; } catch (e) { }
+    const jarOpen = o.item || (sc.kind === 'canna' && o.dried), pv = jarOpen ? sc : SCENT.live(sc, o.t == null ? 1 : o.t);
+    const tasteOpen = K.rows.some(r => r.k === 'inh' && r.v);
+    const paintH = Lo ? `${loudHTML(Lo, sc.kind === 'canna', G && G.outdoor && !o.item, scCol(sc))}<p class="scpaint">${esc(SCENT.paint(pv, Lo, jarOpen ? 'jar' : 'live'))}</p>${tasteOpen ? `<p class="scpaint taste">${esc(SCENT.paintTaste(sc, Lo, sc.kind === 'canna' ? 'smoke' : 'eat'))}</p>` : ''}` : '';
+    return `<div class="scent${Lo ? ' lv' + Lo.lv : ''}">${paintH}${fams}${linH}${K.blend ? `<p class="scblend">Reads like <b>${esc(K.blend)}</b></p>` : ''}${open.map(rowH).join('')}${lockH}${full ? terps : ''}${full && !K.terps && K.comp ? `<p class="sub sccomp">Behind it: ${esc(K.comp)}</p>` : ''}${dryBtn}${whyH}</div>`;
   }
   function inspPheno(p) {
     const I = phInfo(p), head = `<div class="ihd"><b>Phenotype</b><button class="ibtn sm" data-ihealth="0">Close</button></div>`;
@@ -4014,17 +4032,18 @@
     const bx = PLANT3D.inspectBox && PLANT3D.inspectBox(); if (!bx) return;
     const second = A.second && Math.random() < 0.3, w = second ? A.second[Math.floor(Math.random() * A.second.length)] : A.words[Math.floor(Math.random() * A.words.length)];
     const top = bx.y0 + (bx.y1 - bx.y0) * 0.2, bot = bx.y0 + (bx.y1 - bx.y0) * 0.7, pad = (bx.x1 - bx.x0) * 0.15;
-    wisp(lay, w, bx.x0 - pad + Math.random() * (bx.x1 - bx.x0 + pad * 2), top + Math.random() * (bot - top), second ? A.col2 : A.col, 0.6 + A.loud * 0.4);
+    wisp(lay, w, bx.x0 - pad + Math.random() * (bx.x1 - bx.x0 + pad * 2), top + Math.random() * (bot - top), second ? A.col2 : A.col, 0.6 + A.loud * 0.4, false, 0.8 + A.loud * 0.55);
   }
-  function wisp(lay, w, x, y, col, o, quick) {
-    const d = document.createElement('span'); d.className = 'iwisp'; d.textContent = w;
-    d.style.cssText = `left:${Math.round(Math.max(40, Math.min(lay.clientWidth - 40, x)))}px;top:${Math.round(Math.max(90, y))}px;--c:${col};--o:${o.toFixed(2)};--dx:${Math.round((Math.random() - 0.5) * 60)}px;--d:${quick ? 3.6 : 6 + Math.random() * 2}s`;
+  function wisp(lay, w, x, y, col, o, quick, sz) {
+    const d = document.createElement('span'); d.className = 'iwisp' + (sz > 1.2 ? ' big' : ''); d.textContent = w;
+    d.style.cssText = `left:${Math.round(Math.max(40, Math.min(lay.clientWidth - 40, x)))}px;top:${Math.round(Math.max(90, y))}px;--c:${col};--o:${o.toFixed(2)};--s:${(sz || 1).toFixed(2)};--dx:${Math.round((Math.random() - 0.5) * 60)}px;--d:${quick ? 3.6 : 6 + Math.random() * 2}s`;
     lay.appendChild(d); d.addEventListener('animationend', () => d.remove());
   }
   function aromaPuff(x, y) { // squeeze a bud or rub a leaf: a burst of its smell where you touched
     const p = insp && G.plants.find(q => q.id === insp.id), lay = $('#inspect .iaroma'); if (!p || !lay || !window.PHENO || !PHENO.airNotes) return;
     const A = PHENO.airNotes(p, SIM.species(p.sp)); if (!A) return;
-    A.words.slice(0, 3).forEach((w, i) => setTimeout(() => wisp(lay, w, x + (i - 1) * 46, y - 10 - i * 8, i === 2 && A.col2 ? A.col2 : A.col, 0.95, true), i * 220));
+    const ws = A.words.concat(A.loud > 0.75 && A.second ? A.second.slice(0, 2) : []).slice(0, A.loud > 0.75 ? 5 : 3); // loud plants burst with more
+    ws.forEach((w, i) => setTimeout(() => wisp(lay, w, x + (i - (ws.length - 1) / 2) * 46, y - 10 - i * 8, i >= 2 && A.col2 ? A.col2 : A.col, 0.95, true, 0.85 + A.loud * 0.5), i * 220));
   }
   let imode = 'health';
   // the plant's life so far: height and health by day, stage bands, and every event (training, stress, moves)
@@ -4481,7 +4500,8 @@
     try {
       const NS = SIM.slots(W), live = W.plants.filter(p => p.health > 0), free = Math.max(0, NS - W.plants.length);
       const al = areaAlerts(k), need = new Set(al.filter(a => a[3] === 'bad').map(a => String(a[2]))), ready = new Set(al.filter(a => a[3] === 'good').map(a => String(a[2])));
-      const nm = k === 'garden' ? 'Garden' : 'Grow room', sub = [`${live.length} growing`, free ? `${free} free` : '', need.size ? `${need.size} need you` : '', ready.size ? `${ready.size} ready` : ''].filter(Boolean).join(' · ');
+      const nLoud = live.filter(p => { const Lo = loudNow(p); return Lo && Lo.lv >= 3; }).length;
+      const nm = k === 'garden' ? 'Garden' : 'Grow room', sub = [`${live.length} growing`, free ? `${free} free` : '', nLoud ? `${nLoud} loud ${nLoud > 1 ? 'noses' : 'nose'}` : '', need.size ? `${need.size} need you` : '', ready.size ? `${ready.size} ready` : ''].filter(Boolean).join(' · ');
       const cards = Array.from({ length: NS }, (_, i) => {
         const p = W.plants.find(q => q.slot === i);
         if (!p) return `<button class="potc empty pov-c" data-povnew="${k}:${i}"><span class="pring">${ic('plus')}</span><span class="pctx"><b>Site ${i + 1}</b><small>Empty · tap to plant</small></span></button>`;
@@ -4489,7 +4509,7 @@
         const wp = p.mk === 'hydro' || !p.rz ? null : Math.round(100 * p.rz.water / Math.max(1e-6, p.rz.cap)), id = String(p.id);
         const flag = need.has(id) ? 'bad' : ready.has(id) ? 'good' : '';
         const stats = [`${ic('drop')} ${wp == null ? 'hydro' : wp + '%'}`, `${ic('sprout')} ${Math.round(p.height || 0)} cm`, `site ${i + 1}`].map(x => `<span>${x}</span>`).join('');
-        return `<button class="potc pov-c ${flag ? 'pov-' + flag : ''} ${W.sel === p.id ? 'on' : ''}" data-goarea="${k}:${id}:pov">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${stName(p)} · day ${Math.floor(p.ageH / 24) + 1}</small></span><span class="pov-s">${stats}</span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
+        return `<button class="potc pov-c ${flag ? 'pov-' + flag : ''} ${W.sel === p.id ? 'on' : ''}" data-goarea="${k}:${id}:pov">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · day ${Math.floor(p.ageH / 24) + 1}</small></span><span class="pov-s">${stats}</span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
       }).join('');
       const empty = !W.plants.length ? `<p class="sub">Nothing planted here yet. Tap a site to choose a plant.</p>` : '';
       return `${sheetHead(k === 'garden' ? 'leaf' : 'sprout', `${nm} plants`, sub)}${empty}<div class="pov-g">${cards}</div>`;
