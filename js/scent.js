@@ -248,7 +248,7 @@
     const f = ph.form && ph.form.bud, dens = ph.density, hid = ph.hid || {};
     const feel = (hid.resin >= 2 ? 'oily, resinous' : dens === 'dense' ? 'thick, coating' : dens === 'airy' ? 'light and dry' : FEEL[Math.floor(r(90) * FEEL.length)]) + (f && f.frost > 1.3 && r(91) < 0.5 ? ', sticky' : '');
     const c = Object.keys(ACC).find(k => k !== a && k !== b && FAM[k].n.concat(FAM[k].t).includes(accent)) || null;
-    return { kind: 'canna', fam: [a, b].concat(c ? [c] : []), theme: [TA.k, TB.k], wild: wild && clash(TA.k, TB.k), gen, lin: gen === 0 ? 'stable' : gen === 1 ? 'f1' : mixed ? 'wild' : 'line', nose, brk, inh, exh, fin, feel, blend, twist, vsc: !!(A.vsc || B.vsc),
+    return { kind: 'canna', fam: [a, b].concat(c ? [c] : []), theme: [TA.k, TB.k], wild: wild && clash(TA.k, TB.k), gen, lin: gen === 0 ? 'stable' : gen === 1 ? 'f1' : mixed ? 'wild' : 'line', nose, brk, inh, exh, fin, feel, blend, twist, vsc: !!(A.vsc || B.vsc), sd: Math.floor(r(99) * 1e6) + 1,
       lab: { nose: 'Jar', brk: 'Grind', inh: 'Inhale', exh: 'Exhale', fin: 'Finish' } };
   }
 
@@ -383,7 +383,7 @@
       const brk = pickN(POD[k1], 1, r, 20, null, nose).concat(['fresh capsicum']);
       const heat = heatOf(S, p);
       return { kind: 'chilli', fam: [k1, k2], nose, brk, inh: pickN(POD[k1], 1, r, 30, null, nose).concat(['crisp flesh']), exh: [heat], fin: (S.traits && S.traits.shu > 300000) ? 'heat that keeps climbing after you swallow' : (S.traits && S.traits.shu) ? 'warm, lingering tingle' : 'sweet, clean finish', feel: S.traits && S.traits.shu > 300000 ? 'oily, fiery' : 'crisp, juicy', twist: null, blend: null,
-        terps: [], comp: 'capsaicin (heat), esters and pyrazines (aroma)', lab: { nose: 'Whole pod', brk: 'Cut open', inh: 'First bite', exh: 'Heat', fin: 'Finish' } };
+        terps: [], sd: Math.floor(r(99) * 1e6) + 1, comp: 'capsaicin (heat), esters and pyrazines (aroma)', lab: { nose: 'Whole pod', brk: 'Cut open', inh: 'First bite', exh: 'Heat', fin: 'Finish' } };
     }
     const g = (GROUPS.find(([re]) => re.test(id)) || [null, null])[1];
     const lab = { nose: 'Nose', brk: g ? g.x : 'Crushed', inh: 'First taste', exh: 'Mid palate', fin: 'Finish' };
@@ -394,7 +394,7 @@
     const ownL = (own || '').toLowerCase(), dup = own ? g.n.filter(w => w.toLowerCase().split(/[\s-]+/).some(x => x.length > 3 && ownL.includes(x))) : [];
     const nose = (own ? [own] : []).concat(pickN(g.n, own ? 2 : 3, r, 10, null, dup));
     const inh = pickN(g.t, 2, r, 30), exh = pickN(g.t, 1, r, 40, null, inh);
-    return { kind: 'other', fam: [], nose, brk: pickN(g.b, Math.min(2, g.b.length), r, 20), inh, exh: exh.length ? exh : [g.f[0]], fin: pickN(g.f, 1, r, 50)[0], feel: null, terps: [], comp: g.c, lab, twist: null, blend: null };
+    return { kind: 'other', fam: [], nose, brk: pickN(g.b, Math.min(2, g.b.length), r, 20), inh, exh: exh.length ? exh : [g.f[0]], fin: pickN(g.f, 1, r, 50)[0], feel: null, terps: [], sd: Math.floor(r(99) * 1e6) + 1, comp: g.c, lab, twist: null, blend: null };
   }
 
   const isCanna = (p, S) => !!(p && p.ph && p.ph.aroma && S && S.category === 'Cannabis');
@@ -419,7 +419,7 @@
     return cap(joinW(prof.nose)) + (prof.twist ? `, a hint of ${prof.twist}` : '');
   }
   // a compact copy stored on harvested stock, so tasting can read it later
-  function pack(prof) { if (!prof) return null; const o = {}; ['kind', 'fam', 'nose', 'brk', 'inh', 'exh', 'fin', 'feel', 'blend', 'twist', 'comp', 'lab'].forEach(k => { if (prof[k] != null) o[k] = prof[k]; }); return o; }
+  function pack(prof) { if (!prof) return null; const o = {}; ['kind', 'fam', 'theme', 'sd', 'ls', 'nose', 'brk', 'inh', 'exh', 'fin', 'feel', 'blend', 'twist', 'comp', 'lab'].forEach(k => { if (prof[k] != null) o[k] = prof[k]; }); return o; }
   // tasting lines for a stored lot; mode from PROC.tasteMode (smoke, drink, eat, smell)
   const CURE_UP = L('rounder, deeper, softer, richer, more layered');
   function tasting(sc, mode, cured, u) {
@@ -441,6 +441,12 @@
       out.push(`${mode === 'drink' ? 'First sip' : lab.inh || 'First taste'}: ${joinW(sc.inh || [])}.`);
       out.push(`${lab.exh === 'Heat' ? 'Heat' : 'Then'}: ${joinW(sc.exh || [])}.`);
       out.push(`Finish: ${sc.fin || 'clean'}.`);
+    }
+    const Lo = sc.ls != null ? fromS(sc.ls) : null; // v1.23: how loud it is, said in pictures
+    if (Lo) {
+      if (mode !== 'smell') out.push(paintTaste(sc, Lo, mode));
+      if (mode !== 'eat' && mode !== 'drink') out.unshift(paint(sc, Lo, 'jar'));
+      out.unshift(`Aroma strength: ${Lo.word}.`);
     }
     return out;
   }
@@ -493,6 +499,103 @@
     if (!prof || prof.kind !== 'canna') return prof;
     return Object.assign({}, prof, { nose: prof.nose.slice(0, t < 0.25 ? 1 : 2), brk: t < 0.45 ? [] : prof.brk.slice(0, 1), twist: null, blend: t >= 0.7 ? prof.blend : null });
   }
+
+  /* ---------- v1.23 aroma loudness and painted descriptions ----------
+     Pete: a plant with a loud aroma must be obvious, and the words should paint the picture.
+     loud(p, S, t) -> { s 0..1, lv 0..4, word, hint }. Cannabis: the hidden terpene strength (hid.terp), resin and
+     the skunk/fuel sulfur families, scaled by flower progress t. Other plants: how strongly that species smells, nudged per plant. */
+  const LOUD_W = ['Faint', 'Soft', 'Clear', 'Loud', 'Room-filling'];
+  const SP_LOUD = [[/durian|garlic|valerian/, 0.9], [/micro_|lettuce|kale|chard|collard|spinach|bok_choy|cabbage|arugula|mizuna|watercress|bean|_pea|squash|zucchini|eggplant|okra|potato|aloe|dragon_fruit|avocado|gotu_kola|passionflower|cornflower|wild_dagga|stevia|miracle/, 0.22],
+    [/basil|mint|rosemary|lavender|oregano|thyme|sage|lemongrass|cilantro|dill|tulsi|hops|passionfruit|mango|ginger|yuzu|tomato|melon|alpine|chives|onion|lemon_balm|tobacco|coffee|jasmine|feverfew|yarrow|kava/, 0.64]];
+  const lvOf = s => s < 0.2 ? 0 : s < 0.4 ? 1 : s < 0.6 ? 2 : s < 0.8 ? 3 : 4;
+  function loud(p, S, t) {
+    if (!p || !S) return null;
+    const ph = p.ph || {}, h = ph.hid || {}, prof = of(p, S), r = rng(p);
+    let s;
+    if (prof && prof.kind === 'canna') {
+      s = [0.3, 0.5, 0.72][h.terp == null ? 1 : h.terp] + ((h.resin == null ? 1 : h.resin) - 1) * 0.05 + (prof.vsc ? 0.08 : 0) + (r(97) - 0.5) * 0.06;
+      if (t != null) s *= 0.35 + 0.65 * Math.min(1, Math.max(0, t));
+    } else {
+      const id = S.id || '', shu = S.traits && S.traits.shu || 0;
+      const base = prof && prof.kind === 'chilli' ? (shu > 300000 ? 0.7 : shu > 30000 ? 0.5 : 0.36) : ((SP_LOUD.find(([re]) => re.test(id)) || [0, 0.42])[1]);
+      s = base + (h.terp != null ? (h.terp - 1) * 0.14 : 0) + (r(97) - 0.5) * 0.12;
+    }
+    s = Math.max(0.04, Math.min(1, s));
+    return { s, lv: lvOf(s), word: LOUD_W[lvOf(s)] };
+  }
+  const fromS = s => s == null ? null : { s, lv: lvOf(s), word: LOUD_W[lvOf(s)] };
+  // one picture per scent theme, so the image fits the words it sits with
+  const IMG = { berry: 'a punnet of ripe berries warming in the sun; a pot of jam just off the boil', tropical: 'slicing a ripe mango over the sink; a tropical fruit stall at noon',
+    stone: 'biting into a peach so ripe it drips; a bowl of apricots on a warm windowsill', grape: 'a vineyard at harvest time; a freshly opened can of grape soda',
+    cherry: 'pitting a bowl of black cherries; a glass of cherry cola', candy: 'tearing open a bag of fruit sweets; the pick-and-mix counter',
+    lemon: 'zesting a lemon right under your nose; a jug of fresh lemonade', orange: 'peeling an orange in a closed car; a crate of tangerines in a warm shop',
+    grapefruit: 'cutting a pink grapefruit in half; a glass of bitter grapefruit juice', lime: 'squeezing a fresh lime over ice; a key lime pie straight from the fridge',
+    bergamot: 'a cup of earl grey tea; a citrus grove in blossom', diesel: 'standing at a petrol pump on a hot day; a fuel can left open in the shed',
+    rubber: 'a tyre shop on a hot afternoon; burnt rubber after a skid', chem: 'a freshly opened permanent marker; a workshop full of glue and varnish',
+    tar: 'a road crew laying fresh tarmac; a struck match in a dark garage', pine: 'snapping a fir branch in a cold forest; a Christmas tree just brought indoors',
+    cedar: 'walking into a sawmill; opening an old cedar chest', juniper: 'a gin distillery; juniper berries crushed between your fingers',
+    euca: 'a eucalyptus grove after rain; a steam room with eucalyptus oil', hash: 'an old hash pipe in a sandalwood box; a smoky temple in the hills',
+    soil: 'turning over wet forest soil after rain; a mossy woodland floor', coffee: 'grinding fresh espresso beans; a café at opening time',
+    leather: 'a saddlery full of old leather; a tobacco shop with oak shelves', pepper: 'cracking black pepper over a plate; a jar of mixed peppercorns',
+    warm: 'a kitchen baking spiced buns; mulled wine on the stove', anise: 'a jar of liquorice sweets; fennel seeds crushed in a mortar',
+    chai: 'a pot of chai on the boil; a spice market stall', lavender: 'a lavender field in July; a drawer full of lavender bags',
+    rose: 'a rose garden at dusk; a bottle of rosewater', white: 'jasmine blooming on a warm night; a florist\'s cold room',
+    meadow: 'a summer meadow at noon; a jar of wildflower honey', incense: 'a temple with incense burning; a smouldering sage bundle',
+    herbs: 'rubbing a handful of fresh herbs; a herb garden just after watering', green: 'biting a sharp green apple; a cup of fresh green tea',
+    skunk: 'a skunk crossing the road at night; a fox den in the woods', cheese: 'a cheese counter on a hot day; a wheel of aged cheese cut open',
+    garlic: 'garlic crushed on a chopping board; onions just hitting hot oil', cream: 'a gelato shop on a summer day; a pan of warm custard',
+    bakery: 'walking past a bakery at dawn; opening a tin of fresh cookies', caramel: 'caramel bubbling in a pan; a toffee shop',
+    cake: 'a birthday cake just out of the oven; a bowl of cake batter', choc: 'a chocolatier\'s kitchen; unwrapping a bar of milk chocolate',
+    honey: 'a beehive on a hot day; a jar of honeycomb' };
+  // how the smell reaches you, by loudness. live = on the plant, jar = a harvested lot
+  const OPEN = {
+    held: [['Hold it right under your nose to find a faint {a}.', 'Quiet: a little {a} if you sniff hard.', 'Barely any smell until you cut it: then a hint of {a}.'],
+      ['A soft {a} when you bring it close.', 'Gentle {a}, nice and easy.', 'Pick it up and a soft {a} comes off it.'],
+      ['A clear {a} as soon as you pick it up.', 'Clear and honest: {a} the moment you handle it.', 'Cut it and {a} comes straight up.'],
+      ['Strong: {a} fills your hands and hangs in the air.', 'Open the box and {a} jumps out at you.', 'Loud: {a} reaches you before you even pick it up.'],
+      ['The whole room knows it is here: {a}, thick and heavy.', 'So strong it fills the kitchen: {a}, and it stays on your hands all day.', 'A smell that takes over the room: {a}, heavy and unmistakable.']],
+    live: [['You have to put your nose right up to it to catch {a}.', 'Barely there: a whisper of {a} when you lean right in.', 'Quiet. Only up close does a little {a} come through.'],
+      ['Lean in and there is {a}, soft and polite.', 'A gentle {a} hangs round it if you get close.', 'Soft {a}, the kind you notice only when you look for it.'],
+      ['A clear {a} rises off it.', 'Step close and {a} comes through clearly.', 'Brush a leaf and {a} answers straight away.'],
+      ['Loud. {A} reaches you before you reach the plant.', 'This one announces itself: {a}, strong and sharp in the air.', 'Brush a branch and the air fills with {a}.'],
+      ['Room-filling. The moment the door opens, {a} pours out, thick enough to taste.', 'This one shouts. {A} fills the whole space and spills out of the door.', 'A nose you smell from the next room: {a}, so strong it makes your eyes water.']],
+    jar: [['Open the jar and you have to put your nose right in to find {a}.', 'A quiet jar: a faint {a} at the rim.', 'Little comes out of the jar at first; a hint of {a} if you sniff hard.'],
+      ['Lift the lid and a soft {a} drifts out.', 'A gentle jar: {a}, polite and easy.', 'The lid comes off to a soft {a}.'],
+      ['The lid comes off and {a} rises out clearly.', 'A clear, honest jar: {a} right away.', 'Open it and {a} comes up to meet you.'],
+      ['Crack the lid and {a} jumps out at you.', 'Loud jar: {a} hits the moment the seal breaks.', 'Pop the lid and {a} fills the space around you.'],
+      ['Barely open the lid and {a} fills the room; keep this jar sealed tight.', 'A jar that shouts: {a} so strong it is all you can smell for a minute.', 'Break the seal and {a} rolls out, thick and sticky; anyone nearby will know.']],
+  };
+  const THEN = ['', '', ' {B} sits underneath.', ' {B} rolls in right behind it.', ' {B} clings to your fingers and clothes for hours.'];
+  const LIKE = ['', '', 'A bit like {i}.', 'Like {i}.', 'Like {i}, only stronger.'];
+  const ADJ = new Set(L('mild, sweet, strong, sharp, soft, spicy, peppery, lemony, fruity, intense, very, extra, less, more, and, bitter, sour, tart, rich, savoury, earthy, floral, musky, pungent, hot, gentle, faint, delicate, bold, heavy, light, grassy, herbal, minty, smoky, nutty, juicy, tangy, fresh, clean, subtle, typical, aromatic, sweeter, milder, stronger, extra-sweet, perfumed, resinous, zesty, rare, unusual, high, low, sweet-tart, sweet-sour, bittersweet, honeyed, winey, buttery, creamy', ','));
+  const ADJ_ONLY = w => String(w).toLowerCase().split(/[\s,]+/).filter(Boolean).every(x => ADJ.has(x));
+  function paint(prof, Lo, mode) {
+    if (!prof || !Lo || !prof.nose || !prof.nose.length) return '';
+    const sd = prof.sd || 1, r = k => hash(sd % 99991, 700 + k), lv = Lo.lv;
+    const pk = list => list[Math.floor(r(lv * 3 + (mode === 'jar' ? 1 : 0)) * list.length)];
+    const one = w => String(w).split(/,\s*|;\s*/)[0], noun = w => ADJ_ONLY(one(w)) ? `a ${one(w)} smell` : one(w); // "mild and sweet" alone is not a smell you can name
+    const a = noun(prof.nose[0]), b0 = prof.nose[1] || (prof.brk && prof.brk[0] !== prof.nose[0] ? prof.brk[0] : null), b = b0 && !ADJ_ONLY(one(b0)) && one(b0) !== one(prof.nose[0]) ? one(b0) : null;
+    if (mode === 'jar' && prof.kind !== 'canna') mode = 'held';
+    let s = pk(OPEN[OPEN[mode] ? mode : 'live'][lv]).replace('{a}', a).replace('{A}', cap(a));
+    if (b && lv >= 2) s += THEN[lv].replace('{B}', cap(b));
+    const th = prof.theme && prof.theme[0], im = th && IMG[th] ? L(IMG[th], ';') : null;
+    if (im && lv >= 2) s += ' ' + LIKE[lv].replace('{i}', im[Math.floor(r(40) * im.length)]);
+    if (prof.twist && lv >= 3) s += ` Somewhere in there, ${prof.twist}.`;
+    return s;
+  }
+  // flavour said the same way: a loud plant tastes loud too
+  function paintTaste(prof, Lo, mode) {
+    if (!prof || !Lo || !prof.inh || !prof.inh.length) return '';
+    const i = joinW(prof.inh), e = joinW(prof.exh || []), f = String(prof.fin || '').replace(/^./, c => c.toLowerCase()), lv = Lo.lv;
+    const way = prof.kind === 'canna' && mode !== 'eat' && mode !== 'drink' ? ['on the draw', 'on the way out'] : ['at first', 'after that'];
+    const fin = f ? ` Finish: ${f}${lv >= 4 ? ', and it is still there minutes later' : ''}.` : '';
+    if (lv <= 1) return `Gentle on the palate: ${i} ${way[0]}, fading to ${e}.` + fin;
+    if (lv === 2) return `${cap(i)} ${way[0]}, ${e} ${way[1]}.` + fin;
+    if (lv === 3) return `Big flavour: ${i} ${way[0]}, then ${e}, filling your whole mouth.` + fin;
+    return `As loud on the tongue as on the nose: ${i} ${way[0]}, then ${e}, heavy and coating.` + fin;
+  }
+  const LOUD_HINT = { canna: ['easy to keep discreet', 'gentle; a fan clears it', 'a clear nose in the tent', 'fills the tent; the carbon filter earns its keep', 'smells through walls; filter it hard'],
+    other: ['you have to look for it', 'soft and mild', 'a clear, honest smell', 'strong; you smell it as you walk past', 'fills the whole space around it'] };
   const LIN = { stable: 'Seed-bank strain: a stable line, so sisters smell much alike.', f1: 'First cross (F1): sisters mostly blend both parents.', wild: 'F2 or later from two different strains: genes shuffle, so sisters can smell wildly different. This is where rare combinations turn up.', line: 'Your own line, bred within one strain: fairly stable.' };
-  window.SCENT = { LIN, THEMES, NAMES, terpNote, layers, live, WHY, of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
+  window.SCENT = { loud, fromS, paint, paintTaste, LOUD_W, LOUD_HINT, IMG, LIN, THEMES, NAMES, terpNote, layers, live, WHY, of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
 })();

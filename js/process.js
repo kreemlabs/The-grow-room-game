@@ -495,7 +495,7 @@
     const sc = v => Math.round(clamp(v, 1, 10) * 10) / 10;
     const base = 2 + q * 7.4;
     const flav = sc(base * (0.55 + 0.45 * fr) + (cured ? 0.6 : 0) + (run != null ? (run - 50) / 60 : 0) + jit('f'));
-    const arom = sc(base * (0.5 + 0.5 * fr) + (it.aroma ? 0.5 : 0) + (it.rare ? 0.8 : 0) + jit('a'));
+    const arom = sc(base * (0.5 + 0.5 * fr) + (it.aroma ? 0.5 : 0) + (it.rare ? 0.8 : 0) + (it.scent && it.scent.ls != null ? (it.scent.ls - 0.5) * 2 : 0) + jit('a'));
     const smooth = sc(base + (m.v === 'smoke' ? (cured ? 1.2 : -1.6) : 0) + (run != null ? (run - 50) / 40 : 0) + jit('s'));
     const strength = m.v === 'smoke' || /brandy|botanical|tincture|eo|rosin|kief/.test(p) ? sc(3 + q * 6 + (/rosin|kief|eo/.test(p) ? 1.5 : 0) + jit('p')) : null;
     const parts = [['Flavour', flav], ['Aroma', arom], [m.v === 'smoke' ? 'Smoothness' : m.v === 'smell' ? 'Purity' : 'Texture', smooth]].concat(strength != null ? [['Strength', strength]] : []);
