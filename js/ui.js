@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.08';
+  const APP_VERSION = 'v1.09';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -310,6 +310,8 @@
   function setFocus(i, keepTab) {
     const n = SIM.slots(G); focus = ((i % n) + n) % n;
     const q = G.plants.find(x => x.slot === focus); G.sel = q ? q.id : null;
+    // v1.09: the plant chooser belongs to one empty site. Moving to a plant closes it; moving to another empty site while choosing follows along
+    if (q) plantingSlot = null; else if (plantingSlot != null) plantingSlot = focus;
     if (!keepTab) { tab = 'plant'; plantingSlot = null; drawer = true; }
     view();
   }
@@ -493,7 +495,9 @@
       if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
     $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? pName(sel(), SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: procKit() ? 'Kitchen' : 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
-    if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
+    // v1.09: never offer to plant a site that already holds a plant (planted elsewhere, moved in, or a site from the other area)
+    if (plantingSlot != null && (plantingSlot >= SIM.slots(G) || G.plants.some(q => q.slot === plantingSlot))) plantingSlot = null;
+    if (plantingSlot != null) focus = plantingSlot; else if (sel()) focus = sel().slot;
     if (tab === 'plant') v.innerHTML = placeSeg() + `<div class="pots" id="pots">${potCards()}</div>` + (plantingSlot != null ? plantChooser() : plantView());
     if (tab === 'room') v.innerHTML = placeSeg() + roomView();
     if (tab === 'shop') v.innerHTML = shopView();
@@ -3336,7 +3340,7 @@
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (t === 'home') { setHome(!homeOn); return; } if (homeOn) setHome(false); if (drawer && dockOf() === t) { setDrawer(false); return; } const prevTab = tab, wasOpen = drawer;
     if (tab === 'plant' || tab === 'room') { if (world === 'garden') gardenSub = tab === 'room' ? 'plant' : tab; else tentSub = tab; } else if (tab === 'garden') gardenSub = 'garden';
     if (t === 'shop') { openShop(hereNow(prevTab)); return; }
-    tab = t; drawer = true; $('#view').scrollTop = 0; if (tab !== 'plant') plantingSlot = null;
+    tab = t; drawer = true; $('#view').scrollTop = 0; plantingSlot = null; // v1.09: opening an area shows its plants, not a half-made planting choice
     if (t === 'proc') { place = 'lab'; if (prevTab !== 'proc' || !wasOpen) procTab = 'home'; } // v0.99: the dock opens the Market on its front page
     if (t === 'plant') { world = 'room'; place = 'grow'; tab = tentSub === 'room' ? 'room' : 'plant'; }
     if (t === 'garden') { world = 'garden'; place = 'garden'; tab = gardenSub === 'plant' && GW().plants.length ? 'plant' : 'garden'; }
