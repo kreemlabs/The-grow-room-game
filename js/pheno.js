@@ -266,6 +266,7 @@
   /* ---------- how far along the plant is, for revealing traits: -1 seed, 0 seedling, 1 veg, 2 early flower, 3 mid flower / fruit set, 4 late flower / colouring, 5 ripe ---------- */
   function reveal(p, S) {
     if (p.germ != null && p.germ < 1) return -1;
+    if (window.__devReveal) return 5; // developer mode: show every trait now
     if ((p.harvests || 0) > 0) return 5;
     const st = p.stage;
     if (st === 'seedling') return 0;
