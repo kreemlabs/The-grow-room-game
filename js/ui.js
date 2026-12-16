@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.14';
+  const APP_VERSION = 'v1.15';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -300,8 +300,8 @@
     try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) { if (!g.keepFix) { g.opt.autosell = false; g.keepFix = 1; } if (window.ECON && (g.econ || 0) < ECON.v) { g.xp = xpV76(g.xp || 0); ECON.migrate(g); } return g; } } } catch (e) { }
     return null;
   }
-  let holdSave = false;
-  function save() { if (holdSave) return; try { MAIN.savedAt = Date.now(); localStorage.setItem(slotKey(curSlot), JSON.stringify(MAIN)); } catch (e) { } }
+  let holdSave = false, coopPend = false; // coopPend: rejoining a co-op room, so saves must not touch this phone's own slots
+  function save() { if (holdSave) return; try { MAIN.savedAt = Date.now(); const s = JSON.stringify(MAIN); if (window.COOP && (COOP.on() || coopPend)) { localStorage.setItem('growroom.coopgame', s); if (COOP.host() && COOP.ctl()) localStorage.setItem(slotKey(curSlot), s); } else localStorage.setItem(slotKey(curSlot), s); } catch (e) { } }
 
   /* ---------- helpers ---------- */
   const sel = () => G.plants.find(p => p.id === G.sel);
@@ -881,9 +881,10 @@
   function nextSpace() { const cur = SIM.tent(G); return EQUIPMENT.tents.filter(t => t.slots > cur.slots && !G.ownedTents.includes(t.id)).sort((a, b) => (SPACE_LVL[a.id] || 1) - (SPACE_LVL[b.id] || 1) || a.slots - b.slots)[0] || null; }
   function levelSub(L) { const sp = spaceAt(L), t = LEVEL_UNLOCK[L] || 'New gear unlocked in the shop.'; return sp ? `${t} Bigger indoor space unlocked: ${sp.name.split(' (')[0]}, ${sp.slots} sites.` : t; }
   const fxQ = []; let fxOn = false;
-  function queueFx(fn) { fxQ.push(fn); if (!fxOn) nextFx(); }
+  function queueFx(fn) { if (window.COOP && COOP.guest()) return; fxQ.push(fn); if (!fxOn) nextFx(); }
   function nextFx() { const fn = fxQ.shift(); if (!fn) { fxOn = false; return; } fxOn = true; fn(); }
   function celebrate(o) {
+    if (window.COOP && COOP.guest()) return;
     if (window.__noCel) { setTimeout(nextFx, 0); return; } // automated tests
     if (story() && o.kind !== 'badge') { toast(`${o.title}. ${String(o.sub || '').replace(/<[^>]+>/g, '')}`, 'good'); setTimeout(nextFx, 800); return; } // the tutorial coach owns the screen
     if (o.kind === 'badge') { // badges slide in without blocking play
@@ -3408,6 +3409,7 @@
   $('#photobtn').addEventListener('click', () => photoOpen());
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && photo) photoClose(); });
   $('#setbtn').addEventListener('click', () => openSettings());
+  $('#coopbtn').addEventListener('click', () => { snd('open'); openSheet(coopView); });
   $('#phd').addEventListener('click', e => { if (e.target.closest('[data-act=drawerclose]')) setDrawer(false); });
   // phone drawer: drag the handle to peek, half or full height (remembered on this device); drag far down to close
   { const SN = [34, 56, 88]; let d = null; const ph = $('#phd'), root = document.documentElement;
@@ -3431,7 +3433,7 @@
       if (dx > 0 && (fromHead || on <= 0)) { setDrawer(false); buzz(8); return; }
       if (on < 0) return; const nx = subs[on + (dx < 0 ? 1 : -1)]; if (nx) { nx.click(); buzz(6); } }, { passive: true }); }
   $('#strip').addEventListener('pointerdown', () => { sheetHold = true; });
-  $('#speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.next) { nextMorning(); return; } speed = +b.dataset.s; markSpeed(); });
+  $('#speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.next) { nextMorning(); return; } if (coopBlock()) return; speed = +b.dataset.s; markSpeed(); });
   function markSpeed() { document.querySelectorAll('#speed button[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === speed)); if (G) hud(); }
   function openSlot(i) {
     const p = G.plants.find(q => q.slot === i);
@@ -4083,6 +4085,7 @@
   function onClick(e) {
     const b = e.target.closest('button, tr[data-info]'); if (!b) return;
     const p = sel(), d = b.dataset;
+    if (d.coop) { coopClick(d.coop, b); return; }
     if (d.info) { if (d.info.startsWith('rec:')) recSel = null; info(d.info); return; }
     if (d.crew) { crewClick(d.crew); return; }
     if (d.comp) { compClick(d.comp); return; }
@@ -4649,6 +4652,7 @@
   }
   let mornBusy = false;
   function nextMorning() {
+    if (coopBlock()) return;
     if (mornBusy || (window.CINE && CINE.busy()) || !MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : []).length) { if (!mornBusy) toast('Plant something first, then skip to the next morning.'); return; }
     mornBusy = true; speed = 0; markSpeed();
     const s0 = mSnap(), target = Math.ceil((MAIN.hour + 12 - 9) / 24) * 24 + 9; // the next 9:00 that is at least 12 hours away
@@ -4692,7 +4696,7 @@
   }
   let liveBusy = false;
   function catchUp() {
-    if (!MAIN || liveBusy || titleOn) return;
+    if (!MAIN || liveBusy || titleOn || (window.COOP && COOP.guest())) return;
     const now = Date.now();
     if (!liveOn() || !MAIN.liveAt) { MAIN.liveAt = now; return; }
     const gap = (now - MAIN.liveAt) / 3.6e6, hrs = Math.min(LIVE_CAP_H, Math.floor(gap));
@@ -4770,6 +4774,7 @@
       main: `${cur ? `<button class="tb pri" data-t="cont"><b>Continue</b><small>Day ${cur.day} · ${esc(cur.st)}</small></button>` : ''}
         <button class="tb ${cur ? '' : 'pri'}" data-t="new"><b>New game</b><small>Story campaign or free play</small></button>
         ${any ? `<button class="tb" data-t="loadp"><b>Load game</b><small>Three save slots</small></button>` : ''}
+        ${window.COOP ? `<button class="tb" data-t="coop"><b>Play together</b><small>Up to 4 people in one game</small></button>` : ''}
         <div class="trow"><button class="tb sm" data-t="import">Import save file</button><button class="tb sm" data-t="set">Settings</button></div>
         <button class="tver" data-t="ver" style="display:block;margin:10px auto 0;background:none;border:0;color:#7fa9b6;font:600 11px/1.3 var(--mono,monospace);letter-spacing:.12em;text-transform:uppercase;cursor:pointer">Version ${APP_VERSION}${verMsg ? ' · ' + verMsg : ''}</button>`,
       new: `<h3>New game</h3><div class="tpick">${[['story', 'Story', 'Start as an apprentice at Halcyon Lab. Mara teaches you step by step, then you go solo.'], ['free', 'Free play', 'Your own tent and $1,500. No story, no deadlines.']].map(([k, t, d]) => `<button class="tk ${tNew.kind === k ? 'on' : ''}" data-t="kind" data-k="${k}"><b>${t}</b><small>${d}</small>${k === 'story' ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>
@@ -4796,6 +4801,7 @@
     else if (t === 'go') { save(); try { localStorage.removeItem(slotKey(tNew.slot)); } catch (er) { } switchSlot(tNew.slot, { kind: tNew.kind, mode: tNew.mode }); return; }
     else if (t === 'import') { hideTitle(); importSave(); return; }
     else if (t === 'set') { hideTitle(); openSettings(); return; }
+    else if (t === 'coop') { hideTitle(); if (titleFrom === 'boot') enterGame(); openSheet(coopView); return; }
     else if (t === 'ver') { checkVersion(true); return; }
     drawTitle();
   }
@@ -4823,6 +4829,126 @@
     catchUp();
   }
 
+  /* ---------- co-op: up to 4 people in one game (js/coop.js). One player holds the controls and runs the game; the rest watch live ---------- */
+  const COOP_LOCAL = ['noAutoGfx', 'noamb', 'nofx', 'nomus', 'roomLo', 'still', 'remind', 'vol', 'musVol', 'hi', 'inspect']; // settings that stay on each phone
+  const coopStrip = (k, v) => (k === 'sel' || k === 'opt' || k === 'savedAt' || k === 'liveAt' || k === 'main' || k === '_gc') ? undefined : v;
+  const coopKey = () => { try { return JSON.stringify(MAIN, coopStrip); } catch (e) { return ''; } };
+  // the parts of the game an action changes (money, plants, store, orders), so watching around doesn't count as an action
+  const coopCore = () => { const W = [MAIN, MAIN.garden, MAIN.nursery].filter(w => w && w.plants && w.plants.length); /* areas made on first view don't count */ return JSON.stringify([MAIN.money, MAIN.xp, W.map(w => (w.plants || []).map(p => [p.id, p.harvests, p.train, p.prune, p.rz && Math.round(p.rz.water * 10), p.stage])), MAIN.stock, MAIN.orders, MAIN.batches, MAIN.cells, MAIN.seeds]); };
+  let coopK0 = '', coopDrift = 0, coopNote = null, coopNoteT = 0;
+  function coopApply(g, by, loud) {
+    const old = MAIN; if (!old || !g || !g.opt) return;
+    for (const k of COOP_LOCAL) { if (old.opt && old.opt[k] !== undefined) g.opt[k] = old.opt[k]; else delete g.opt[k]; }
+    const wk = G === old ? 'm' : old.garden && G === old.garden ? 'g' : old.nursery && G === old.nursery ? 'n' : 'm';
+    const s1 = old.sel, s2 = old.garden && old.garden.sel, h0 = old.hour;
+    for (const [a, b] of [[old, g], [old.garden, g.garden], [old.nursery, g.nursery]]) if (a && b && TRD.has(a)) TRD.set(b, TRD.get(a));
+    MAIN = g; if (g.garden) GARDEN.link(g);
+    if (g.plants.some(p => p.id === s1)) g.sel = s1;
+    if (g.garden && g.garden.plants.some(p => p.id === s2)) g.garden.sel = s2;
+    G = wk === 'g' && g.garden ? GW() : wk === 'n' && g.nursery ? g.nursery : g;
+    if (g.hour !== h0) { trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery); }
+    coopK0 = coopKey(); coopDrift = performance.now();
+    if (loud) { view(); if (sheetFn) renderSheet(true); }
+  }
+  // runs every frame while in a room; true while watching (someone else holds the controls)
+  function coopTick() {
+    COOP.tick();
+    const g = COOP.guest();
+    if (g && coopK0 && performance.now() - coopDrift > 2000) { coopDrift = performance.now(); if (coopKey() !== coopK0) COOP.revert(false); }
+    if (coopNote && performance.now() > coopNoteT) { coopNote = null; coopBar(); }
+    return g;
+  }
+  function coopBlock() { if (!window.COOP || !COOP.guest()) return false; toast(`${COOP.ctlName()} has the controls. Tap Take controls to run the game yourself.`, 'warn'); coopBar(); return true; }
+  // a watcher tapped something that changed the game: put it back
+  const coopGuard = e => {
+    if (!window.COOP || !COOP.guest() || !MAIN || e.target.closest('[data-coop],#coopwatch,#coopnote,#title')) return;
+    const k0 = coopKey(), c0 = coopCore();
+    setTimeout(() => { if (!COOP.guest() || coopKey() === k0) return; const loud = coopCore() !== c0; COOP.revert(true); if (loud) toast(`${COOP.ctlName()} has the controls. Tap Take controls to do that yourself.`, 'warn'); }, 0);
+  };
+  document.addEventListener('click', coopGuard, true); document.addEventListener('change', coopGuard, true);
+  function coopFind(id) { for (const [w, W] of [['room', MAIN], ['garden', MAIN.garden], ['nursery', MAIN.nursery]]) { const p = W && (W.plants || []).find(q => q.id === id); if (p) return [w, p]; } return [null, null]; }
+  function coopShow(pg) {
+    const [w, p] = coopFind(pg.id); if (!p) { toast('That plant is gone.'); return; }
+    if (w === 'nursery') { toast('That plant is in the nursery.'); return; }
+    if (w === 'garden') { world = 'garden'; place = 'grow'; tab = 'plant'; } else { world = 'room'; place = 'grow'; tab = 'plant'; }
+    if (homeOn) setHome(false); syncWorld(); G.sel = p.id; focus = p.slot; cam = 'pot'; view();
+  }
+  function coopBar() {
+    const btn = $('#coopbtn'); if (!btn) return;
+    const on = window.COOP && COOP.on(), ps = on ? COOP.players() : [];
+    btn.classList.toggle('on', !!on);
+    btn.innerHTML = `${ic('user')}${on ? `<span class="cdots">${ps.filter(p => p.on).map(p => `<span class="cd${p.ctl ? ' ctl' : ''}" style="background:${p.col}"></span>`).join('')}</span>` : ''}`;
+    let w = $('#coopwatch');
+    if (!w) { w = document.createElement('div'); w.id = 'coopwatch'; w.className = 'coopw'; $('#stage').appendChild(w); w.addEventListener('click', e => { const b = e.target.closest('[data-coop]'); if (b) coopClick(b.dataset.coop, b); else openSheet(coopView); }); }
+    const guest = on && COOP.guest(), asking = on && COOP.asking();
+    let html = '';
+    if (on && COOP.status() === 'lost') html = `<span class="cw">${ic('info')} Reconnecting to the room…</span>`;
+    else if (on && !COOP.players().some(p => p.ctl)) html = `<span class="cw">${ic('info')} Connecting…</span>`;
+    else if (guest) html = `<span class="cd" style="background:${COOP.ctlCol()}"></span><span class="cw"><b>${esc(COOP.ctlName())}</b> is playing</span>${asking === COOP.pid() ? '<span class="cw sub">asked…</span>' : '<button class="cb" data-coop="ask">Take controls</button>'}`;
+    else if (on && asking) html = `<span class="cw"><b>${esc(COOP.players().find(p => p.id === asking)?.n || 'Someone')}</b> wants the controls</span><button class="cb" data-coop="give" data-to="${esc(asking)}">Hand over</button><button class="cb alt" data-coop="keep">Keep</button>`;
+    if (coopNote) html = (html ? html.replace(/<button[^]*$/, '') + '<span class="cw sub">·</span>' : '') + `<span class="cw">${esc(coopNote.text)}</span>${coopNote.pg ? '<button class="cb" data-coop="show">Show</button>' : ''}`;
+    w.innerHTML = html; w.hidden = !html;
+    if (sheetFn === coopView) renderSheet();
+  }
+  function coopView() {
+    const C = window.COOP, nm = esc(C.name()), inRoom = C.on(), lr = C.linkRoom();
+    if (!C.ready()) return `${sheetHead('user', 'Play together', 'Up to 4 people in one game')}<div class="ssec"><p>Co-op needs a free cloud room that is set up once. Paste its address here (it looks like <code>https://your-game-default-rtdb.asia-southeast1.firebasedatabase.app</code>).</p></div>
+      <div class="list"><div class="lrow"><input id="coopdb" class="search" placeholder="https://…firebasedatabase.app" autocomplete="off" style="flex:1"></div></div><button class="btn pri" data-coop="savedb">Save</button>`;
+    if (!inRoom) {
+      const can = MAIN && MAIN.opt && (MAIN.opt.welcomed || MAIN.plants.length);
+      return `${sheetHead('user', 'Play together', 'Up to 4 people in one game, at the same time')}
+      <div class="list"><div class="lrow"><span class="ltx"><b>Your name</b></span><input id="coopname" class="search" maxlength="14" value="${nm}" placeholder="Name" autocomplete="off" style="width:150px"></div></div>
+      ${lr ? `<button class="btn pri" data-coop="join" data-id="${esc(lr)}">Join the room</button><p class="sub">You join someone else's game. Your own saves stay as they are.</p>` : ''}
+      ${can ? `<button class="btn ${lr ? '' : 'pri'}" data-coop="create">Start a room with this game</button><p class="sub">Friends join from a link. You keep this game in your save slot too.</p>` : ''}
+      <div class="ssec"><h4>Join with a code</h4></div><div class="list"><div class="lrow"><input id="coopcode" class="search" placeholder="Room code or link" autocomplete="off" style="flex:1"><button class="btn sm" data-coop="join">Join</button></div></div>
+      <div class="ssec"><h4>How it works</h4><p>One player holds the controls and runs the game. Everyone else sees the same plants, money and orders live, and can ask for the controls at any time. If that player leaves, the next one takes over.</p></div>`;
+    }
+    const ps = C.players(), ctl = C.ctl(), asking = C.asking(), p = sel();
+    return `${sheetHead('user', 'Play together', `Room ${esc(C.room().toUpperCase())} · ${ps.filter(x => x.on).length} of ${C.MAX} here`)}
+      <div class="ssec"><h4>Invite</h4></div><div class="crow"><button class="btn sm pri" data-coop="wa">WhatsApp</button><button class="btn sm" data-coop="share">Share</button><button class="btn sm" data-coop="copy">Copy link</button></div>
+      <div class="ssec"><h4>Players</h4></div><div class="list">${ps.map(x => `<div class="lrow"><span class="cdot" style="background:${x.col};opacity:${x.on ? 1 : 0.35}"></span><span class="ltx"><b>${esc(x.n || 'Player')}${x.me ? ' (you)' : ''}</b><small>${x.ctl ? 'Has the controls' : x.on ? 'Watching' : 'Away'}${asking === x.id ? ' · asking for the controls' : ''}</small></span>${ctl && !x.me && x.on ? `<button class="btn sm" data-coop="give" data-to="${esc(x.id)}">Hand over</button>` : ''}</div>`).join('')}</div>
+      ${ctl ? '' : asking === C.pid() ? '<p class="sub">Asked. They can say yes, or it moves to you in 20 seconds if nobody answers.</p>' : '<button class="btn pri" data-coop="ask">Take controls</button>'}
+      ${p ? `<button class="btn" data-coop="ping">Point everyone to ${esc(pName(p, SIM.species(p.sp)))}</button>` : ''}
+      <div class="ssec"><p>${ctl ? 'You hold the controls: the clock runs on this phone and your taps change the game for everyone.' : 'You are watching. Look around and open Inspect freely; to water, buy or sell, take the controls.'}</p></div>
+      <button class="btn ghost" data-coop="leave">Leave the room</button>`;
+  }
+  const coopMsg = () => `Grow with me in Grow Room. Tap to join: ${COOP.link()}`;
+  function coopName() { const i = $('#coopname'); const n = ((i && i.value) || COOP.name() || '').trim().slice(0, 14); if (!n) { toast('Type your name first.', 'warn'); if (i) i.focus(); } return n; }
+  const coopErr = e => toast({ nodb: 'Co-op is not set up yet.', noroom: 'That room was not found. Check the code.', full: 'That room is full (4 players).' }[e && e.message] || 'Could not reach the co-op room. Check your connection.', 'bad');
+  function coopClick(k, b) {
+    const C = window.COOP; if (!C) return; snd('tap');
+    if (k === 'savedb') { const v = (($('#coopdb') || {}).value || '').trim(); if (!/^https:\/\/[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)\/?$/i.test(v)) { toast('That does not look like a Firebase database address.', 'warn'); return; } try { localStorage.setItem('growroom.coopdb', v); } catch (e) { } renderSheet(true); return; }
+    if (k === 'create') { const n = coopName(); if (!n) return; save(); C.create(n, MAIN).then(id => { history.replaceState(null, '', C.link(id)); toast('Room ready. Send the invite to up to 3 friends.', 'good'); coopBar(); renderSheet(true); }).catch(coopErr); return; }
+    if (k === 'join') { const n = coopName(); if (!n) return; let id = b.dataset.id || (($('#coopcode') || {}).value || '').trim(); const m = /[?&]room=([a-z0-9]+)/i.exec(id); if (m) id = m[1]; id = id.toLowerCase().replace(/[^a-z0-9]/g, ''); if (!id) { toast('Paste the room code or link.', 'warn'); return; }
+      save(); C.join(id, n).then(() => { history.replaceState(null, '', C.link(id)); toast('Joining the room…'); closeSheet(); if (titleOn) hideTitle(); if (homeOn) setHome(false); coopBar(); }).catch(coopErr); return; }
+    if (k === 'wa') { open('https://wa.me/?text=' + encodeURIComponent(coopMsg()), '_blank'); return; }
+    if (k === 'share') { if (navigator.share) navigator.share({ title: 'Grow Room', text: 'Grow with me in Grow Room', url: C.link() }).catch(() => { }); else k = 'copy'; }
+    if (k === 'copy') { (navigator.clipboard ? navigator.clipboard.writeText(C.link()) : Promise.reject()).then(() => toast('Invite link copied.', 'good'), () => toast(C.link())); return; }
+    if (k === 'ask') { C.ask(); toast(`Asked ${C.ctlName()} for the controls.`); setTimeout(coopBar, 400); return; }
+    if (k === 'give') { C.give(b.dataset.to).then(coopBar); return; }
+    if (k === 'keep') { C.keep(); coopBar(); return; }
+    if (k === 'ping') { const p = sel(); if (p) { C.ping(p.id, world); toast(`Everyone can see you pointed at ${pName(p, SIM.species(p.sp))}.`); } return; }
+    if (k === 'show') { if (coopNote && coopNote.pg) coopShow(coopNote.pg); coopNote = null; coopBar(); return; }
+    if (k === 'leave') { const host = C.host(); C.leave().then(() => { try { if (host) localStorage.setItem(slotKey(curSlot), JSON.stringify(MAIN)); localStorage.removeItem('growroom.coopgame'); } catch (e) { } holdSave = true; history.replaceState(null, '', location.pathname); location.reload(); }); return; }
+  }
+  // a link like ?room=abc&db=https://… : remember the database, then either rejoin (same room as last time) or offer to join
+  function coopLinkDb() { try { const d = new URL(location.href).searchParams.get('db'); if (d && /^(https:\/\/[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)|http:\/\/localhost:\d+)\/?$/i.test(d)) localStorage.setItem('growroom.coopdb', d); } catch (e) { } }
+  function coopCached() { if (!window.COOP) return null; coopLinkDb(); const lr = COOP.linkRoom(); if (!lr || lr !== COOP.lastRoom() || !COOP.name()) return null; try { const g = JSON.parse(localStorage.getItem('growroom.coopgame') || 'null'); if (g && g.v === 3 && g.opt) { coopPend = true; return g; } return null; } catch (e) { return null; } }
+  function coopBoot() {
+    if (!window.COOP) return false; coopBar(); const lr = COOP.linkRoom(); if (!lr) return false;
+    if (lr === COOP.lastRoom() && COOP.name()) { COOP.join(lr, COOP.name()).then(coopBar).catch(e => { coopErr(e); if (coopPend) { coopPend = false; holdSave = true; history.replaceState(null, '', location.pathname); setTimeout(() => location.reload(), 2500); } else history.replaceState(null, '', location.pathname); }); return true; }
+    openSheet(coopView); return true;
+  }
+  if (window.DAILY && window.COOP) { const b0 = DAILY.bump; DAILY.bump = function () { return COOP.guest() ? null : b0.apply(this, arguments); }; } // watchers don't tick off daily goals
+  if (window.COOP) COOP.bind({
+    main: () => (MAIN && !titleOn ? MAIN : null), hasGame: () => !!MAIN, version: () => APP_VERSION,
+    apply: coopApply, bar: coopBar,
+    becameCtl: first => { speed = 0; markSpeed(); if (!first) { toast('You have the controls. The game now runs on your phone.', 'good'); buzz(20); } catchUp(); save(); coopBar(); },
+    becameGuest: first => { speed = 0; acc = 0; markSpeed(); toast(first ? `You're in. ${COOP.ctlName()} has the controls.` : `${COOP.ctlName()} has the controls now.`); coopBar(); },
+    asked: () => { snd('open'); buzz(15); coopBar(); },
+    pinged: (who, pg) => { const [, p] = coopFind(pg.id); if (!p) return; snd('tap'); buzz(12); coopNote = { text: `${who} points at ${pName(p, SIM.species(p.sp))}`, pg }; coopNoteT = performance.now() + 12000; coopBar(); },
+  });
+
   /* ---------- loop ---------- */
   let lastUi = 0, lastSave = 0;
   // automatic graphics: if the room renders slowly for a while, step detail down once (Settings can turn this off)
@@ -4839,8 +4965,9 @@
   function frame(now) {
     const rawDt = (now - last) / 1000;
     const dt = Math.min(0.25, rawDt); last = now; if (!visitOn && !document.body.classList.contains('cine-on')) autoGfx(rawDt);
-    liveTick(dt);
-    if (speed > 0 || acc >= 1) {
+    const watching = window.COOP && COOP.on() && coopTick();
+    if (watching) { speed = 0; acc = 0; } else liveTick(dt);
+    if (!watching && (speed > 0 || acc >= 1)) {
       acc += dt * speed;
       let n = 0;
       if (acc >= 1) for (const p of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (p.lastFeed && p.lastFeed.tank) Object.assign(p.lastFeed, recipeOf(p));
@@ -4864,6 +4991,7 @@
   }
 
   function start(data) {
+    if (!data) data = coopCached();
     const loaded = (data && data.v === 3 && data.opt && data) || load();
     setMain(loaded || newRoom());
     if (!G.cells) { /* v0.3 save: one shared light becomes one light per site */
@@ -4878,7 +5006,7 @@
     speed = 0; markSpeed(); view(); requestAnimationFrame(frame);
     { const sp = document.getElementById('splash'); if (sp) { setTimeout(() => sp.classList.add('off'), 350); setTimeout(() => sp.remove(), 900); } }
     let ent = null; try { ent = sessionStorage.getItem('growroom.enter'); sessionStorage.removeItem('growroom.enter'); } catch (e) { }
-    if (ent) { let f = null; try { f = ent === '1' ? null : JSON.parse(ent); } catch (e) { } enterGame(f); } else showTitle('boot');
+    if (coopBoot()) { if (homeOn) setHome(false); } else if (ent) { let f = null; try { f = ent === '1' ? null : JSON.parse(ent); } catch (e) { } enterGame(f); } else showTitle('boot');
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); scheduleCare(); } else { clearTimeout(remindT); catchUp(); } });
   window.addEventListener('pagehide', save);
