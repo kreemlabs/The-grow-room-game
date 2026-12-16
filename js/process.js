@@ -375,38 +375,59 @@
   const txt = (v, S) => typeof v === 'function' ? v(S) : v;
   function inputs(G, r) { return (G.stock || []).filter(it => fresh(G, it) > 0 && r.in(it)); }
   function inputs2(G, r) { return r.in2 ? (G.stock || []).filter(it => fresh(G, it) > 0 && r.in2.fit(it)) : []; }
-  // preview a batch: main item, grams of it, optional second item
+  /* v1.21: identical lots stack. Lots of the same item (same plant, product, name and pheno) pool into one batch;
+     the oldest (least fresh) are used first, and quality, freshness and price blend by weight, so pooling never
+     raises quality above the lots that go in. */
+  const stackKey = it => [it.sp, it.prod || '', it.unit, it.name, it.phName || '', it.street ? 1 : 0, it.pre ? 1 : 0, it.from || ''].join('|');
+  function stacks(G, list, u) { // identical lots grouped, least fresh first; with u, the stack holding that lot
+    const m = new Map();
+    for (const it of list) { const k = stackKey(it); let s = m.get(k); if (!s) m.set(k, s = { k, lots: [], g: 0 }); s.lots.push(it); s.g += it.g; }
+    const ss = [...m.values()].map(s => { s.lots.sort((a, b) => fresh(G, a) - fresh(G, b) || a.made - b.made); s.u = s.lots[0].u; s.name = s.lots[0].name; s.unit = s.lots[0].unit; return s; });
+    return u == null ? ss : ss.find(s => s.lots.some(i => i.u === +u)) || null;
+  }
+  function draw(lots, grams) { // take grams from the lots in order
+    const parts = []; let left = grams;
+    for (const it of lots) { if (left <= 1e-9) break; const g = Math.min(it.g, left); if (g > 0) { parts.push([it, g]); left -= g; } }
+    return parts;
+  }
+  // preview a batch: main item (or a stack of identical lots), grams of it, optional second item
   function plan(G, r, it, grams, it2) {
-    const S = SIM.species(it.sp), y = yieldOf(r, S);
-    let g1 = Math.min(grams, it.g), g2 = 0;
+    const lots = Array.isArray(it) ? it : [it]; if (!lots.length) return null;
+    const S = SIM.species(lots[0].sp), y = yieldOf(r, S), tot = lots.reduce((a, i) => a + i.g, 0);
+    let g1 = Math.min(grams, tot), g2 = 0;
     if (r.in2) { if (!it2) return null; g2 = Math.min(it2.g, g1 * r.in2.r); g1 = Math.min(g1, g2 / r.in2.r); }
-    const qIn = it.q * fresh(G, it) ** 0.5, q2 = it2 ? it2.q * fresh(G, it2) ** 0.5 : qIn;
+    const parts = draw(lots, g1), pg = parts.reduce((a, p) => a + p[1], 0);
+    const wavg = f => pg > 0 ? parts.reduce((a, [i, g]) => a + f(i) * g, 0) / pg : f(lots[0]);
+    const qIn = wavg(i => i.q * fresh(G, i) ** 0.5), q2 = it2 ? it2.q * fresh(G, it2) ** 0.5 : qIn;
     const ids0 = eqFor(G, r), tierQ = (ids0.some(id => id && eq(id).tier === 'Pro') ? 1.04 : 1) * (r.cure && owned(G, 'humipacks') ? 1.04 : 1) * (r.cure && ids0.includes('curebags') ? 0.98 : 1);
     const q = clamp((r.in2 ? (qIn * 0.6 + q2 * 0.4) : qIn) * (r.q || 1) * tierQ, 0, 1);
-    const srcPrice = it.price + (it2 ? it2.price * r.in2.r : 0);
+    const srcPrice = wavg(i => i.price) + (it2 ? it2.price * r.in2.r : 0);
     const out = g1 * y, price = priceOf(r, S, srcPrice), cost = g1 * r.extra;
-    return { g1, g2, out, price, q, cost, hours: r.hrs, valueOut: price * (0.4 + 0.9 * q) * out, valueIn: value(G, it, g1) + (it2 ? value(G, it2, g2) : 0), hydro: r.hydrosol ? g1 * 1 : 0 };
+    const valueIn = parts.reduce((a, [i, g]) => a + value(G, i, g), 0) + (it2 ? value(G, it2, g2) : 0);
+    return { g1, g2, out, price, q, cost, hours: r.hrs, valueOut: price * (0.4 + 0.9 * q) * out, valueIn, hydro: r.hydrosol ? g1 * 1 : 0, parts, lots: parts.length };
   }
+  // u is one stock id or a list of ids of identical lots (a stack)
   function start(G, rid, u, grams, u2, score) {
-    const r = recipe(rid), it = (G.stock || []).find(x => x.u === u), it2 = u2 != null ? (G.stock || []).find(x => x.u === u2) : null;
+    const us = Array.isArray(u) ? u : [u], r = recipe(rid), it2 = u2 != null ? (G.stock || []).find(x => x.u === u2) : null;
+    const lots = us.map(id => (G.stock || []).find(x => x.u === +id)).filter(Boolean), it = lots[0];
     if (!r || !it) return 'Nothing to process.';
     const ids = eqFor(G, r);
     if (ids.some(x => !x)) return 'You need the equipment first.';
     const b0 = ids.find(id => busy(G, id)); if (b0) return `The ${eq(b0).name.toLowerCase()} is busy with another batch.`;
     const cap = capFor(G, r); grams = Math.min(grams, cap || grams);
-    const P = plan(G, r, it, grams, it2); if (!P || P.g1 <= 0) return 'Not enough to make a batch.';
+    const P = plan(G, r, lots, grams, it2); if (!P || P.g1 <= 0) return 'Not enough to make a batch.';
     if (score != null && window.MINI) { P.q = clamp(P.q * MINI.qualMul(score), 0, 1); P.out *= 0.97 + 0.06 * score; }
     if (G.money < P.cost) return `You need $${Math.ceil(P.cost)} for ingredients.`;
-    const S = SIM.species(it.sp);
+    const S = SIM.species(it.sp), main = P.parts.reduce((a, p) => p[1] > a[1] ? p : a, P.parts[0])[0]; // aroma and scent come from the biggest lot
     G.money -= P.cost; G.spent = (G.spent || 0) + P.cost;
-    it.g -= P.g1; if (it2) it2.g -= P.g2;
-    if (r.keep) it.g += P.g1 * r.keep; // sifted flower goes back
+    for (const [lot, g] of P.parts) { lot.g -= g; if (r.keep) lot.g += g * r.keep; } // sifted flower goes back
+    if (it2) it2.g -= P.g2;
     G.stock = G.stock.filter(x => x.g > 0.01);
     const pid = r.as || r.id, pname = r.as ? recipe(r.as).name : r.name;
-    const outs = [{ aroma: it.aroma || null, scent: it.scent || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
+    const outs = [{ aroma: main.aroma || null, scent: main.scent || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
     if (P.hydro) outs.push({ sp: S.id, src: S.name, prod: 'hydrosol', name: 'Hydrosol · ' + shortSp(S), unit: 'mL', g: P.hydro, q: P.q, shelf: 365, price: 0.012, tags: ['hydrosol'] });
     G.batches = G.batches || [];
-    G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name, score: score == null ? null : Math.round(score * 100) });
+    G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name, lots: P.parts.length, score: score == null ? null : Math.round(score * 100) });
     return null;
   }
   function tick(G) {
@@ -499,5 +520,5 @@
     (G.tastings = G.tastings || []).unshift({ h: G.hour, name: it.name, o: overall }); G.tastings.length = Math.min(G.tastings.length, 40);
     return rec;
   }
-  window.PROC = { news, newsTick, evMul, backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, plan, start, startAll, bulkInfo, taste, tasteMode, count, free, tick, buyEq, owned, txt, yieldOf, rawShelf };
+  window.PROC = { news, newsTick, evMul, backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, stacks, stackKey, plan, start, startAll, bulkInfo, taste, tasteMode, count, free, tick, buyEq, owned, txt, yieldOf, rawShelf };
 })();
