@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.13';
+  const APP_VERSION = 'v1.15';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -4741,7 +4741,7 @@
   }
   async function showCare(rem) {
     if (!document.hidden) return;
-    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/icon-192.png' }); } catch (e2) { } }
+    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192.png', badge: 'icons/icon-192.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192.png' }); } catch (e2) { } }
   }
   async function enableRemind() {
     if (!('Notification' in window)) { toast('This browser cannot show notifications.', 'bad'); return false; }
