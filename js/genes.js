@@ -79,7 +79,7 @@
     const VA = mut.includes('variegated') ? 1 : 0; // plastid trait: passes only through the mother
     // aroma: the dominant copy shows; the other copy can hide something sweeter
     const [a1, a2] = ph.aroma || ['earth', 'pine'];
-    const under = (top) => { const i = TERP_DOM.indexOf(top), pool = TERP_DOM.slice(i); return pool[Math.floor(R() * pool.length)]; };
+    const under = (top) => { if (!(ph.cross && ph.cross.gen) && R() < 0.75) return top; const i = TERP_DOM.indexOf(top), pool = TERP_DOM.slice(i); return pool[Math.floor(R() * pool.length)]; }; // a stable seed-bank line mostly carries two copies of its own smell
     const ar = [a1, under(a1)], ar2 = [a2, under(a2)];
     const pc = [b.pistCol || 'orange', under2(PIST_DOM, b.pistCol || 'orange', R)], bt = [b.type || 'tower', under2(BUD_DOM, b.type || 'tower', R)];
     // rares

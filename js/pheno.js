@@ -21,17 +21,29 @@
     { k: 'skunk', name: 'Skunk funk', words: /skunk|cheese|funk/i, note: 'skunk and sharp cheese', chem: 'volatile sulfur compounds', rub: 'loud, sour funk' },
     { k: 'dessert', name: 'Dessert', words: /vanilla|cream|cake|cookie|dessert|toffee|caramel|sweet/i, note: 'vanilla, dough and caramel', chem: 'caryophyllene with limonene and esters', rub: 'sweet bakery' },
   ];
+  // the smell a strain is known for: its lead family, its usual second, and one that sometimes stands in
+  const COMPAT = { fruit: ['dessert', 'citrus', 'floral', 'gas'], citrus: ['pine', 'fruit', 'haze', 'gas', 'dessert'], gas: ['earth', 'skunk', 'citrus', 'pine', 'spice'], pine: ['citrus', 'earth', 'spice', 'haze'], earth: ['pine', 'spice', 'gas', 'dessert'], spice: ['earth', 'pine', 'citrus', 'gas'], floral: ['fruit', 'citrus', 'dessert', 'haze'], haze: ['citrus', 'spice', 'pine', 'floral'], skunk: ['gas', 'earth', 'spice', 'fruit'], dessert: ['fruit', 'citrus', 'spice', 'earth', 'gas'] };
+  const strHash = t => { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
+  function house(S, txt) {
+    const hs = strHash(S.id || S.name || '') % 99991, hr = k => hash(hs, 900 + k);
+    const m = TERP.map((t, i) => ({ k: t.k, n: (txt.match(new RegExp(t.words.source, 'gi')) || []).length, i })).filter(x => x.n > 0).sort((x, y) => y.n - x.n || x.i - y.i).map(x => x.k);
+    const lead = m[0] || TERP[Math.floor(hr(1) * TERP.length)].k;
+    const opts = COMPAT[lead], second = m.find(k => k !== lead) || opts[Math.floor(hr(2) * opts.length)];
+    const rest = opts.filter(k => k !== second), alt = rest[Math.floor(hr(3) * rest.length)] || second;
+    return [lead, second, alt];
+  }
   function cannaPheno(S, r) {
     const txt = (S.name + ' ' + (S.notes || []).join(' ') + ' ' + (S.traits ? S.traits.type : '')).toLowerCase();
-    const weighted = TERP.map(t => Object.assign({}, t, { w: t.words.test(txt) ? 8 : 0.7 }));
-    const a = pick(weighted, r(1)), b = pick(weighted.filter(t => t.k !== a.k), r(2));
+    // v1.02: a seed-bank strain is a stable line, so its seeds keep the strain's known smell. Wild mixes come from breeding.
+    const [hk, hk2, alt] = house(S, (S.name + ' ' + ((S.notes || [])[0] || '')).replace(/_/g, ' ')), byK = k => TERP.find(t => t.k === k);
+    const roll = r(1), a = byK(roll < 0.94 ? hk : hk2), b = byK(roll < 0.82 ? hk2 : roll < 0.94 ? alt : hk);
     const ty = (S.traits && S.traits.type) || 'Hybrid';
     const lean = pick([{ k: 'i', name: 'broad-leaf, squat (indica-leaning)', w: /Indica/.test(ty) ? 6 : 2 }, { k: 'b', name: 'balanced', w: 4 }, { k: 's', name: 'narrow-leaf, tall (sativa-leaning)', w: /Sativa/.test(ty) ? 6 : 2 }], r(3));
     const purpleBias = /purple|grape|blue|gsc|cookies|biscuit|punch|granddaddy|black|dark/i.test(S.name) ? 0.6 : 0.14;
     const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = /cherry|red|strawberr|ruby|pink|watermelon/i.test(S.name) ? 0.45 : 0.08;
     const colour = r(4) < purpleBias ? (r(12) < blackBias ? 'black' : 'purple') : r(13) < redBias ? 'red' : r(5) < 0.22 ? 'lime' : r(6) < 0.33 ? 'frosty' : 'green';
     const dens = pick([{ k: 'dense', name: 'rock-hard, dense', w: lean.k === 'i' ? 5 : 2 }, { k: 'medium', name: 'medium', w: 4 }, { k: 'airy', name: 'airy and foxtailing', w: lean.k === 's' ? 4 : 1 }], r(7));
-    const keeper = a.w > 1 && r(8) < 0.2; // a standout plant
+    const keeper = r(8) < 0.16; // a standout plant
     return {
       name: `${a.name} pheno`, aroma: [a, b], lean: lean.k, leanTxt: lean.name, colour, density: dens.k, densTxt: dens.name,
       leafW: lean.k === 'i' ? 1.2 : lean.k === 's' ? 0.75 : 1, stretch: lean.k === 's' ? 1.35 : lean.k === 'i' ? 0.75 : 1,
