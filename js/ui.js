@@ -4195,6 +4195,7 @@
     if (d.fresh != null) { pickFresh = d.fresh === '1'; view(); return; }
     if (d.pcat) { pickCat = d.pcat; view(); renderSheet(true); return; }
     if (d.dcat) { dbCat = d.dcat; view(); return; }
+    if (d.povnew) { const [k, i] = d.povnew.split(':'); goArea(k); tab = 'plant'; if (k === 'garden') gardenSub = 'plant'; else tentSub = 'plant'; syncWorld(); plantingSlot = +i; focus = +i; G.sel = null; view(); return; }
     if (d.goarea) { const [k, pid, kind] = d.goarea.split(':'); goArea(k, pid, kind); return; }
     if (d.pview) { tab = d.pview; if (tab !== 'plant') plantingSlot = null; if (world === 'garden') gardenSub = tab; else tentSub = tab; $('#view').scrollTop = 0; syncWorld(); view(); return; }
     if (d.scat) { shopCat = d.scat; if (catPlace(d.scat) === 'tent') tentCat = d.scat; view(); return; }
@@ -4440,6 +4441,28 @@
     return [];
   }
   const qaList = k => qaItems(k).filter(Boolean).map(([id, nm, icn, s]) => `<button class="qa-i" data-qa="${k}:${id}">${ic(icn)}<b>${nm}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('');
+  /* ---------- v1.10 all-plants overview: Plants (Home menu, room menu button) opens every plant in that area at a
+     glance, worst first is not used: sites stay in order so the list matches the room. Tap a card to open that plant. ---------- */
+  function plantsOverview(k) {
+    const W = k === 'garden' ? GW() : MAIN, g0 = G; G = W;
+    try {
+      const NS = SIM.slots(W), live = W.plants.filter(p => p.health > 0), free = Math.max(0, NS - W.plants.length);
+      const al = areaAlerts(k), need = new Set(al.filter(a => a[3] === 'bad').map(a => String(a[2]))), ready = new Set(al.filter(a => a[3] === 'good').map(a => String(a[2])));
+      const nm = k === 'garden' ? 'Garden' : 'Grow room', sub = [`${live.length} growing`, free ? `${free} free` : '', need.size ? `${need.size} need you` : '', ready.size ? `${ready.size} ready` : ''].filter(Boolean).join(' · ');
+      const cards = Array.from({ length: NS }, (_, i) => {
+        const p = W.plants.find(q => q.slot === i);
+        if (!p) return `<button class="potc empty pov-c" data-povnew="${k}:${i}"><span class="pring">${ic('plus')}</span><span class="pctx"><b>Site ${i + 1}</b><small>Empty · tap to plant</small></span></button>`;
+        const S = SIM.species(p.sp), j = topJob(p), ht = p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad';
+        const wp = p.mk === 'hydro' || !p.rz ? null : Math.round(100 * p.rz.water / Math.max(1e-6, p.rz.cap)), id = String(p.id);
+        const flag = need.has(id) ? 'bad' : ready.has(id) ? 'good' : '';
+        const stats = [`${ic('drop')} ${wp == null ? 'hydro' : wp + '%'}`, `${ic('sprout')} ${Math.round(p.height || 0)} cm`, `site ${i + 1}`].map(x => `<span>${x}</span>`).join('');
+        return `<button class="potc pov-c ${flag ? 'pov-' + flag : ''} ${W.sel === p.id ? 'on' : ''}" data-goarea="${k}:${id}:pov">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${stName(p)} · day ${Math.floor(p.ageH / 24) + 1}</small></span><span class="pov-s">${stats}</span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
+      }).join('');
+      const empty = !W.plants.length ? `<p class="sub">Nothing planted here yet. Tap a site to choose a plant.</p>` : '';
+      return `${sheetHead(k === 'garden' ? 'leaf' : 'sprout', `${nm} plants`, sub)}${empty}<div class="pov-g">${cards}</div>`;
+    } finally { G = g0; }
+  }
+  function openPlantsOverview(k) { openSheet(() => plantsOverview(k)); }
   function qaGo(k, id) {
     if (sheetFn) closeSheet(); setHome(false); qaPop(false); plantingSlot = null; $('#view').scrollTop = 0;
     const notes = t => { tab = 'notes'; notesTab = t; drawer = true; view(); };
@@ -4447,6 +4470,7 @@
     if (k === 'tent' || k === 'garden') {
       if (id === 'gear') { openShop(k); return; }
       world = k === 'garden' ? 'garden' : 'room'; place = k === 'garden' ? 'garden' : 'grow'; drawer = true;
+      if (id === 'plants') { tab = k === 'garden' && !GW().plants.length ? 'garden' : 'plant'; if (k === 'garden') gardenSub = tab; else tentSub = tab; syncWorld(); setDrawer(false); view(); openPlantsOverview(k); return; }
       if (id === 'plantnew') { let i = 0; while (MAIN.plants.some(p => p.slot === i)) i++; tab = 'plant'; tentSub = 'plant'; syncWorld(); plantingSlot = i; focus = i; view(); return; }
       tab = id === 'climate' ? 'room' : id === 'site' ? 'garden' : 'plant';
       if (k === 'garden' && tab === 'plant' && !GW().plants.length) tab = 'garden';

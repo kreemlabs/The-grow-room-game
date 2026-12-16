@@ -230,3 +230,12 @@ html body .scrim{top:calc(max(8px,env(safe-area-inset-top,0px)) + 46px)!importan
  .hm-dd{grid-template-columns:repeat(2,1fr);padding:6px;gap:5px}
  .qa-i{min-height:40px;padding:7px 8px;gap:7px}.qa-i b{font-size:12.5px}
 }
+/* v1.10 all-plants overview (Plants in the Home menu and the room menu button) */
+html body .pov-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:10px}
+html body .pov-g .potc{width:auto;min-height:0}
+html body .pov-c .pov-s{grid-column:1/3;display:flex;gap:10px;font-size:11.5px;color:var(--dim);white-space:nowrap}
+html body .pov-c .pov-s span{display:inline-flex;align-items:center;gap:3px}
+html body .pov-c .pov-s svg{width:12px;height:12px}
+html body .pov-c.pov-bad{border-color:rgba(255,77,94,.55);box-shadow:inset 3px 0 0 #ff4d5e}
+html body .pov-c.pov-good{border-color:rgba(61,255,138,.45);box-shadow:inset 3px 0 0 #3dff8a}
+html body .pov-c.empty .pring{width:40px;height:40px;display:grid;place-items:center}
