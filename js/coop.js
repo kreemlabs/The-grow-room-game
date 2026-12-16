@@ -10,7 +10,7 @@
   const LSset = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
   const rid = n => { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; const r = crypto.getRandomValues(new Uint8Array(n)); for (const x of r) s += a[x % a.length]; return s; };
   const TS = { '.sv': 'timestamp' };
-  const DEFAULT_DB = ''; // the game's own co-op database (Firebase Realtime Database URL). Until it is set, a room address can be pasted in the co-op sheet or come with an invite link.
+  const DEFAULT_DB = 'https://tgrg-22697-default-rtdb.asia-southeast1.firebasedatabase.app'; // the game's own co-op database (Firebase Realtime Database URL). Until it is set, a room address can be pasted in the co-op sheet or come with an invite link.
 
   let B = null;                 // bridge from ui.js
   let room = null, pid = null, es = null, M = {}, off = 0;
