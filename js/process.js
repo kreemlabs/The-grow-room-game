@@ -36,6 +36,7 @@
     ['brewkit', 'Homebrew kettle and fermenter', 260, 'Mid-range', 'A 30 L kettle, a wort chiller and a fermenter. Turns your hops into ale.', 400],
     ['kombuchakit', 'Kombucha jars and culture', 40, 'Budget', 'Wide glass jars with a living culture (SCOBY). Sweet tea becomes tangy kombucha.', 1000],
     ['spiritstill', 'Copper pot still', 950, 'Mid-range', 'A copper pot still for fruit brandy and botanical spirits (licensed distillery in the game). Your skill at making the cuts sets the quality.', 20000],
+    ['soapkit', 'Soap moulds and curing rack', 85, 'Budget', 'Melt-and-pour soap base, silicone moulds and a drying rack. Herbs and flowers go into the bars; bath soaks are mixed here too.', 3000],
     ['extractor', 'Botanical extraction rig', 3200, 'Pro', 'A sealed lab rig that pulls single compounds out of plants: caffeine, capsaicin, menthol. Game mechanic only.', 2000],
   ].map(([id, name, cost, tier, desc, cap, stack]) => ({ id, name, cost, tier, desc, cap, stack: stack || 1 }));
   const eq = id => EQ.find(e => e.id === id);
@@ -188,6 +189,11 @@
     how: 'Blended and pressed through a fine bag.', fx: 'Fresh vitamins, but most of the fibre stays in the pulp. Lasts about three days cold.' });
   rec({ id: 'aloegel', name: 'Aloe gel', grp: 'Kitchen', eq: [['blender']], in: it => isRaw(it, 'aloe'), y: 0.35, hrs: 1, shelf: 14, mult: 2, floor: 0.02,
     how: 'The clear inner fillet is cut out, rinsed and blended.', fx: 'Soothes minor burns and sunburn. The yellow latex under the skin (aloin) is a strong laxative and must be drained off.' });
+  // v0.95 soaps and bath (for your own web shop): melt-and-pour base, so no lye handling in the game
+  rec({ id: 'soap', name: 'Herbal soap bars', grp: 'Soap & bath', unit: 'pcs', eq: [['soapkit']], in: it => isRaw(it, 'herb', 'flowerherb', 'citrus'), y: 0.08, extra: 0.09, hrs: 48, shelf: 540, pf: (S, rp, y) => Math.max(5.5, rp / y * 1.4), q: 1.02,
+    how: 'Fresh leaves, petals or zest stirred into melted soap base, poured into moulds and left to set and dry for two days. About 12 g of plant per 100 g bar.', fx: S => /lavender|chamomile|calendula/.test(S.id) ? 'A calming, gentle bar: flower soaps are the best sellers online.' : /citrus|lemon|lime|orange/.test(S.id) ? 'A bright citrus bar. Zest gives colour and a fresh scent.' : 'A green, herby bar with flecks of leaf.' });
+  rec({ id: 'bathsoak', name: 'Herbal bath soak', grp: 'Soap & bath', eq: [['soapkit']], in: it => isProd(it, 'dryherb', 'tea', 'sleeptea'), y: 4, extra: 0.006, hrs: 2, shelf: 540, pf: (S, rp, y) => Math.max(0.04, rp / y * 1.7),
+    how: 'Dried herbs and flowers mixed with bath salts and bagged. 1 g of herbs makes about 4 g of soak.', fx: 'Sold in 250 g jars. Lavender and chamomile soaks sell best.' });
   rec({ id: 'salve', name: 'Herbal salve', grp: 'Kitchen', eq: [['stove', 'infuser']], in: it => it.tags.includes('flowerherb') && /calendula|chamomile|lavender|st_john|yarrow/.test(it.sp), y: 8, extra: 0.03, hrs: 4, shelf: 730, mult: 1.5, floor: 0.05,
     how: 'Dried flowers infused in olive oil, strained and set with beeswax.', fx: S => /calendula/.test(S.id) ? 'Calendula is a traditional skin healer; small studies support it for minor wounds and radiation skin burns.' : 'A soothing balm for dry or irritated skin.' });
 
