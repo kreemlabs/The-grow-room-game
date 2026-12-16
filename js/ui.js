@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.05';
+  const APP_VERSION = 'v1.07';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -489,9 +489,9 @@
   }
   function view() {
     setDrawer(drawer); document.body.dataset.tab = tab;
-    { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: ['04', 'Market & lab'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
+    { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: procKit() ? ['04', 'Kitchen'] : ['04', 'Market'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
       if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
-    $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? pName(sel(), SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
+    $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? pName(sel(), SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: procKit() ? 'Kitchen' : 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
     if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
     if (tab === 'plant') v.innerHTML = placeSeg() + `<div class="pots" id="pots">${potCards()}</div>` + (plantingSlot != null ? plantChooser() : plantView());
@@ -522,6 +522,7 @@
     if (tab === 'plant' && !sheetHold) { const ps = $('#pots'); if (ps) ps.innerHTML = potCards(); }
     if (sheetFn && sheetFn.live) renderSheet();
     if (ctlKind) ctlLive();
+    qaSync();
   }
 
   /* ----- plant chooser ----- */
@@ -1949,11 +1950,14 @@
     const d = 'M' + v.map((q, i) => (i / (v.length - 1) * (W - 40)).toFixed(1) + ' ' + y(q)).join('L');
     return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W - 40}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><path d="${d}L${W - 40} ${H}L0 ${H}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/><text x="${W - 36}" y="${y(hi) }" class="ax">${(hi * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(lo)}" class="ax">${(lo * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(avg)}" class="ax">avg</text></svg><div class="pcx"><span>${days} d ago</span><span>today</span></div></div>`;
   }
+  // v1.07: the Kitchen and the Market are two separate menus. The Kitchen makes things (Make, Machines); the Market sells
+  // them (Overview, Orders, Sell, My stuff, Web shop, Back room). Which one is open follows procTab.
+  const KTABS = ['make', 'gear'], procKit = () => KTABS.includes(procTab);
+  const backOn = () => !!(window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench')));
   function procView() {
-    const tabs = [['home', 'Overview'], ['orders', 'Orders'], ['make', 'Make'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
-    if (window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench'))) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
-    if (procTab === 'gear') procTab = 'make';
-    return `${ticker()}<div class="subtabs many">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
+    const kit = procKit(), tabs = kit ? [['make', 'Make'], ['gear', 'Machines']] : [['home', 'Overview'], ['orders', 'Orders'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
+    if (!kit && backOn()) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
+    return `${kit ? '' : ticker()}<div class="subtabs${kit ? '' : ' many'}">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
   }
   function batchCards() {
     return (G.batches || []).map(b => { const f = Math.min(1, (G.hour - b.start) / Math.max(1, b.done - b.start)), left = b.done - G.hour; return `<div class="batch"><div class="bhd"><b>${esc(b.name)}</b><small>${left > 48 ? fmt(left / 24, 1) + ' days' : left + ' h'} left</small></div><div class="bbar"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small class="sub">${amt(b.g1, 'g')} of ${esc(b.from.split(' · ')[0].toLowerCase())} · ${esc(b.eq.map(id => PROC.eq(id).name).join(' + '))}</small></div>`; }).join('');
@@ -2024,8 +2028,7 @@
     // make
     const vis = PROC.R.filter(r => !hidR(r) && !r.as), canMake = vis.filter(r => recState(r)[0] === 'good').length, bat = (G.batches || []).length;
     const ownEq = PROC.EQ.some(e => PROC.owned(G, e.id) && !e.street);
-    t.push({ k: 'make', ic: 'flask', n: 'Make', d: 'Turn crops into products', tone: canMake ? 'go' : '',
-      s: canMake ? `${canMake} ready to make` : bat ? `${bat} batch${bat > 1 ? 'es' : ''} running` : ownEq ? 'Nothing ready' : 'No machines yet' });
+    // v1.07: making things lives in the Kitchen now; Next up still points there when a recipe is ready
     // sell
     const st = (G.stock || []).filter(i => i.g > 0.01 && !PROC.backOnly(i)), sv = stockVal();
     t.push({ k: 'store', ic: 'gauge', n: 'Sell', d: "Cash in at today's price", tone: '', s: st.length ? `${st.length} item${st.length > 1 ? 's' : ''} · ${money$(sv)}` : 'Store is empty' });
@@ -2042,7 +2045,7 @@
         s: !STREET.visible(M) && !PROC.owned(M, 'backbench') ? 'Nobody has called' : `${dl.length ? `${dl.length} deal${dl.length > 1 ? 's' : ''}` : 'No deals'} · heat ${ht}` }); }
     // one clear next step
     const nx = oReady.length ? ['orders', `Deliver ${oReady.length} order${oReady.length > 1 ? 's' : ''}`, money(oPay)]
-      : canMake && st.length ? ['make', `Make something from your store`, `${canMake} recipe${canMake > 1 ? 's' : ''}`]
+      : canMake && st.length ? ['make', `Make something in the Kitchen`, `${canMake} recipe${canMake > 1 ? 's' : ''}`]
       : oLate.length ? ['orders', 'An order is due soon', `${Math.max(0, Math.round((oLate[0].due - M.hour) / 24))} d left`]
       : st.length ? ['store', 'Sell or keep your harvest', money(sv)]
       : O.length ? ['orders', 'See what buyers want', `${O.length} open`] : null;
@@ -2063,7 +2066,6 @@
       const rowOf = it => { const k = PROC.marketKey(it), h = PROC.hist(G, k, 14), c = chg(h[h.length - 2], h[h.length - 1]), uv = PROC.unitValue(G, it), [, sym] = PROC.keyInfo(k);
         return `<div class="trow ${PROC.fresh(G, it) < 1 ? 'aging' : ''}"><button class="tmain" data-info="stk:${it.u}"><b>${esc(it.name)}</b><small><em class="sym">${sym}</em> ${amt(it.g, it.unit)} · <span class="grade g${gradeOf(it.q).replace('+', 'p')}">${gradeOf(it.q)}</span> · ${freshTxt(it)}</small></button>${spark(h, 64, 26)}<span class="tpx"><b class="num">${uv < 0.1 ? '$' + uv.toFixed(3) : uv < 100 ? '$' + uv.toFixed(2) : money(uv)}<small>/${esc(it.unit.split(' ')[0])}</small></b>${chgTxt(c)}</span>${PROC.backOnly(it) ? `<button class="btn sm tsell" data-proctab="back"><span class="num">—</span><small>Contacts</small></button>` : `<button class="btn sm tsell" data-psell="${it.u}:1"><span class="num">${money(PROC.value(G, it))}</span><small>Sell</small></button>`}</div>`; };
       return `<div class="mixsum"><div class="mstat"><b>${money(stockVal())}</b><span>store value today</span></div><div class="mstat"><b>${money(G.sold || 0)}</b><span>sold so far</span></div><div class="mstat"><b>${(G.batches || []).length}</b><span>batches running</span></div></div>
-        ${(G.batches || []).length ? `<h3>In progress</h3>${batchCards()}` : ''}
         ${st.length ? `<div class="row" style="justify-content:space-between;align-items:center;margin:12px 0 4px"><h3 style="margin:0">In store</h3><button class="btn sm" data-psellall="1">Sell everything · ${money(stockVal())}</button></div>` : ''}
         ${raw.length ? `<div class="thead"><span>Produce</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${raw.map(rowOf).join('')}</div>` : ''}
         ${prod.length ? `<div class="thead"><span>Products</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${prod.map(rowOf).join('')}</div>` : ''}
@@ -3628,7 +3630,7 @@
     const cutFrom = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p])).filter(([, p]) => p.health > 0);
     const cuts = `<h3>Take cuttings <small>clones keep the mother's genetics</small></h3><div class="list">${cutFrom.length ? cutFrom.map(([W, p]) => { const S = SIM.species(p.sp), why = NURSERY.canCut(W, p); return `<div class="lrow"><span class="lic">${ic(W.outdoor ? 'leaf' : 'thermo')}</span><span class="ltx"><b>${esc(pName(p, S))}</b><small>${W.outdoor ? 'garden spot' : 'tent site'} ${p.slot + 1} · ${why ? esc(why) : `roots in about ${NURSERY.cloneDays(S)} days${N.gel > 0 ? ' · rooting gel ready' : ''}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-ncut="${W.outdoor ? 'g' : 'r'}:${p.id}" ${why ? 'disabled' : ''}>${ic('scissors')} Cut</button></div>`; }).join('') : '<p class="sub">Grow a plant in the tent or garden first. Take cuttings while it is in veg.</p>'}</div>`;
     const gear = nursGear(true);
-    return head + tips + cells + detail + ctl + `<div id="nbreed">${mroomCard()}${huntCard()}</div>` + cuts + gear;
+    return head + tips + cells + detail + ctl + `<div id="nbreed">${mroomCard()}<div id="nhunt">${huntCard()}</div></div>` + cuts + gear;
   }
   /* ----- mother and father room ----- */
   let mrSel = 0;
@@ -4142,14 +4144,14 @@
       const r = PROC.recipe(recSel.rid), ids = PROC.eqFor(G, r), u2 = r.in2 ? recSel.u2 : null, sel0 = Object.assign({}, recSel);
       if (ids.some(x => !x)) { toast('You need the equipment first.', 'bad'); return; }
       const b0 = ids.find(id => PROC.busy(G, id)); if (b0) { toast(`The ${PROC.eq(b0).name.toLowerCase()} is busy with another batch.`, 'bad'); return; }
-      const go = score => { const err = PROC.start(G, sel0.rid, sel0.u, sel0.g, u2, score); if (err) { toast(err, 'bad'); return; } toast(`${r.name} started${score != null && score !== 0.5 ? ` · run ${Math.round(score * 100)}%` : ''}.`, 'good'); tab = 'proc'; procTab = 'store'; place = 'lab'; drawer = true; save(); view(); };
+      const go = score => { const err = PROC.start(G, sel0.rid, sel0.u, sel0.g, u2, score); if (err) { toast(err, 'bad'); return; } toast(`${r.name} started${score != null && score !== 0.5 ? ` · run ${Math.round(score * 100)}%` : ''}.`, 'good'); tab = 'proc'; procTab = 'make'; place = 'lab'; drawer = true; save(); view(); };
       closeSheet(); miniRun(r, ids, go);
       return;
     }
     if (d.pall) {
       const r = PROC.recipe(d.pall), ids = PROC.eqFor(G, r);
       if (ids.some(x => !x)) { toast('You need the equipment first.', 'bad'); return; }
-      const go = score => { const res = PROC.startAll(G, r.id, score); if (res.err) { toast(res.err, 'bad'); return; } toast(`${res.n} batch${res.n > 1 ? 'es' : ''} started · ${amt(res.g, 'g')}${res.left > 0.5 ? ` · ${amt(res.left, 'g')} waits for a free set` : ''}.`, 'good'); tab = 'proc'; procTab = 'store'; place = 'lab'; drawer = true; save(); view(); };
+      const go = score => { const res = PROC.startAll(G, r.id, score); if (res.err) { toast(res.err, 'bad'); return; } toast(`${res.n} batch${res.n > 1 ? 'es' : ''} started · ${amt(res.g, 'g')}${res.left > 0.5 ? ` · ${amt(res.left, 'g')} waits for a free set` : ''}.`, 'good'); tab = 'proc'; procTab = 'make'; place = 'lab'; drawer = true; save(); view(); };
       closeSheet(); miniRun(r, ids, go);
       return;
     }
@@ -4399,6 +4401,77 @@
   const HTILES = [
     ['tent', 'Grow room', 'sprout', '#38ffb0'], ['garden', 'Garden', 'leaf', '#c6ff3d'], ['nurs', 'Nursery', 'tray', '#3dffd8'], ['breed', 'Breeding', 'dna', '#ff8adf'],
     ['kitchen', 'Kitchen', 'pot', '#ff9a3d'], ['market', 'Market', 'coin', '#ffd76a'], ['shop', 'Shop', 'box', '#b48cff'], ['notes', 'Notebook', 'book', '#ff5cc8']];
+  /* ---------- v1.07 quick menus: each Home tile drops down the menus of its area, and the same menu sits on a small
+     button at the bottom of every room once its panel is closed. One list per area, one action per item. ---------- */
+  const QA_NAME = { tent: 'Grow room', garden: 'Garden', nurs: 'Nursery', breed: 'Breeding', kitchen: 'Kitchen', market: 'Market', shop: 'Shop', notes: 'Notebook' };
+  const QA_IC = { tent: 'sprout', garden: 'leaf', nurs: 'tray', breed: 'dna', kitchen: 'pot', market: 'coin', shop: 'box', notes: 'book' };
+  const QA_HUE = { tent: '#38ffb0', garden: '#c6ff3d', nurs: '#3dffd8', breed: '#ff8adf', kitchen: '#ff9a3d', market: '#ffd76a', shop: '#b48cff', notes: '#ff5cc8' };
+  function qaItems(k) {
+    const n = (l, f) => (l || []).filter(f).length, guide = ['guide', 'Plant guide', 'book'];
+    if (k === 'tent') { const free = SIM.slots(MAIN) - MAIN.plants.length;
+      return [['plants', 'Plants', 'sprout', `${n(MAIN.plants, p => p.health > 0)}`], ['climate', 'Climate', 'thermo'], free > 0 ? ['plantnew', 'Plant', 'plus', `${free} free`] : null, ['gear', 'Tent gear', 'box'], guide]; }
+    if (k === 'garden') return [['plants', 'Plants', 'sprout', MAIN.garden && n(MAIN.garden.plants, p => p.health > 0) ? `${n(MAIN.garden.plants, p => p.health > 0)}` : ''], ['site', 'Site & weather', 'sun'], ['gear', 'Garden gear', 'box'], guide];
+    if (k === 'nurs') return [['open', 'Starts & clones', 'tray'], ['sow', 'Sow seeds', 'plus'], ['gear', 'Nursery gear', 'box'], guide];
+    if (k === 'breed') return [['mother', 'Mother room', 'sprout'], ['hunt', 'Pheno hunt', 'search'], ['sow', 'Seed vault', 'dna']];
+    if (k === 'kitchen') { const b = (MAIN.batches || []).length; return [['make', 'Make', 'flask', b ? `${b} on` : ''], ['machines', 'Machines', 'gauge'], ['book', 'Recipes', 'star'], ['gear', 'Buy machines', 'box']]; }
+    if (k === 'market') { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
+      return [['home', 'Overview', 'layers'], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers'], window.ESHOP ? ['web', 'Web shop', 'star'] : null, backOn() ? ['back', 'Back room', 'lock'] : null]; }
+    if (k === 'shop') return SHOP_PLACES.map(([id, nm, icn]) => [id, nm, icn]);
+    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], ['crew', 'Helper', 'user'], ['shows', 'Shows', 'cup']];
+    return [];
+  }
+  const qaList = k => qaItems(k).filter(Boolean).map(([id, nm, icn, s]) => `<button class="qa-i" data-qa="${k}:${id}">${ic(icn)}<b>${nm}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('');
+  function qaGo(k, id) {
+    if (sheetFn) closeSheet(); setHome(false); qaPop(false); plantingSlot = null; $('#view').scrollTop = 0;
+    const notes = t => { tab = 'notes'; notesTab = t; drawer = true; view(); };
+    if (id === 'guide') { notes('plants'); return; }
+    if (k === 'tent' || k === 'garden') {
+      if (id === 'gear') { openShop(k); return; }
+      world = k === 'garden' ? 'garden' : 'room'; place = k === 'garden' ? 'garden' : 'grow'; drawer = true;
+      if (id === 'plantnew') { let i = 0; while (MAIN.plants.some(p => p.slot === i)) i++; tab = 'plant'; tentSub = 'plant'; syncWorld(); plantingSlot = i; focus = i; view(); return; }
+      tab = id === 'climate' ? 'room' : id === 'site' ? 'garden' : 'plant';
+      if (k === 'garden' && tab === 'plant' && !GW().plants.length) tab = 'garden';
+      if (k === 'garden') gardenSub = tab; else tentSub = tab;
+      syncWorld(); view(); return;
+    }
+    if (k === 'nurs' || k === 'breed') {
+      if (id === 'gear') { openShop('nurs'); return; }
+      goArea('nurs');
+      if (id === 'sow') { sowQ = ''; info('sow'); return; }
+      const el = id === 'mother' ? '#nbreed' : id === 'hunt' ? '#nhunt' : null;
+      if (el) setTimeout(() => { const e = $(el); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80);
+      return;
+    }
+    if (k === 'kitchen' || k === 'market') {
+      if (id === 'gear') { openShop('kitchen'); return; }
+      if (id === 'book') { tab = 'notes'; notesTab = 'book'; bookTab = 'kitchen'; drawer = true; view(); return; }
+      tab = 'proc'; place = 'lab'; drawer = true; procTab = id === 'machines' ? 'gear' : id; syncWorld(); view(); return;
+    }
+    if (k === 'shop') { openShop(id); return; }
+    if (k === 'notes') { notes(id); return; }
+  }
+  // which area's menu the bottom button opens: wherever the 3D scene is now
+  const qaArea = () => tab === 'proc' ? (procKit() ? 'kitchen' : 'market') : tab === 'nurs' ? 'nurs' : place === 'lab' ? 'kitchen' : world === 'garden' ? 'garden' : 'tent';
+  let qaOpen = false, qaH = '';
+  function qaPop(on) { qaOpen = !!on; qaSync(true); }
+  function qaSync(force) {
+    const el = $('#qabtn'); if (!el) return;
+    const ie = $('#inspect'), co = $('#coach'), hide = drawer || homeOn || (co && !co.hidden && phoneLay()) || !!photo || (ie && !ie.hidden) || (window.CINE && CINE.busy()) || document.body.classList.contains('cine-on') || !MAIN;
+    if (hide) { if (!el.hidden) { el.hidden = true; qaOpen = false; } return; }
+    const k = qaArea(), A = areaScan(), al = A[k] || [], bad = al.some(a => a[3] === 'bad');
+    const h = `<div class="qa-pop" ${qaOpen ? '' : 'hidden'}><div class="qa-hd">${ic(QA_IC[k])}<b>${QA_NAME[k]}</b></div>${qaList(k)}</div><button class="qa-b ${qaOpen ? 'on' : ''}" data-qab="1" aria-label="${QA_NAME[k]} menu" title="${QA_NAME[k]} menu">${ic(QA_IC[k])}<i class="qa-car">${qaOpen ? '▾' : '▴'}</i>${al.length ? `<em class="${bad ? '' : 'good'}">${al.length}</em>` : ''}</button>`;
+    el.style.setProperty('--h', QA_HUE[k]);
+    if (force || h !== qaH) { qaH = h; el.innerHTML = h; }
+    // sit just above the plant strip when it shows, else at the bottom edge
+    const st = $('#strip'), r = st && st.offsetParent && st.children.length ? st.getBoundingClientRect() : null;
+    el.style.bottom = (r && r.height > 0 && getComputedStyle(st).opacity !== '0' ? Math.round(innerHeight - r.top + 10) : 16) + 'px';
+    if (el.hidden) el.hidden = false;
+  }
+  $('#qabtn').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; snd('tick');
+    if (b.dataset.qab) { qaPop(!qaOpen); return; }
+    if (b.dataset.qa) { const [k, id] = b.dataset.qa.split(':'); qaGo(k, id); } });
+  document.addEventListener('pointerdown', e => { if (qaOpen && !e.target.closest('#qabtn')) qaPop(false); }, true);
+  let homeMenu = null;
   function homeData() {
     const A = areaScan(), out = {}, n = (l, f) => (l || []).filter(f || (() => 1)).length;
     const tile = (k, sub, badge, tone) => { out[k] = { sub, badge: badge || 0, tone: tone || (badge ? 'go' : '') }; };
@@ -4438,8 +4511,8 @@
   function homeHTML() {
     const D = homeData(), N = homeNext(), L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((MAIN.xp || 0) - lo) / (hi - lo) * 100);
     const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
-    const tiles = HTILES.map(([k, name, icn, hue]) => { const t = D[k]; return `<button class="hm-t ${t.tone}" data-hgo="${k}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : ''}</button>`; }).join('');
-    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings']].filter(Boolean)
+    const tiles = HTILES.map(([k, name, icn, hue]) => { const t = D[k], on = homeMenu === k; return `<button class="hm-t ${t.tone}${on ? ' open' : ''}" data-hmenu="${k}" aria-expanded="${on}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : ''}<i class="hm-car">${on ? '▴' : '▾'}</i></button>${on ? `<div class="hm-dd" style="--h:${hue}">${qaList(k)}</div>` : ''}`; }).join('');
+    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['guide', 'book', 'Guide'], ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings']].filter(Boolean)
       .map(([k, icn, n]) => `<button class="hm-x" data-hgo="${k}">${ic(icn)}<span>${n}</span></button>`).join('');
     return `<div class="hm-card"><div class="hm-hd"><span class="hm-k">HOME · DAY ${day(MAIN.hour)}</span><button class="hm-lv" data-hgo="notes"><b>${L}</b><span><i style="width:${pct.toFixed(0)}%"></i></span></button><button class="hm-cl" data-hgo="close" aria-label="Close home">✕</button></div>
       <button class="hm-next ${N.tone}" ${N.data}><span class="hm-ni">${ic(N.ic)}</span><span class="hm-nt"><small>DO THIS NEXT</small><b>${esc(N.t)}</b><em>${esc(N.s)}</em></span><span class="hm-go">›</span></button>
@@ -4458,6 +4531,7 @@
   function setHome(on) {
     homeOn = !!on; const el = $('#home'); document.getElementById('app').classList.toggle('home-open', homeOn); $('#homebtn').classList.toggle('on', homeOn);
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', homeOn ? b.dataset.t === 'home' : drawer && b.dataset.t === dockOf()));
+    if (!homeOn) homeMenu = null; qaOpen = false;
     if (homeOn) { if (sheetFn) closeSheet(); setDrawer(false); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'home')); el.hidden = false; homeLive(true); requestAnimationFrame(() => el.classList.add('open')); }
     else { el.classList.remove('open'); setTimeout(() => { if (!homeOn) el.hidden = true; }, 200); }
   }
@@ -4471,6 +4545,7 @@
     if (k === 'kitchen' || k === 'market') { plantingSlot = null; tab = 'proc'; place = 'lab'; procTab = k === 'kitchen' ? 'make' : (MAIN.orders || []).some(o => window.ORDERS && ORDERS.canDeliver(MAIN, o)) ? 'orders' : 'home'; drawer = true; $('#view').scrollTop = 0; syncWorld(); view(); return; }
     if (k === 'notes' || k === 'crew' || k === 'shows') { plantingSlot = null; tab = 'notes'; notesTab = k === 'notes' ? 'journal' : k; drawer = true; $('#view').scrollTop = 0; view(); return; }
     if (k === 'plantat') { world = 'room'; place = 'grow'; tab = 'plant'; tentSub = 'plant'; syncWorld(); plantingSlot = +d.i; focus = +d.i; drawer = true; $('#view').scrollTop = 0; view(); return; }
+    if (k === 'guide') { qaGo('notes', 'guide'); return; }
     if (k === 'goals') { dailySheet(); return; }
     if (k === 'story') { campSheet(); return; }
     if (k === 'photo') { photoOpen(); return; }
@@ -4479,7 +4554,10 @@
   $('#homebtn').addEventListener('click', () => { snd('tick'); setHome(!homeOn); });
   $('#home').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) { if (e.target.id === 'home') setHome(false); return; }
-    snd('tick'); if (b.dataset.hgo) { homeGo(b.dataset.hgo, b.dataset); return; }
+    snd('tick');
+    if (b.dataset.hmenu) { homeMenu = homeMenu === b.dataset.hmenu ? null : b.dataset.hmenu; homeLive(true); return; }
+    if (b.dataset.qa) { const [k, id] = b.dataset.qa.split(':'); qaGo(k, id); return; }
+    if (b.dataset.hgo) { homeGo(b.dataset.hgo, b.dataset); return; }
     setHome(false); onClick(e);
   });
   function goArea(k, pid, kind) {

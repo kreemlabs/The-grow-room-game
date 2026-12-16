@@ -197,3 +197,36 @@ html body .chip.homec.on{background:rgba(63,243,255,.18)!important;border-color:
 html body .chip.homec .badge{position:absolute;top:1px;right:1px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--badc);color:#fff;font:700 11px/17px var(--mono,monospace);font-style:normal;text-align:center;box-shadow:0 0 0 2px #050a0c}
 html body .chip.homec .badge.good{background:var(--good);color:#04140d}
 html body .scrim{top:calc(max(8px,env(safe-area-inset-top,0px)) + 46px)!important}
+
+/* ================= v1.07 quick menus: Home tile drop-downs + the area button at the bottom of each room ================= */
+.hm-grid{grid-auto-flow:row dense}
+.hm-t .hm-car{position:absolute;right:10px;bottom:8px;font-style:normal;font-size:11px;color:var(--dim);opacity:.8}
+.hm-t.open{border-color:var(--h);background:linear-gradient(160deg,rgba(18,40,48,.9),rgba(8,16,20,.9))}
+.hm-t.open .hm-car{color:var(--h)}
+.hm-dd{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;padding:8px;border:1px solid var(--ln2);border-top:2px solid var(--h);background:rgba(6,14,18,.92);animation:qaIn .16s ease-out}
+@keyframes qaIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.qa-i{display:flex;align-items:center;gap:9px;min-height:44px;padding:8px 10px;cursor:pointer;color:var(--ink);text-align:left;border:1px solid rgba(63,243,255,.16);background:rgba(63,243,255,.04);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.qa-i:hover,.qa-i:active{border-color:var(--holo);background:rgba(63,243,255,.14)}
+.qa-i .ico{flex:0 0 auto;width:18px;height:18px;stroke:var(--holo)}
+.qa-i b{flex:1;min-width:0;font:600 13px/1.15 var(--ui,sans-serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qa-i small{flex:0 0 auto;font:600 11px/1 var(--mono,monospace);color:var(--dim)}
+.qabtn{position:fixed;left:14px;bottom:16px;z-index:41;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.qabtn[hidden]{display:none}
+.qabtn>*{pointer-events:auto}
+.qa-b{position:relative;display:flex;align-items:center;gap:4px;height:46px;padding:0 10px 0 12px;cursor:pointer;color:var(--h);border:1px solid var(--ln2);border-top:2px solid var(--h);background:rgba(6,14,18,.86);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 24px -10px rgba(0,0,0,.8);clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.qa-b .ico{width:24px;height:24px;stroke:var(--h);fill:none;filter:drop-shadow(0 0 6px var(--h))}
+.qa-b .qa-car{font-style:normal;font-size:11px;color:var(--holo)}
+.qa-b.on{background:rgba(63,243,255,.16);border-color:var(--holo)}
+.qa-b em{position:absolute;top:3px;right:3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;font:700 10px/16px var(--mono,monospace);font-style:normal;text-align:center;background:var(--badc);color:#fff}
+.qa-b em.good{background:var(--good);color:#04140d}
+.qa-pop{display:flex;flex-direction:column;gap:5px;width:220px;max-height:min(60vh,420px);overflow:auto;padding:8px;border:1px solid var(--ln2);border-top:2px solid var(--h);background:rgba(6,14,18,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 14px 34px -12px rgba(0,0,0,.9);animation:qaUp .16s ease-out}
+.qa-pop[hidden]{display:none}
+@keyframes qaUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.qa-hd{display:flex;align-items:center;gap:8px;padding:2px 4px 6px;font:600 11px/1 var(--mono,monospace);letter-spacing:.18em;text-transform:uppercase;color:var(--h)}
+.qa-hd .ico{width:16px;height:16px;stroke:var(--h)}
+.photo-on .qabtn{display:none}
+@media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){
+ .qabtn{left:10px}
+ .hm-dd{grid-template-columns:repeat(2,1fr);padding:6px;gap:5px}
+ .qa-i{min-height:40px;padding:7px 8px;gap:7px}.qa-i b{font-size:12.5px}
+}
