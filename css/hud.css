@@ -83,3 +83,33 @@ html body .lcd span{font-size:9.5px!important}
  html body .strip .potc.empty .pring{width:28px;height:28px}
  html body .strip .potc.empty b{font-size:13px;white-space:nowrap;overflow:visible}
 }
+
+/* ---- v0.99 Market front page: one tile per tab (what it's for + what's waiting). Cyan = tap, gold = money,
+        green/orange/red = status only, market hue only on the icon ---- */
+html body .mh-next{display:grid;grid-template-columns:1fr auto auto;grid-template-rows:auto auto;align-items:center;column-gap:10px;width:100%;margin:8px 0 10px;padding:10px 12px;text-align:left;cursor:pointer;color:var(--ink);background:linear-gradient(90deg,rgba(63,243,255,.16),rgba(63,243,255,.04));border:1px solid var(--ln2);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px));font:inherit}
+html body .mh-next small{grid-column:1/-1;font:600 9px/1.2 var(--mono,monospace);letter-spacing:.2em;text-transform:uppercase;color:var(--holo)}
+html body .mh-next b{font-size:15px;font-weight:600}
+html body .mh-next em{font-style:normal;color:var(--cash);font-size:14px}
+html body .mh-next i{font-style:normal;color:var(--holo);font-size:22px;line-height:1}
+html body .mh-next.idle{cursor:default;background:rgba(63,243,255,.04);border-color:var(--ln)}
+html body .mh-next.idle b{color:var(--dim);font-weight:500}
+html body .mh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+html body .mh-t{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:118px;padding:12px 12px 10px;text-align:left;cursor:pointer;color:var(--ink);font:inherit;background:rgba(63,243,255,.035);border:1px solid var(--ln);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);transition:background .15s,border-color .15s}
+html body .mh-t:hover,html body .mh-t:focus-visible{background:rgba(63,243,255,.09);border-color:var(--ln2)}
+html body .mh-t:active{transform:translateY(1px)}
+html body .mh-ic{display:grid;place-items:center;width:32px;height:32px;margin-bottom:6px;border-radius:50%;border:1px solid color-mix(in srgb,var(--hue) 45%,transparent);background:color-mix(in srgb,var(--hue) 10%,transparent)}
+html body .mh-ic svg{width:18px;height:18px;stroke:var(--hue)!important}
+html body .mh-t b{font-size:15px;font-weight:600;letter-spacing:.02em}
+html body .mh-t small{font-size:11.5px;line-height:1.3;color:var(--dim)}
+html body .mh-t em{margin-top:auto;padding-top:8px;font-style:normal;font-size:12px;color:var(--dim)}
+html body .mh-t em .cash{color:var(--cash);font-weight:600}
+html body .mh-t.go{border-color:color-mix(in srgb,var(--good) 45%,transparent)}
+html body .mh-t.go em{color:var(--good)}
+html body .mh-t.warn em{color:var(--warnc)}
+html body .mh-t.bad em{color:var(--badc)}
+html body .mh-t.go::after,html body .mh-t.warn::after,html body .mh-t.bad::after{content:'';position:absolute;top:10px;right:14px;width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good)}
+html body .mh-t.warn::after{background:var(--warnc);box-shadow:0 0 8px var(--warnc)}
+html body .mh-t.bad::after{background:var(--badc);box-shadow:0 0 8px var(--badc)}
+html body .mh-t.back .mh-ic{border-color:rgba(143,176,191,.35);background:rgba(143,176,191,.06)}
+html body .mh-t.back .mh-ic svg{stroke:var(--dim)!important}
+@media (max-width:420px){html body .mh-grid{grid-template-columns:1fr 1fr;gap:6px}html body .mh-t{min-height:100px;padding:10px}html body .mh-ic{width:28px;height:28px;margin-bottom:4px}}
