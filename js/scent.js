@@ -15,12 +15,12 @@
     fruit: {
       n: L('ripe mango, crushed blueberries, wild strawberry, grape skins, passion fruit, guava, lychee, papaya, pineapple chunks, cherry syrup, raspberry jam, blackcurrant, watermelon rind, peach fuzz, honeydew, red apple, pear drops, dried apricot, ripe fig, plum skin, pomegranate, sour cherry, kiwi, cranberry, boysenberry, candied mango, berry compote, fruit punch, fruit leather, overripe banana, nectarine, gooseberry, mulberry, red grape, tamarind, persimmon'),
       t: L('berry jam, grape juice, juicy mango, sweet cherry, fruit chews, tropical juice, stewed plum, strawberry candy, blueberry muffin, fruit gums, peach nectar, sour candy, red berry, pineapple juice, grape soda, fruit syrup'),
-      f: L('jammy aftertaste; sweet fruit on the lips; long candy finish; tart berry finish; juicy, mouth-watering finish', ';'),
+      f: L('jammy aftertaste; sweet fruit on the lips; long, sweet finish; tart fruit finish; juicy, mouth-watering finish', ';'),
       tp: [['myrcene', 5], ['ocimene', 3], ['linalool', 1.5], ['nerolidol', 1]] },
     citrus: {
       n: L('lemon peel, Meyer lemon, lime zest, pink grapefruit, blood orange, tangerine, clementine, yuzu, bergamot, kumquat, sweet orange oil, lemon sherbet, candied peel, grapefruit pith, lime leaf, citron, pomelo, lemon curd, orange marmalade, lime cordial, sour lemon drops, satsuma, calamansi, mandarin, lemon verbena, orange zest, lemonade'),
       t: L('lemon sherbet, sour lemon, orange juice, grapefruit, lime, tangerine, marmalade, lemon drops, citrus soda, lemon curd, zesty peel, sweet orange'),
-      f: L('zesty, mouth-watering finish; sour pucker; clean lemon finish; bitter peel finish; bright, fizzy finish', ';'),
+      f: L('zesty, mouth-watering finish; sour pucker; clean citrus finish; bitter peel finish; bright, fizzy finish', ';'),
       tp: [['limonene', 7], ['valencene', 1.5], ['terpinene', 1], ['ocimene', 1]] },
     gas: {
       n: L('diesel, jet fuel, petrol forecourt, burnt rubber, tyre shop, sour fuel, solvent, fresh tarmac, gun oil, motor oil, lighter fluid, struck match, kerosene, rubber cement, permanent marker, varnish, industrial glue, metal shavings, creosote, paint thinner, two-stroke exhaust, hot brake pads, nail polish, propane'),
@@ -143,32 +143,104 @@
   }
   const loudOf = p => { const h = p && p.ph && p.ph.hid; return h && h.terp != null ? h.terp : 1; };
 
+  /* v1.01 themes: each plant reads from ONE specific theme per family (berries, not "fruit"), so its words belong together.
+     [key, label used in blend names, nose words, taste words] */
+  const T = (k, lab, n, t) => ({ k, lab, n: L(n), t: L(t) });
+  const THEMES = {
+    fruit: [T('berry', 'berries', 'wild strawberry, raspberry jam, crushed blueberries, blackcurrant, mulberry, boysenberry, berry compote', 'berry jam, ripe strawberry, blueberry, raspberry, mixed berries'),
+      T('tropical', 'mango', 'ripe mango, passion fruit, guava, pineapple chunks, papaya, lychee, candied mango', 'juicy mango, pineapple juice, passion fruit, guava nectar'),
+      T('stone', 'peach', 'ripe peach, apricot, nectarine, peach skin, dried apricot, ripe plum', 'peach nectar, apricot jam, juicy plum, stewed peach'),
+      T('grape', 'grape', 'grape skins, red grape, dark grape jelly, plum skin, raisin', 'grape juice, grape soda, jammy grape, red wine'),
+      T('cherry', 'cherry', 'black cherry, cherry syrup, sour cherry, morello cherry, cherry skin', 'sweet cherry, cherry cola, sour cherry, cherry syrup'),
+      T('candy', 'fruit candy', 'fruit chews, pear drops, sour candy, fruit gums, candied fruit', 'fruit chews, sour candy, fruit gums, fruit punch')],
+    citrus: [T('lemon', 'lemon', 'lemon peel, Meyer lemon, lemon zest, lemon curd, lemon sherbet, lemon verbena', 'sour lemon, lemon sherbet, lemon drops, lemonade'),
+      T('orange', 'orange', 'tangerine, blood orange, clementine, sweet orange oil, orange marmalade, mandarin', 'orange juice, tangerine, marmalade, sweet orange'),
+      T('grapefruit', 'grapefruit', 'pink grapefruit, grapefruit pith, pomelo, grapefruit zest', 'pink grapefruit, bitter peel, grapefruit juice'),
+      T('lime', 'lime', 'lime zest, lime leaf, lime cordial, key lime, calamansi', 'lime, lime cordial, zesty lime'),
+      T('bergamot', 'bergamot', 'bergamot, yuzu, orange blossom, citron, kumquat', 'bergamot, yuzu, floral citrus')],
+    gas: [T('diesel', 'diesel', 'diesel, sour fuel, kerosene, petrol forecourt, two-stroke exhaust', 'diesel, sour fuel, petrol fumes, oily fuel'),
+      T('rubber', 'burnt rubber', 'burnt rubber, tyre shop, rubber cement, hot brake pads', 'rubbery, burnt rubber, tar'),
+      T('chem', 'chem', 'solvent, nail polish, permanent marker, paint thinner, industrial glue, varnish', 'chemical, solvent, sharp, metallic'),
+      T('tar', 'tar', 'fresh tarmac, creosote, gun oil, motor oil, struck match', 'tar, oily, smoky, struck match')],
+    pine: [T('pine', 'pine', 'pine needles, pine resin, Christmas tree, spruce tips, fir sap', 'pine resin, fresh pine, sap'),
+      T('cedar', 'cedar', 'cedar chest, cedar shavings, sawdust, fresh-cut lumber, birch bark', 'cedar, woody, sawdust'),
+      T('juniper', 'juniper', 'juniper berry, cypress, gin botanicals, bay leaf', 'juniper, gin-like, herbal pine'),
+      T('euca', 'eucalyptus', 'eucalyptus, camphor, menthol pine, tea tree', 'menthol, eucalyptus, cooling pine')],
+    earth: [T('hash', 'hash', 'old hashish, temple hash, sandalwood, cedar incense, musk', 'hash, musky, sandalwood'),
+      T('soil', 'forest floor', 'damp soil, forest loam, petrichor, moss, wet bark, mushroom', 'earthy, mossy, woody'),
+      T('coffee', 'coffee', 'espresso, dark cocoa, roasted coffee, cocoa nib, molasses', 'coffee, dark chocolate, cocoa, malt'),
+      T('leather', 'leather', 'leather, tobacco leaf, oak barrel, black tea, dried leaves', 'leather, tobacco, black tea, oak')],
+    spice: [T('pepper', 'black pepper', 'black pepper, white pepper, pink peppercorn, Sichuan pepper, cracked pepper', 'peppery, black pepper, tingly pepper'),
+      T('warm', 'cinnamon', 'cinnamon bark, clove, nutmeg, allspice, mace', 'cinnamon, clove, warm spice'),
+      T('anise', 'anise', 'star anise, fennel seed, liquorice root, sweet anise', 'anise, liquorice, fennel'),
+      T('chai', 'chai', 'chai, cardamom, ginger root, cinnamon, clove', 'chai spice, ginger, cardamom')],
+    floral: [T('lavender', 'lavender', 'lavender, lilac, violet, iris', 'lavender, violet sweets, floral'),
+      T('rose', 'rose', 'rose petal, geranium, peony, hibiscus', 'rose, rosewater, floral'),
+      T('white', 'jasmine', 'jasmine, honeysuckle, gardenia, orange blossom, neroli', 'jasmine tea, honeyed, perfumed'),
+      T('meadow', 'elderflower', 'elderflower, chamomile, heather honey, wildflower meadow, sweet pea', 'elderflower, chamomile, honey')],
+    haze: [T('incense', 'incense', 'temple incense, incense smoke, sage smudge, vetiver, spiced citrus', 'incense, spiced, smoky herbs'),
+      T('herbs', 'herbs', 'sharp herbs, fresh basil, thyme, rosemary, cut grass, minty herbs', 'herbal, minty, fresh basil'),
+      T('green', 'green apple', 'green apple skin, green tea leaves, sweet fennel, lemongrass, dry hay', 'green apple, green tea, sweet herbs')],
+    skunk: [T('skunk', 'skunk', 'skunk spray, body musk, fox den, sulfur, wet fur', 'skunky, pungent, musky'),
+      T('cheese', 'cheese', 'sharp cheese, cheddar rind, blue cheese, parmesan, sour milk', 'cheesy, sharp, savoury'),
+      T('garlic', 'garlic', 'garlic, wild garlic, onion skin, scallion, pickled onion', 'garlic, onion, savoury')],
+    dessert: [T('cream', 'cream', 'vanilla bean, sweet cream, gelato, custard, marshmallow', 'vanilla, sweet cream, ice cream, custard'),
+      T('bakery', 'cookies', 'cookie dough, shortbread, fresh bread, pastry, waffle cone, sugar cookie', 'cookie, buttery pastry, dough, biscuit'),
+      T('caramel', 'caramel', 'caramel, toffee, butterscotch, brown sugar, maple syrup, burnt sugar', 'caramel, toffee, butterscotch, maple'),
+      T('cake', 'cake', 'birthday cake, frosting, buttercream, cake batter, cinnamon roll', 'cake, frosting, sugary, buttercream'),
+      T('choc', 'chocolate', 'milk chocolate, fudge, malted milk, nougat, cocoa butter', 'milk chocolate, fudge, malted milk'),
+      T('honey', 'honey', 'honey, honeycomb, beeswax, nougat', 'honey, honeycomb')],
+  };
+  // theme pairs that read wrong together, so a plant never gets them
+  const AVOID = new Set(['garlic|cream', 'garlic|cake', 'garlic|candy', 'garlic|honey', 'garlic|caramel', 'garlic|choc', 'skunk|cream', 'skunk|candy', 'skunk|honey', 'skunk|cake', 'cheese|candy', 'cheese|choc', 'cheese|caramel', 'tar|candy', 'tar|cream', 'chem|honey', 'chem|cream', 'rubber|cream', 'rubber|honey', 'euca|choc', 'euca|caramel', 'soil|candy', 'soil|cake', 'garlic|berry', 'garlic|bakery', 'skunk|bakery', 'skunk|caramel', 'skunk|choc', 'cheese|cake', 'garlic|tropical', 'garlic|stone', 'garlic|cherry', 'garlic|lavender', 'garlic|rose', 'garlic|white', 'cheese|lavender', 'cheese|rose', 'cheese|white', 'chem|white', 'chem|rose']);
+  const clash = (x, y) => AVOID.has(x + '|' + y) || AVOID.has(y + '|' + x);
+  // signature names for theme pairs that have a real-world dish or drink; otherwise "<lead> and <second>"
+  const NAMES = { 'berry|cream': 'berries and cream', 'berry|bakery': 'strawberry shortcake', 'berry|cake': 'berry cheesecake', 'berry|caramel': 'berry crumble', 'berry|choc': 'chocolate-dipped berries', 'berry|diesel': 'berry gas',
+    'tropical|cream': 'mango lassi', 'tropical|bakery': 'pineapple tart', 'tropical|diesel': 'tropical fuel', 'tropical|incense': 'mango incense', 'tropical|white': 'mango and jasmine',
+    'stone|cream': 'peaches and cream', 'stone|bakery': 'peach cobbler', 'stone|caramel': 'apricot tarte tatin', 'grape|diesel': 'grape diesel', 'grape|cream': 'grape sherbet', 'grape|lavender': 'grape blossom', 'grape|chem': 'grape solvent',
+    'cherry|cream': 'cherry ice cream', 'cherry|bakery': 'cherry pie', 'cherry|choc': 'black forest gateau', 'cherry|rose': 'cherry blossom', 'cherry|diesel': 'cherry fuel', 'candy|cream': 'fruit sherbet', 'candy|cake': 'birthday sweets',
+    'lemon|bakery': 'lemon drizzle cake', 'lemon|cream': 'lemon meringue', 'lemon|cake': 'lemon cheesecake', 'lemon|diesel': 'sour lemon diesel', 'lemon|pine': 'lemon pine', 'lemon|herbs': 'lemon thyme', 'lemon|incense': 'lemon incense', 'lemon|juniper': 'gin and tonic', 'lemon|honey': 'honey and lemon', 'lemon|pepper': 'lemon pepper',
+    'orange|cream': 'orange and cream lolly', 'orange|choc': 'chocolate orange', 'orange|warm': 'spiced orange', 'orange|bakery': 'orange shortbread', 'orange|diesel': 'tangerine fuel',
+    'grapefruit|pine': 'grapefruit and fir', 'lime|bakery': 'key lime pie', 'lime|juniper': 'gin and lime', 'lime|chai': 'ginger-lime', 'bergamot|leather': 'bergamot and leather', 'bergamot|white': 'neroli water',
+    'diesel|skunk': 'skunk fuel', 'chem|cheese': 'chem cheese', 'diesel|hash': 'old-school kush', 'diesel|pine': 'pine-tar fuel', 'diesel|pepper': 'peppery fuel', 'chem|incense': 'chem haze',
+    'pine|soil': 'forest floor', 'cedar|hash': 'cedar hash', 'juniper|pepper': 'gin botanicals', 'euca|herbs': 'alpine herbs',
+    'hash|choc': 'hash brownie', 'coffee|cream': 'coffee and cream', 'coffee|bakery': 'tiramisu', 'coffee|choc': 'mocha', 'hash|warm': 'spiced hash', 'leather|warm': 'leather and clove', 'soil|lavender': 'violets in damp soil', 'hash|rose': 'rose and oud',
+    'warm|bakery': 'cinnamon bun', 'chai|cream': 'chai latte', 'anise|caramel': 'liquorice toffee', 'warm|caramel': 'toffee apple spice',
+    'lavender|bakery': 'lavender shortbread', 'rose|bakery': 'rose macaron', 'white|cream': 'jasmine milk tea', 'meadow|honey': 'meadow honey',
+    'incense|pine': 'juniper incense', 'herbs|pine': 'alpine haze', 'green|lemon': 'lemongrass tea', 'incense|chai': 'chai haze', 'skunk|hash': 'musky funk', 'cheese|bakery': 'cheese pastry' };
+  const nameOfPair = (A, B) => NAMES[A.k + '|' + B.k] || NAMES[B.k + '|' + A.k] || `${A.lab} and ${B.lab}`;
+  // one quiet accent in the grind, and a rare odd hint, chosen to suit the lead family
+  const ACC = { fruit: L('rose petal, orange zest, vanilla, fresh mint, black pepper, honey'), citrus: L('fresh basil, pine needles, ginger, lemongrass, white pepper, honey'),
+    gas: L('black pepper, damp soil, lemon peel, pine resin, struck flint'), pine: L('lemon peel, black pepper, sage, damp moss, juniper berry'), earth: L('clove, dark chocolate, pine needles, black pepper, dried fig'),
+    spice: L('orange peel, cedar, vanilla, dried fruit, cocoa'), floral: L('honey, lemon zest, fresh berries, green tea, vanilla'), haze: L('lemon peel, pine, cardamom, lavender, green apple'),
+    skunk: L('diesel, black pepper, damp earth, coffee, onion'), dessert: L('cinnamon, ripe berries, orange zest, toasted nuts, cocoa') };
+  const TWISTS = { fruit: L('bubblegum, cream soda, fizzy sherbet, pink lemonade, white grape, coconut'), citrus: L('pink lemonade, fizzy sherbet, cucumber skin, green tea, sea salt'),
+    gas: L('wet pennies, gunflint, smoked salt, black olive'), pine: L('pencil shavings, fresh rain, menthol, sea salt'), earth: L('old books, pencil shavings, beeswax, smoked salt, fresh rain'),
+    spice: L('smoked salt, toasted sesame, cola, root beer'), floral: L('fresh laundry, green tea, white grape, cucumber skin'), haze: L('green tea, matcha, fresh rain, wet stone'),
+    skunk: L('black olive, soy sauce, sour beer, smoked salt'), dessert: L('buttered popcorn, pistachio, coconut, toasted sesame, cream soda') };
+  function pickTheme(fam, r, k, pref, not) {
+    const list = THEMES[fam].filter(t => !not || !clash(t.k, not.k)), pool = list.length ? list : THEMES[fam];
+    const ws = pool.map(t => t.n.concat(t.t).some(w => pref.has(w)) ? 6 : 1), tot = ws.reduce((a, b) => a + b, 0);
+    let x = r(k) * tot; for (let i = 0; i < pool.length; i++) { x -= ws[i]; if (x <= 0) return pool[i]; } return pool[pool.length - 1];
+  }
   function canna(p, S) {
     const r = rng(p), ph = p.ph || {}, [a, b] = (ph.aroma || ['earth', 'pine']).map(k => FAM[k] ? k : 'earth');
-    const id = (S && S.id || '') + ' ' + (ph.par ? '' : ''), pref = new Set();
+    const id = (S && S.id || ''), pref = new Set();
     for (const [re, ws] of CUES) if (re.test(id)) ws.forEach(w => pref.add(w));
-    // a hidden third family adds depth; louder plants carry more of it
-    const restF = famOrder.filter(k => k !== a && k !== b), c = restF[Math.floor(r(1) * restF.length)];
-    const A = FAM[a], B = FAM[b], Cc = FAM[c];
-    const nose = pickN(A.n, 2, r, 10, pref).concat(pickN(B.n, 1, r, 20, pref));
-    const brk = pickN(A.n, 1, r, 30, pref, nose).concat(pickN(Cc.n, 1, r, 35, pref, nose));
-    const inh = pickN(A.t, 1, r, 40, pref).concat(pickN(B.t, 1, r, 45, pref));
-    const ex1 = pickN(B.t, 1, r, 50, pref, inh), exh = ex1.concat(pickN(Cc.t, 1, r, 55, pref, inh.concat(ex1)));
+    const TA = pickTheme(a, r, 1, pref), TB = pickTheme(b, r, 2, pref, TA);
+    const nose = pickN(TA.n, 2, r, 10, pref).concat(pickN(TB.n, 1, r, 20, pref));
+    const accent = ACC[a][Math.floor(r(3) * ACC[a].length)];
+    const brk = pickN(TA.n, 1, r, 30, pref, nose).concat(pickN(TB.n, 1, r, 35, pref, nose)).concat(r(36) < 0.6 ? [accent] : []).slice(0, 2 + (r(37) < 0.4 ? 1 : 0));
+    const inh = pickN(TA.t, 1, r, 40, pref).concat(pickN(TB.t, 1, r, 45, pref));
+    const exh = pickN(TB.t, 1, r, 50, pref, inh).concat(pickN(TA.t, 1, r, 55, pref, inh));
+    const A = FAM[a], B = FAM[b];
     const fin = pickN(r(60) < 0.6 ? A.f : B.f, 1, r, 61)[0];
-    const key = [a, b].sort().join('|'), blend = BLEND[key] ? BLEND[key][Math.floor(r(70) * BLEND[key].length)] : null;
-    const twist = r(80) < 0.2 ? TWIST[Math.floor(r(81) * TWIST.length)] : null;
+    const blend = nameOfPair(TA, TB);
+    const twist = r(80) < 0.15 ? TWISTS[a][Math.floor(r(81) * TWISTS[a].length)] : null;
     const f = ph.form && ph.form.bud, dens = ph.density, hid = ph.hid || {};
     const feel = (hid.resin >= 2 ? 'oily, resinous' : dens === 'dense' ? 'thick, coating' : dens === 'airy' ? 'light and dry' : FEEL[Math.floor(r(90) * FEEL.length)]) + (f && f.frost > 1.3 && r(91) < 0.5 ? ', sticky' : '');
-    // terpenes: shares from each family's list, then a little seed noise
-    const tw = {};
-    const add = (fam, k) => { const tot = fam.tp.reduce((s, x) => s + x[1], 0); fam.tp.forEach(([n, w]) => { tw[n] = (tw[n] || 0) + k * w / tot * (0.75 + r(100 + n.length + w * 7) * 0.5); }); };
-    add(A, 0.58); add(B, 0.3); add(Cc, 0.12);
-    const extra = ['bisabolol', 'guaiol', 'eucalyptol', 'fenchol', 'borneol', 'nerolidol', 'farnesene'][Math.floor(r(110) * 7)]; tw[extra] = (tw[extra] || 0) + 0.03 + r(111) * 0.04;
-    const loud = loudOf(p), total = Math.round((0.7 + loud * 0.85 + r(120) * 1.1 + (ph.rare === 'gasbomb' ? 1 : 0)) * 100) / 100;
-    const sum = Object.values(tw).reduce((s, v) => s + v, 0);
-    const terps = Object.entries(tw).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([n, v]) => [n, Math.round(v / sum * total * 100) / 100]);
-    const vsc = !!(A.vsc || (B.vsc && r(130) < 0.6));
-    return { kind: 'canna', fam: [a, b, c], nose, brk, inh, exh, fin, feel, blend, twist, terps, total, vsc,
+    const c = Object.keys(ACC).find(k => k !== a && k !== b && FAM[k].n.concat(FAM[k].t).includes(accent)) || null;
+    return { kind: 'canna', fam: [a, b].concat(c ? [c] : []), theme: [TA.k, TB.k], nose, brk, inh, exh, fin, feel, blend, twist, vsc: !!(A.vsc || B.vsc),
       lab: { nose: 'Jar', brk: 'Grind', inh: 'Inhale', exh: 'Exhale', fin: 'Finish' } };
   }
 
@@ -193,7 +265,7 @@
     [/parsley/, G('green, celery leaf, mild pepper, cut grass', 'grassy sap, celery seed', 'fresh, green, slightly bitter', 'clean finish', 'myristicin, apiole', 'Crushed leaf')],
     [/chives/, G('mild onion, green grass, garlic breath', 'oniony sap', 'mild onion, fresh, green', 'soft garlic finish', 'sulfur compounds (allyl sulfides)', 'Snipped')],
     [/stevia/, G('green leaf, hay, faint liquorice', 'sweet sap', 'intensely sweet, liquorice', 'lingering sweet, slightly bitter finish', 'stevioside, rebaudioside A', 'Chewed leaf')],
-    [/lemongrass/, G('lemon, ginger, rose, fresh grass, lime leaf', 'lemon oil, gingery stem', 'lemony, gingery, floral', 'clean lemon finish', 'citral (geranial, neral), myrcene', 'Bruised stem')],
+    [/lemongrass/, G('lemon, ginger, rose, fresh grass, lime leaf', 'lemon oil, gingery stem', 'lemony, gingery, floral', 'clean citrus finish', 'citral (geranial, neral), myrcene', 'Bruised stem')],
     [/cilantro/, G('citrus leaf, green, lime, soap (to some people)', 'waxy aldehydes, green sap', 'citrusy, green, peppery', 'bright, clean finish', 'decenal and other aldehydes (the "soapy" ones), linalool', 'Crushed leaf')],
     [/dill/, G('caraway, anise, fresh hay, lemon, cucumber', 'feathery green oil', 'grassy, anise, lemony', 'fresh, cooling finish', 'carvone, limonene, dill ether', 'Crushed frond')],
     [/lavender_grosso/, G('sharp lavender, camphor, hay, rosemary', 'oily, resinous camphor', 'bitter, floral, soapy', 'perfumed finish', 'linalyl acetate, linalool, camphor', 'Crushed flower')],
@@ -413,5 +485,5 @@
     if (!prof || prof.kind !== 'canna') return prof;
     return Object.assign({}, prof, { nose: prof.nose.slice(0, t < 0.25 ? 1 : 2), brk: t < 0.45 ? [] : prof.brk.slice(0, 1), twist: null, blend: t >= 0.7 ? prof.blend : null });
   }
-  window.SCENT = { terpNote, layers, live, WHY, of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
+  window.SCENT = { THEMES, NAMES, terpNote, layers, live, WHY, of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
 })();
