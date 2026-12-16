@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Grow Room",
-  "short_name": "Grow Room",
-  "description": "A realistic grow-room and garden simulator: grow anything from basil to durian, train it, harvest it and sell to buyers.",
+  "name": "The Grow Room Game",
+  "short_name": "TGRG",
+  "description": "The Grow Room Game: a realistic grow-room and garden simulator: grow anything from basil to durian, train it, harvest it and sell to buyers.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
