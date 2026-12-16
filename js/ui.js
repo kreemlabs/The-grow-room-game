@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.98';
+  const APP_VERSION = 'v0.99';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -25,7 +25,7 @@
   let notesTab = 'journal';
   let ctlKind = null, lastFix = '', sheetHold = false;
   let drawer = false, cam = 'pot', focus = 0, swipe = null, swallowClick = false;
-  let place = 'grow', procTab = 'orders', recSel = null;
+  let place = 'grow', procTab = 'home', recSel = null;
   let MAIN = null, world = 'room', gCat = 'shade';
   /* the garden is a second small world sharing money, store and clock with the tent (garden.js) */
   const GW = () => { if (!MAIN) return G; if (!MAIN.garden) { GARDEN.create(MAIN, 'kl'); GARDEN.refresh(MAIN); } else if (!MAIN.garden.main) GARDEN.link(MAIN); const W = MAIN.garden; if (!W.C) W.C = SIM.cap(W); if (!W.wx) W.wx = GARDEN.wxHour(W, W.hour); return W; };
@@ -1942,7 +1942,7 @@
     return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W - 40}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><path d="${d}L${W - 40} ${H}L0 ${H}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/><text x="${W - 36}" y="${y(hi) }" class="ax">${(hi * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(lo)}" class="ax">${(lo * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(avg)}" class="ax">avg</text></svg><div class="pcx"><span>${days} d ago</span><span>today</span></div></div>`;
   }
   function procView() {
-    const tabs = [['orders', 'Orders'], ['make', 'Make'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
+    const tabs = [['home', 'Home'], ['orders', 'Orders'], ['make', 'Make'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
     if (window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench'))) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
     if (procTab === 'gear') procTab = 'make';
     return `${ticker()}<div class="subtabs many">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
@@ -2005,7 +2005,45 @@
     cut(beats, r => { streetBusy = false; const ch = (r && r.choice) || (key === 'raid' ? 'bluff' : 'yes'); const res = STREET.answer(MAIN, key, ch);
       if (key === 'raid') toast(res, 'warn'); else if (res === 'deal') { toast('New underground deal. See Market › Back room.'); procTab = 'back'; } save(); view(); });
   }
+  /* ---------- v0.99 market front page: one tile per tab, what it's for and what's waiting there ---------- */
+  function mktHome() {
+    const M = MAIN, t = [], money$ = v => `<b class="cash num">${money(v)}</b>`;
+    // orders
+    const O = window.ORDERS ? ORDERS.state(M).orders : [], oReady = O.filter(o => ORDERS.canDeliver(M, o)), oPay = oReady.reduce((a, o) => a + o.pay, 0);
+    const oLate = O.filter(o => !ORDERS.canDeliver(M, o) && (o.due - M.hour) / 24 < 3);
+    t.push({ k: 'orders', ic: 'box', n: 'Orders', d: 'Fill what buyers ask for', tone: oReady.length ? 'go' : oLate.length ? 'warn' : '',
+      s: oReady.length ? `${oReady.length} ready · ${money$(oPay)}` : oLate.length ? `${oLate.length} due soon` : O.length ? `${O.length} open` : 'None yet' });
+    // make
+    const vis = PROC.R.filter(r => !hidR(r) && !r.as), canMake = vis.filter(r => recState(r)[0] === 'good').length, bat = (G.batches || []).length;
+    const ownEq = PROC.EQ.some(e => PROC.owned(G, e.id) && !e.street);
+    t.push({ k: 'make', ic: 'flask', n: 'Make', d: 'Turn crops into products', tone: canMake ? 'go' : '',
+      s: canMake ? `${canMake} ready to make` : bat ? `${bat} batch${bat > 1 ? 'es' : ''} running` : ownEq ? 'Nothing ready' : 'No machines yet' });
+    // sell
+    const st = (G.stock || []).filter(i => i.g > 0.01 && !PROC.backOnly(i)), sv = stockVal();
+    t.push({ k: 'store', ic: 'gauge', n: 'Sell', d: "Cash in at today's price", tone: '', s: st.length ? `${st.length} item${st.length > 1 ? 's' : ''} · ${money$(sv)}` : 'Store is empty' });
+    // my stuff
+    const seeds = (M.seeds || []).reduce((a, e) => a + (e.n > 0 ? e.n : 0), 0);
+    t.push({ k: 'inv', ic: 'layers', n: 'My stuff', d: 'Everything you own', tone: '', s: `${money$(M.money)} cash${seeds ? ` · ${seeds} seeds` : ''}` });
+    // web shop
+    if (window.ESHOP) { const w = ESHOP.W(M), last = w.daily[0], rt = ESHOP.rating(w);
+      t.push({ k: 'web', ic: 'star', n: 'Web shop', d: 'Sell direct to the public', tone: w.open && !w.list.some(L => L.n > 0) ? 'warn' : '',
+        s: !w.open ? `Open for ${money$(ESHOP.OPEN_COST)}` : !w.list.some(L => L.n > 0) ? 'Shelf is empty' : `${rt ? rt.toFixed(1) + ' ★ · ' : ''}${last ? `${money$(last.$)} last night` : `${w.list.length} listed`}` }); }
+    // back room
+    if (window.STREET && (STREET.on(M) || STREET.visible(M) || PROC.owned(M, 'backbench'))) { const S = STREET.S(M), dl = S.deals || [], dReady = dl.filter(d => STREET.have(M, d) >= d.amt - 0.01).length, ht = Math.round(S.heat || 0);
+      t.push({ k: 'back', ic: 'lock', n: 'Back room', d: 'Fictional side deals', tone: dReady ? 'go' : ht >= 50 ? 'bad' : '', back: 1,
+        s: !STREET.visible(M) && !PROC.owned(M, 'backbench') ? 'Nobody has called' : `${dl.length ? `${dl.length} deal${dl.length > 1 ? 's' : ''}` : 'No deals'} · heat ${ht}` }); }
+    // one clear next step
+    const nx = oReady.length ? ['orders', `Deliver ${oReady.length} order${oReady.length > 1 ? 's' : ''}`, money(oPay)]
+      : canMake && st.length ? ['make', `Make something from your store`, `${canMake} recipe${canMake > 1 ? 's' : ''}`]
+      : oLate.length ? ['orders', 'An order is due soon', `${Math.max(0, Math.round((oLate[0].due - M.hour) / 24))} d left`]
+      : st.length ? ['store', 'Sell or keep your harvest', money(sv)]
+      : O.length ? ['orders', 'See what buyers want', `${O.length} open`] : null;
+    const next = nx ? `<button class="mh-next" data-proctab="${nx[0]}"><small>Next up</small><b>${esc(nx[1])}</b><em class="num">${nx[2]}</em><i>›</i></button>`
+      : `<div class="mh-next idle"><small>Next up</small><b>Harvest a crop to fill your store</b></div>`;
+    return next + `<div class="mh-grid">${t.map(x => `<button class="mh-t ${x.tone}${x.back ? ' back' : ''}" data-proctab="${x.k}"><span class="mh-ic">${ic(x.ic)}</span><b>${x.n}</b><small>${x.d}</small><em>${x.s}</em></button>`).join('')}</div>`;
+  }
   function procBody() {
+    if (procTab === 'home') return mktHome();
     if (procTab === 'orders' && window.ORDERS) return ordersBody();
     if (procTab === 'back' && window.STREET) return backBody();
     if (procTab === 'inv') return invBody();
@@ -3270,11 +3308,11 @@
   /* ---------- events ---------- */
   document.querySelectorAll('#tabs button').forEach(b => { b.innerHTML = ic({ plant: 'sprout', room: 'thermo', shop: 'box', notes: 'clock', proc: 'flask', garden: 'leaf', nurs: 'tray' }[b.dataset.t] || 'info') + `<span>${b.textContent}</span>`; });
   $('#obj').addEventListener('click', e => { e.stopPropagation(); campSheet(); });
-  $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (drawer && dockOf() === t) { setDrawer(false); return; } const prevTab = tab;
+  $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (drawer && dockOf() === t) { setDrawer(false); return; } const prevTab = tab, wasOpen = drawer;
     if (tab === 'plant' || tab === 'room') { if (world === 'garden') gardenSub = tab === 'room' ? 'plant' : tab; else tentSub = tab; } else if (tab === 'garden') gardenSub = 'garden';
     if (t === 'shop') { openShop(hereNow(prevTab)); return; }
     tab = t; drawer = true; $('#view').scrollTop = 0; if (tab !== 'plant') plantingSlot = null;
-    if (t === 'proc') place = 'lab';
+    if (t === 'proc') { place = 'lab'; if (prevTab !== 'proc' || !wasOpen) procTab = 'home'; } // v0.99: the dock opens the Market on its front page
     if (t === 'plant') { world = 'room'; place = 'grow'; tab = tentSub === 'room' ? 'room' : 'plant'; }
     if (t === 'garden') { world = 'garden'; place = 'garden'; tab = gardenSub === 'plant' && GW().plants.length ? 'plant' : 'garden'; }
     if (t === 'nurs' && place === 'lab') place = world === 'garden' ? 'garden' : 'grow';
