@@ -189,7 +189,7 @@
     how: 'Blended and pressed through a fine bag.', fx: 'Fresh vitamins, but most of the fibre stays in the pulp. Lasts about three days cold.' });
   rec({ id: 'aloegel', name: 'Aloe gel', grp: 'Kitchen', eq: [['blender']], in: it => isRaw(it, 'aloe'), y: 0.35, hrs: 1, shelf: 14, mult: 2, floor: 0.02,
     how: 'The clear inner fillet is cut out, rinsed and blended.', fx: 'Soothes minor burns and sunburn. The yellow latex under the skin (aloin) is a strong laxative and must be drained off.' });
-  // v0.91 soaps and bath (for your own web shop): melt-and-pour base, so no lye handling in the game
+  // v0.95 soaps and bath (for your own web shop): melt-and-pour base, so no lye handling in the game
   rec({ id: 'soap', name: 'Herbal soap bars', grp: 'Soap & bath', unit: 'pcs', eq: [['soapkit']], in: it => isRaw(it, 'herb', 'flowerherb', 'citrus'), y: 0.08, extra: 0.09, hrs: 48, shelf: 540, pf: (S, rp, y) => Math.max(5.5, rp / y * 1.4), q: 1.02,
     how: 'Fresh leaves, petals or zest stirred into melted soap base, poured into moulds and left to set and dry for two days. About 12 g of plant per 100 g bar.', fx: S => /lavender|chamomile|calendula/.test(S.id) ? 'A calming, gentle bar: flower soaps are the best sellers online.' : /citrus|lemon|lime|orange/.test(S.id) ? 'A bright citrus bar. Zest gives colour and a fresh scent.' : 'A green, herby bar with flecks of leaf.' });
   rec({ id: 'bathsoak', name: 'Herbal bath soak', grp: 'Soap & bath', eq: [['soapkit']], in: it => isProd(it, 'dryherb', 'tea', 'sleeptea'), y: 4, extra: 0.006, hrs: 2, shelf: 540, pf: (S, rp, y) => Math.max(0.04, rp / y * 1.7),

@@ -1684,8 +1684,44 @@ html body .dock button.on::after{top:6px;bottom:6px}
 html body .strip{bottom:max(6px,env(safe-area-inset-bottom,0px))!important}
 html body .strip .potc{min-height:0!important;padding-top:6px!important;padding-bottom:6px!important}
 }
+/* v0.84 calm cut scenes: no flicker. The scene drifts as one GPU layer, nothing blinks, no blur behind text */
+#cine .cpt svg,.cav svg,#hcall .hpt svg{animation:none!important}
+#cine .cfx.glitch,#cine .cl .gl,#cine .cl [filter*=glow],#cine .cl .blink{animation:none!important}
+#cine .cl .gl{opacity:0!important}
+#cine .cl .bgl,#cine .cl .chs{animation:none!important}
+#cine .cart .cl{will-change:opacity,transform;backface-visibility:hidden}
+#cine .cart .cl>svg{animation:kenb 24s ease-out forwards!important;will-change:transform;backface-visibility:hidden}
+#cine .cart .cl .clbg{filter:brightness(.35) saturate(1.2)!important;opacity:.85}
+#cine .ctx{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:linear-gradient(100deg,rgba(0,12,18,.95),rgba(0,12,18,.82) 70%,rgba(0,12,18,.6))!important}
+#cine .ctap,#hcall .hrec{animation:none!important;opacity:.7}
+#cine .cline .tw{opacity:0}
+#cine .cfx.rain{animation:rainf 1.4s linear infinite!important}
+.ch .eyes{animation-duration:6.5s}
+/* v0.84 helper and shows */
+.crc,.crh,.crans,.crres{display:flex;gap:10px;align-items:flex-start;margin:8px 0;padding:10px;border:1px solid color-mix(in srgb,var(--ck) 40%,transparent);background:color-mix(in srgb,var(--ck) 6%,transparent);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.crc.on{border-color:var(--ck)}
+.crc .vpt,.crh .vpt,.crans .vpt,.crres .vpt{flex:0 0 52px;width:52px;height:52px;overflow:hidden;border:1px solid var(--ck);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--ck) 20%,transparent),transparent 70%)}
+.crres .vpt{flex-basis:38px;width:38px;height:38px}
+.crc .vpt svg,.crh .vpt svg,.crans .vpt svg,.crres .vpt svg{width:100%;height:100%;display:block}
+.crc>div,.crh>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.crc b,.crh b{font:700 15px 'Chakra Petch',sans-serif}.crc b small,.crh b small{font:11px 'Share Tech Mono',monospace;color:var(--ck);margin-left:6px;font-weight:400}
+.crc small,.crh small{font-size:12px;color:#9fb8c4;line-height:1.35}
+.crc>.btn,.crc>.pill{align-self:center;flex:0 0 auto}
+.crpm{display:flex;flex-wrap:wrap;gap:4px}.crpm em{font-style:normal;font-size:11.5px;padding:2px 6px;border:1px solid}.crpm .pl{color:#38ffb0;border-color:rgba(56,255,176,.35)}.crpm .mi{color:#ffb070;border-color:rgba(255,176,112,.35)}
+.crsk{position:relative;height:6px;background:rgba(255,255,255,.08);margin:4px 0}.crsk i{position:absolute;left:0;top:0;bottom:0;background:var(--ck)}.crsk u{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;opacity:.6}
+.crask{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.crans>div{flex:1}.crans p{margin:0 0 8px;font-size:14px;line-height:1.45;color:#e6f6fa}
+.crlog p{margin:0 0 4px;font-size:12.5px;color:#cfe}.crlog em{font-style:normal;color:#7fa3b3;font:11px 'Share Tech Mono',monospace;margin-right:6px}
+.crres{align-items:center}.crres .ltx{flex:1}
+.cpbox,.cpplant{margin:10px 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ck,#ffc23d) 45%,transparent);border-left:3px solid var(--ck,#ffc23d);background:linear-gradient(90deg,color-mix(in srgb,var(--ck,#ffc23d) 10%,transparent),transparent);display:flex;flex-direction:column;gap:4px}
+.cpbox small,.cpplant small{font:10px 'Share Tech Mono',monospace;letter-spacing:.16em;color:var(--ck,#ffc23d)}
+.cpbox>b{font:700 16px 'Chakra Petch',sans-serif}.cpbox span,.cpplant span{font-size:12.5px;color:#cfe}.cpbox .row,.cpplant .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.trl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tro{display:flex;flex-direction:column;gap:2px;padding:10px;border:1px solid rgba(255,194,61,.3);background:linear-gradient(180deg,rgba(255,194,61,.1),transparent)}
+.tro i{font-style:normal;font-size:22px}.tro b{font-size:12.5px}.tro small{font-size:11px;color:#9fb8c4}
+.tro.p2{border-color:rgba(200,210,220,.35);background:linear-gradient(180deg,rgba(200,210,220,.1),transparent)}.tro.p3{border-color:rgba(205,127,50,.35);background:linear-gradient(180deg,rgba(205,127,50,.1),transparent)}
 
-/* v0.91 market: tabs that scroll, order plans, make, my stuff, web shop, diary */
+/* v0.95 market: tabs that scroll, order plans, make, my stuff, web shop, diary */
 .subtabs.many{overflow-x:auto;scrollbar-width:none}.subtabs.many::-webkit-scrollbar{display:none}.subtabs.many button{flex:1 0 auto;padding-left:9px;padding-right:9px;white-space:nowrap}
 .ocard button.ohit{appearance:none;background:none!important;border:0!important;padding:0;margin:0;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;box-shadow:none!important}
 .ocard .oplan{appearance:none;display:flex;justify-content:space-between;gap:8px;width:100%;margin:6px 0 2px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:inherit;font:500 12.5px/1.3 var(--ui);text-align:left;cursor:pointer}
@@ -1757,6 +1793,7 @@ ul.osteps li:before{content:'';position:absolute;left:4px;top:10px;width:10px;he
 .ltx small.wrap{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;-webkit-line-clamp:unset!important;display:block!important}
 .btn.danger{color:#f19a8e!important;border-color:rgba(239,106,90,.45)!important}.step ul{margin:4px 0 0;padding-left:16px}
 </style>
+<link rel="stylesheet" href="css/hud.css">
 </head>
 <body>
 <div id="splash"><div class="spl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9M12 12c0-4 3-7 8-7 0 5-3 8-8 7zM12 14c0-3-2.5-5.5-7-5.5 0 4 2.5 6.5 7 5.5z"/></svg><b>Grow Room</b><small>Preparing your grow…</small><i></i></div></div>
@@ -1838,6 +1875,8 @@ ul.osteps li:before{content:'';position:absolute;left:4px;top:10px;width:10px;he
 <script src="js/cine.js"></script>
 <script src="js/street.js"></script>
 <script src="js/saga.js"></script>
+<script src="js/crew.js"></script>
+<script src="js/comps.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>
