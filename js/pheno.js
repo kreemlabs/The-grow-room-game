@@ -443,5 +443,5 @@
     if (/basil|mint|oregano|thyme|rosemary|sage|lavender|lemon_balm|dill|cilantro|chamomile/.test(S.id)) return { words: [/basil/.test(S.id) ? 'sweet clove' : /mint/.test(S.id) ? 'cool menthol' : /lavender/.test(S.id) ? 'lavender' : /rosemary/.test(S.id) ? 'pine resin' : /lemon/.test(S.id) ? 'lemon' : /dill/.test(S.id) ? 'dill seed' : /cilantro/.test(S.id) ? 'citrus leaf' : /chamomile/.test(S.id) ? 'apple and hay' : 'warm herb', 'green'], col: '#b9e08f', loud: 0.3 };
     return p.stage === 'flower' || p.stage === 'fruit' ? { words: ['soft green', 'earthy'], col: '#a9c99a', loud: 0.12 } : null;
   }
-  window.PHENO = { airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
+  window.PHENO = { applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();

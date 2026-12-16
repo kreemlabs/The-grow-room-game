@@ -370,7 +370,10 @@
     if (p.stage === 'fruit') { fr.leaf = 0.32; fr.yield = S.yield.hi * clamp(p.fruitSet, 0, 1); } // vines and bushes keep growing leaves while they crop
     if (p.stage === 'bolt') fr.leaf = 0.2;
     if (p.hermie) fr.yield *= 0.8;
-    if (net > 0 && window.PHENO && (p.stage === 'seedling' || p.stage === 'veg')) net *= PHENO.hidden(p, S).vig;
+    // vigour: how fast this individual races ahead of (or crawls behind) its siblings in the young stages.
+    // It drives growth, new nodes and the first stretch of the sprout, so a slow pheno is visibly smaller in the 3D view
+    const vg = window.PHENO && p.ph && (p.stage === 'seedling' || p.stage === 'veg') ? PHENO.hidden(p, S).vig || 1 : 1;
+    if (net > 0 && vg !== 1) net *= Math.pow(vg, 1.6);
     p.biomass = Math.max(0.02, p.biomass + net);
     if (net > 0) { p.leaf += net * fr.leaf; p.yieldMass += net * fr.yield * (p.ph && p.ph.yieldMul || 1) * (p.ph && p.ph.mut && p.ph.mut.length && window.PHENO ? PHENO.mulOf(p, 'yieldMul') : 1); }
     else p.leaf = Math.max(0.01, p.leaf + net * 0.5);
@@ -400,9 +403,9 @@
     if (p.stage === 'veg' && p.ph && p.ph.lean) coef *= p.ph.lean === 's' ? 1.2 : p.ph.lean === 'i' ? 0.84 : 1; // sativas shoot up, indicas stay squat
     if (p.natH == null) p.natH = p.height * (p.train.lst ? 1.5 : 1) * (p.train.scrog ? 1.4 : 1) / Math.pow(0.85, p.train.topped || 0);
     p.height += dBase * coef * tKeep; p.natH += dBase * coef;
-    if (p.hLeft > 0) { const dh = Math.min(p.hLeft, p.hRate * fT * fH); p.height += dh; p.natH += dh; p.hLeft -= dh; } // a new sprout stretches up over its first week
+    if (p.hLeft > 0) { const dh = Math.min(p.hLeft, p.hRate * fT * fH * vg); p.height += dh; p.natH += dh; p.hLeft -= dh; } // a new sprout stretches up over its first week
     if (p.stage !== 'flower' || S.lifecycle === 'fruiting') {
-      p.nodeProg += fT * fH * (on ? clamp(ppfd / env.ppfd[0], 0, 1) : G.outdoor ? 0.85 : 0) / gr.internodeHours * 1.4; // outdoors new nodes keep forming through the warm night (thermal time), so garden plants aren't leggy
+      p.nodeProg += fT * fH * vg * (on ? clamp(ppfd / env.ppfd[0], 0, 1) : G.outdoor ? 0.85 : 0) / gr.internodeHours * 1.4; // outdoors new nodes keep forming through the warm night (thermal time), so garden plants aren't leggy
       p.nodes = Math.min(Math.round(gr.maxNodes * gSize), Math.floor(p.nodeProg));
     }
 
