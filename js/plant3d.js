@@ -126,6 +126,7 @@
     for (let i = 0, n = w * h; i < n; i++) { const o = fn(hash(seed + i, 13), hash(seed + i, 17), i % w, (i / w) | 0); d[i * 4] = o[0]; d[i * 4 + 1] = o[1]; d[i * 4 + 2] = o[2]; d[i * 4 + 3] = o[3]; }
     x.putImageData(id, 0, 0); return c;
   }
+  const freeCanvas = (...cs) => cs.forEach(c => { if (c) { c.width = 0; c.height = 0; } }); // iPhones cap total canvas memory and only free it late: hand scratch canvases back at once
   function cannaVeins(S, k, L, Wd) { // midrib taper plus one lateral per serration tooth, each side
     const teeth = S.teeth || 20, out = [];
     for (let i = 0; i < teeth; i++) {
@@ -198,6 +199,7 @@
     b.globalCompositeOperation = 'overlay'; b.globalAlpha = 0.3; b.drawImage(mid, -Ww / 2, -Hh + 4, Ww, Hh); b.globalAlpha = 0.16; b.drawImage(fine, -Ww / 2, -Hh + 4, Ww, Hh); b.globalCompositeOperation = 'source-over'; b.globalAlpha = 1;
     b.filter = 'blur(' + (2.2 * sc).toFixed(1) + 'px)'; veins(b, '#5e5e5e', '#6c6c6c', 'rgba(118,118,118,0.8)', 1.5); b.filter = 'none';
     b.restore();
+    freeCanvas(blot, mid, fine);
     return true;
   }
   function leafTex(k, col, frac, sig, burn, gloss, lk) {
@@ -254,6 +256,10 @@
     g.filter = 'none';
     g.strokeStyle = css(shade(col, 0.12), 0.18); g.lineWidth = 0.8;
     for (let i = 0; i < 70; i++) { const x = (hash(i, 21) - 0.5) * Wd * 1.6, y = -hash(i, 23) * L; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (hash(i, 25) - 0.5) * 16, y - 6 - hash(i, 27) * 10); g.stroke(); }
+    // bump: leaf body raised, veins sunk (drawn here, where vein() lives: v1.03 called it from outside this block, so every
+    // leaf that isn't a cannabis leaflet threw and the whole room, garden and kitchen fell back to the flat drawings)
+    b.save(); outline(b, k, L, Wd); b.fillStyle = '#9a9a9a'; b.fill();
+    b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; vein(b, '#6a6a6a', '#888888', Math.max(2.4, Wd * 0.06), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore();
     }
     g.restore();
     // symptoms painted by the flat renderer's own routine, so both views agree
@@ -271,9 +277,6 @@
       g.restore();
     }
     outline(g, k, L, Wd); g.strokeStyle = css(shade(col, -0.25), 0.35); g.lineWidth = 0.8 * sc; g.stroke();
-    // bump: leaf body raised, veins sunk
-    if (!cn) { outline(b, k, L, Wd); b.fillStyle = '#9a9a9a'; b.fill();
-    b.save(); b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; vein(b, '#6a6a6a', '#888888', Math.max(2.4, Wd * 0.06), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore(); }
     const map = new T.CanvasTexture(cv); map.encoding = T.sRGBEncoding; map.anisotropy = HI ? 8 : 4;
     const bump = new T.CanvasTexture(bv);
     const gl = lk.gloss != null ? lk.gloss : gloss ? 0.5 : 0.1;
@@ -2791,7 +2794,7 @@
     return envRT.texture;
   }
   // the shared room/garden/kitchen renderer; rebuilt from scratch if the phone drops the graphics context and never gives it back
-  function rrRefresh() { try { const t = makeEnv(); if (rscene) rscene.environment = t; if (lscene) lscene.environment = t; if (gscene) gscene.environment = t; } catch (e) { } roomKeyS = ''; roomKeyD = ''; gKeyS = ''; gKeyD = ''; lKey = ''; rDims = ''; gDims = ''; lDims = ''; rNeed = gNeed = lNeed = true; }
+  function rrRefresh() { try { const t = makeEnv(); if (rscene) rscene.environment = t; if (lscene) lscene.environment = t; if (gscene) gscene.environment = t; } catch (e) { } roomKeyS = ''; roomKeyD = ''; gKeyS = ''; gKeyD = ''; lKey = null; rDims = ''; gDims = ''; lDims = ''; rNeed = gNeed = lNeed = true; }
   let rLostT = 0;
   function makeRR() {
     const R0 = RR;
@@ -3278,7 +3281,7 @@
       const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5) + LY;
       if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.y !== y || o.grp.position.z !== z) { o.grp.position.set(x, y, z); rNeed = true; } continue; }
       if (o && (built || now - rLastBuild < 300 || now - o.t < 1200)) continue;
-      const grp = build(p, SIM.species(p.sp), { hi: !roomLo() });
+      let grp; try { grp = build(p, SIM.species(p.sp), { hi: !roomLo() }); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else rplants.set(p.id, { key: '', grp: new T.Group(), t: now }); rLastBuild = now; built = true; continue; } // one plant that fails to build never takes the whole 3D room down
       grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4; m.material.sizeAttenuation = false; } });
       grp.position.set(x, y, z);
       if (o) { rscene.remove(o.grp); disposeGroup(o.grp); }
@@ -3910,7 +3913,7 @@
       const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5);
       if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.z !== z) { o.grp.position.set(x, y, z); gNeed = true; } continue; }
       if (o && (built || now - gLastBuild < 300 || now - o.t < 1200)) continue;
-      const grp = build(p, SIM.species(p.sp), { hi: !roomLo() });
+      let grp; try { grp = build(p, SIM.species(p.sp), { hi: !roomLo() }); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else gplants.set(p.id, { key: '', grp: new T.Group(), t: now }); gLastBuild = now; built = true; continue; } // one plant that fails to build never takes the whole 3D garden down
       grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4; m.material.sizeAttenuation = false; } });
       grp.position.set(x, y, z);
       if (o) { gscene.remove(o.grp); disposeGroup(o.grp); }
@@ -3960,7 +3963,7 @@
   }
 
   /* ---------- processing room: tiled kitchen-lab with stainless benches and the machines you own ---------- */
-  let lscene = null, lstat = null, ldyn = null, lKey = '', lDynKey = '', lCam = null, lNeed = true, lDims = '', lAnch = {}, lLed = {}, lGeo = null, LED_GEO = null, CRATE_GEO = null;
+  let lscene = null, lstat = null, ldyn = null, lKey = null, lDynKey = '', lCam = null, lNeed = true, lDims = '', lAnch = {}, lLed = {}, lGeo = null, LED_GEO = null, CRATE_GEO = null;
   // free everything a set made: geometry, its own materials and textures, and light shadow maps (shared LM materials stay)
   function disposeDeep(root) {
     const keep = new Set(Object.values(LM)), keepT = new Set(); for (const m of keep) for (const k in m) if (m[k] && m[k].isTexture) keepT.add(m[k]);

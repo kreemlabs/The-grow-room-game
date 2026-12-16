@@ -772,9 +772,10 @@
         const img = PLANT3D.sprite(p, S, s, dpr, w, hh, padB);
         cv.width = img.width; cv.height = img.height; const g3 = cv.getContext('2d'); g3.setTransform(1, 0, 0, 1, 0, 0); g3.clearRect(0, 0, cv.width, cv.height); g3.drawImage(img, 0, 0);
         render.p3Last = performance.now();
+        render.flatFails = 0;
         const out = { key, cv, w, h: hh, pad: padB, p3: true, t: render.p3Last };
         cache.set(p.id, out); return out;
-      } catch (e) { console.warn('3D plant failed, using flat art', e); render.flat = true; }
+      } catch (e) { console.warn('3D plant failed, flat art for a moment', e); render.flat = true; render.flatAt = performance.now(); render.flatFails = (render.flatFails || 0) + 1; }
     }
     cv.width = Math.min(4096, w * dpr); cv.height = Math.min(4096, h * dpr);
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
@@ -1013,6 +1014,7 @@
     });
   }
 
+  const back3d = n => Math.min(10000, 3000 * Math.pow(2, Math.max(0, (n || 1) - 1)));
   function render(cv, G0, tnow, opts) {
     opts = opts || {};
     /* focus = one pot under its own light, filling the view; otherwise the whole tent */
@@ -1026,6 +1028,10 @@
     } else for (let i = 0; i < SIM.slots(G0); i++) view.push([i, i]);
     render.focus = focus;
     // the 3D views render at up to 2x, so the scene canvas matches that instead of holding a bigger upscaled copy
+    // v1.05: a 3D hiccup (a phone short on graphics memory, one plant that failed to build) used to switch the room, garden
+    // and kitchen to the old flat pictures for good after a few tries. Now the 3D is always tried again, waiting a little
+    // longer after each failure (3 s, 6 s, then every 10 s), and a good frame resets the wait.
+    if (render.flat && performance.now() - (render.flatAt || 0) > back3d(render.flatFails)) render.flat = false;
     const dpr = Math.min(window.PLANT3D && PLANT3D.ok && !render.flat ? 2 : 2.5, window.devicePixelRatio || 1);
     // the 3D image is only copied when it changed (it redraws ~15 times a second for sway, not every frame)
     const lastSig = render.lastSig; render.lastSig = '';
@@ -1038,15 +1044,16 @@
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (opts.place === 'lab') {
       render.slotXY = () => [-9999, -9999]; render.plantBox = null; render.labAnchors = {};
-      if (render.noLab3d && performance.now() - (render.noLab3dAt || 0) > 3000 && (render.lab3dFails || 0) < 6) render.noLab3d = false;
+      if (render.noLab3d && performance.now() - (render.noLab3dAt || 0) > back3d(render.lab3dFails)) render.noLab3d = false;
       if (window.PLANT3D && PLANT3D.ok && PLANT3D.lab && !render.flat && !render.noLab3d) {
-        try { const lr = PLANT3D.lab(G0, W, H, Math.min(dpr, 2)); blit3(lr); render.labAnchors = lr.anchors; render.gm = { ns: 0 }; return; }
+        try { const lr = PLANT3D.lab(G0, W, H, Math.min(dpr, 2)); blit3(lr); render.labAnchors = lr.anchors; render.gm = { ns: 0 }; render.lab3dFails = 0; return; }
         catch (e) { console.warn('3D lab failed', e); render.noLab3d = true; render.noLab3dAt = performance.now(); render.lab3dFails = (render.lab3dFails || 0) + 1; }
       }
+      if (lastSig && !render.flat && lastSig[0] === 'l' && lastSig.endsWith('|' + cv.width + 'x' + cv.height)) { render.lastSig = lastSig; return; }
       const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#2a2d2e'); gr.addColorStop(1, '#121414'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
       g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '600 16px "IBM Plex Sans", sans-serif'; g.textAlign = 'center'; g.fillText('Processing room', W / 2, H / 2); render.gm = { ns: 0 }; return;
     }
-    if (render.noRoom3d && performance.now() - (render.noRoom3dAt || 0) > 3000 && (render.room3dFails || 0) < 6) render.noRoom3d = false;
+    if (render.noRoom3d && performance.now() - (render.noRoom3dAt || 0) > back3d(render.room3dFails)) render.noRoom3d = false;
     if (window.PLANT3D && PLANT3D.ok && PLANT3D.room && !render.flat && !render.noRoom3d) {
       try {
         G_hour = G0.hour;
@@ -1057,10 +1064,12 @@
         blit3(rr);
         // slow devices sway less often: time the draw including the copy, which waits for the GPU to finish
         if (rr.ver !== render.lastVer) { render.lastVer = rr.ver; PLANT3D.room.animEvery = Math.max(66, Math.min(1500, (performance.now() - (PLANT3D.room.t0 || 0)) * 6)); }
-        render.gm = rr.gm; render.zoom = 1; render.toScreen = (x, y) => [x, y]; render.slotXY = rr.slotXY; render.plantBox = rr.plantBox;
+        render.gm = rr.gm; render.zoom = 1; render.toScreen = (x, y) => [x, y]; render.slotXY = rr.slotXY; render.plantBox = rr.plantBox; render.room3dFails = 0;
         return;
       } catch (e) { console.warn('3D room failed, using flat art', e); render.noRoom3d = true; render.noRoom3dAt = performance.now(); render.room3dFails = (render.room3dFails || 0) + 1; }
     }
+    // while the 3D waits to try again, keep its last picture on screen rather than flashing the flat drawing
+    if (lastSig && !render.flat && lastSig.endsWith('|' + cv.width + 'x' + cv.height) && lastSig[0] === (G0.outdoor ? 'g' : 'r')) { render.lastSig = lastSig; return; }
     render.slotXY = null; render.plantBox = null;
     if (G0.outdoor) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#6f9fd0'); gr.addColorStop(0.7, '#b9d3ea'); gr.addColorStop(0.7, '#4d7a33'); gr.addColorStop(1, '#3c6128'); g.fillStyle = gr; g.fillRect(0, 0, W, H); render.gm = { ns: 4 }; render.slotXY = i => [W * (0.2 + 0.2 * i), H * 0.8]; return; }
     const gm = geom(W, H, G); render.gm = gm;
