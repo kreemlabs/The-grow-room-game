@@ -89,9 +89,9 @@
     if (ph.gn) return upgrade(ph.gn, p, S);
     const h = PHENO.hidden(p, S), f = ph.form || {}, b = f.bud || {}, R = rng((p.seed || ph.seed || 0.5) * 0.7131 + 0.11);
     const name = (S.name + ' ' + (S.notes || []).join(' ')).toLowerCase();
-    const g = {};
+    const g = {}, W = !!S.wild; // a wild lot hides far more: carriers everywhere, two different copies of most genes
     // colour: the shown colour is homozygous; genes above it in priority are not; the rest may hide carriers
-    const shown = ph.colour || 'green', bias = { GH: 0.05, PU: /purple|grape|blue|punch|granddaddy|black|dark|cookies|gsc/.test(name) ? 0.45 : 0.14, RD: /cherry|red|strawberr|ruby|pink|watermelon/.test(name) ? 0.35 : 0.08, LM: 0.15, FT: 0.18 };
+    const shown = ph.colour || 'green', bias = W ? { GH: 0.12, PU: 0.38, RD: 0.3, LM: 0.32, FT: 0.32 } : { GH: 0.05, PU: /purple|grape|blue|punch|granddaddy|black|dark|cookies|gsc/.test(name) ? 0.45 : 0.14, RD: /cherry|red|strawberr|ruby|pink|watermelon/.test(name) ? 0.35 : 0.08, LM: 0.15, FT: 0.18 };
     let above = true;
     for (const L of COL) {
       const isIt = L.col === shown || (shown === 'black' && L.col === 'purple');
@@ -112,19 +112,19 @@
     g.DN = ph.density === 'dense' ? (R() < 0.5 ? 'dd' : 'dm') : ph.density === 'airy' ? (R() < 0.5 ? 'aa' : 'am') : (R() < 0.5 ? 'mm' : 'da');
     // mutations
     const mut = ph.mut || [];
-    for (const M of MUTG) g[M.k] = mut.includes(M.mut) ? (M.rec ? M.a + M.a : (R() < 0.3 ? M.a + M.a : M.a + '+')) : (M.rec && R() < 0.02 ? M.a + '+' : '++');
+    for (const M of MUTG) g[M.k] = mut.includes(M.mut) ? (M.rec ? M.a + M.a : (R() < 0.3 ? M.a + M.a : M.a + '+')) : (M.rec && R() < (W ? 0.1 : 0.02) ? M.a + '+' : '++');
     const VA = mut.includes('variegated') ? 1 : 0; // plastid trait: passes only through the mother
     // aroma: the dominant copy shows; the other copy can hide something sweeter
     const [a1, a2] = ph.aroma || ['earth', 'pine'];
-    const under = (top) => { if (!(ph.cross && ph.cross.gen) && R() < 0.75) return top; const i = TERP_DOM.indexOf(top), pool = TERP_DOM.slice(i); return pool[Math.floor(R() * pool.length)]; }; // a stable seed-bank line mostly carries two copies of its own smell
+    const under = (top) => { if (W) return R() < 0.15 ? top : TERP_DOM[Math.floor(R() * TERP_DOM.length)]; if (!(ph.cross && ph.cross.gen) && R() < 0.75) return top; const i = TERP_DOM.indexOf(top), pool = TERP_DOM.slice(i); return pool[Math.floor(R() * pool.length)]; }; // a stable seed-bank line mostly carries two copies of its own smell
     const ar = [a1, under(a1)], ar2 = [a2, under(a2)];
     const pc = [b.pistCol || 'orange', under2(PIST_DOM, b.pistCol || 'orange', R)], bt = [b.type || 'tower', under2(BUD_DOM, b.type || 'tower', R)];
     // rares
     let ra = ['+', '+'];
     if (ph.rare && RDOM[ph.rare]) ra = RDOM[ph.rare] !== 'dom' ? [ph.rare, ph.rare] : (R() < 0.35 ? [ph.rare, ph.rare] : [ph.rare, '+']);
-    else if (R() < 0.12) { const ks = Object.keys(RDOM).filter(k => RDOM[k] === 'rec'); ra = [ks[Math.floor(R() * ks.length)], '+']; }
+    else if (R() < (W ? 0.3 : 0.12)) { const ks = Object.keys(RDOM).filter(k => RDOM[k] === 'rec'); ra = [ks[Math.floor(R() * ks.length)], '+']; }
     // quantitative: the shown value is the average of two copies that differ more in a mixed seed line
-    const amp = { none: 0.02, low: 0.05, moderate: 0.08, high: 0.12 }[ph.drift] || 0.1;
+    const amp = W ? 0.2 : { none: 0.02, low: 0.05, moderate: 0.08, high: 0.12 }[ph.drift] || 0.1;
     const pair = v => { const d = v * amp * (0.3 + R() * 1.4); return [r3(v + d), r3(v - d)]; };
     const q = {
       vig: pair(h.vig || 1), size: pair(h.size || 1), root: pair(h.root || 1), mould: pair(h.mould || 1),
@@ -135,6 +135,7 @@
     // base is the whole pool before the varin share is split off, so crosses pass on the real capacity
     const vfs = vf || VBASE[0] * mean(q0.tv), cut = poolCut(vfs), cbgB = (S.traits && S.traits.cbg) || 0;
     ph.gn = { g, q, ar, ar2, pc, bt, ra, VA, base: { thc: r3(thc / (1 - vfs) / cut), cbd: r3(cbd / (1 - vfs) / cut), cbg: cbgB, strain: S.name }, gen: (ph.cross && ph.cross.gen) || 0 };
+    if (W) ph.gn.wild = 1;
     return ph.gn;
   }
   function under2(L, top, R) { const i = Math.max(0, L.indexOf(top)), pool = L.slice(i); return pool[Math.floor(R() * pool.length)]; }
@@ -157,7 +158,7 @@
     if (g.LN) g.LN = g.LN.split('').sort().reverse().join(''); // SI, SS, II
     for (const k of QK) q[k] = [r3(m.q[k]), r3(d.q[k])];
     const base = { thc: r3((momGn.base.thc + dadGn.base.thc) / 2), cbd: r3((momGn.base.cbd + dadGn.base.cbd) / 2), cbg: r3(((momGn.base.cbg || 0) + (dadGn.base.cbg || 0)) / 2), strain: momGn.base.strain === dadGn.base.strain ? momGn.base.strain : momGn.base.strain + ' × ' + dadGn.base.strain };
-    return { g, q, ar: [m.ar, d.ar], ar2: [m.ar2, d.ar2], pc: [m.pc, d.pc], bt: [m.bt, d.bt], ra: [m.ra, d.ra], VA: momGn.VA || 0, base, gen: Math.max(momGn.gen || 0, dadGn.gen || 0) + 1, unrelated: momGn.base.strain !== dadGn.base.strain };
+    return { g, q, ar: [m.ar, d.ar], ar2: [m.ar2, d.ar2], pc: [m.pc, d.pc], bt: [m.bt, d.bt], ra: [m.ra, d.ra], VA: momGn.VA || 0, base, gen: Math.max(momGn.gen || 0, dadGn.gen || 0) + 1, unrelated: momGn.base.strain !== dadGn.base.strain, wild: momGn.wild || dadGn.wild ? 1 : 0 };
   }
 
   /* ---------- reading a genome: what the plant shows ---------- */
