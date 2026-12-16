@@ -339,7 +339,7 @@
     return cap(joinW(prof.nose)) + (prof.twist ? `, a hint of ${prof.twist}` : '');
   }
   // a compact copy stored on harvested stock, so tasting can read it later
-  function pack(prof) { if (!prof) return null; const o = {}; ['kind', 'fam', 'nose', 'brk', 'inh', 'exh', 'fin', 'feel', 'blend', 'twist', 'terps', 'total', 'vsc', 'comp', 'lab'].forEach(k => { if (prof[k] != null) o[k] = prof[k]; }); return o; }
+  function pack(prof) { if (!prof) return null; const o = {}; ['kind', 'fam', 'nose', 'brk', 'inh', 'exh', 'fin', 'feel', 'blend', 'twist', 'comp', 'lab'].forEach(k => { if (prof[k] != null) o[k] = prof[k]; }); return o; }
   // tasting lines for a stored lot; mode from PROC.tasteMode (smoke, drink, eat, smell)
   const CURE_UP = L('rounder, deeper, softer, richer, more layered');
   function tasting(sc, mode, cured, u) {
@@ -365,8 +365,53 @@
     return out;
   }
   // terpene notes for an at-a-glance list: [[name, pct, note]]
+  const terpNote = n => { const k = String(n).toLowerCase().replace('β-', 'beta-').replace('α-', 'alpha-').replace(/^(alpha|beta)-(myrcene|humulene|bisabolol)$/, '$2'); return TERP_NOTE[k] || (k === 'alpha-terpineol' ? 'lilac and pine' : ''); };
   const terpRows = prof => (prof && prof.terps || []).map(([n, v]) => [n, v, TERP_NOTE[n] || '']);
   const famName = k => window.PHENO && PHENO.TERP ? ((PHENO.TERP.find(t => t.k === k) || {}).name || k) : k;
 
-  window.SCENT = { of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
+  /* v0.98 what can be known, and when. Pete: jar, grind and taste only from a dried bud; terpenes only from a lab test.
+     o = { t: flower progress (0..1+), dried: a dried bud has been tried, coa: lab terpene rows [[name, %]] or null, item: a harvested lot } */
+  const WHY = {
+    plant: 'The smell drifting off the living plant: mostly light top notes. It gets louder through flower.',
+    squeeze: 'Pressing a bud bursts resin heads and lets out heavier oils. Shows from mid flower.',
+    jar: 'Dried flower in a sealed jar. Drying loses some light notes and brings the base forward, so it can differ from the plant.',
+    grind: 'Breaking a dry bud opens the inside, where the deepest notes sit.',
+    inh: 'Flavour on the way in: the lighter, sweeter notes.',
+    exh: 'Flavour on the way out: heat brings out heavier, spicier notes.',
+    fin: 'What stays on the palate afterwards.',
+    feel: 'Mouthfeel: smooth, coating, sharp or dry.',
+    blend: 'What the whole nose reads like once it is fully expressed in late flower.',
+    terps: 'Only a lab can measure terpenes. Send a bud for a lab test (COA) from the Genetics card.',
+    nose: 'What you smell up close, before you touch it.', brk: 'Crush, cut or bite it and stronger oils come out.', taste: 'Shows once you taste a harvest.',
+  };
+  const DRY_WHEN = 'test-dry a bud in late flower, or try some from your harvest';
+  function layers(prof, o) {
+    o = o || {}; if (!prof) return null;
+    const rows = [], t = o.t == null ? 1 : o.t, dried = !!o.dried;
+    const R = (k, lab, v, lock) => rows.push({ k, lab, v: lock ? null : v, lock: lock || null, why: WHY[k] || '' });
+    if (prof.kind === 'canna') {
+      if (!o.item) { R('plant', 'On the plant', prof.nose.slice(0, t < 0.25 ? 1 : 2)); R('squeeze', 'Squeezed bud', prof.brk.slice(0, 1), t < 0.45 ? 'from mid flower' : null); }
+      const L = prof.lab || {};
+      R('jar', L.nose || 'Jar', (o.item ? prof.nose : [prof.nose[2], prof.nose[0]].filter(Boolean)).concat(prof.twist ? ['a hint of ' + prof.twist] : []), dried ? null : DRY_WHEN); // drying brings the base forward
+      R('grind', L.brk || 'Grind', prof.brk, dried ? null : DRY_WHEN);
+      const tq = o.item ? (o.tasted || o.known ? null : 'try a little to find out') : dried ? null : DRY_WHEN; // a harvested lot is already dry: you can smell it, but taste needs a try
+      R('inh', 'Inhale', prof.inh, tq); R('exh', 'Exhale', prof.exh, tq); R('fin', 'Finish', prof.fin, tq); R('feel', 'Feel', prof.feel, tq);
+      return { rows, blend: (t >= 0.7 || dried) ? prof.blend : null, blendLock: t < 0.7 && !dried ? 'late flower' : null,
+        terps: o.coa && o.coa.length ? o.coa : null, terpTot: o.coaTot || null, terpLock: o.coa && o.coa.length ? null : 'paid lab test (COA)' };
+    }
+    const L = prof.lab || {};
+    if (!o.item) { R('nose', L.nose || 'Nose', prof.nose); R('brk', L.brk || 'Crushed', prof.brk); }
+    else R('nose', L.nose || 'Nose', prof.nose);
+    const tasted = o.item ? !!(o.tasted || o.known) : dried;
+    R('inh', L.inh || 'First taste', prof.inh, tasted ? null : 'when you taste a harvest');
+    R('exh', L.exh || 'Then', prof.exh, tasted ? null : 'when you taste a harvest');
+    R('fin', L.fin || 'Finish', prof.fin, tasted ? null : 'when you taste a harvest');
+    return { rows, blend: null, terps: null, terpLock: null, comp: prof.comp || null };
+  }
+  // the live plant only gives away what drifts off it or comes out when squeezed
+  function live(prof, t) {
+    if (!prof || prof.kind !== 'canna') return prof;
+    return Object.assign({}, prof, { nose: prof.nose.slice(0, t < 0.25 ? 1 : 2), brk: t < 0.45 ? [] : prof.brk.slice(0, 1), twist: null, blend: t >= 0.7 ? prof.blend : null });
+  }
+  window.SCENT = { terpNote, layers, live, WHY, of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
 })();
