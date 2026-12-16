@@ -296,6 +296,8 @@
       const sc = window.SCENT ? SCENT.live(SCENT.of(p, S), t) : null;
       if (p.stage === 'stretch') return `The first resin is forming. A gentle squeeze of a top gives a hint of ${sc ? sc.nose[0] : a.note}.`;
       const loud = t < 0.4 ? 'faint' : t < 0.7 ? 'clear' : t < 1 ? 'loud' : 'very loud, filling the tent';
+      const Lo = sc && SCENT.loud ? SCENT.loud(p, S, t) : null; // v1.23: strength from the plant's own genes, said in pictures
+      if (sc && Lo) return `${Lo.word}. ${SCENT.paint(sc, Lo, 'live')}${sc.brk.length ? ` Squeeze a bud: ${sc.brk[0]}.` : ''}${sc.blend ? ` Reads like ${sc.blend}.` : ''}${G && !G.outdoor && t > 0.7 && Lo.lv >= 3 ? ' The carbon filter is doing real work now.' : G && G.outdoor && Lo.lv >= 3 ? ' Outdoors, the neighbours will notice.' : ''}`;
       if (sc) return `${loud[0].toUpperCase() + loud.slice(1)}: ${SCENT.line(sc)}.${sc.brk.length ? ` Squeezed: ${sc.brk[0]}.` : ''}${sc.blend ? ` Reads like ${sc.blend}.` : ''}${G && G.C && !G.C.co2 && t > 0.7 ? ' A carbon filter is doing real work now.' : ''}`;
       return `${loud[0].toUpperCase() + loud.slice(1)}: ${a.note}, with ${b.note} underneath. Chemistry: mostly ${a.chem}.${G && G.C && !G.C.co2 && t > 0.7 ? ' A carbon filter is doing real work now.' : ''}`;
     }
@@ -304,6 +306,7 @@
     if (S.category === 'Tomatoes') return `Brush the stems: the sharp, green "tomato vine" smell (2-isobutylthiazole) is strong.${p.stage === 'fruit' ? ` Ripe fruit: ${sm || 'sweet-tart'}.` : ''}`;
     if (S.category === 'Peppers') return `Leaves smell faintly green.${p.stage === 'fruit' ? ` Cut a ripe pod: ${window.SCENT && SCENT.of(p, S).kind === 'chilli' ? SCENT.joinW(SCENT.of(p, S).nose) : sm || 'grassy'}${ph.heat > 1.2 ? '; even the fumes catch your throat' : ph.heat < 0.7 ? '; surprisingly mild' : ''}.` : ''}`;
     const so = window.SCENT && SCENT.of(p, S);
+    if (so && so.kind === 'other' && (p.stage !== 'seedling' || p.stageH > 120) && SCENT.loud) { const Lo = SCENT.loud(p, S); return `${Lo.word}. ${SCENT.paint(so, Lo, 'live')}${so.brk.length ? ` ${so.lab.brk}: ${SCENT.joinW(so.brk)}.` : ''}`; }
     if (so && so.kind === 'other' && (p.stage !== 'seedling' || p.stageH > 120)) return `${so.lab.brk}: ${SCENT.joinW(so.nose)}${so.brk.length ? `; up close, ${SCENT.joinW(so.brk)}` : ''}.`;
     if (sm) return `Crush a leaf or flower: ${sm}.`;
     if (S.category === 'Leafy greens') return p.stage === 'bolt' || p.stage === 'flower' ? 'Sap is milky and bitter now that it is bolting.' : 'Clean and green; leaves snap crisply.';
@@ -451,12 +454,12 @@
       if (rv < 2) return { words: rv < 1 ? ['fresh green'] : ['green stems', 'grassy', 'herbal'], col: '#9fcf8f', loud: rv < 1 ? 0.12 : 0.22, k: 'green' };
       const t = S.photo && S.photo.flowerDays && p.stage === 'flower' ? p.stageH / (S.photo.flowerDays * 24) : 1;
       const sc = window.SCENT ? SCENT.live(SCENT.of(p, S), t) : null;
-      if (sc) return { words: sc.nose, second: sc.brk.concat(sc.blend ? [sc.blend] : []).concat(sc.brk.length ? [] : sc.nose), col: TCOL[a.k] || '#ddd', col2: TCOL[b.k] || '#ddd', loud: clamp((0.3 + t * 0.7) * loudK, 0.2, 1), k: a.k, name: a.name, chem: a.chem, rub: sc.brk.length ? `${sc.brk[0]}, ${a.rub}` : a.rub };
+      if (sc) return { words: sc.nose, second: sc.brk.concat(sc.blend ? [sc.blend] : []).concat(sc.brk.length ? [] : sc.nose), col: TCOL[a.k] || '#ddd', col2: TCOL[b.k] || '#ddd', loud: SCENT.loud ? clamp(SCENT.loud(p, S, t).s, 0.15, 1) : clamp((0.3 + t * 0.7) * loudK, 0.2, 1), k: a.k, name: a.name, chem: a.chem, rub: sc.brk.length ? `${sc.brk[0]}, ${a.rub}` : a.rub };
       return { words: split(a.note).concat(split(b.note).slice(0, 1)), second: split(b.note), col: TCOL[a.k] || '#ddd', col2: TCOL[b.k] || '#ddd', loud: clamp((0.3 + t * 0.7) * loudK, 0.2, 1), k: a.k, name: a.name, chem: a.chem, rub: a.rub };
     }
     const so = window.SCENT && SCENT.of(p, S);
     if (ph.pod && ph.pod.aroma && p.stage === 'fruit') return { words: so && so.kind === 'chilli' ? so.nose.concat(so.brk) : [ph.pod.aroma, 'fresh chilli', 'green pepper'].concat(ph.pod.aroma2 ? [ph.pod.aroma2] : []), col: '#e38a5a', loud: 0.35 * loudK };
-    if (so && so.kind === 'other' && rv >= 1) return { words: so.nose, second: so.brk, col: '#bfe3a0', col2: '#e6d9a8', loud: 0.3 * loudK };
+    if (so && so.kind === 'other' && rv >= 1) return { words: so.nose, second: so.brk, col: '#bfe3a0', col2: '#e6d9a8', loud: SCENT.loud ? clamp(SCENT.loud(p, S).s * 0.85, 0.12, 0.9) : 0.3 * loudK };
     if (S.category === 'Tomatoes') return { words: ['tomato vine', 'green', 'sharp leaf'].concat(p.stage === 'fruit' && ph.smell ? split(ph.smell) : []), col: '#a6d07a', loud: 0.35 };
     if (ph.smell) return { words: split(ph.smell), col: '#bfe3a0', loud: 0.3 * loudK };
     if (/basil|mint|oregano|thyme|rosemary|sage|lavender|lemon_balm|dill|cilantro|chamomile/.test(S.id)) return { words: [/basil/.test(S.id) ? 'sweet clove' : /mint/.test(S.id) ? 'cool menthol' : /lavender/.test(S.id) ? 'lavender' : /rosemary/.test(S.id) ? 'pine resin' : /lemon/.test(S.id) ? 'lemon' : /dill/.test(S.id) ? 'dill seed' : /cilantro/.test(S.id) ? 'citrus leaf' : /chamomile/.test(S.id) ? 'apple and hay' : 'warm herb', 'green'], col: '#b9e08f', loud: 0.3 };
