@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.26';
+  const APP_VERSION = 'v1.27';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -4835,7 +4835,7 @@
   }
   async function showCare(rem) {
     if (!document.hidden) return;
-    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192-v125.png', badge: 'icons/tgrg-badge-96-v125.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192.png' }); } catch (e2) { } }
+    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192-v125.png', badge: 'icons/tgrg-badge-96-v125.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192-v125.png' }); } catch (e2) { } }
   }
   async function enableRemind() {
     if (!('Notification' in window)) { toast('This browser cannot show notifications.', 'bad'); return false; }
@@ -4923,6 +4923,47 @@
     catchUp();
   }
 
+  /* ---------- v1.27 Install app sticker: floats on the title menu for players still in a browser tab.
+     Android Chrome: one tap opens Chrome's own install (a real app, no Chrome badge). iPhone/iPad Safari: short Share > Add to Home Screen steps. ---------- */
+  const INST_KEY = 'growroom.instNo', INST_DAYS = 7;
+  let instOpen = false, instH = '';
+  const instIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instDone = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true || document.referrer.startsWith('android-app://'); } catch (e) { return false; } };
+  const instNo = () => { try { return Date.now() < +(localStorage.getItem(INST_KEY) || 0); } catch (e) { return false; } };
+  const IIC = {
+    dl: '<svg viewBox="0 0 24 24"><path d="M12 3v11m-4.5-4.5L12 14l4.5-4.5"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>',
+    share: '<svg viewBox="0 0 24 24"><path d="M12 15V3.5M8 7l4-4 4 4"/><path d="M8.5 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17.5 10h-2"/></svg>',
+    add: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
+  };
+  function instWant() {
+    if (instDone() || instNo()) return false;
+    if (!(window.__bip || instIOS())) return false; // nothing we can offer (desktop without the prompt, already installed, other browsers)
+    if (!titleOn) return false;
+    if (document.body.classList.contains('cine-on') || (window.CINE && CINE.busy && CINE.busy())) return false;
+    if (window.COOP && COOP.on && COOP.on()) return false;
+    if (sheetFn) return false;
+    return true;
+  }
+  function instSync() {
+    let el = $('#inststk'); const want = instWant();
+    if (!want) { if (el && !el.hidden) { el.hidden = true; instOpen = false; } return; }
+    if (!el) { el = document.createElement('div'); el.id = 'inststk'; el.hidden = true; document.body.appendChild(el); el.addEventListener('click', instClick); }
+    const ios = !window.__bip && instIOS();
+    const h = `<div class="is-tag ${instOpen ? 'open' : ''}"><button class="is-go" data-ist="go" aria-expanded="${instOpen}"><span class="is-ic">${IIC.dl}</span><span class="is-tx"><b>Install app</b><small>Full screen · works offline</small></span></button><button class="is-x" data-ist="no" aria-label="Not now">×</button>${ios && instOpen ? `<ol class="is-steps"><li><span>${IIC.share}</span><em>Tap <b>Share</b> in Safari's bar</em></li><li><span>${IIC.add}</span><em>Pick <b>Add to Home Screen</b></em></li></ol>` : ''}</div>`;
+    if (h !== instH) { instH = h; el.innerHTML = h; }
+    el.className = 'on-title';
+    if (el.hidden) { el.hidden = false; }
+  }
+  async function instClick(e) {
+    const b = e.target.closest('[data-ist]'); if (!b) return; e.stopPropagation(); snd('tick');
+    if (b.dataset.ist === 'no') { try { localStorage.setItem(INST_KEY, String(Date.now() + INST_DAYS * 864e5)); } catch (er) { } instSync(); return; }
+    const P = window.__bip;
+    if (P) { window.__bip = null; try { P.prompt(); const r = await P.userChoice; if (r && r.outcome === 'accepted') toast('Installing The Grow Room Game…', 'good'); } catch (er) { } instSync(); return; }
+    instOpen = !instOpen; instSync();
+  }
+  addEventListener('tgrg-bip', () => instSync());
+  addEventListener('appinstalled', () => { window.__bip = null; instSync(); toast('Installed. Open it from your home screen.', 'good'); });
+  setInterval(instSync, 600);
   /* ---------- co-op: up to 4 people in one game (js/coop.js). One player holds the controls and runs the game; the rest watch live ---------- */
   const COOP_LOCAL = ['noAutoGfx', 'noamb', 'nofx', 'nomus', 'roomLo', 'still', 'remind', 'vol', 'musVol', 'hi', 'inspect']; // settings that stay on each phone
   const coopStrip = (k, v) => (k === 'sel' || k === 'opt' || k === 'savedAt' || k === 'liveAt' || k === 'main' || k === '_gc') ? undefined : v;

@@ -14,6 +14,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TGRG">
+<script>/* v1.27: keep Chrome's one-tap install offer for the Install app sticker (it can fire before the game scripts load) */addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;window.dispatchEvent(new Event('tgrg-bip'));});</script>
 <meta name="description" content="The Grow Room Game (TGRG): a realistic grow-room and garden simulator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Chakra+Petch:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -1846,7 +1847,7 @@ html body .phead .pname small{white-space:normal}
 body.title-on .coopw{display:none}
 @media (max-width:600px){.coopw{top:calc(max(8px,env(safe-area-inset-top,0px)) + 108px);font-size:12px}.coopc .cdots{display:none}.coopc.on .ico{color:#3fd5ff}}
 </style>
-<link rel="stylesheet" href="css/hud.css?v=126">
+<link rel="stylesheet" href="css/hud.css?v=127">
 </head>
 <body>
 <div id="splash"><div class="spl"><img class="splogo" src="icons/tgrg-logo-v125.webp" onerror="this.onerror=null;this.src='icons/tgrg-logo-v125.png'" alt=""><b>The Grow Room Game</b><em class="splby">Presented by Budalogue</em><small>Preparing your grow…</small><i></i></div></div>
