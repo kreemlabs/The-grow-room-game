@@ -327,7 +327,7 @@ html body .qa-pop{width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - m
 @keyframes tspore{0%{transform:translate(0,0);opacity:0}10%{opacity:.7}70%{opacity:.5}100%{transform:translate(24px,-92vh);opacity:0}}
 #title .tin{width:min(400px,100%);display:flex!important;flex-direction:column;align-items:stretch;gap:clamp(18px,4.2vh,34px);padding:0!important}
 #title .tlogo{display:flex;flex-direction:column;align-items:center;text-align:center}
-#title .tmark{width:clamp(66px,11vh,96px);margin:0 0 clamp(10px,2.2vh,18px);filter:drop-shadow(0 0 22px rgba(63,243,255,.35)) drop-shadow(0 6px 14px rgba(0,0,0,.6))}
+#title .tmark{width:clamp(84px,15vh,136px);margin:0 0 clamp(10px,2.2vh,18px);filter:drop-shadow(0 0 22px rgba(63,243,255,.35)) drop-shadow(0 6px 14px rgba(0,0,0,.6))}
 #title .tlogo h1{font:700 clamp(38px,11.6vw,52px)/.95 'Chakra Petch',sans-serif;letter-spacing:.04em;white-space:nowrap;background:linear-gradient(100deg,#eaffff 0 40%,#fff 48%,#eaffff 56% 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 22px rgba(63,243,255,.28));animation:tshine 7s ease-in-out 1.2s infinite}
 #title .tlogo h1 em{display:flex;align-items:center;justify-content:center;gap:14px;font:600 12px/1 'Share Tech Mono',monospace;letter-spacing:.6em;padding-left:.6em;color:#3ff3ff;margin:0 0 10px;-webkit-text-fill-color:#3ff3ff}
 #title .tlogo h1 em::before,#title .tlogo h1 em::after{content:'';width:42px;height:1px;background:linear-gradient(90deg,transparent,rgba(63,243,255,.7))}#title .tlogo h1 em::after{transform:scaleX(-1)}
@@ -367,9 +367,9 @@ html body .qa-pop{width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - m
 @media (min-width:900px){#title .tin{width:min(980px,100%);display:grid!important;grid-template-columns:1.15fr 1px .85fr;grid-template-rows:auto auto;column-gap:56px;align-items:center}
  #title .tin::before{content:'';grid-column:2;grid-row:1;align-self:stretch;background:linear-gradient(180deg,transparent,rgba(63,243,255,.35),transparent)}
  #title .tlogo{grid-column:1;grid-row:1}#title .tmenu{grid-column:3;grid-row:1}#title .tfoot{grid-column:1/-1;grid-row:2;padding-top:24px}
- #title .tlogo h1{font-size:76px}#title .tmark{width:110px}#title .tlogo p{font-size:16px}
+ #title .tlogo h1{font-size:76px}#title .tmark{width:150px}#title .tlogo p{font-size:16px}
  #title .tin.sub .tlogo h1{font-size:52px}#title .tin.sub .tmark{width:80px}}
-@media (max-height:620px){#title .tlogo p{display:none}#title .tmark{width:54px}}
+@media (max-height:620px){#title .tlogo p{display:none}#title .tmark{width:64px}}
 @media (prefers-reduced-motion:reduce){#title .tbg b,#title .tcone,#title .tlogo h1,#title .tb.pri::after,#title .tin>*{animation:none}}
 /* splash matches the title */
 html body #splash{background:radial-gradient(120% 60% at 50% 0%,#0a3540,transparent 60%),radial-gradient(circle at 50% 45%,#041418,#010405 75%)}
