@@ -207,7 +207,7 @@
     'hash|choc': 'hash brownie', 'coffee|cream': 'coffee and cream', 'coffee|bakery': 'tiramisu', 'coffee|choc': 'mocha', 'hash|warm': 'spiced hash', 'leather|warm': 'leather and clove', 'soil|lavender': 'violets in damp soil', 'hash|rose': 'rose and oud',
     'warm|bakery': 'cinnamon bun', 'chai|cream': 'chai latte', 'anise|caramel': 'liquorice toffee', 'warm|caramel': 'toffee apple spice',
     'lavender|bakery': 'lavender shortbread', 'rose|bakery': 'rose macaron', 'white|cream': 'jasmine milk tea', 'meadow|honey': 'meadow honey',
-    'incense|pine': 'juniper incense', 'herbs|pine': 'alpine haze', 'green|lemon': 'lemongrass tea', 'incense|chai': 'chai haze', 'skunk|hash': 'musky funk', 'cheese|bakery': 'cheese pastry' };
+    'incense|pine': 'juniper incense', 'herbs|pine': 'alpine haze', 'green|lemon': 'lemongrass tea', 'incense|chai': 'chai haze', 'skunk|hash': 'musky funk', 'cheese|bakery': 'cheese pastry', 'cheese|cream': 'cheesecake' };
   const nameOfPair = (A, B) => NAMES[A.k + '|' + B.k] || NAMES[B.k + '|' + A.k] || `${A.lab} and ${B.lab}`;
   // one quiet accent in the grind, and a rare odd hint, chosen to suit the lead family
   const ACC = { fruit: L('rose petal, orange zest, vanilla, fresh mint, black pepper, honey'), citrus: L('fresh basil, pine needles, ginger, lemongrass, white pepper, honey'),
@@ -220,14 +220,22 @@
     skunk: L('black olive, soy sauce, sour beer, smoked salt'), dessert: L('buttered popcorn, pistachio, coconut, toasted sesame, cream soda') };
   function pickTheme(fam, r, k, pref, not) {
     const list = THEMES[fam].filter(t => !not || !clash(t.k, not.k)), pool = list.length ? list : THEMES[fam];
-    const ws = pool.map(t => t.n.concat(t.t).some(w => pref.has(w)) ? 6 : 1), tot = ws.reduce((a, b) => a + b, 0);
+    const ws = pool.map(t => t.n.concat(t.t).some(w => pref.has(w)) ? 25 : 1), tot = ws.reduce((a, b) => a + b, 0);
     let x = r(k) * tot; for (let i = 0; i < pool.length; i++) { x -= ws[i]; if (x <= 0) return pool[i]; } return pool[pool.length - 1];
   }
   function canna(p, S) {
     const r = rng(p), ph = p.ph || {}, [a, b] = (ph.aroma || ['earth', 'pine']).map(k => FAM[k] ? k : 'earth');
     const id = (S && S.id || ''), pref = new Set();
     for (const [re, ws] of CUES) if (re.test(id)) ws.forEach(w => pref.add(w));
-    const TA = pickTheme(a, r, 1, pref), TB = pickTheme(b, r, 2, pref, TA);
+    // v1.02 lineage: a seed-bank strain keeps its themes (seeded by the strain), F1 sisters share their cross's themes,
+    // F2 and later of a cross between different strains shuffle per plant, and only those can throw clashing wild combos
+    const gn = ph.gn, gen = gn ? gn.gen || 0 : (ph.cross && ph.cross.gen) || 0, line = gn && gn.base && gn.base.strain || (S && S.id) || '';
+    const mixed = /×/.test(line), wild = gen >= 2 && mixed;
+    let sh = 7; for (let i = 0; i < line.length; i++) sh = (sh * 31 + line.charCodeAt(i)) >>> 0;
+    const rs = k => hash(sh % 99991, 500 + k), rt = gen >= 2 && mixed ? r : rs, rt2 = rt === rs && r(6) < 0.12 ? r : rt; // a few sisters lean a little differently
+    let TA = pickTheme(a, rt, 1, pref);
+    if (!THEMES[b].some(t => !clash(t.k, TA.k))) TA = pickTheme(a, rt, 3, pref, { k: THEMES[b].map(t => t.k).find(k => THEMES[a].some(u => !clash(u.k, k))) || '' }); // lead theme that can sit with the second family
+    const TB = wild && r(4) < 0.3 ? pickTheme(b, r, 2, pref) : pickTheme(b, rt2, 2, pref, TA);
     const nose = pickN(TA.n, 2, r, 10, pref).concat(pickN(TB.n, 1, r, 20, pref));
     const accent = ACC[a][Math.floor(r(3) * ACC[a].length)];
     const brk = pickN(TA.n, 1, r, 30, pref, nose).concat(pickN(TB.n, 1, r, 35, pref, nose)).concat(r(36) < 0.6 ? [accent] : []).slice(0, 2 + (r(37) < 0.4 ? 1 : 0));
@@ -236,11 +244,11 @@
     const A = FAM[a], B = FAM[b];
     const fin = pickN(r(60) < 0.6 ? A.f : B.f, 1, r, 61)[0];
     const blend = nameOfPair(TA, TB);
-    const twist = r(80) < 0.15 ? TWISTS[a][Math.floor(r(81) * TWISTS[a].length)] : null;
+    const twist = wild && r(80) < 0.35 ? TWIST[Math.floor(r(81) * TWIST.length)] : r(80) < (gen ? 0.15 : 0.08) ? TWISTS[a][Math.floor(r(81) * TWISTS[a].length)] : null;
     const f = ph.form && ph.form.bud, dens = ph.density, hid = ph.hid || {};
     const feel = (hid.resin >= 2 ? 'oily, resinous' : dens === 'dense' ? 'thick, coating' : dens === 'airy' ? 'light and dry' : FEEL[Math.floor(r(90) * FEEL.length)]) + (f && f.frost > 1.3 && r(91) < 0.5 ? ', sticky' : '');
     const c = Object.keys(ACC).find(k => k !== a && k !== b && FAM[k].n.concat(FAM[k].t).includes(accent)) || null;
-    return { kind: 'canna', fam: [a, b].concat(c ? [c] : []), theme: [TA.k, TB.k], nose, brk, inh, exh, fin, feel, blend, twist, vsc: !!(A.vsc || B.vsc),
+    return { kind: 'canna', fam: [a, b].concat(c ? [c] : []), theme: [TA.k, TB.k], wild: wild && clash(TA.k, TB.k), gen, lin: gen === 0 ? 'stable' : gen === 1 ? 'f1' : mixed ? 'wild' : 'line', nose, brk, inh, exh, fin, feel, blend, twist, vsc: !!(A.vsc || B.vsc),
       lab: { nose: 'Jar', brk: 'Grind', inh: 'Inhale', exh: 'Exhale', fin: 'Finish' } };
   }
 
@@ -485,5 +493,6 @@
     if (!prof || prof.kind !== 'canna') return prof;
     return Object.assign({}, prof, { nose: prof.nose.slice(0, t < 0.25 ? 1 : 2), brk: t < 0.45 ? [] : prof.brk.slice(0, 1), twist: null, blend: t >= 0.7 ? prof.blend : null });
   }
-  window.SCENT = { THEMES, NAMES, terpNote, layers, live, WHY, of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
+  const LIN = { stable: 'Seed-bank strain: a stable line, so sisters smell much alike.', f1: 'First cross (F1): sisters mostly blend both parents.', wild: 'F2 or later from two different strains: genes shuffle, so sisters can smell wildly different. This is where rare combinations turn up.', line: 'Your own line, bred within one strain: fairly stable.' };
+  window.SCENT = { LIN, THEMES, NAMES, terpNote, layers, live, WHY, of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
 })();

@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v1.01';
+  const APP_VERSION = 'v1.02';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -3910,7 +3910,8 @@
     const live = X.p && sc.kind === 'canna' && !o.item && !o.dried;
     const dryBtn = full && live ? (X.p.ph.dryAt ? `<p class="sub scnote">A test bud is drying. Jar, grind and taste notes are ready on day ${Math.floor(X.p.ph.dryAt / 24) + 1}.</p>` : o.t >= 0.6 ? `<button class="btn ghost sm wide scdry" data-sctest="1">${ic('leaf')} Test-dry a small bud · ready in 3 days</button>` : '') : '';
     const whyH = full ? `<details class="scwhy"><summary>What each layer means</summary>${K.rows.map(r => `<p><b>${esc(r.lab)}</b> ${esc(r.why)}</p>`).join('')}${sc.kind === 'canna' ? `<p><b>Reads like</b> ${esc(SCENT.WHY.blend)}</p><p><b>Terpenes</b> ${esc(SCENT.WHY.terps)}</p>` : ''}</details>` : '';
-    return `<div class="scent">${fams}${K.blend ? `<p class="scblend">Reads like <b>${esc(K.blend)}</b></p>` : ''}${open.map(rowH).join('')}${lockH}${full ? terps : ''}${full && !K.terps && K.comp ? `<p class="sub sccomp">Behind it: ${esc(K.comp)}</p>` : ''}${dryBtn}${whyH}</div>`;
+    const linH = full && sc.lin && !o.item ? `<p class="sub sclin">${esc(SCENT.LIN[sc.lin] || '')}</p>` : '';
+    return `<div class="scent">${fams}${linH}${K.blend ? `<p class="scblend">Reads like <b>${esc(K.blend)}</b></p>` : ''}${open.map(rowH).join('')}${lockH}${full ? terps : ''}${full && !K.terps && K.comp ? `<p class="sub sccomp">Behind it: ${esc(K.comp)}</p>` : ''}${dryBtn}${whyH}</div>`;
   }
   function inspPheno(p) {
     const I = phInfo(p), head = `<div class="ihd"><b>Phenotype</b><button class="ibtn sm" data-ihealth="0">Close</button></div>`;
