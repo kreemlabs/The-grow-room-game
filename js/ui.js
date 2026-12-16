@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.07';
+  const APP_VERSION = 'v1.12';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -310,6 +310,8 @@
   function setFocus(i, keepTab) {
     const n = SIM.slots(G); focus = ((i % n) + n) % n;
     const q = G.plants.find(x => x.slot === focus); G.sel = q ? q.id : null;
+    // v1.09: the plant chooser belongs to one empty site. Moving to a plant closes it; moving to another empty site while choosing follows along
+    if (q) plantingSlot = null; else if (plantingSlot != null) plantingSlot = focus;
     if (!keepTab) { tab = 'plant'; plantingSlot = null; drawer = true; }
     view();
   }
@@ -493,7 +495,9 @@
       if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
     $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? pName(sel(), SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: procKit() ? 'Kitchen' : 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
-    if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
+    // v1.09: never offer to plant a site that already holds a plant (planted elsewhere, moved in, or a site from the other area)
+    if (plantingSlot != null && (plantingSlot >= SIM.slots(G) || G.plants.some(q => q.slot === plantingSlot))) plantingSlot = null;
+    if (plantingSlot != null) focus = plantingSlot; else if (sel()) focus = sel().slot;
     if (tab === 'plant') v.innerHTML = placeSeg() + `<div class="pots" id="pots">${potCards()}</div>` + (plantingSlot != null ? plantChooser() : plantView());
     if (tab === 'room') v.innerHTML = placeSeg() + roomView();
     if (tab === 'shop') v.innerHTML = shopView();
@@ -1225,7 +1229,7 @@
       <div class="row"><button class="btn ghost" data-gx="namesug">Suggest another</button><button class="btn pri" data-gx="namesave">Save name</button></div>`;
   }
   /* pheno hunt bench */
-  const hSel = { sp: null, vault: null, n: 25, fem: false, q: '', more: false };
+  const hSel = { sp: null, vault: null, n: 25, fem: false, q: '', more: false, lots: [] };
   function huntCard() {
     if (!window.HUNT) return '';
     const H = HUNT.get(MAIN), C = H.cur;
@@ -1243,27 +1247,40 @@
       const vault = BREED.bank(MAIN).filter(e => !e.caps && GENES.is(SIM.species(e.sp)));
       const q = hSel.q.trim().toLowerCase(), list = HUNT.strains().filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, q ? 40 : 14);
       const S = hSel.sp && SIM.species(hSel.sp), ve = hSel.vault && vault.find(e => e.id === hSel.vault);
-      const price = S ? HUNT.cost(S, hSel.n, hSel.fem, !!ve) : 0, w = S ? HUNT.canStart(MAIN, { sp: hSel.sp, n: hSel.n, fem: hSel.fem, vault: ve ? ve.id : null }) : 'Pick seeds first.';
-      return `${sheetHead('search', 'Start a pheno hunt', 'Pick the seeds, then the pack size.')}
+      hSel.lots = hSel.lots.filter(l => !l.vault || vault.some(e => e.id === l.vault && e.n >= l.n));
+      const lots = hSel.lots, used = lots.reduce((a, l) => a + l.n, 0);
+      const cur = S ? { sp: hSel.sp, n: hSel.n, fem: ve ? false : hSel.fem, vault: ve ? ve.id : null } : null, ck = cur && HUNT.lotKey(cur);
+      const inB = cur && lots.find(l => HUNT.lotKey(l) === ck), room = HUNT.CAP - used + (inB ? inB.n : 0);
+      const addCost = cur ? HUNT.cost(S, cur.n, cur.fem, !!ve) + (inB ? 0 : HUNT.nextMix(lots.length)) : 0;
+      const addWhy = !cur ? 'Pick seeds first.' : cur.n > room ? `Only ${room} plugs left on the bench.` : !inB && lots.length >= HUNT.MAX_LOTS ? `Up to ${HUNT.MAX_LOTS} strains per batch.` : null;
+      const lotName = l => { const e = l.vault && vault.find(x => x.id === l.vault); return e ? e.name : (SIM.species(l.sp) || {}).name || l.sp; };
+      const mix = HUNT.mixFee(lots.length), total = HUNT.batchCost(lots), w = lots.length ? HUNT.canStart(MAIN, { lots }) : 'Add some seeds to the batch first.';
+      const batch = lots.length ? `<h4 class="lh">Your batch <small>${used} of ${HUNT.CAP} plugs · ${lots.length} strain${lots.length > 1 ? 's' : ''}</small></h4>
+        <div class="list tight">${lots.map((l, i) => { const LS = SIM.species(l.sp); return `<div class="lrow"><span class="ltx"><b>${esc(lotName(l))}</b><small>${l.n} seeds · ${l.vault ? 'your own' : l.fem ? 'feminized' : 'regular'}</small></span><span class="lrt"><em>${money(HUNT.cost(LS, l.n, l.fem, !!l.vault))}</em></span><button class="btn ghost" data-gx="hdrop" data-i="${i}" aria-label="Remove">✕</button></div>`; }).join('')}
+        ${lots.length > 1 ? `<div class="lrow"><span class="ltx"><b>Mixing fee</b><small>separate drip zones, tags and sorting for ${lots.length} strains</small></span><span class="lrt"><em>${money(mix)}</em></span></div>` : ''}</div>
+        ${gxBtn('hstart', `Sow ${used} seeds · ${money(total)}`, w, 'pri', `Ready in ${HUNT.DAYS} days, no care needed.${lots.length > 1 ? ' Seedlings are ranked against the whole batch, so you see which strain wins.' : ''}`)}` : '';
+      return `${sheetHead('search', 'Start a pheno hunt', `Add one or more strains, up to ${HUNT.CAP} seeds. Each extra strain costs more to mix in.`)}
+        ${batch}
         ${vault.length ? `<h4 class="lh">Your own seeds <small>the best way to find a unicorn</small></h4><div class="list tight">${vault.map(e => `<button class="lrow ${ve === e ? 'on' : ''}" data-gx="hpick" data-sp="${e.sp}" data-vault="${e.id}"><span class="ltx"><b>${esc(e.name)}</b><small>F${e.gen} · ${e.fem ? 'feminized' : 'regular'} · ${e.n} seeds</small></span></button>`).join('')}</div>` : ''}
         <h4 class="lh">Buy a pack</h4><input id="huntq" class="search" type="search" placeholder="Search strains" value="${esc(hSel.q)}" autocomplete="off">
         <div class="list tight plist">${list.map(s => `<button class="lrow ${hSel.sp === s.id && !ve ? 'on' : ''}" data-gx="hpick" data-sp="${s.id}"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || '')}</small></span><span class="lrt"><em>$${s.seedCost}/seed</em></span></button>`).join('')}</div>
         ${S ? `<div class="pickbar"><b>${esc(ve ? ve.name : S.name)}</b>
-          <div class="seg seedseg">${HUNT.SIZES.map(n => `<button data-gx="hsize" data-n="${n}" class="${hSel.n === n ? 'on' : ''}" ${ve && ve.n < n ? 'disabled' : ''}>${n} seeds${ve ? '' : ` <small>${money(HUNT.packPrice(S, n, hSel.fem))}</small>`}</button>`).join('')}</div>
+          <div class="seg seedseg">${HUNT.SIZES.map(n => `<button data-gx="hsize" data-n="${n}" class="${hSel.n === n ? 'on' : ''}" ${(ve && ve.n < n) || n > room ? 'disabled' : ''}>${n}${ve ? '' : ` <small>${money(HUNT.packPrice(S, n, hSel.fem))}</small>`}</button>`).join('')}</div>
           ${ve ? '' : `<div class="seg seedseg"><button data-gx="hfem" data-v="0" class="${hSel.fem ? '' : 'on'}">Regular · males for breeding</button><button data-gx="hfem" data-v="1" class="${hSel.fem ? 'on' : ''}">♀ Feminized</button></div>`}
-          ${gxBtn('hstart', `Sow ${hSel.n} seeds · ${money(price)}`, w, 'pri', `${ve ? 'Your own seeds are free: you pay only for the plugs.' : 'Bigger packs cost less per seed.'} Ready in ${HUNT.DAYS} days, no care needed.`)}</div>` : ''}
+          ${gxBtn('hadd', `${inB ? 'Change to' : 'Add'} ${hSel.n} seeds · ${money(addCost)}`, addWhy, lots.length ? 'ghost' : 'pri', inB ? `Already in the batch with ${inB.n} seeds.` : lots.length ? `Mixing in strain ${lots.length + 1} adds ${money(HUNT.nextMix(lots.length))}.` : `${ve ? 'Your own seeds are free: you pay only for the plugs.' : 'Bigger packs cost less per seed.'} You can add more strains after this.`)}</div>` : ''}
         <p class="sub">${why}</p>`;
     }
     const d = HUNT.dayOf(MAIN), rd = HUNT.ready(MAIN), L = HUNT.looks(MAIN), sm = HUNT.summary(MAIN), keep = L.filter(o => o.keep).length;
     const N = NURSERY.get(MAIN), free = NURSERY.cap(N) - N.plants.length;
-    const TL = { special: 'Special', strong: 'Strong', strange: 'Strange', avg: 'Average', weak: 'Weak' };
-    const card = o => `<div class="hcard ${o.tier} ${o.keep ? 'keep' : ''}"><button class="hmain" data-gx="hkeep" data-i="${o.i}" ${rd ? '' : 'disabled'}><span class="htop"><em>#${o.i + 1}</em>${o.sex ? `<b class="hsex ${o.sex}">${o.sex === 'm' ? '♂' : '♀'}</b>` : ''}${o.keep ? '<b class="hk">✓ keep</b>' : ''}</span>
+    const mixed = !!(sm.lots && sm.lots.length > 1);
+    const card = o => `<div class="hcard ${o.tier} ${o.keep ? 'keep' : ''}"><button class="hmain" data-gx="hkeep" data-i="${o.i}" ${rd ? '' : 'disabled'}><span class="htop"><em>#${o.i + 1}</em>${o.sex ? `<b class="hsex ${o.sex}">${o.sex === 'm' ? '♂' : '♀'}</b>` : ''}${o.keep ? '<b class="hk">✓ keep</b>' : ''}</span>${mixed ? `<small class="hn hstr">${esc(o.strain)}</small>` : ''}
         ${o.vig != null ? `<span class="hbar"><small>vigour</small><i style="width:${Math.round(Math.max(0.05, Math.min(1, (o.vig - 0.7) / 0.6)) * 100)}%"></i></span>` : ''}${o.size != null ? `<span class="hbar"><small>size</small><i style="width:${Math.round(Math.max(0.05, Math.min(1, (o.size - 0.6) / 0.8)) * 100)}%"></i></span>` : ''}
         ${o.notes.length ? `<small class="hn">${esc(o.notes.join(' · '))}</small>` : ''}${o.rub ? `<small class="hn">stem rub: ${esc(o.rub)}?</small>` : ''}${o.chemo ? `<small class="hn lab">${esc(o.chemo.split(' (')[0])}${o.carry && o.carry.length ? ' · carries ' + esc(o.carry.join(', ')) : ''}</small>` : ''}</button>
         ${o.tested ? '' : `<button class="htest" data-gx="htest" data-i="${o.i}" ${d >= 10 ? '' : 'disabled'}>Gene test $${HUNT.TEST}</button>`}</div>`;
     const groups = d < 10 ? `<p class="sub">Seeds are cracking and the first leaves are opening. Vigour shows from day 10, structure and leaves from day 18, sex at day ${HUNT.DAYS - 2}.</p>` : HUNT.TIERS.map(([k, n]) => { const g = L.filter(o => !o.dead && o.tier === k).sort((a, b) => (b.score || 0) - (a.score || 0)); if (!g.length) return ''; const big = (k === 'avg' || k === 'weak') && !hSel.more; return `<h4 class="lh">${n} <small>${g.length}</small></h4>${big ? `<button class="linky sub" data-gx="hmore">Show ${g.length} ${n.toLowerCase()}</button>` : `<div class="hgrid">${g.map(card).join('')}</div>`}`; }).join('');
     return `${sheetHead('search', `Pheno hunt · ${esc(C.name)}`, rd ? `Day ${Math.floor(d) + 1} · ${sm.text}${sm.dead ? ` · ${sm.dead} didn't sprout` : ''}` : `Day ${Math.floor(d) + 1} of ${HUNT.DAYS} · ${C.n} seeds`)}
       ${rd ? `<p class="sub tight">Tap the ones to keep (${keep} picked, ${free} free nursery cell${free === 1 ? '' : 's'}). The rest are culled when you end the hunt, or in ${Math.max(0, Math.ceil(HUNT.DAYS + HUNT.HOLD - d))} days when the plugs get root-bound.</p>` : ''}
+      ${mixed && d >= 10 ? `<div class="list tight">${sm.lots.map(l => `<div class="lrow"><span class="ltx"><b>${esc(l.name)}</b><small>${l.up} of ${l.n} up${l.special ? ` · ${l.special} special` : ''}${l.strong ? ` · ${l.strong} strong` : ''}</small></span></div>`).join('')}</div>` : ''}
       ${groups}
       ${rd ? `${gxBtn('hmove', `Move ${keep || ''} keeper${keep === 1 ? '' : 's'} to the nursery`, keep ? (keep > free ? `Only ${free} free nursery cell${free === 1 ? '' : 's'}.` : null) : 'Tap the seedlings you want to keep.', 'pri')}<button class="btn ghost wide" data-gx="hend">End the hunt (cull the rest)</button>` : ''}
       <p class="sub">${why}</p>`;
@@ -1282,10 +1299,12 @@
       case 'odds': { const e = BREED.pollen(MAIN).find(x => x.id === +d.pid); if (e && p) { gxCross = { mom: BREED.snap(p, S), dad: e.src, title: `${pName(p, S)} × ${e.src.strain}`, sub: 'If you pollinate this plant with that pollen' }; openSheet(crossSheet); } break; }
       case 'hunt': hSel.more = false; openSheet(huntSheet); break;
       case 'huntbench': res(HUNT.buyBench(MAIN), 'Bench set up. Pick some seeds to hunt.'); renderSheet(true); view(); break;
-      case 'hpick': hSel.sp = d.sp; hSel.vault = d.vault ? +d.vault : null; if (hSel.vault) { const e = BREED.bank(MAIN).find(x => x.id === hSel.vault); if (e && e.n < hSel.n) hSel.n = HUNT.SIZES.filter(n => n <= e.n).pop() || 10; } renderSheet(true); break;
+      case 'hpick': { hSel.sp = d.sp; hSel.vault = d.vault ? +d.vault : null; const room = HUNT.CAP - hSel.lots.reduce((a, l) => a + l.n, 0); let mx = room; if (hSel.vault) { const e = BREED.bank(MAIN).find(x => x.id === hSel.vault); if (e) mx = Math.min(mx, e.n); } if (hSel.n > mx) hSel.n = HUNT.SIZES.filter(n => n <= mx).pop() || 5; renderSheet(true); break; }
       case 'hsize': hSel.n = +d.n; renderSheet(true); break;
       case 'hfem': hSel.fem = d.v === '1'; renderSheet(true); break;
-      case 'hstart': { const r = HUNT.start(MAIN, { sp: hSel.sp, n: hSel.n, fem: hSel.fem, vault: hSel.vault }); if (typeof r === 'string') toast(r, 'bad'); else { snd('water'); toast(`Sowed ${r.n} seeds on the bench. Ready in ${HUNT.DAYS} days.`, 'good'); hSel.vault = null; } renderSheet(true); view(); break; }
+      case 'hadd': { if (!hSel.sp) break; const l = { sp: hSel.sp, n: hSel.n, fem: hSel.vault ? false : hSel.fem, vault: hSel.vault || null }, k = HUNT.lotKey(l), j = hSel.lots.findIndex(x => HUNT.lotKey(x) === k); if (j >= 0) hSel.lots[j] = l; else hSel.lots.push(l); snd('tap'); hSel.sp = null; hSel.vault = null; renderSheet(true); break; }
+      case 'hdrop': hSel.lots.splice(+d.i, 1); snd('tap'); renderSheet(true); break;
+      case 'hstart': { const r = HUNT.start(MAIN, { lots: hSel.lots }); if (typeof r === 'string') toast(r, 'bad'); else { snd('water'); toast(`Sowed ${r.n} seeds on the bench. Ready in ${HUNT.DAYS} days.`, 'good'); hSel.vault = null; hSel.sp = null; hSel.lots = []; } renderSheet(true); view(); break; }
       case 'hmore': hSel.more = true; renderSheet(true); break;
       case 'hkeep': { const r = HUNT.toggle(MAIN, +d.i); if (r) toast(r, 'bad'); else snd('tap'); renderSheet(true); break; }
       case 'htest': { const r = HUNT.test(MAIN, +d.i); if (r) toast(r, 'bad'); else snd('buy'); renderSheet(true); break; }
@@ -1625,7 +1644,7 @@
       ${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces the current game with a backup', data: { act: 'importsave' } })}
       ${row({ icon: 'leaf', title: 'Copy save as text', sub: 'For pasting into a message or note', data: { act: 'copysave' } })}
       <div class="lrow col"><span class="ltx"><b>Paste a save</b><small>Paste the text from "Copy save as text" and tap Load</small></span><div class="pastebox"><input id="savepaste" placeholder="Paste save text here" autocomplete="off"><button class="btn sm" data-act="pastesave">Load</button></div></div>
-      ${row({ icon: 'leaf', title: 'Share Grow Room', sub: 'Send the game link to a friend', data: { act: 'share' } })}
+      ${row({ icon: 'leaf', title: 'Share The Grow Room Game', sub: 'Send the game link to a friend', data: { act: 'share' } })}
       ${installable() ? row({ icon: 'sprout', title: 'Install the app', sub: installHint(), data: { act: 'install' } }) : ''}</div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
@@ -1635,10 +1654,10 @@
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function installable() { return !standalone() && (installEvt || isIOS() || /Android/.test(navigator.userAgent)); }
-  function installHint() { return installEvt ? 'Adds Grow Room to your home screen; it then opens full screen and works offline' : isIOS() ? 'In Safari: tap Share, then "Add to Home Screen"' : 'In Chrome: open the ⋮ menu, then "Add to Home screen" or "Install app"'; }
+  function installHint() { return installEvt ? 'Adds The Grow Room Game to your home screen; it then opens full screen and works offline' : isIOS() ? 'In Safari: tap Share, then "Add to Home Screen"' : 'In Chrome: open the ⋮ menu, then "Add to Home screen" or "Install app"'; }
   function saveText() { save(); return 'GROWROOM1:' + btoa(unescape(encodeURIComponent(JSON.stringify(MAIN)))); }
   function loadSaveObj(g) {
-    if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a Grow Room save.', 'bad'); return false; }
+    if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a Grow Room Game save.', 'bad'); return false; }
     try { localStorage.setItem(slotKey(curSlot), JSON.stringify(g)); sessionStorage.setItem('growroom.enter', '1'); } catch (e) { toast('Could not store the save on this device.', 'bad'); return false; }
     holdSave = true; toast(`Loading day ${day(g.hour)}…`, 'good'); setTimeout(() => location.reload(), 300); return true;
   }
@@ -1648,7 +1667,7 @@
   }
   function exportSave() {
     const blob = new Blob([JSON.stringify(MAIN)], { type: 'application/json' }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `grow-room-day${day(MAIN.hour)}.json`; document.body.appendChild(a); a.click();
+    a.href = URL.createObjectURL(blob); a.download = `tgrg-day${day(MAIN.hour)}.json`; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('Save file downloaded.', 'good');
   }
   function importSave() {
@@ -3322,7 +3341,7 @@
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (t === 'home') { setHome(!homeOn); return; } if (homeOn) setHome(false); if (drawer && dockOf() === t) { setDrawer(false); return; } const prevTab = tab, wasOpen = drawer;
     if (tab === 'plant' || tab === 'room') { if (world === 'garden') gardenSub = tab === 'room' ? 'plant' : tab; else tentSub = tab; } else if (tab === 'garden') gardenSub = 'garden';
     if (t === 'shop') { openShop(hereNow(prevTab)); return; }
-    tab = t; drawer = true; $('#view').scrollTop = 0; if (tab !== 'plant') plantingSlot = null;
+    tab = t; drawer = true; $('#view').scrollTop = 0; plantingSlot = null; // v1.09: opening an area shows its plants, not a half-made planting choice
     if (t === 'proc') { place = 'lab'; if (prevTab !== 'proc' || !wasOpen) procTab = 'home'; } // v0.99: the dock opens the Market on its front page
     if (t === 'plant') { world = 'room'; place = 'grow'; tab = tentSub === 'room' ? 'room' : 'plant'; }
     if (t === 'garden') { world = 'garden'; place = 'garden'; tab = gardenSub === 'plant' && GW().plants.length ? 'plant' : 'garden'; }
@@ -3358,7 +3377,7 @@
     g.filter = PFC[photo.f] || 'none'; g.drawImage(src, 0, 0); g.filter = 'none';
     if (photo.stamp) {
       const k = Math.max(W, H) / 800, p = place === 'grow' ? sel() : null, S = p ? SIM.species(p.sp) : null;
-      const t1 = 'GROW ROOM', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
+      const t1 = 'THE GROW ROOM GAME', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
       const gr = g.createLinearGradient(0, H * .72, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = gr; g.fillRect(0, H * .72, W, H * .28);
       g.fillStyle = '#3ff3ff'; g.fillRect(28 * k, H - 104 * k, 4 * k, 78 * k);
       g.fillStyle = '#3ff3ff'; g.font = `${Math.round(16 * k)}px "Share Tech Mono", monospace`; g.fillText(t1, 44 * k, H - 86 * k);
@@ -3374,7 +3393,7 @@
   }
   async function photoShare() {
     try { const blob = await (await fetch(photo.url)).blob(), file = new File([blob], photo.name, { type: 'image/jpeg' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'My grow', text: 'From my Grow Room' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'My grow', text: 'From The Grow Room Game' });
       else toast('Sharing isn\'t available here. Use Save instead.'); } catch (e) { }
   }
   function photoClick(e) {
@@ -4179,6 +4198,7 @@
     if (d.fresh != null) { pickFresh = d.fresh === '1'; view(); return; }
     if (d.pcat) { pickCat = d.pcat; view(); renderSheet(true); return; }
     if (d.dcat) { dbCat = d.dcat; view(); return; }
+    if (d.povnew) { const [k, i] = d.povnew.split(':'); goArea(k); tab = 'plant'; if (k === 'garden') gardenSub = 'plant'; else tentSub = 'plant'; syncWorld(); plantingSlot = +i; focus = +i; G.sel = null; view(); return; }
     if (d.goarea) { const [k, pid, kind] = d.goarea.split(':'); goArea(k, pid, kind); return; }
     if (d.pview) { tab = d.pview; if (tab !== 'plant') plantingSlot = null; if (world === 'garden') gardenSub = tab; else tentSub = tab; $('#view').scrollTop = 0; syncWorld(); view(); return; }
     if (d.scat) { shopCat = d.scat; if (catPlace(d.scat) === 'tent') tentCat = d.scat; view(); return; }
@@ -4338,7 +4358,7 @@
       case 'removeplant': if (p) { if (!b.dataset.confirm) { b.dataset.confirm = 1; b.textContent = 'Tap again to pull it out'; break; } const u = snap([p]), W0 = G, i0 = G.plants.indexOf(p); SIM.remove(G, p); snd('prune'); toast('Plant removed.', 'good', () => { if (!W0.plants.includes(p)) W0.plants.splice(Math.max(0, i0), 0, p); u(); }); tab = 'plant'; view(); } break;
       case 'exportsave': exportSave(); break;
       case 'ver': checkVersion(true); break;
-      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'Grow Room', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in Grow Room. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
+      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'The Grow Room Game', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in The Grow Room Game (TGRG). Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
       case 'importsave': importSave(); break;
       case 'copysave': { const t = saveText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Save copied. Paste it anywhere to keep it.', 'good'), () => { const i = $('#savepaste'); if (i) { i.value = t; i.select(); } toast('Copy the text in the box below.'); }); break; }
       case 'pastesave': { const i = $('#savepaste'); if (i && i.value.trim()) loadSaveObj(parseSave(i.value)); else toast('Paste a save first.'); break; }
@@ -4424,6 +4444,28 @@
     return [];
   }
   const qaList = k => qaItems(k).filter(Boolean).map(([id, nm, icn, s]) => `<button class="qa-i" data-qa="${k}:${id}">${ic(icn)}<b>${nm}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('');
+  /* ---------- v1.10 all-plants overview: Plants (Home menu, room menu button) opens every plant in that area at a
+     glance, worst first is not used: sites stay in order so the list matches the room. Tap a card to open that plant. ---------- */
+  function plantsOverview(k) {
+    const W = k === 'garden' ? GW() : MAIN, g0 = G; G = W;
+    try {
+      const NS = SIM.slots(W), live = W.plants.filter(p => p.health > 0), free = Math.max(0, NS - W.plants.length);
+      const al = areaAlerts(k), need = new Set(al.filter(a => a[3] === 'bad').map(a => String(a[2]))), ready = new Set(al.filter(a => a[3] === 'good').map(a => String(a[2])));
+      const nm = k === 'garden' ? 'Garden' : 'Grow room', sub = [`${live.length} growing`, free ? `${free} free` : '', need.size ? `${need.size} need you` : '', ready.size ? `${ready.size} ready` : ''].filter(Boolean).join(' · ');
+      const cards = Array.from({ length: NS }, (_, i) => {
+        const p = W.plants.find(q => q.slot === i);
+        if (!p) return `<button class="potc empty pov-c" data-povnew="${k}:${i}"><span class="pring">${ic('plus')}</span><span class="pctx"><b>Site ${i + 1}</b><small>Empty · tap to plant</small></span></button>`;
+        const S = SIM.species(p.sp), j = topJob(p), ht = p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad';
+        const wp = p.mk === 'hydro' || !p.rz ? null : Math.round(100 * p.rz.water / Math.max(1e-6, p.rz.cap)), id = String(p.id);
+        const flag = need.has(id) ? 'bad' : ready.has(id) ? 'good' : '';
+        const stats = [`${ic('drop')} ${wp == null ? 'hydro' : wp + '%'}`, `${ic('sprout')} ${Math.round(p.height || 0)} cm`, `site ${i + 1}`].map(x => `<span>${x}</span>`).join('');
+        return `<button class="potc pov-c ${flag ? 'pov-' + flag : ''} ${W.sel === p.id ? 'on' : ''}" data-goarea="${k}:${id}:pov">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${stName(p)} · day ${Math.floor(p.ageH / 24) + 1}</small></span><span class="pov-s">${stats}</span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
+      }).join('');
+      const empty = !W.plants.length ? `<p class="sub">Nothing planted here yet. Tap a site to choose a plant.</p>` : '';
+      return `${sheetHead(k === 'garden' ? 'leaf' : 'sprout', `${nm} plants`, sub)}${empty}<div class="pov-g">${cards}</div>`;
+    } finally { G = g0; }
+  }
+  function openPlantsOverview(k) { openSheet(() => plantsOverview(k)); }
   function qaGo(k, id) {
     if (sheetFn) closeSheet(); setHome(false); qaPop(false); plantingSlot = null; $('#view').scrollTop = 0;
     const notes = t => { tab = 'notes'; notesTab = t; drawer = true; view(); };
@@ -4431,6 +4473,7 @@
     if (k === 'tent' || k === 'garden') {
       if (id === 'gear') { openShop(k); return; }
       world = k === 'garden' ? 'garden' : 'room'; place = k === 'garden' ? 'garden' : 'grow'; drawer = true;
+      if (id === 'plants') { tab = k === 'garden' && !GW().plants.length ? 'garden' : 'plant'; if (k === 'garden') gardenSub = tab; else tentSub = tab; syncWorld(); setDrawer(false); view(); openPlantsOverview(k); return; }
       if (id === 'plantnew') { let i = 0; while (MAIN.plants.some(p => p.slot === i)) i++; tab = 'plant'; tentSub = 'plant'; syncWorld(); plantingSlot = i; focus = i; view(); return; }
       tab = id === 'climate' ? 'room' : id === 'site' ? 'garden' : 'plant';
       if (k === 'garden' && tab === 'plant' && !GW().plants.length) tab = 'garden';
@@ -4682,7 +4725,7 @@
         SIM.step(W);
         for (const p of all()) { if (p.health <= 0) continue; const w = W.garden && W.garden.plants.includes(p) ? W.garden : W, S = SIM.species(p.sp), nm = pName(p, S);
           if (p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.2) { hit = { h, pid: p.id, kind: 'water', title: `${nm} needs water`, body: `The ${w.outdoor ? 'garden' : 'tent'} pot is nearly dry. Water it soon or it will wilt.` }; break; }
-          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open Grow Room and check on it.' }; break; }
+          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open TGRG and check on it.' }; break; }
           const hv = skipHarvest ? {} : SIM.harvestInfo(w, p); if (hv.can && !hv.dead) { hit = { h, title: `${nm} is ready to harvest`, body: 'Harvest it at its peak.' }; break; } }
       }
     } catch (e) { hit = null; } finally { G = g0; }
@@ -4741,7 +4784,7 @@
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
       load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
     };
-    el.innerHTML = `<div class="tgrid"></div><div class="tin"><div class="tlogo"><small>HALCYON OS · GROW ROOM</small><h1>GROW<span>ROOM</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div></div>`;
+    el.innerHTML = `<div class="tgrid"></div><div class="tin"><div class="tlogo"><small>HALCYON OS · TGRG</small><img class="tmark" src="icons/icon.svg" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p><div class="tpres">PRESENTED BY <b>BUDALOGUE</b></div></div><div class="tmenu">${panes[tPane]}</div></div>`;
   }
   function onTitle(e) {
     const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');
@@ -4974,7 +5017,7 @@
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg => { setInterval(() => reg.update().catch(() => { }), 30 * 60 * 1000); }).catch(() => { });
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of Grow Room is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of The Grow Room Game is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
