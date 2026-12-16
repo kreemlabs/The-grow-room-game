@@ -1,9 +1,9 @@
 {
-  "id": "./",
+  "id": "./?app=tgrg",
   "name": "The Grow Room Game",
   "short_name": "TGRG",
   "description": "The Grow Room Game: a realistic grow-room and garden simulator: grow anything from basil to durian, train it, harvest it and sell to buyers.",
-  "start_url": "./index.html",
+  "start_url": "./index.html?app=tgrg",
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
