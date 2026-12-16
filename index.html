@@ -1254,8 +1254,9 @@ html body .meter i.good{color:var(--good)}html body .meter i.warn{color:var(--wa
 .reticle[hidden]{display:none}
 .reticle .rc{position:absolute;width:18px;height:18px;border:2px solid var(--holo);filter:drop-shadow(0 0 4px var(--holo))}
 .reticle .tl{left:0;top:0;border-right:0;border-bottom:0}.reticle .tr{right:0;top:0;border-left:0;border-bottom:0}.reticle .bl{left:0;bottom:0;border-right:0;border-top:0}.reticle .br{right:0;bottom:0;border-left:0;border-top:0}
-.reticle .rsweep{position:absolute;left:4px;right:4px;height:1px;top:0;background:linear-gradient(90deg,transparent,var(--holo),transparent);opacity:.7;animation:rsw 3.2s ease-in-out infinite alternate}
+.reticle .rsweep{position:absolute;left:4px;right:4px;top:0;bottom:0;background:linear-gradient(90deg,transparent,var(--holo),transparent) top/100% 1px no-repeat;opacity:.7;pointer-events:none;animation:rswT 3.2s ease-in-out infinite alternate}
 @keyframes rsw{to{top:100%}}
+@keyframes rswT{to{transform:translateY(100%)}} /* same sweep as rsw, but on the compositor instead of a layout every frame */
 .reticle .rtag{position:absolute;left:-1px;top:-30px;white-space:nowrap;font:700 12px/1 'Chakra Petch',sans-serif;letter-spacing:.14em;color:var(--ink);text-shadow:0 0 8px rgba(63,243,255,.7);background:linear-gradient(90deg,rgba(0,20,28,.75),transparent);padding:3px 30px 3px 6px;border-left:2px solid var(--holo)}
 .reticle .rtag em{display:block;font:10px/1.2 'Share Tech Mono',monospace;font-style:normal;color:var(--holo);letter-spacing:.08em;margin-top:3px}
 .reticle .rco{position:absolute;white-space:nowrap;font:15px/1 'Share Tech Mono',monospace;color:var(--ink);padding:4px 7px;background:rgba(0,14,20,.62);border:1px solid var(--ln2);--k:var(--holo)}
