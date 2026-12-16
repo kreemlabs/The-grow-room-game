@@ -274,10 +274,10 @@
       const [a, b] = ph.aroma.map(k => TERP.find(x => x.k === k));
       if (p.stage === 'seedling') return 'Barely any smell yet; a faint green, grassy note when you brush the leaves.';
       if (p.stage === 'veg') return 'Rub a stem: green and herbal, with something sharper underneath. The real aroma shows once it flowers.';
-      const sc = window.SCENT ? SCENT.view(SCENT.of(p, S), t) : null;
+      const sc = window.SCENT ? SCENT.live(SCENT.of(p, S), t) : null;
       if (p.stage === 'stretch') return `The first resin is forming. A gentle squeeze of a top gives a hint of ${sc ? sc.nose[0] : a.note}.`;
       const loud = t < 0.4 ? 'faint' : t < 0.7 ? 'clear' : t < 1 ? 'loud' : 'very loud, filling the tent';
-      if (sc) return `${loud[0].toUpperCase() + loud.slice(1)}: ${SCENT.line(sc)}. Squeezed: ${SCENT.joinW(sc.brk)}.${sc.blend ? ` Reads like ${sc.blend}.` : ''}${G && G.C && !G.C.co2 && t > 0.7 ? ' A carbon filter is doing real work now.' : ''}`;
+      if (sc) return `${loud[0].toUpperCase() + loud.slice(1)}: ${SCENT.line(sc)}.${sc.brk.length ? ` Squeezed: ${sc.brk[0]}.` : ''}${sc.blend ? ` Reads like ${sc.blend}.` : ''}${G && G.C && !G.C.co2 && t > 0.7 ? ' A carbon filter is doing real work now.' : ''}`;
       return `${loud[0].toUpperCase() + loud.slice(1)}: ${a.note}, with ${b.note} underneath. Chemistry: mostly ${a.chem}.${G && G.C && !G.C.co2 && t > 0.7 ? ' A carbon filter is doing real work now.' : ''}`;
     }
     if (/^cannabis_photo_hops/.test(S.id)) return p.stage === 'flower' ? (/cascade/.test(S.id) ? 'Cones smell of grapefruit and flowers (myrcene, linalool, geraniol); sticky yellow lupulin inside.' : 'Cones smell herbal, spicy and earthy (humulene, farnesene).') : 'Leaves smell faintly green and bitter.';
@@ -344,7 +344,7 @@
       const [a, b] = ph.aroma.map(k => TERP.find(x => x.k === k)), bud = f && f.bud;
       gate(1, `Type: ${ph.lean === 's' ? 'sativa-leaning: thin, long leaflets, tall and stretchy' : ph.lean === 'i' ? 'indica-leaning: broad, short leaflets, squat frame' : 'hybrid: medium leaflets, balanced frame'}`, 'type');
       if (f && f.leafTone) gate(1, `Leaves: ${f.lw < 0.55 ? 'needle-thin leaflets' : f.lw < 0.8 ? 'narrow leaflets' : f.lw > 1.2 ? 'broad, paddle leaflets' : 'medium leaflets'}${f.leafMax ? `, up to ${f.leafMax} fingers` : ''}${f.leafSz > 1.25 ? ', huge fans' : f.leafSz < 0.8 ? ', small fans' : ''}${f.leafTone !== 'std' && f.leafTone !== 'purple' && f.leafTone !== 'black' && f.leafTone !== 'red' ? ', ' + LEAFT[f.leafTone] : ''}`, 'leaves');
-      const sc = window.SCENT ? SCENT.of(p, S) : null;
+      const tF = p.stage === 'flower' && S.photo && S.photo.flowerDays ? p.stageH / (S.photo.flowerDays * 24) : 1, sc = window.SCENT ? SCENT.live(SCENT.of(p, S), tF) : null;
       gate(2, sc ? `Aroma: ${SCENT.line(sc)}${sc.blend ? ` (reads like ${sc.blend})` : ''}` : `Aroma: ${a.note}, with a background of ${b.note}`, 'aroma');
       if (bud) gate(3, `Bud structure: ${bud.typeTxt}, ${bud.calyx > 1.12 ? 'big swollen calyxes' : bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${bud.l2c > 1.2 ? 'leafy (more trimming)' : bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}${bud.fox > 0.4 ? ', foxtails by nature' : ''}`, 'bud structure');
       if (bud) gate(3, `Pistils: ${bud.pistCol}`, 'pistil colour');
@@ -431,8 +431,8 @@
       const [a, b] = ph.aroma.map(k => TERP.find(x => x.k === k));
       if (rv < 2) return { words: rv < 1 ? ['fresh green'] : ['green stems', 'grassy', 'herbal'], col: '#9fcf8f', loud: rv < 1 ? 0.12 : 0.22, k: 'green' };
       const t = S.photo && S.photo.flowerDays && p.stage === 'flower' ? p.stageH / (S.photo.flowerDays * 24) : 1;
-      const sc = window.SCENT ? SCENT.view(SCENT.of(p, S), t) : null;
-      if (sc) return { words: sc.nose.concat(sc.twist ? [sc.twist] : []), second: sc.brk.concat(sc.blend ? [sc.blend] : []), col: TCOL[a.k] || '#ddd', col2: TCOL[b.k] || '#ddd', loud: clamp((0.3 + t * 0.7) * loudK, 0.2, 1), k: a.k, name: a.name, chem: a.chem, rub: `${SCENT.joinW(sc.brk)}, ${a.rub}` };
+      const sc = window.SCENT ? SCENT.live(SCENT.of(p, S), t) : null;
+      if (sc) return { words: sc.nose, second: sc.brk.concat(sc.blend ? [sc.blend] : []).concat(sc.brk.length ? [] : sc.nose), col: TCOL[a.k] || '#ddd', col2: TCOL[b.k] || '#ddd', loud: clamp((0.3 + t * 0.7) * loudK, 0.2, 1), k: a.k, name: a.name, chem: a.chem, rub: sc.brk.length ? `${sc.brk[0]}, ${a.rub}` : a.rub };
       return { words: split(a.note).concat(split(b.note).slice(0, 1)), second: split(b.note), col: TCOL[a.k] || '#ddd', col2: TCOL[b.k] || '#ddd', loud: clamp((0.3 + t * 0.7) * loudK, 0.2, 1), k: a.k, name: a.name, chem: a.chem, rub: a.rub };
     }
     const so = window.SCENT && SCENT.of(p, S);

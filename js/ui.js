@@ -6,12 +6,12 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.99';
+  const APP_VERSION = 'v1.00';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
     fetch('sw.js', { cache: 'no-store' }).then(r => r.text()).then(t => {
-      const m = t.match(/growroom-v(\d+)/); if (!m) return; const live = 'v0.' + m[1], mine = +APP_VERSION.slice(3);
+      const m = t.match(/growroom-v(\d+)/); if (!m) return; const live = 'v' + (+m[1] / 100).toFixed(2), mine = Math.round(parseFloat(APP_VERSION.slice(1)) * 100); // growroom-v100 = v1.00
       verNew = +m[1] > mine ? live : null; verMsg = verNew ? `${verNew} is out · tap to update` : 'Up to date';
       if (manual) { if (verNew) { save(); navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(reg => reg && reg.update()).finally(() => setTimeout(() => location.reload(), 600)); toast(`Updating to ${verNew}…`); } else toast(`${APP_VERSION} · up to date`, 'good'); }
       const tv = document.querySelector('#title .tver'); if (tv) tv.textContent = `Version ${APP_VERSION} · ${verMsg}`;
@@ -2330,7 +2330,7 @@
       <div class="mkhead"><span class="sym">${sym}</span><b>${esc(kn)}</b><span class="num big">${(now * 100).toFixed(1)}</span>${chgTxt(chg(h30[28], now))}<small>index · 100 = normal price</small></div>${priceChart(k, 30)}
       <div class="mkstats"><span><small>30 d high</small><b class="num">${(Math.max(...h30) * 100).toFixed(1)}</b></span><span><small>30 d low</small><b class="num">${(Math.min(...h30) * 100).toFixed(1)}</b></span><span><small>vs avg</small>${chgTxt(vs)}</span></div><p class="sub">${tip} Selling a lot at once pushes the price down for a few days.</p>
       <div class="specs"><div><span>Amount</span><b>${amt(it.g, it.unit)}</b></div><div><span>Grade</span><b>${gradeOf(it.q)} · ${fmt(it.q * 100)}%</b></div><div><span>Freshness</span><b>${fmt(PROC.fresh(G, it) * 100)}% · ${fmt(daysLeft(it))} d left</b></div><div><span>Market today</span><b>${pct(PROC.market(G, it))}</b></div><div><span>Price</span><b>$${uv < 1 ? fmt(uv * (it.unit === 'g' ? 1000 : 1), it.unit === 'g' ? 1 : 2) + (it.unit === 'g' ? '/kg' : '/' + it.unit) : fmt(uv, 2) + '/' + it.unit}</b></div><div><span>Worth</span><b>${money(PROC.value(G, it))}</b></div></div>
-      ${it.scent && window.SCENT ? `<div class="ssec"><h4>Scent and flavour</h4></div>${scentHTML(it.scent, true)}` : ''}
+      ${it.scent && window.SCENT ? `<div class="ssec"><h4>Scent and flavour</h4></div>${scentHTML({ prof: it.scent, o: { item: 1, tasted: !!it.tasted, known: !!it.scent.known, dried: true, coa: it.scent.coa || null, coaTot: it.scent.coaTot || null } }, true)}` : ''}
       ${r ? sec('How it was made', esc(PROC.txt(r.how, S))) + sec('What it does', esc(PROC.txt(r.fx, S))) : sec('Keeping', `Fresh produce keeps its full price for half of its ${it.shelf}-day shelf life, then loses value until it spoils.`)}
       ${uses.length ? `<div class="ssec"><h4>Turn it into</h4></div><div class="list tight">${uses.map(x => { const s = recState(x); return row({ title: esc(x.name), sub: esc(s[1]), tone: s[0], data: { info: `rec:${x.id}:${it.u}` } }); }).join('')}</div>` : ''}
       ${PROC.backOnly(it) ? `<div class="sbuy"><p class="sub">${it.street || it.pre ? "Back-room goods don't sell on the open market. Move them through your contacts." : 'No legal buyers for cannabis. Only back-room contacts ask for it.'}</p>${STREET.visible(MAIN) ? '<button class="btn pri wide" data-proctab="back">Open the back room</button>' : ''}</div>` : ''}<div class="sbuy row" ${PROC.backOnly(it) ? 'hidden' : ''}><button class="btn" data-psell="${it.u}:0.5">Sell half · ${money(PROC.value(G, it) / 2)}</button><button class="btn pri" data-psell="${it.u}:1">Sell all · ${money(PROC.value(G, it))}</button></div>${tryRow(it)}`;
@@ -3884,24 +3884,33 @@
     return `<button class="iphen ${cls}" data-iphen="1" aria-label="Phenotype details"><span class="iph-k">Phenotype</span><b>${esc(I.c.name)}</b><span class="iph-t">${esc(tier)}</span>
       <span class="iph-bar"><i style="width:${pct}%"></i></span><small>${n} of ${tot} traits expressed${next ? ` · next ${esc(next.when)}` : ' · fully revealed'}</small></button>`;
   }
-  // v0.92 layered scent card: jar, grind, inhale, exhale, finish, plus terpenes (cannabis) or aroma compounds
+  // v0.98 layered scent card. Only what could really be known shows: the plant's smell and a squeeze while it grows;
+  // jar, grind and taste once a dried bud has been tried; terpene numbers only from a paid lab test (COA).
+  const scDried = p => !!(p.ph && p.ph.dryAt && (MAIN.hour || 0) >= p.ph.dryAt);
   function scentNow(p, S) {
     if (!window.SCENT || !window.PHENO) return null;
     const rv = PHENO.reveal(p, S), canna = SCENT.isCanna(p, S);
     if (rv < (canna ? 2 : 1) || p.health <= 0) return null;
     const t = S.yield.part === 'flower' && p.stage === 'flower' && S.photo && S.photo.flowerDays ? p.stageH / (S.photo.flowerDays * 24) : 1;
-    const sc = SCENT.view(SCENT.of(p, S), t);
-    if (sc && !canna && sc.kind === 'chilli' && p.stage !== 'fruit') return null;
-    return sc;
+    const prof = SCENT.of(p, S);
+    if (!prof || (prof.kind === 'chilli' && p.stage !== 'fruit')) return null;
+    const coaOk = canna && window.GENES && GENES.coaReady && GENES.coaReady(G, p) && p.lab.coa.terps;
+    return { prof, p, o: { t, dried: scDried(p), coa: coaOk ? p.lab.coa.terps.slice(0, 6) : null, coaTot: coaOk ? p.lab.coa.terpTot : null } };
   }
-  function scentHTML(sc, full) {
-    if (!sc || !sc.nose) return '';
-    const L = sc.lab || {}, col = k => (PHENO.TCOL && PHENO.TCOL[k]) || '#9fd0a0';
-    const fams = sc.kind === 'canna' ? `<div class="scfam">${sc.fam.slice(0, full ? 3 : 2).map((k, i) => `<span style="--c:${col(k)}" class="${i === 2 ? 'acc' : ''}">${esc(SCENT.famName(k))}${i === 2 ? ' <small>accent</small>' : ''}</span>`).join('')}</div>` : '';
-    const rowH = (k, v) => v && (v.length || typeof v === 'string') ? `<div class="scrow"><small>${esc(k)}</small><b>${esc(Array.isArray(v) ? v.join(' · ') : v)}</b></div>` : '';
-    const terps = sc.terps && sc.terps.length ? `<div class="scterp"><small>Terpenes · ${sc.total ? sc.total.toFixed(1) + '% total' : ''}${sc.vsc ? ' · skunky sulfur compounds' : ''}</small>${SCENT.terpRows(sc).map(([n, v, note]) => `<div><span>${esc(n)}<em>${esc(note)}</em></span><i style="width:${Math.min(100, v / (sc.terps[0][1] || 1) * 100).toFixed(0)}%"></i><b class="num">${v.toFixed(2)}%</b></div>`).join('')}</div>` : sc.comp ? `<p class="sub sccomp">Behind it: ${esc(sc.comp)}</p>` : '';
-    return `<div class="scent">${fams}${sc.blend ? `<p class="scblend">Reads like <b>${esc(sc.blend)}</b>${sc.twist ? `, with an odd hint of <b>${esc(sc.twist)}</b>` : ''}</p>` : sc.twist ? `<p class="scblend">An odd hint of <b>${esc(sc.twist)}</b></p>` : ''}
-      ${rowH(L.nose || 'Nose', sc.nose)}${rowH(L.brk || 'Crushed', sc.brk)}${full ? rowH(L.inh || 'Taste', sc.inh) + rowH(L.exh || 'Then', sc.exh) + rowH(L.fin || 'Finish', sc.fin) + rowH('Feel', sc.feel) : ''}${full ? terps : ''}</div>`;
+  function scentHTML(X, full) {
+    if (!X || !X.prof || !window.SCENT) return '';
+    const sc = X.prof, o = X.o || {}, K = SCENT.layers(sc, o), col = k => (PHENO.TCOL && PHENO.TCOL[k]) || '#9fd0a0';
+    const fams = sc.kind === 'canna' ? `<div class="scfam">${sc.fam.slice(0, o.dried ? 3 : 2).map((k, i) => `<span style="--c:${col(k)}" class="${i === 2 ? 'acc' : ''}">${esc(SCENT.famName(k))}${i === 2 ? ' <small>accent</small>' : ''}</span>`).join('')}</div>` : '';
+    const open = K.rows.filter(r => r.v && (r.v.length || typeof r.v === 'string'));
+    const rowH = r => `<div class="scrow"><small>${esc(r.lab)}</small><b>${esc(Array.isArray(r.v) ? r.v.join(' · ') : r.v)}</b></div>`;
+    const locks = {}; K.rows.filter(r => r.lock).forEach(r => (locks[r.lock] = locks[r.lock] || []).push(r.lab));
+    const lockH = full ? Object.entries(locks).map(([w, ls]) => `<p class="phlock sclock">${ic('lock')} <span><b>${esc(ls.join(', '))}</b> · ${esc(w)}</span></p>`).join('') : '';
+    const terps = K.terps ? `<div class="scterp"><small>Terpenes · lab test${K.terpTot ? ` · ${(+K.terpTot).toFixed(1)}% total` : ''}</small>${K.terps.map(([n, v]) => `<div><span>${esc(n)}<em>${esc(SCENT.terpNote(n))}</em></span><i style="width:${Math.min(100, v / (K.terps[0][1] || 1) * 100).toFixed(0)}%"></i><b class="num">${(+v).toFixed(2)}%</b></div>`).join('')}</div>`
+      : full && K.terpLock ? `<p class="phlock sclock">${ic('lock')} <span><b>Terpenes</b> · ${esc(K.terpLock)}</span></p>` : '';
+    const live = X.p && sc.kind === 'canna' && !o.item && !o.dried;
+    const dryBtn = full && live ? (X.p.ph.dryAt ? `<p class="sub scnote">A test bud is drying. Jar, grind and taste notes are ready on day ${Math.floor(X.p.ph.dryAt / 24) + 1}.</p>` : o.t >= 0.6 ? `<button class="btn ghost sm wide scdry" data-sctest="1">${ic('leaf')} Test-dry a small bud · ready in 3 days</button>` : '') : '';
+    const whyH = full ? `<details class="scwhy"><summary>What each layer means</summary>${K.rows.map(r => `<p><b>${esc(r.lab)}</b> ${esc(r.why)}</p>`).join('')}${sc.kind === 'canna' ? `<p><b>Reads like</b> ${esc(SCENT.WHY.blend)}</p><p><b>Terpenes</b> ${esc(SCENT.WHY.terps)}</p>` : ''}</details>` : '';
+    return `<div class="scent">${fams}${K.blend ? `<p class="scblend">Reads like <b>${esc(K.blend)}</b></p>` : ''}${open.map(rowH).join('')}${lockH}${full ? terps : ''}${full && !K.terps && K.comp ? `<p class="sub sccomp">Behind it: ${esc(K.comp)}</p>` : ''}${dryBtn}${whyH}</div>`;
   }
   function inspPheno(p) {
     const I = phInfo(p), head = `<div class="ihd"><b>Phenotype</b><button class="ibtn sm" data-ihealth="0">Close</button></div>`;
@@ -4139,6 +4148,7 @@
     if (d.act === 'inspclose') { closeInspect(); return; }
     if (d.iview) { const v = IVIEWS[d.iview]; if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .ichip').forEach(c => c.classList.toggle('on', c === b)); $('#inspect .icard').hidden = true; return; }
     if (d.itime) { imode = 'time'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspTimeline(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; return; }
+    if (d.sctest) { const q = insp && G.plants.find(x => x.id === insp.id); if (q && q.ph && !q.ph.dryAt) { q.ph.dryAt = (MAIN.hour || 0) + 72; SIM.log(G, `${SIM.species(q.sp).name}: snipped a small lower bud to dry. Jar, grind and taste notes in 3 days.`, 'info'); if (SIM.tlEv) SIM.tlEv(G, q, 'Test bud snipped to dry', 'act'); snd('tick'); save(); const hp = $('#inspect .ihealth'); if (hp && imode === 'pheno') hp.innerHTML = inspPheno(q); } return; }
     if (d.iphen) { imode = 'pheno'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspPheno(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; document.querySelectorAll('#inspect .idc').forEach(x => x.remove()); return; }
     if (d.isoil) { const q = insp && G.plants.find(x => x.id === insp.id), card = $('#inspect .icard'); if (!q || !window.PHENO) return; const sn = PHENO.senses(q, SIM.species(q.sp), G), soil = (sn.find(r => r[0] === 'Soil and roots') || [])[1]; card.innerHTML = `<h4>${ic('drop')} Finger in the pot</h4><ul><li>${esc(soil || '')}</li></ul>`; card.hidden = false; $('#inspect .ihint').hidden = true; $('#inspect .ihealth').hidden = true; return; }
     if (d.isense) { imode = 'sense'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspSenses(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; return; }
