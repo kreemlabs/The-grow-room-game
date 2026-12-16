@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.18';
+  const APP_VERSION = 'v1.19';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -490,7 +490,7 @@
     return `<div class="seg placeseg">${opts.map(([k, n, icn]) => `<button data-pview="${k}" class="${cur === k ? 'on' : ''}">${ic(icn)}<span>${n}</span></button>`).join('')}</div>`;
   }
   function view() {
-    setDrawer(drawer); document.body.dataset.tab = tab;
+    setDrawer(drawer); document.body.dataset.tab = tab; document.body.classList.toggle('nsow', tab === 'nurs' && nursTab === 'sow');
     { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: procKit() ? ['04', 'Kitchen'] : ['04', 'Market'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
       if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
     $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? pName(sel(), SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: procKit() ? 'Kitchen' : 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
@@ -3504,6 +3504,7 @@
       const pos = t.selectionStart; view(); const n = document.getElementById(t.id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return;
     }
     if (t.id === 'huntq') { hSel.q = t.value; const pos = t.selectionStart; renderSheet(true); const n = document.getElementById('huntq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+    if (t.id === 'sowq' && !sheetFn) { const was = !!sowQ; sowQ = t.value; const L = $('#sowlist'); if (L && was === !!sowQ) { L.innerHTML = sowList(); return; } const pos = t.selectionStart; view(); const n = document.getElementById('sowq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (t.id === 'sowq') { sowQ = t.value; const pos = t.selectionStart; renderSheet(true); const n = document.getElementById('sowq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (t.id === 'bookq') { bookQ = t.value; const el = $('#bookl'), d = document.createElement('div'); d.innerHTML = bookView(); const nl = d.querySelector('#bookl'); if (el && nl) el.innerHTML = nl.innerHTML; return; }
     if (t.id === 'nq') { nutQ = t.value; const el = $('#nres'); if (el) el.innerHTML = nutRows(nutList()); return; }
@@ -3623,7 +3624,14 @@
     const u = (thumbs[p.id] || {}).url;
     return u ? `<img class="nthumb" src="${u}" alt="">` : `<span class="nthumb">${ic('sprout')}</span>`;
   }
-  function nursView() { return `<div class="vhead"><h2>Nursery</h2><button class="sub linky" data-nsheet="sow">Sow seeds ›</button></div><div id="nursbody">${nursBody()}</div>`; }
+  // v1.19: sowing lives in the nursery panel as its own section (on the deck bar), not a pop-up sheet
+  let nursTab = 'tray';
+  function nursView() {
+    const N = NW(), cap = NURSERY.cap(N), free = cap - N.plants.length;
+    const seg = `<div class="seg segtop">${[['tray', `Tray · ${N.plants.length}/${cap}`], ['sow', `Sow seeds${free > 0 ? ' · ' + free + ' free' : ''}`]].map(([k, n]) => `<button data-ntab="${k}" class="${nursTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    return seg + (nursTab === 'sow' ? `<div id="sowbody">${sowBody()}</div>` : `<div id="nursbody">${nursBody()}</div>`);
+  }
+  function openSow() { sowQ = ''; goArea('nurs'); nursTab = 'sow'; view(); }
   function nursLive() { const el = $('#nursbody'); if (!el || sheetHold) return; const h = nursBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
   function nursBody() {
     const N = NW(), e = NURSERY.env(N, MAIN.hour), capN = NURSERY.cap(N);
@@ -3701,13 +3709,21 @@
   }
   const nMed = () => { const m = byId(EQUIPMENT.media, pickMed); return m && m.kind !== 'hydro' ? pickMed : 'coco'; };
   let sowQ = '';
-  function sheetSow() {
+  function sowList() {
     const N = NW(), free = NURSERY.cap(N) - N.plants.length, list = filterPlants(sowQ ? 'all' : pickCat, sowQ).filter(s => !s.start || s.raw).slice(0, 60); // nursery stock (grafted trees, suckers, rooted cuttings) is planted straight out; their seeds and bare cuttings start here
-    return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}
+    return list.map(s => `<div class="sowr"><div class="sowt"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></div><div class="sowa"><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}" >${ic('info')} About</button><span class="sowp">${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).filter(o => !s.start || o.raw).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : o.k === 'reg' ? (BREED.kind(s) === 'canna' ? 'Reg ' : o.name + ' ') : o.name.split(' ').pop() + ' ') : 'Sow '}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</span></div></div>`).join('') || '<p class="sub">No match.</p>';
+  }
+  function sowBody() {
+    const N = NW(), free = NURSERY.cap(N) - N.plants.length;
+    return `<p class="sub sowfree">${free > 0 ? `${free} free cell${free === 1 ? '' : 's'} in the tray. Each seed comes with a 50¢ plug.` : 'The tray is full. Pot a start up first, or get a bigger tray.'}</p>
       <input id="sowq" class="search" type="search" placeholder="Search plants" value="${esc(sowQ)}" autocomplete="off">
       ${sowQ ? '' : catBar(pickCat, 'pcat')}
       ${vaultRows(free > 0, 'nvault')}
-      <div class="list plist">${list.map(s => `<div class="lrow"><span class="ltx"><b>${esc(s.name)}</b><small>${esc(traitLine(s) || s.latin || '')}</small></span><button class="btn sm ghost nabout" data-pinfo="${s.id}" aria-label="About ${esc(s.name)}">${ic('info')} About</button>${(BREED.seedOpts(s) || [{ k: '', cost: s.seedCost }]).filter(o => !s.start || o.raw).map(o => `<button class="btn sm ${o.k === 'fem' ? 'ghost' : 'pri'}" data-nsow="${s.id}" data-nseed="${o.k}" ${free > 0 && MAIN.money >= o.cost + 0.5 ? '' : 'disabled'}>${o.k ? (o.k === 'fem' ? '♀ ' : o.k === 'reg' ? (BREED.kind(s) === 'canna' ? 'Reg ' : o.name + ' ') : o.name.split(' ').pop() + ' ') : ''}$${fmt(o.cost + 0.5, o.cost % 1 ? 2 : 1)}</button>`).join('')}</div>`).join('') || '<p class="sub">No match.</p>'}</div>`;
+      <div class="sowlist" id="sowlist">${sowList()}</div>`;
+  }
+  function sheetSow() {
+    const N = NW(), free = NURSERY.cap(N) - N.plants.length;
+    return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}${sowBody()}`;
   }
   const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
   function sheetCal() {
@@ -4131,10 +4147,12 @@
       if (W.plants.length) { toast(`Harvest or move your ${W.plants.length} garden plant${W.plants.length > 1 ? 's' : ''} first (move them indoors from their Plants panel), then switch layout.`, 'bad'); return; } const err = GARDEN.setLayout(W, d.glayout); if (err) toast(err, 'bad'); else { snd('buy'); toast(`Garden is now: ${x.name}.`, 'good'); SIM.log(W, `Garden: switched to ${x.name.toLowerCase()} (${x.slots} spots).`); focus = 0; } view(); return; }
     if (d.diff) { MAIN.opt.diff = d.diff; toast(`Difficulty: ${SIM.DIFF[d.diff].name}.`); renderSheet(true); return; }
     if (d.logf != null) { logF = d.logf; view(); return; }
+    if (d.nsheet === 'sow') { openSow(); return; }
     if (d.nsheet) { sowQ = ''; info(d.nsheet); return; }
+    if (d.ntab) { nursTab = d.ntab; $('#view').scrollTop = 0; view(); return; }
     if (d.pinfo) { sheetBack = sheetFn; info('plant:' + d.pinfo); return; }
     if (d.seedv) { seedView = { id: +d.seedv, ctx: d.seedctx || '' }; sheetBack = sheetFn; openSheet(seedSheet); return; }
-    if (d.nvault) { const e = BREED.bank(MAIN).find(x => x.id === +d.nvault); if (e) { const r = NURSERY.sow(MAIN, e.sp, 'bank:' + e.id); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed a ${e.name} seed in the nursery.`, 'good'); snd('water'); } } if (sheetFn === seedSheet) { sheetBack = null; info('sow'); } else renderSheet(true); view(); return; }
+    if (d.nvault) { const e = BREED.bank(MAIN).find(x => x.id === +d.nvault); if (e) { const r = NURSERY.sow(MAIN, e.sp, 'bank:' + e.id); if (typeof r === 'string') toast(r, 'bad'); else { toast(`Sowed a ${e.name} seed in the nursery.`, 'good'); snd('water'); } } if (sheetFn === seedSheet) { sheetBack = null; closeSheet(); nursTab = 'sow'; } else renderSheet(true); view(); return; }
     if (d.vault) { const e = BREED.bank(MAIN).find(x => x.id === +d.vault); if (e) { pickSp = e.sp; pickSeed = 'bank:' + e.id; } if (sheetFn === seedSheet) closeSheet(); view(); return; }
     if (d.seedk) { pickSeed = d.seedk; view(); return; }
     if (d.buycpol) { const r = CAPS.buyPollen(G, d.buycpol); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(`Bought ${r.label}.`, 'good'); } renderSheet(true); live(); return; }
@@ -4483,8 +4501,8 @@
     }
     if (k === 'nurs' || k === 'breed') {
       if (id === 'gear') { openShop('nurs'); return; }
+      if (id === 'sow') { openSow(); return; }
       goArea('nurs');
-      if (id === 'sow') { sowQ = ''; info('sow'); return; }
       const el = id === 'mother' ? '#nbreed' : id === 'hunt' ? '#nhunt' : null;
       if (el) setTimeout(() => { const e = $(el); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80);
       return;
@@ -4640,7 +4658,7 @@
   });
   function goArea(k, pid, kind) {
     if (sheetFn) closeSheet(); plantingSlot = null; drawer = true; $('#view').scrollTop = 0;
-    if (k === 'nurs') { tab = 'nurs'; if (place === 'lab') place = world === 'garden' ? 'garden' : 'grow'; syncWorld(); view(); return; }
+    if (k === 'nurs') { tab = 'nurs'; nursTab = 'tray'; if (place === 'lab') place = world === 'garden' ? 'garden' : 'grow'; syncWorld(); view(); return; }
     world = k === 'garden' ? 'garden' : 'room'; place = k === 'garden' ? 'garden' : 'grow'; tab = 'plant';
     syncWorld(); const W = G, p = W.plants.find(q => String(q.id) === String(pid));
     if (p) { W.sel = p.id; focus = p.slot; ptab = kind === 'harvest' ? 'harvest' : kind === 'water' ? 'feed' : 'care'; }

@@ -384,3 +384,40 @@ body.title-on .qabtn,body.title-on #qabtn{display:none!important}
 #title .tk b{color:#eaffff;font:700 15px 'Chakra Petch',sans-serif;letter-spacing:.14em}#title .tk.on b{color:#3ff3ff}
 #title .tk small{font:500 13px/1.4 'Chakra Petch',sans-serif!important;letter-spacing:.01em;color:#9fc4d0}
 #title .tk em{position:static;order:-1;margin-bottom:-2px;font-size:9.5px;color:#38ffb0}#title .tk:not(:has(em))::before{content:'';height:11px;order:-1;margin-bottom:-2px}
+/* ---- v1.19 Sow seeds in the nursery panel: name on its own line, actions on a row below ---- */
+.sowfree{margin:2px 0 10px}
+.sowlist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.sowr{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--ln,rgba(63,243,255,.16));background:linear-gradient(160deg,rgba(14,30,36,.7),rgba(6,12,16,.7));clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.sowt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sowt b{font-size:15px;line-height:1.25}
+.sowt small{font-size:12px;line-height:1.3;color:var(--dim)}
+.sowa{flex:0 0 auto;display:flex;align-items:center;gap:6px}
+.sowp{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sowa .nabout{padding:0 10px}
+.sowa .btn{white-space:nowrap}
+@media (max-width:560px){
+ .sowr{flex-direction:column;align-items:stretch;gap:8px;padding:10px 11px}
+ .sowa{justify-content:space-between}
+ .sowp{flex-wrap:nowrap}
+ html body .sowp .btn.pri::after{content:none}
+ .sowp .btn.pri{padding-left:14px;padding-right:14px}
+}
+/* ---- v1.19 Home fills the phone screen: tiles share the free height; stacked tiles on tall phones ---- */
+@media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){
+ .home{align-items:stretch;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+ .hm-card{min-height:100%}
+ .hm-grid{flex:1 1 auto;grid-auto-rows:minmax(60px,1fr)}
+ .hm-grid:has(.hm-dd){flex:0 0 auto;grid-auto-rows:auto}
+ .hm-xr .hm-x{padding-top:11px;padding-bottom:10px}
+}
+@media (max-width:860px) and (min-height:680px) and (orientation:portrait){
+ .hm-card{gap:12px}
+ .hm-grid{gap:10px}
+ .hm-t{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:10px 12px}
+ .hm-ti{width:32px;height:32px;margin:0 0 2px}.hm-ti .ico{width:28px;height:28px}
+ .hm-t b{font-size:15px;align-self:auto}.hm-t small{font-size:12px;align-self:auto;white-space:normal}
+ .hm-next{padding:14px 14px}.hm-ni{width:44px;height:44px}.hm-nt b{font-size:17px}
+ .hm-x{font-size:10px}.hm-x .ico{width:22px;height:22px}
+}
+/* sowing is a list to browse: the nursery panel opens tall on phones while Sow seeds is showing */
+@media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){body.nsow{--drawerH:88dvh}}
