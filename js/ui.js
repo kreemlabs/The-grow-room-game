@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.28';
+  const APP_VERSION = 'v1.29';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1630,7 +1630,7 @@
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
     const slider = (id, title, sub, v) => `<div class="lrow"><span class="ltx"><b>${title}</b><small>${sub}</small></span><input type="range" id="${id}" min="0" max="100" step="5" value="${v}" style="width:42%"></div>`;
     return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
-      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: verMsg || 'Tap to check for updates', data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
+      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: verMsg || 'Tap to check for updates', data: { act: 'ver' } })}${row({ icon: 'info', title: 'App install check', sub: instDiag() })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Graphics</h4></div>
@@ -4935,6 +4935,15 @@
     share: '<svg viewBox="0 0 24 24"><path d="M12 15V3.5M8 7l4-4 4 4"/><path d="M8.5 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17.5 10h-2"/></svg>',
     add: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
   };
+  // v1.29: what this phone reports about installing, shown in Settings so players can tell us
+  function instDiag() {
+    const ua = navigator.userAgent, br = (ua.match(/SamsungBrowser\/[\d]+/) || ua.match(/EdgA?\/[\d]+/) || ua.match(/Firefox\/[\d]+/) || ua.match(/OPR\/[\d]+/) || ua.match(/Chrome\/[\d]+/) || ua.match(/Version\/[\d]+.*Safari/) || ['?'])[0].replace('/', ' ');
+    const wv = /; wv\)/.test(ua) ? ' (in-app browser)' : '';
+    const mode = instDone() ? 'installed app' : 'browser tab';
+    const offer = window.__instd ? 'installed this visit' : window.__bipOut ? `offer used: ${window.__bipOut}` : window.__bipSeen ? 'install offer ready' : 'no install offer yet';
+    const sw = navigator.serviceWorker && navigator.serviceWorker.controller ? 'offline worker on' : 'offline worker off';
+    return `${mode} · ${offer} · ${sw} · ${br}${wv}`;
+  }
   function instWant() {
     if (instDone() || instNo()) return false;
     if (!(window.__bip || instIOS())) return false; // nothing we can offer (desktop without the prompt, already installed, other browsers)
@@ -4958,11 +4967,11 @@
     const b = e.target.closest('[data-ist]'); if (!b) return; e.stopPropagation(); snd('tick');
     if (b.dataset.ist === 'no') { try { localStorage.setItem(INST_KEY, String(Date.now() + INST_DAYS * 864e5)); } catch (er) { } instSync(); return; }
     const P = window.__bip;
-    if (P) { window.__bip = null; try { P.prompt(); const r = await P.userChoice; if (r && r.outcome === 'accepted') toast('Installing The Grow Room Game…', 'good'); } catch (er) { } instSync(); return; }
+    if (P) { window.__bip = null; try { P.prompt(); const r = await P.userChoice; window.__bipOut = r && r.outcome; if (r && r.outcome === 'accepted') toast('Installing The Grow Room Game…', 'good'); } catch (er) { } instSync(); return; }
     instOpen = !instOpen; instSync();
   }
   addEventListener('tgrg-bip', () => instSync());
-  addEventListener('appinstalled', () => { window.__bip = null; instSync(); toast('Installed. Open it from your home screen.', 'good'); });
+  addEventListener('appinstalled', () => { window.__bip = null; window.__instd = 1; instSync(); toast('Installed. Open it from your home screen.', 'good'); });
   setInterval(instSync, 600);
   /* ---------- co-op: up to 4 people in one game (js/coop.js). One player holds the controls and runs the game; the rest watch live ---------- */
   const COOP_LOCAL = ['noAutoGfx', 'noamb', 'nofx', 'nomus', 'roomLo', 'still', 'remind', 'vol', 'musVol', 'hi', 'inspect']; // settings that stay on each phone
