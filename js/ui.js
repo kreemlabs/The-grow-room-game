@@ -5,8 +5,8 @@
   const fmt = (v, d = 0) => Number(v).toFixed(d);
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
-  // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v1.02';
+  // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
+  const APP_VERSION = 'v1.03';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -70,6 +70,14 @@
 
   /* ---------- icons (24px stroke glyphs) ---------- */
   const IP = {
+    home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/><path d="M10 20v-5.5h4V20"/>',
+    dna: '<path d="M7 3c0 6 10 6 10 12s-10 3-10 6M17 3c0 6-10 6-10 12s10 3 10 6"/><path d="M8.5 6.5h7M8.5 17.5h7M10 12h4"/>',
+    pot: '<path d="M4 10h16v3a8 8 0 0 1-16 0z"/><path d="M2 10h20M9 3c-1 1.5 1 2.5 0 4M14 3c-1 1.5 1 2.5 0 4"/>',
+    coin: '<circle cx="12" cy="12" r="9"/><path d="M15 8.6c-.6-.9-1.7-1.4-3-1.4-1.8 0-3 .9-3 2.3 0 3.2 6 1.7 6 4.9 0 1.4-1.3 2.4-3 2.4-1.4 0-2.6-.6-3.2-1.6M12 5.5v1.7M12 16.8v1.7"/>',
+    book: '<path d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H4zM20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h6z"/>',
+    cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+    cup: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 21h8M9.5 18h5"/>',
     gear: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z"/>', music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>', eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     bug: '<path d="M8 9a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z"/><path d="M12 9v9M4 12h4M16 12h4M5 7l3 2M19 7l-3 2M5 18l3-2M19 18l-3-2M10 5 9 3M14 5l1-2"/>',
     shield: '<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/>',
@@ -403,7 +411,7 @@
     { const L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((G.xp || 0) - lo) / (hi - lo) * 100); const lh = `<span class="lv">${L}</span><span class="xp"><i style="width:${pct.toFixed(0)}%"></i></span>`; const le = $('#lvl'); if (le.dataset.h !== lh) { le.dataset.h = lh; le.innerHTML = lh; le.title = `Grower level ${L} · ${G.xp || 0} / ${hi} XP`; } }
     dailyChip();
     if (!sheetHold) { const st = $('#strip'), sh = potCards(); if (st.dataset.h !== sh) { st.dataset.h = sh; st.innerHTML = sh; } }
-    areaBadges();
+    areaBadges(); homeBadge(); homeLive();
     if (window.ORDERS) { const n = (MAIN.orders || []).filter(o => ORDERS.canDeliver(MAIN, o)).length, gb = $('#tabs [data-t=proc]'); let bd = gb && gb.querySelector('.badge'); if (gb) { if (!n && bd) bd.remove(); else if (n) { if (!bd) { bd = document.createElement('i'); bd.className = 'badge good'; gb.appendChild(bd); } bd.textContent = n; } } }
     $('#pilot').style.background = R.on ? 'var(--green)' : '#33403a';
     $('#pilot').style.boxShadow = R.on ? '0 0 10px var(--green)' : 'none';
@@ -472,7 +480,7 @@
   const dockOf = () => tab === 'room' ? 'plant' : tab === 'plant' && world === 'garden' ? 'garden' : tab;
   // keep the selected chip in sight on narrow screens (sideways-scrolling chip bars)
   function chipsToOn(root) { if (!root) return; root.querySelectorAll('.chipbar').forEach(cb => { const b = cb.querySelector('button.on'); if (b && cb.scrollWidth > cb.clientWidth) cb.scrollLeft = Math.max(0, b.offsetLeft - cb.offsetLeft - 12); }); }
-  function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); const dk = dockOf(); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && b.dataset.t === dk)); }
+  function setDrawer(open) { drawer = !!open; document.getElementById('app').classList.toggle('dr-open', drawer); const dk = dockOf(); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', drawer && (b.dataset.t === dk || (b.dataset.t === 'home' && /^(nurs|shop|notes)$/.test(dk))))); }
   let tentSub = 'plant', gardenSub = 'garden';
   function placeSeg() {
     const gd = world === 'garden', cur = tab;
@@ -1942,7 +1950,7 @@
     return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W - 40}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><path d="${d}L${W - 40} ${H}L0 ${H}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/><text x="${W - 36}" y="${y(hi) }" class="ax">${(hi * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(lo)}" class="ax">${(lo * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(avg)}" class="ax">avg</text></svg><div class="pcx"><span>${days} d ago</span><span>today</span></div></div>`;
   }
   function procView() {
-    const tabs = [['home', 'Home'], ['orders', 'Orders'], ['make', 'Make'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
+    const tabs = [['home', 'Overview'], ['orders', 'Orders'], ['make', 'Make'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
     if (window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench'))) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
     if (procTab === 'gear') procTab = 'make';
     return `${ticker()}<div class="subtabs many">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
@@ -3296,7 +3304,7 @@
     // phone: the coach sits at the bottom, but moves to the top when it would cover the thing it points at
     let top = false;
     if (phoneLay() && drawer && st.hl) { const h = coachTarget(st);
-      if (h) { const dock = $('#tabs').getBoundingClientRect().top, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
+      if (h) { const dock = $('#tabs').getBoundingClientRect().top || innerHeight, y0 = dock - el.offsetHeight - 14; top = h.bottom > y0 && h.top < dock; } }
     el.classList.toggle('coach-top', top);
   }
   function storyTick() {
@@ -3306,9 +3314,9 @@
   }
 
   /* ---------- events ---------- */
-  document.querySelectorAll('#tabs button').forEach(b => { b.innerHTML = ic({ plant: 'sprout', room: 'thermo', shop: 'box', notes: 'clock', proc: 'flask', garden: 'leaf', nurs: 'tray' }[b.dataset.t] || 'info') + `<span>${b.textContent}</span>`; });
+  document.querySelectorAll('#tabs button').forEach(b => { b.innerHTML = ic({ home: 'home', plant: 'sprout', room: 'thermo', shop: 'box', notes: 'book', proc: 'coin', garden: 'leaf', nurs: 'tray' }[b.dataset.t] || 'info') + `<span>${b.textContent}</span>`; });
   $('#obj').addEventListener('click', e => { e.stopPropagation(); campSheet(); });
-  $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (drawer && dockOf() === t) { setDrawer(false); return; } const prevTab = tab, wasOpen = drawer;
+  $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (t === 'home') { setHome(!homeOn); return; } if (homeOn) setHome(false); if (drawer && dockOf() === t) { setDrawer(false); return; } const prevTab = tab, wasOpen = drawer;
     if (tab === 'plant' || tab === 'room') { if (world === 'garden') gardenSub = tab === 'room' ? 'plant' : tab; else tentSub = tab; } else if (tab === 'garden') gardenSub = 'garden';
     if (t === 'shop') { openShop(hereNow(prevTab)); return; }
     tab = t; drawer = true; $('#view').scrollTop = 0; if (tab !== 'plant') plantingSlot = null;
@@ -3450,11 +3458,12 @@
     if (/^[1-5]$/.test(k) && sp[+k - 1]) { speed = +sp[+k - 1].dataset.s; markSpeed(); return; }
     const click = sel => { const b = document.querySelector(sel); if (b) b.click(); };
     if (k === 'w') click('#qbar [data-act=feed]'); if (k === 'a') click('#qbar [data-act=waterall]'); if (k === 'n') nextMorning();
+    if (k === 'm') { setHome(!homeOn); return; }
     if (k === 'i') click('[data-inspect]'); if (k === 'h') click('#qbar [data-ptab=harvest]');
     if (k === 't' || k === 'l') { if (tab !== 'plant') { tab = 'plant'; } ptab = k === 't' ? 'train' : 'light'; setDrawer(true); view(); }
   });
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet' || e.target.closest('.sclose')) closeSheet(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetFn) closeSheet(); else if (e.key === 'Escape' && insp) closeInspect(); else if (e.key === 'Escape' && drawer) setDrawer(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && homeOn && !sheetFn) { setHome(false); return; } if (e.key === 'Escape' && sheetFn) closeSheet(); else if (e.key === 'Escape' && insp) closeInspect(); else if (e.key === 'Escape' && drawer) setDrawer(false); });
   $('#inspect').addEventListener('click', onClick);
 
   const snd = k => { if (window.SFX) SFX.play(k); };
@@ -3619,7 +3628,7 @@
     const cutFrom = MAIN.plants.map(p => [MAIN, p]).concat(GW().plants.map(p => [GW(), p])).filter(([, p]) => p.health > 0);
     const cuts = `<h3>Take cuttings <small>clones keep the mother's genetics</small></h3><div class="list">${cutFrom.length ? cutFrom.map(([W, p]) => { const S = SIM.species(p.sp), why = NURSERY.canCut(W, p); return `<div class="lrow"><span class="lic">${ic(W.outdoor ? 'leaf' : 'thermo')}</span><span class="ltx"><b>${esc(pName(p, S))}</b><small>${W.outdoor ? 'garden spot' : 'tent site'} ${p.slot + 1} · ${why ? esc(why) : `roots in about ${NURSERY.cloneDays(S)} days${N.gel > 0 ? ' · rooting gel ready' : ''}`}</small></span><button class="btn sm ${why ? 'ghost' : 'pri'}" data-ncut="${W.outdoor ? 'g' : 'r'}:${p.id}" ${why ? 'disabled' : ''}>${ic('scissors')} Cut</button></div>`; }).join('') : '<p class="sub">Grow a plant in the tent or garden first. Take cuttings while it is in veg.</p>'}</div>`;
     const gear = nursGear(true);
-    return head + tips + cells + detail + ctl + mroomCard() + huntCard() + cuts + gear;
+    return head + tips + cells + detail + ctl + `<div id="nbreed">${mroomCard()}${huntCard()}</div>` + cuts + gear;
   }
   /* ----- mother and father room ----- */
   let mrSel = 0;
@@ -4384,6 +4393,95 @@
     if (a[3] === 'bad' && G.opt.autopause && speed > 0) { speed = 0; markSpeed(); }
     areaBadges();
   }
+  /* ---------- v0.99 Home: one place to reach every part of the game. Big tiles with live badges, a "do this next"
+     card, and the small extras (goals, story, helper, shows, photo, settings). The 3D room stays behind it. ---------- */
+  let homeOn = false, homeT = 0;
+  const HTILES = [
+    ['tent', 'Grow room', 'sprout', '#38ffb0'], ['garden', 'Garden', 'leaf', '#c6ff3d'], ['nurs', 'Nursery', 'tray', '#3dffd8'], ['breed', 'Breeding', 'dna', '#ff8adf'],
+    ['kitchen', 'Kitchen', 'pot', '#ff9a3d'], ['market', 'Market', 'coin', '#ffd76a'], ['shop', 'Shop', 'box', '#b48cff'], ['notes', 'Notebook', 'book', '#ff5cc8']];
+  function homeData() {
+    const A = areaScan(), out = {}, n = (l, f) => (l || []).filter(f || (() => 1)).length;
+    const tile = (k, sub, badge, tone) => { out[k] = { sub, badge: badge || 0, tone: tone || (badge ? 'go' : '') }; };
+    const ar = k => { const l = A[k] || [], bad = l.some(a => a[3] === 'bad'); return [l.length, l.length ? (bad ? 'bad' : 'go') : '']; };
+    const say = (b, t, sub) => !b ? sub : t === 'bad' ? `${b} need${b === 1 ? 's' : ''} you` : `${b} ready`;
+    { const W = MAIN, live = n(W.plants, p => p.health > 0), free = SIM.slots(W) - W.plants.length, [b, t] = ar('tent');
+      tile('tent', say(b, t, live ? `${live} growing${free > 0 ? ` · ${free} free` : ''}` : 'Empty · plant something'), b, t); }
+    { const [b, t] = ar('garden'); const W = MAIN.garden; const live = W ? n(W.plants, p => p.health > 0) : 0;
+      tile('garden', say(b, t, W ? (live ? `${live} outdoors` : 'Beds empty') : 'Open air, real sun'), b, t); }
+    { const [b, t] = ar('nurs'); const N = MAIN.nursery; tile('nurs', say(b, t, N && N.plants && N.plants.length ? `${N.plants.length} starts · clones` : 'Seeds · cuttings'), b, t); }
+    { let sub = 'Seeds · pollen · phenos', b = 0; const seeds = window.BREED ? BREED.bank(MAIN).reduce((s, e) => s + (e.n || 0), 0) : 0;
+      if (seeds) sub = `${seeds} seed${seeds === 1 ? '' : 's'} in the vault`;
+      if (window.HUNT) { const H = HUNT.get(MAIN); if (H.cur) { if (HUNT.ready(MAIN)) { b = 1; sub = 'Hunt ready · pick keepers'; } else sub = `Hunt day ${Math.floor(HUNT.dayOf(MAIN)) + 1} of ${HUNT.DAYS}`; } }
+      tile('breed', sub, b); }
+    { const bs = MAIN.batches || [], stock = n(MAIN.stock, it => !it.prod && it.g > 0.5);
+      tile('kitchen', bs.length ? `${bs.length} batch${bs.length > 1 ? 'es' : ''} on` : stock ? 'Turn crops into products' : 'Dry · cure · make', 0); }
+    { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
+      tile('market', d ? `${d} ready to deliver` : os.length ? `${os.length} order${os.length > 1 ? 's' : ''} open` : 'Orders · sell · web shop', d); }
+    tile('shop', 'Gear · seeds · feed', 0);
+    tile('notes', `Level ${level()} · diary · guide`, 0);
+    return out;
+  }
+  // the single most useful thing to do now; every option maps to an existing action
+  function homeNext() {
+    const A = areaScan(), nm = { tent: 'Grow room', garden: 'Garden', nurs: 'Nursery' };
+    const pick = tone => { for (const k of ['tent', 'garden', 'nurs']) { const a = (A[k] || []).find(x => x[3] === tone); if (a) return a.concat(k); } return null; };
+    let a = pick('bad'); if (a) return { tone: 'bad', ic: 'drop', t: a[1], s: nm[a[4]], data: `data-goarea="${a[4]}:${a[2]}:${a[0].split(':').pop()}"` };
+    const d = window.ORDERS ? (MAIN.orders || []).filter(o => ORDERS.canDeliver(MAIN, o)) : [];
+    if (d.length) return { tone: 'go', ic: 'coin', t: `Deliver ${d.length} order${d.length > 1 ? 's' : ''}`, s: money(d.reduce((s, o) => s + o.pay, 0)) + ' waiting', data: 'data-hgo="market"' };
+    a = pick('good'); if (a) return { tone: 'go', ic: 'check', t: a[1], s: nm[a[4]], data: `data-goarea="${a[4]}:${a[2]}:${a[0].split(':').pop()}"` };
+    if (window.HUNT && HUNT.get(MAIN).cur && HUNT.ready(MAIN)) return { tone: 'go', ic: 'dna', t: 'Pick your pheno keepers', s: 'Hunt bench', data: 'data-hgo="breed"' };
+    if (SIM.slots(MAIN) > MAIN.plants.length) { let i = 0; while (MAIN.plants.some(p => p.slot === i)) i++; return { tone: '', ic: 'sprout', t: `Plant site ${i + 1}`, s: 'Grow room', data: `data-hgo="plantat" data-i="${i}"` }; }
+    const dd = dailyOn() && DAILY.today(MAIN), g = dd && dd.list.find(x => !x.done);
+    if (g) return { tone: '', ic: 'star', t: g.t, s: "Today's goal", data: `data-dgo="${g.k}"` };
+    return { tone: '', ic: 'sun', t: 'All calm', s: 'Skip to next morning', data: 'data-next="1"' };
+  }
+  function homeHTML() {
+    const D = homeData(), N = homeNext(), L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((MAIN.xp || 0) - lo) / (hi - lo) * 100);
+    const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
+    const tiles = HTILES.map(([k, name, icn, hue]) => { const t = D[k]; return `<button class="hm-t ${t.tone}" data-hgo="${k}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : ''}</button>`; }).join('');
+    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings']].filter(Boolean)
+      .map(([k, icn, n]) => `<button class="hm-x" data-hgo="${k}">${ic(icn)}<span>${n}</span></button>`).join('');
+    return `<div class="hm-card"><div class="hm-hd"><span class="hm-k">HOME · DAY ${day(MAIN.hour)}</span><button class="hm-lv" data-hgo="notes"><b>${L}</b><span><i style="width:${pct.toFixed(0)}%"></i></span></button><button class="hm-cl" data-hgo="close" aria-label="Close home">✕</button></div>
+      <button class="hm-next ${N.tone}" ${N.data}><span class="hm-ni">${ic(N.ic)}</span><span class="hm-nt"><small>DO THIS NEXT</small><b>${esc(N.t)}</b><em>${esc(N.s)}</em></span><span class="hm-go">›</span></button>
+      <div class="hm-grid">${tiles}</div><div class="hm-xr">${ex}</div></div>`;
+  }
+  function homeLive(force) {
+    if (!homeOn) return; const now = performance.now(); if (!force && now - homeT < 900) return; homeT = now;
+    const el = $('#home'), h = homeHTML(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
+  }
+  // v1.00: no bottom bar. The Home button in the top bar carries one badge for everything waiting on the Home tiles
+  function homeBadge() {
+    const b = $('#homebtn'); if (!b) return; const D = homeData(), ks = Object.keys(D), n = ks.reduce((s, k) => s + D[k].badge, 0), bad = ks.some(k => D[k].badge && D[k].tone === 'bad');
+    let bd = b.querySelector('.badge'); if (!n) { if (bd) bd.remove(); return; }
+    if (!bd) { bd = document.createElement('i'); bd.className = 'badge'; b.appendChild(bd); } bd.textContent = n; bd.classList.toggle('good', !bad);
+  }
+  function setHome(on) {
+    homeOn = !!on; const el = $('#home'); document.getElementById('app').classList.toggle('home-open', homeOn); $('#homebtn').classList.toggle('on', homeOn);
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', homeOn ? b.dataset.t === 'home' : drawer && b.dataset.t === dockOf()));
+    if (homeOn) { if (sheetFn) closeSheet(); setDrawer(false); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'home')); el.hidden = false; homeLive(true); requestAnimationFrame(() => el.classList.add('open')); }
+    else { el.classList.remove('open'); setTimeout(() => { if (!homeOn) el.hidden = true; }, 200); }
+  }
+  const dockGo = t => { const b = $(`#tabs [data-t=${t}]`); if (b) b.click(); };
+  function homeGo(k, d) {
+    setHome(false);
+    if (k === 'close') return;
+    if (k === 'tent' || k === 'garden' || k === 'shop') { dockGo(k === 'tent' ? 'plant' : k); return; }
+    if (k === 'nurs') { goArea('nurs'); return; }
+    if (k === 'breed') { goArea('nurs'); setTimeout(() => { const e = $('#nbreed'); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80); return; }
+    if (k === 'kitchen' || k === 'market') { plantingSlot = null; tab = 'proc'; place = 'lab'; procTab = k === 'kitchen' ? 'make' : (MAIN.orders || []).some(o => window.ORDERS && ORDERS.canDeliver(MAIN, o)) ? 'orders' : 'home'; drawer = true; $('#view').scrollTop = 0; syncWorld(); view(); return; }
+    if (k === 'notes' || k === 'crew' || k === 'shows') { plantingSlot = null; tab = 'notes'; notesTab = k === 'notes' ? 'journal' : k; drawer = true; $('#view').scrollTop = 0; view(); return; }
+    if (k === 'plantat') { world = 'room'; place = 'grow'; tab = 'plant'; tentSub = 'plant'; syncWorld(); plantingSlot = +d.i; focus = +d.i; drawer = true; $('#view').scrollTop = 0; view(); return; }
+    if (k === 'goals') { dailySheet(); return; }
+    if (k === 'story') { campSheet(); return; }
+    if (k === 'photo') { photoOpen(); return; }
+    if (k === 'set') { openSettings(); return; }
+  }
+  $('#homebtn').addEventListener('click', () => { snd('tick'); setHome(!homeOn); });
+  $('#home').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) { if (e.target.id === 'home') setHome(false); return; }
+    snd('tick'); if (b.dataset.hgo) { homeGo(b.dataset.hgo, b.dataset); return; }
+    setHome(false); onClick(e);
+  });
   function goArea(k, pid, kind) {
     if (sheetFn) closeSheet(); plantingSlot = null; drawer = true; $('#view').scrollTop = 0;
     if (k === 'nurs') { tab = 'nurs'; if (place === 'lab') place = world === 'garden' ? 'garden' : 'grow'; syncWorld(); view(); return; }
@@ -4600,6 +4698,7 @@
     if (!G.opt.welcomed && !G.plants.length) { showTitle('boot'); tNew.slot = curSlot; tPane = 'new'; drawTitle(); return; }
     if (MAIN.opt.live === undefined) { MAIN.opt.live = true; MAIN.liveAt = Date.now(); } // real-time clock is on by default from v0.32
     if (!liveOn()) toast(`Welcome back. Day ${day(G.hour)}. Press play or the sun icon to continue.`);
+    if (!story()) setHome(true);
     catchUp();
   }
 
