@@ -1523,6 +1523,8 @@
       const n0 = LK.stems || 6, estab = LK.estab || 50;
       let ns = Math.round(clamp(1 + (n0 - 1) * clamp((age - 12) / estab, 0, 1), 1, n0));
       if (colasV > 1) ns = Math.min(Math.round(n0 * 1.35) + 1, ns + colasV - 1); // cut or pinched: extra shoots from the base
+      const heavy = LOWMEM && LK.mound && n0 >= 15 && (LK.nodeCm || 2) < 1; // fine-leaved mounds (lavender, rosemary, thyme) carry thousands of leaves
+      if (heavy && cl === 'shrub') ns = Math.min(ns, Math.ceil(n0 * (lowQ ? 0.5 : 0.6))); // phones in the room view: a mounded bush keeps its shape with fewer, slightly leafier stems
       const az0 = R(1, 1) * TAU;
       if (cl === 'grass') {
         const nl = Math.round(clamp(4 + age * 0.45, 4, LK.blades || 40) * (lowQ ? 0.7 : 1));
@@ -1572,6 +1574,7 @@
         return;
       }
       // shrub mode
+      const mound = (LK.mound || 0) * clamp((age - 15) / 45, 0.3, 1); // young plants are still upright; they spread into a mound as stems are added
       const woody = LK.woody || 0, k = LK.leaf || 'ovate', nodeCm = LK.nodeCm || 2, upA = LK.up != null ? LK.up : 1.0, sideP = LK.side || 0.2;
       const bark = LK.bark || [120, 100, 82], bt = barkTex('smooth');
       const barkMat = solid('bark' + bark.join() + 'h', () => new T.MeshStandardMaterial({ color: col3(bark), map: bt.t, bumpMap: bt.bt, bumpScale: 0.8, roughness: 0.92, vertexColors: true }));
@@ -1602,7 +1605,7 @@
             const o2 = rotAround(side, tan, az + q * TAU / pair);
             const ua = upA + (R(42, id) - 0.5) * 0.3 + (1 - tipness) * (LK.open || 0);
             const d = tan.clone().multiplyScalar(Math.cos(ua)).addScaledVector(o2, Math.sin(ua)).normalize();
-            const sz = leafSz * mul * (1 - tipness * 0.6) * (t < 0.15 ? 0.8 : 1) * (0.85 + R(43, id) * 0.3);
+            const sz = leafSz * mul * (lowQ && heavy ? 1.12 : 1) * (1 - tipness * 0.6) * (t < 0.15 ? 0.8 : 1) * (0.85 + R(43, id) * 0.3);
             leafAt(P.clone().addScaledVector(o2, rs * 0.6), d, sz, 1, P.y / Math.max(1, H), tipness > 0.4);
           }
           if (LK.axil && t > 0.2 && t < 0.88 && R(44, j * 131 + i) < LK.axil * (lowQ ? 0.5 : 1)) { // a tuft of small leaves from the axil (rosemary, thyme)
@@ -1611,13 +1614,21 @@
           }
         }
       };
+      const stalkFrom = (c, L2, r, j) => { // a bare, nearly upright flower stalk from a shoot tip; the spike sits on its end
+        const S0 = c.getPoint(1), tt = c.getTangent(1), d = tt.clone().multiplyScalar(0.35).add(V(0, 1, 0)).normalize();
+        const E2 = S0.clone().addScaledVector(d, L2).add(V((R(54, j) - 0.5) * L2 * 0.12, 0, (R(55, j) - 0.5) * L2 * 0.12));
+        const st = bez(S0, S0.clone().addScaledVector(tt, L2 * 0.12).add(V(0, L2 * 0.3, 0)), E2.clone().add(V(0, -L2 * 0.3, 0)), E2);
+        B.add('stem', stemMat, null, tube(st.getPoints(lowQ ? 5 : 8), Math.max(0.05, r), 0.04, lowQ ? 3 : 4), ID, [1, 1, 1]);
+        tips.push({ c: st, main: false, frac: 0.9 });
+      };
+      let stalkL = 0;
       const shoot = (c, len, j, r0, mul, t0, bareTo, kids) => {
         drawStem(c, r0, Math.max(0.04, r0 * 0.35), woodyNow * (1 - t0));
         leafStem(c, len, j, t0 || 0, 1, mul, bareTo || 0);
         const tip = c.getPoint(1), tt = c.getTangent(1);
         leafAt(tip, tt.clone().add(V(0, 0.3, 0)).normalize(), leafSz * mul * 0.35, 1, 1, true); // the growing tip
         if (kids) for (let q = 0; q < kids; q++) { // short side shoots from the middle of the stem
-          const t = 0.3 + R(50, j * 7 + q) * 0.45, P = c.getPointAt(t), tan = c.getTangentAt(t), az = R(51, j * 7 + q) * TAU;
+          const t = (mound ? 0.18 : 0.3) + R(50, j * 7 + q) * (mound ? 0.62 : 0.45), P = c.getPointAt(t), tan = c.getTangentAt(t), az = R(51, j * 7 + q) * TAU;
           let side = new T.Vector3().crossVectors(tan, UP); if (side.lengthSq() < 0.02) side = V(1, 0, 0); side.normalize();
           const o2 = rotAround(side, tan, az), L2 = len * (0.18 + R(52, j * 7 + q) * 0.22) * (1 - t * 0.5) * (LK.sideL || 1);
           if (L2 < 1.2) continue;
@@ -1625,30 +1636,43 @@
           const c2 = bez(P, P.clone().addScaledVector(d, L2 * 0.4), E.clone().add(V(0, -L2 * 0.1, 0)), E);
           drawStem(c2, Math.max(0.05, r0 * 0.45), 0.04, 0);
           leafStem(c2, L2, j * 31 + q + 500, 0.05, 1, mul * 0.85, 0);
-          tips.push({ c: c2, main: false, frac: P.y / Math.max(1, H) });
+          if (stalkL) stalkFrom(c2, stalkL * (0.75 + R(53, j * 7 + q) * 0.3), r0 * 0.25, j * 7 + q); // lavender: every side shoot sends up its own flower stalk
+          else tips.push({ c: c2, main: false, frac: P.y / Math.max(1, H) });
         }
       };
       for (let s0 = 0; s0 < ns; s0++) {
         const az = az0 + s0 * 2.39996 + (R(2, s0) - 0.5) * 0.5, o = V(Math.cos(az), 0, Math.sin(az));
-        const sprawl = LK.spread || 0.4, lean0 = (s0 === 0 && ns > 2 ? 0.35 : 1) * sprawl * (0.55 + R(3, s0) * 0.7), lean1 = lean0 * (LK.rise != null ? LK.rise : 0.6);
-        const hFrac = (s0 === 0 ? 1 : 0.72 + R(4, s0) * 0.3) * (s0 >= n0 ? 0.6 : 1);
-        const meanL = (lean0 + lean1) / 2, len = H * hFrac / Math.max(0.5, Math.cos(meanL));
+        const sprawl = LK.spread || 0.4;
+        let lean0 = (s0 === 0 && ns > 2 ? 0.35 : 1) * sprawl * (0.55 + R(3, s0) * 0.7), lean1 = lean0 * (LK.rise != null ? LK.rise : 0.6);
+        let hFrac = (s0 === 0 ? 1 : 0.72 + R(4, s0) * 0.3) * (s0 >= n0 ? 0.6 : 1);
+        if (mound && ns > 2) { // a mounded bush: centre stems stand up, each ring further out leans further over, so the tips trace a dome
+          const f = Math.sqrt(s0 / (ns - 1));
+          lean0 = lerp(sprawl * 0.3, sprawl + mound * 0.85, f) * (0.86 + R(3, s0) * 0.28); lean1 = lean0 * (LK.rise != null ? LK.rise : 0.6);
+          hFrac = lerp(1, 1 - mound * 0.5, f * f) * (0.88 + R(4, s0) * 0.14) * (s0 >= n0 ? 0.75 : 1);
+        }
+        const meanL = (lean0 + lean1) / 2; let len = H * hFrac / Math.max(0.5, Math.cos(meanL));
         const b0 = o.clone().multiplyScalar(0.3 + Math.sqrt(s0 / Math.max(1, ns)) * Math.min(4, 0.6 + age * 0.03)).add(V(0, 0.2, 0));
         const d0 = o.clone().multiplyScalar(Math.sin(lean0)).add(V(0, Math.cos(lean0), 0)), d1 = o.clone().multiplyScalar(Math.sin(lean1)).add(V(0, Math.cos(lean1), 0));
         const side = V(-o.z, 0, o.x), wob = (R(5, s0) - 0.5) * 0.18 * len;
-        const E = b0.clone().addScaledVector(o, Math.sin(meanL) * len).add(V(0, Math.cos(meanL) * len, 0)).addScaledVector(side, wob);
-        const full = bez(b0, b0.clone().addScaledVector(d0, len * 0.38), E.clone().addScaledVector(d1, -len * 0.3), E);
-        const r0 = rs * (s0 === 0 ? 1 : 0.8 + R(6, s0) * 0.2), bare = (LK.bare || 0.08) * clamp(age / 120, 0.3, 1.4);
-        const kids = Math.round(sideP * (2 + R(7, s0) * 3) * clamp(age / 60, 0, 1) * (lowQ ? 0.5 : 1)); // phones in the room view: fewer side shoots
+        let E = b0.clone().addScaledVector(o, Math.sin(meanL) * len).add(V(0, Math.cos(meanL) * len, 0)).addScaledVector(side, wob);
+        let full = bez(b0, b0.clone().addScaledVector(d0, len * 0.38), E.clone().addScaledVector(d1, -len * 0.3), E);
+        const mf = mound && ns > 2 ? Math.sqrt(s0 / (ns - 1)) : 0;
+        if (mf) { // outer stems run out low over the pot rim, then turn up at the tip: the foliage fills a dome down to the soil
+          const reach = H * (0.15 + mound * 0.6) * mf * (0.8 + R(8, s0 + 40) * 0.35), ht = H * hFrac;
+          E = b0.clone().addScaledVector(o, reach).add(V(0, ht, 0)).addScaledVector(side, wob * 0.5);
+          full = bez(b0, b0.clone().addScaledVector(o, reach * 0.6).add(V(0, ht * 0.14, 0)), E.clone().addScaledVector(o, -reach * 0.1).add(V(0, -ht * 0.42, 0)), E);
+          len = (reach + ht) * 0.82;
+        }
+        const r0 = rs * (s0 === 0 ? 1 : 0.8 + R(6, s0) * 0.2), bare = (LK.bare || 0.08) * clamp(age / 120, 0.3, 1.4) * (1 - mf * 0.85);
+        const kids = Math.round(sideP * (2 + R(7, s0) * 3) * clamp(age / 60, 0, 1) * (1 + mound * (heavy ? 0.3 : 0.6)) * (lowQ ? 0.5 : 1)); // phones in the room view: fewer side shoots
         if (!cut) {
           if (blooming2 && LK.stalk) { // lavender: the leafy shoot, then a long bare flower stalk above the mound
             const lf = 0.62;
             const leafy = bez(b0, b0.clone().addScaledVector(d0, len * lf * 0.38), E.clone().lerp(b0, 1 - lf).addScaledVector(d1, -len * lf * 0.3), E.clone().lerp(b0, 1 - lf));
+            stalkL = len * LK.stalk * clamp((age - 10) / 70, 0.5, 1); // young plants carry short stalks
             shoot(leafy, len * lf, s0, r0, 1, 0, bare, kids);
-            const S0 = leafy.getPoint(1), L2 = len * LK.stalk, E2 = S0.clone().addScaledVector(d1, L2 * 0.4).add(V(0, L2 * 0.9, 0));
-            const st = bez(S0, S0.clone().add(V(0, L2 * 0.4, 0)), E2.clone().add(V(0, -L2 * 0.3, 0)), E2);
-            B.add('stem', stemMat, null, tube(st.getPoints(10), r0 * 0.3, 0.04, 4), ID, [1, 1, 1]);
-            tips.push({ c: st, main: false, frac: 0.9 });
+            stalkFrom(leafy, stalkL, r0 * 0.3, s0 + 900);
+            stalkL = 0;
           } else {
             shoot(full, len, s0, r0, 1, 0, bare, kids);
             tips.push({ c: full, main: false, frac: 0.5 });
@@ -2264,7 +2288,7 @@
       const daisyLike = F.shape === 'daisy' || F.shape === 'spikelet';
       const podCap = PD ? Math.round((unitG > 100 ? 6 : unitG > 25 ? 14 : 30) * (PD.cluster ? 1.6 : 1)) : 0;
       const podSet = PD && fruiting ? Math.round(podCap * (PD.pods || 1) * clamp(p.nodes / 22, 0.35, 1) * clamp((p.stageH / 24 + 4) / 24, 0, 1) * clamp(p.health / 90, 0.4, 1)) : 0; // a chilli sets most of its pods in the first three weeks, long before they gain their full weight
-      const count = BR && BR.male ? 0 : daisyLike ? clamp(Math.round(tips.length * (fruiting ? 1.2 + Math.min(1, p.ripe || 0) * 0.8 : 0.8)), 3, HI ? 36 : 16) : fruiting ? clamp(Math.max(podSet, Math.round(p.yieldMass * S.yield.fresh / unitG)), 1, PD ? podCap : F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
+      const count = BR && BR.male ? 0 : daisyLike ? (LK.stalk && LK.habit === 'clump' ? clamp(tips.length, 3, HI ? (LOWMEM ? 48 : 90) : LOWMEM ? 20 : 36) : clamp(Math.round(tips.length * (fruiting ? 1.2 + Math.min(1, p.ripe || 0) * 0.8 : 0.8)), 3, HI ? 36 : 16)) : fruiting ? clamp(Math.max(podSet, Math.round(p.yieldMass * S.yield.fresh / unitG)), 1, PD ? podCap : F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
       const hangs = !/daisy|spikelet|capsule/.test(F.shape);
       const flowerCol = PD ? PD.flw : S.id.includes('tomato') ? [242, 212, 60] : S.family === 'Cucurbitaceae' ? [244, 196, 48] : S.id.includes('eggplant') ? [169, 139, 214] : [244, 242, 234];
       const branches = tips.filter(t => !t.trunk), pool = branches.length ? branches : tips;
@@ -2402,7 +2426,9 @@
             const m = new T.Matrix4().makeScale(sz * 0.35, sz * 0.22, sz * 0.35); m.setPosition(top); B.add('dcenter', cm, null, sphere, m, [1, 1, 1]);
           } else {
             // lavender: whorls of tiny tubular flowers in woolly purple calyxes up a square spike, the lowest open first
-            SPR(top.clone().addScaledVector(tg, -0.4), tg, 3.2 + R(24, i) * 1.6, { id: 700 + i, n: HI ? 9 : 6, from: 0.08, per: HI ? 7 : 4, sz: 0.2, el: 1.5, ped: 0.05, open: clamp(open * 0.7, 0.1, 0.7), bud: pc.map(v => v * 0.62), bud2: pc.map(v => v * 0.78), petal: pc.map(v => Math.min(255, v * 1.12)), pet: 1.2, r: 0.07 });
+            const sk = LK.stalk ? clamp(H / 50, 0.8, 1.7) : 1, skw = Math.sqrt(sk); // spikes in proportion to the bush: longer and plumper on big plants
+            SPR(top.clone().addScaledVector(tg, -0.4), tg, (3.2 + R(24, i) * 1.6) * sk,
+              { id: 700 + i, n: HI ? Math.round(9 * (LOWMEM ? 1 : skw)) : 6, from: 0.08, per: HI ? (LK.stalk && LOWMEM ? 5 : 7) : LK.stalk && LOWMEM ? 3 : 4, sz: 0.2 * skw, el: 1.5, ped: 0.05, open: clamp(open * 0.7, 0.1, 0.7), bud: pc.map(v => v * 0.62), bud2: pc.map(v => v * 0.78), petal: pc.map(v => Math.min(255, v * 1.12)), pet: 1.2, r: 0.07 * skw });
           }
           made++; continue;
         }
