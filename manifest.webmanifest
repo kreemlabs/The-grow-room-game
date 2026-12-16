@@ -12,13 +12,12 @@
   "theme_color": "#0d0f10",
   "categories": ["games", "simulation", "education"],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icons/tgrg-app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/tgrg-app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/tgrg-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Grow", "url": "./index.html#grow", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Market", "url": "./index.html#market", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Grow", "url": "./index.html#grow", "icons": [{ "src": "icons/tgrg-app-192.png", "sizes": "192x192" }] },
+    { "name": "Market", "url": "./index.html#market", "icons": [{ "src": "icons/tgrg-app-192.png", "sizes": "192x192" }] }
   ]
 }
