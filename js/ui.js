@@ -356,11 +356,11 @@
   const gearCat = g => { const k = Object.keys(g.eff); const c = GEAR_CATS.find(x => k.some(y => x[3].includes(y))); return c ? c[0] : 'sensors'; };
   const gearKey = g => Object.keys(g.eff)[0] || 'ctrl';
   function difficulty(S) {
-    if (/kratom|vanilla|saffron|mangosteen|durian|ginseng|coca|salvia|kava|rambutan/i.test(S.id)) return ['Expert', 'bad'];
-    if (S.lifecycle === 'micro' || S.lifecycle === 'leafy' || S.category === 'Herbs') return ['Beginner', 'good'];
-    if (S.category === 'Fruit & trees' || S.lifecycle === 'head') return ['Advanced', 'warn'];
-    if (S.lifecycle === 'auto') return ['Beginner', 'good'];
-    return ['Intermediate', 'info'];
+    if (/kratom|vanilla|saffron|mangosteen|durian|ginseng|coca|salvia|kava|rambutan/i.test(S.id)) return ['Expert', 'd4'];
+    if (S.lifecycle === 'micro' || S.lifecycle === 'leafy' || S.category === 'Herbs') return ['Beginner', 'd1'];
+    if (S.category === 'Fruit & trees' || S.lifecycle === 'head') return ['Advanced', 'd3'];
+    if (S.lifecycle === 'auto') return ['Beginner', 'd1'];
+    return ['Intermediate', 'd2'];
   }
   function timeToHarvest(S) { const t = harvestTime(S); return S.start ? `${S.start} · ${t}${S.raw ? ` · from ${S.raw.kind === 'seed' ? 'seed' : 'a ' + S.raw.kind} ~${S.raw.days >= 540 ? Math.round(S.raw.days / 365 * 2) / 2 + ' yr' : Math.round(S.raw.days / 30) + ' mo'}` : ''}` : t; }
   function harvestTime(S) {
@@ -482,7 +482,7 @@
   function view() {
     setDrawer(drawer); document.body.dataset.tab = tab;
     { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: ['04', 'Market & lab'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
-      if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()} · D${Math.floor(G.hour / 24) + 1} ${String(G.hour % 24).padStart(2, '0')}:00`; }
+      if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
     $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? shortName(SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
     if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
@@ -901,7 +901,7 @@
     const done = GOALS.filter(g => (G.goals || {})[g[0]]).length;
     const todo = GOALS.filter(g => !(G.goals || {})[g[0]]);
     return `${MAIN.story && MAIN.story.ch === 'own' ? `<button class="btn wide storyb" data-act="campsheet">${ic('star')} Story & grow nights</button>` : ''}<div class="career"><div class="lvl"><b>${L}</b><span>level</span></div><div class="ltx"><b>Grower level ${L}</b><div class="xpbar"><i style="width:${pct}%"></i></div><small>${xp} / ${hi} XP · ${done} of ${GOALS.length} goals${L < 3 ? ' · mid-range gear at level 3' : L < 5 ? ' · pro gear at level 5' : ''}</small></div></div>
-      ${full ? `<div class="list tight">${todo.slice(0, 4).map(g => row({ icon: 'star', title: esc(g[1]), sub: esc(g[2]), right: `+${g[3]} XP${g[4] ? ` · ${money(g[4])}` : ''}`, rtone: 'price' })).join('')}${done ? row({ icon: 'check', tone: 'good', title: `${done} goal${done > 1 ? 's' : ''} complete`, sub: GOALS.filter(g => G.goals[g[0]]).map(g => g[1]).join(' · ') }) : ''}</div>` : ''}`;
+      ${full ? `<div class="list tight">${todo.slice(0, 4).map(g => row({ icon: 'star', title: esc(g[1]), sub: esc(g[2]), right: `<span class="xpv">+${g[3]} XP</span>${g[4] ? ` · <span class="cash">${money(g[4])}</span>` : ''}` })).join('')}${done ? row({ icon: 'check', tone: 'good', title: `${done} goal${done > 1 ? 's' : ''} complete`, sub: GOALS.filter(g => G.goals[g[0]]).map(g => g[1]).join(' · ') }) : ''}</div>` : ''}`;
   }
 
   /* ---------- Guided vs Grower mode ---------- */
@@ -1239,7 +1239,7 @@
     shopPlace = catPlace(shopCat);
     const tiers = shopCat === 'lights' || shopCat === 'fans' || shopCat === 'process';
     const pseg = `<div class="seg shopat">${SHOP_PLACES.map(([k, n, icn]) => `<button data-shopat="${k}" class="${shopPlace === k ? 'on' : ''}">${ic(icn)}<span>${n}</span></button>`).join('')}</div>`;
-    return `<div class="vhead"><h2>Shop · ${SHOP_PLACES.find(x => x[0] === shopPlace)[1]}</h2><span class="sub">${money(G.money)}</span></div>${pseg}
+    return `<div class="vhead"><h2>Shop · ${SHOP_PLACES.find(x => x[0] === shopPlace)[1]}</h2><span class="sub cash">${money(G.money)}</span></div>${pseg}
       ${shopPlace === 'tent' ? `<div class="chipbar">${SHOP_CATS.map(([k, n]) => `<button data-scat="${k}" class="${shopCat === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
       ${tiers ? `<div class="seg" id="tiers">${['All', 'Budget', 'Mid-range', 'Pro'].map(t => `<button data-tier="${t}" class="${shopTier === t ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
       <div class="list">${shopList()}</div>`;
