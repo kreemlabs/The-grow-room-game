@@ -1,12 +1,13 @@
 /* Offline cache: serves the app shell when there is no network. Bump VERSION on each release. */
-const VERSION = 'growroom-v107';
-const SHELL = ['./', './index.html', './css/hud.css', './manifest.webmanifest', './js/plants.js', './js/catalog.js', './js/library.js', './js/looks.js', './js/timing.js', './js/econ.js', './js/pheno.js', './js/scent.js', './js/guide.js', './js/sim.js', './js/breed.js', './js/genes.js', './js/hunt.js', './js/capsicum.js', './js/diary.js', './js/process.js', './js/orders.js', './js/eshop.js', './js/daily.js', './js/garden.js', './js/nursery.js', './js/mroom.js', './js/sfx.js', './js/render.js', './js/vendor/three.min.js', './js/plant3d.js', './js/mini.js', './js/comic.js', './js/cine.js', './js/street.js', './js/saga.js', './js/crew.js', './js/comps.js', './js/ui.js', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const VERSION = 'growroom-v108';
+const SHELL = ['./', './index.html', './css/hud.css', './manifest.webmanifest', './js/plants.js', './js/catalog.js', './js/library.js', './js/looks.js', './js/timing.js', './js/econ.js', './js/pheno.js', './js/scent.js', './js/guide.js', './js/sim.js', './js/breed.js', './js/genes.js', './js/hunt.js', './js/capsicum.js', './js/diary.js', './js/process.js', './js/orders.js', './js/eshop.js', './js/daily.js', './js/garden.js', './js/nursery.js', './js/mroom.js', './js/sfx.js', './js/render.js', './js/vendor/three.min.js', './js/plant3d.js', './js/mini.js', './js/comic.js', './js/cine.js', './js/street.js', './js/saga.js', './js/crew.js', './js/comps.js', './js/coop.js', './js/ui.js', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // game files: network first (so one refresh gets the new version), cache when offline. Everything else: cache first.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url), same = url.origin === location.origin;
+  if (/firebaseio\.com$|firebasedatabase\.app$/.test(url.hostname) || /event-stream/.test(e.request.headers.get('accept') || '')) return; // co-op room traffic goes straight to the network
   const fresh = same && (e.request.mode === 'navigate' || /\.(html|js|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/')) && !/vendor\//.test(url.pathname);
   const put = res => { if (res.ok && same) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); } return res; };
   if (fresh) {

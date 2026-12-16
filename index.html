@@ -1828,6 +1828,18 @@ html body .phead .pname small{white-space:normal}
 .scwhy summary{cursor:pointer;font:600 11px/1.4 var(--ui,system-ui);letter-spacing:.06em;color:var(--dim);list-style:none}
 .scwhy summary::before{content:'ⓘ ';color:var(--faint)}.scwhy summary::-webkit-details-marker{display:none}
 .scwhy p{margin:6px 0 0;font-size:12.5px;line-height:1.4;color:var(--dim)}.scwhy p b{color:var(--ink);margin-right:4px}
+
+/* co-op: player chip, watching pill, invite row */
+.coopc .cdots{display:flex;gap:3px;margin-left:1px}.coopc .cdots .cd{width:7px;height:7px;border-radius:50%;display:block;flex:0 0 auto}.coopc .cdots .cd.ctl{box-shadow:0 0 0 1.5px #fff}
+.coopc.on{border-color:rgba(63,213,255,.55)}
+.coopw{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top,0px)) + 54px);z-index:6;display:flex;align-items:center;gap:8px;max-width:min(560px,94%);padding:5px 5px 5px 11px;border-radius:12px;background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);border:1px solid var(--glassb);box-shadow:0 6px 24px -10px rgba(0,0,0,.7);font-size:13px;line-height:1.25;cursor:pointer;white-space:nowrap}
+.coopw[hidden]{display:none}.coopw .cd{width:8px;height:8px;border-radius:50%;flex:0 0 auto}.coopw .cw{overflow:hidden;text-overflow:ellipsis;min-width:0}.coopw .cw.sub{opacity:.7}.coopw .cw .ico{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
+.coopw .cb{flex:0 0 auto;border:1px solid rgba(63,213,255,.6);background:rgba(63,213,255,.14);color:#bff1ff;font:700 11.5px/1 'Barlow Semi Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:7px 10px;border-radius:8px;cursor:pointer}
+.coopw .cb.alt{border-color:var(--glassb);background:transparent;color:var(--ink)}
+.cdot{width:12px;height:12px;border-radius:50%;flex:0 0 auto;margin-right:10px}
+.crow{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}
+body.title-on .coopw{display:none}
+@media (max-width:600px){.coopw{top:calc(max(8px,env(safe-area-inset-top,0px)) + 108px);font-size:12px}.coopc .cdots{display:none}.coopc.on .ico{color:#3fd5ff}}
 </style>
 <link rel="stylesheet" href="css/hud.css">
 </head>
@@ -1850,6 +1862,7 @@ html body .phead .pname small{white-space:normal}
         <div class="chip money" id="money">$0</div>
         <button class="chip lvlc" id="lvl" data-gotonotes="1" aria-label="Grower level"></button>
         <button class="chip dayc" id="daychip" data-daychip="1" aria-label="Today's goals" hidden></button>
+        <button class="chip setc coopc" id="coopbtn" aria-label="Play together" title="Play together"></button>
         <button class="chip setc" id="photobtn" aria-label="Photo mode" title="Photo mode"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
         <button class="chip setc" id="setbtn" aria-label="Settings" title="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg></button>
       </div>
@@ -1920,6 +1933,7 @@ html body .phead .pname small{white-space:normal}
 <script src="js/saga.js"></script>
 <script src="js/crew.js"></script>
 <script src="js/comps.js"></script>
+<script src="js/coop.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>
