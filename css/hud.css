@@ -84,7 +84,7 @@ html body .lcd span{font-size:9.5px!important}
  html body .strip .potc.empty b{font-size:13px;white-space:nowrap;overflow:visible}
 }
 
-/* ---- v0.98 Market front page: one tile per tab (what it's for + what's waiting). Cyan = tap, gold = money,
+/* ---- v0.99 Market front page: one tile per tab (what it's for + what's waiting). Cyan = tap, gold = money,
         green/orange/red = status only, market hue only on the icon ---- */
 html body .mh-next{display:grid;grid-template-columns:1fr auto auto;grid-template-rows:auto auto;align-items:center;column-gap:10px;width:100%;margin:8px 0 10px;padding:10px 12px;text-align:left;cursor:pointer;color:var(--ink);background:linear-gradient(90deg,rgba(63,243,255,.16),rgba(63,243,255,.04));border:1px solid var(--ln2);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px));font:inherit}
 html body .mh-next small{grid-column:1/-1;font:600 9px/1.2 var(--mono,monospace);letter-spacing:.2em;text-transform:uppercase;color:var(--holo)}
