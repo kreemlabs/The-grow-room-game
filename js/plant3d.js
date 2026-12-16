@@ -315,7 +315,7 @@
       const geo = merge(b.items);
       const mesh = new T.Mesh(geo, b.mat); mesh.castShadow = true; mesh.receiveShadow = true;
       if (key !== 'post' && key !== 'root' && key !== 'net') windify(b.mat, !!b.depth);
-      if (b.depth) mesh.customDepthMaterial = b.depth;
+      if (b.depth) mesh.customDepthMaterial = b.depth; // shadows are cast without the wind, so sway frames skip the shadow passes (plant3d shadowMode); if wind ever moves shadows, sway must set rNeed/gNeed
       if (/^fruit/.test(key)) mesh.userData.fruit = true;
       mesh.userData.items = b.items.filter(it => it.info).map(it => ({ t0: it.t0, t1: it.t1, info: it.info }));
       grp.add(mesh);
@@ -2513,7 +2513,7 @@
     if (IR && IR.getContext().isContextLost()) { try { IR.dispose(); } catch (e) { } IR = null; }
     if (!IR) {
       try { IR = new T.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { return false; }
-      setupRenderer(IR); IR.setClearColor(0x0b0d0f, 1);
+      setupRenderer(IR); IR.setClearColor(0x0b0d0f, 1); IR.shadowMap.autoUpdate = false; // the key light's shadow only changes when the plant is rebuilt (wind runs in the shader)
       iscene = new T.Scene(); iscene.fog = new T.Fog(0x0b0d0f, 250, 700);
       ilights = rig(iscene);
       icam = new T.PerspectiveCamera(35, 1, 0.5, 1500);
@@ -2534,7 +2534,7 @@
     igrp = build(p, S, { hi: true, inspect: true }); igrp.position.y = -1.7; iscene.add(igrp); // stem base sits just under the soil surface
     ipot = potMesh(p); iscene.add(ipot);
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(p.height < 3 ? 4 : 10, bb.getSize(new T.Vector3()).length() * 0.5);
-    ilights.aim(c, r * 1.2);
+    ilights.aim(c, r * 1.2); IR.shadowMap.needsUpdate = true;
     if (reset) { state.target.copy(c); state.dist = r * 2.9; state.home = { t: c.clone(), d: r * 2.9 }; state.minD = 6; state.maxD = r * 6; }
     if (iscene && iscene.fog) { iscene.fog.near = Math.max(250, r * 5.5); iscene.fog.far = Math.max(700, r * 14); icam.far = Math.max(1500, r * 16); icam.updateProjectionMatrix(); } // big plants were fading into the fog
   }
@@ -2626,8 +2626,9 @@
   let rLost = false;
   const camOK = c => c && isFinite(c.t.x + c.t.y + c.t.z + c.p.x + c.p.y + c.p.z);
   let RR = null, rscene = null, rcam = null, rstat = null, rdyn = null, roomKeyS = '', roomKeyD = '', envRT = null;
+  let rSway = false, gSway = false, shadowMode = ''; // shadowMode: which view (room, garden, lab) last drew on RR
   const rplants = new Map(); let rLastBuild = 0, rCam = null, rNeed = true, rDims = '';
-  const rOut = document.createElement('canvas');
+
   let mylarMat = null, frameMat = null, blackMat = null, alMat = null, darkMat = null, whiteMat = null;
   function mylarTextures() {
     const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d');
@@ -2671,7 +2672,7 @@
   function makeRR() {
     const R0 = RR;
     RR = new T.WebGLRenderer({ antialias: !LOWMEM, alpha: false, preserveDrawingBuffer: true });
-    setupRenderer(RR); RR.setClearColor(0x050606, 1); RR.toneMappingExposure = 1.0; RR.shadowMap.autoUpdate = true;
+    setupRenderer(RR); RR.setClearColor(0x050606, 1); RR.toneMappingExposure = 1.0; RR.shadowMap.autoUpdate = false; // shadow maps redraw only when something other than the wind changed (see swayOnly)
     if (LOWMEM) RR.shadowMap.type = T.PCFShadowMap;
     const me = RR;
     RR.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (RR !== me) return; rLost = true; clearTimeout(rLostT); rLostT = setTimeout(() => { if (rLost && RR === me) { rLost = false; try { makeRR(); rrRefresh(); } catch (er) { rLost = true; } } }, 2500); }, false);
@@ -3161,7 +3162,7 @@
     }
     for (const p of G.plants) { const o = rplants.get(p.id); if (o && glint(o, p.health > 0 ? (p.lit ? 1 : 0.06) : 0)) rNeed = true; }
     // wind: gentle sway, stronger with a circulation fan; re-render about 15 times a second
-    if (opts.anim && G.plants.length) { const tA = performance.now(); if (tA - (room.lastAnim || 0) > (room.animEvery || 66)) { room.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = (G0.C && G0.C.air ? 1.3 : 0.5) * (opts.focus != null ? 0.8 : 1); rNeed = true; } }
+    if (opts.anim && G.plants.length) { const tA = performance.now(); if (tA - (room.lastAnim || 0) > (room.animEvery || 66)) { room.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = (G0.C && G0.C.air ? 1.3 : 0.5) * (opts.focus != null ? 0.8 : 1); rSway = true; } }
     // camera: whole tent, or framed on one pot
     const aspect = W / H, vf = 36 * Math.PI / 180, hf = Math.atan(Math.tan(vf / 2) * aspect) * 2;
     let target, pos;
@@ -3186,20 +3187,19 @@
     }
     if (!rCam || opts.snap || !camOK(rCam)) rCam = { t: target.clone(), p: pos.clone() };
     const dt = rCam.t.distanceTo(target) + rCam.p.distanceTo(pos);
-    if (dt > 0.05) { rCam.t.lerp(target, 0.16); rCam.p.lerp(pos, 0.16); rNeed = true; }
+    if (dt > 0.05) { rCam.t.lerp(target, 0.16); rCam.p.lerp(pos, 0.16); rSway = true; }
     const dims = [W, H, dpr].join('x');
-    if (dims !== rDims) { rDims = dims; rNeed = true; }
-    if (rNeed && !rLost && !RR.getContext().isContextLost()) {
-      rNeed = false;
+    if (dims !== rDims) { rDims = dims; rSway = true; }
+    if (shadowMode !== 'room') rSway = true; // the tent, garden and lab share one renderer and one canvas: redraw after another view used it
+    if ((rNeed || rSway) && !rLost && !RR.getContext().isContextLost()) {
+      // wind sway runs in the vertex shader only, so the shadow maps (cast without it) stay valid: skip those passes
+      RR.shadowMap.needsUpdate = rNeed || shadowMode !== 'room'; shadowMode = 'room'; rNeed = rSway = false; room.fresh = (room.fresh || 0) + 1;
       const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr);
-      const t0r = performance.now();
+      room.t0 = performance.now(); // render.js times the draw plus its copy to pace the sway
       RR.setPixelRatio(1); RR.setSize(Wp, Hp, false);
       rcam.aspect = aspect; rcam.fov = 36; rcam.updateProjectionMatrix();
       rcam.position.copy(rCam.p); rcam.lookAt(rCam.t); rcam.updateMatrixWorld();
       RR.render(rscene, rcam);
-      if (rOut.width !== Wp || rOut.height !== Hp) { rOut.width = Wp; rOut.height = Hp; }
-      rOut.getContext('2d').drawImage(RR.domElement, 0, 0);
-      const dr = performance.now() - t0r; room.animEvery = clamp(dr * 6, 66, 1500); // slow devices sway less often
     }
     const proj = (x, y, z) => { const v = V(x, y, z).project(rcam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
     const a = proj(-w / 2, 0, 0), b = proj(w / 2, 0, 0), top = proj(0, h, 0);
@@ -3207,7 +3207,7 @@
     const slotXY = i => { const j = opts.focus != null ? opts.focus : i; return proj(slotX3(j), 0, slotZ3(j) + 17); };
     // where a plant actually sits on screen: pot rim, plant top and a half-width, for HUD frames that follow the plant
     const plantBox = p => { const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + LY, b = proj(x, y, z), t = proj(x, y + Math.max(4, p.height), z), f = proj(x, LY, z), e = proj(x + Math.max(10, (p.natH || p.height) * 0.35), y + p.height * 0.5, z); return { x: b[0], rim: b[1], top: t[1], floor: f[1], half: Math.abs(e[0] - b[0]) }; };
-    return { canvas: rOut, slotXY, plantBox, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns, th: h, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
+    return { canvas: RR.domElement, ver: 'r' + (room.fresh || 0), slotXY, plantBox, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns, th: h, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
   }
 
 
@@ -3215,7 +3215,6 @@
   const GR = (k, i) => hash(k * 131 + 7, i);
   let gscene = null, gstat = null, gdyn = null, gKeyS = '', gKeyD = '', gCam = null, gNeed = true, gDims = '', gRain = null, gSky = '';
   const gplants = new Map(); let gLastBuild = 0, gExp = 1;
-  const gOut = document.createElement('canvas');
   function gardenInit() {
     gscene = new T.Scene(); gscene.environment = rscene.environment;
   }
@@ -3795,7 +3794,7 @@
     }
     { const wx = G.wx || {}, lv = wx.el > 0 ? clamp(Math.sin(wx.el) * 2.5, 0.1, 1) * (1 - 0.5 * (wx.cloud || 0)) : 0.05; for (const p of G.plants) { const o = gplants.get(p.id); if (o && glint(o, p.health > 0 ? lv : 0)) gNeed = true; } }
     // wind sways plants with the real breeze; rain keeps falling
-    if (opts.anim) { const tA = performance.now(); if (tA - (garden.lastAnim || 0) > (room.animEvery || 66)) { garden.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = 0.6 + clamp(((G.room && G.room.wind) || 1) / 3, 0, 2.2) * (opts.focus != null ? 0.8 : 1); if (gRain) gRain.position.y = -((tA / 4) % 600) + 300; if (G.plants.length || gRain) gNeed = true; } }
+    if (opts.anim) { const tA = performance.now(); if (tA - (garden.lastAnim || 0) > (room.animEvery || 66)) { garden.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = 0.6 + clamp(((G.room && G.room.wind) || 1) / 3, 0, 2.2) * (opts.focus != null ? 0.8 : 1); if (gRain) gRain.position.y = -((tA / 4) % 600) + 300; if (G.plants.length || gRain) gSway = true; } }
     // camera
     const aspect = W / H, vf = 36 * Math.PI / 180, hf = Math.atan(Math.tan(vf / 2) * aspect) * 2;
     let target, pos;
@@ -3814,28 +3813,26 @@
     }
     if (!gCam || opts.snap || !camOK(gCam)) gCam = { t: target.clone(), p: pos.clone() };
     const dt = gCam.t.distanceTo(target) + gCam.p.distanceTo(pos);
-    if (dt > 0.3) { gCam.t.lerp(target, 0.16); gCam.p.lerp(pos, 0.16); gNeed = true; } else if (dt > 0) { gCam.t.copy(target); gCam.p.copy(pos); }
+    if (dt > 0.3) { gCam.t.lerp(target, 0.16); gCam.p.lerp(pos, 0.16); gSway = true; } else if (dt > 0) { gCam.t.copy(target); gCam.p.copy(pos); }
     const dims = [W, H, dpr].join('x');
-    if (dims !== gDims) { gDims = dims; gNeed = true; }
-    if (gNeed && !rLost && !RR.getContext().isContextLost()) {
-      gNeed = false;
-      const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr), t0r = performance.now();
+    if (dims !== gDims) { gDims = dims; gSway = true; }
+    if (shadowMode !== 'garden') gSway = true;
+    if ((gNeed || gSway) && !rLost && !RR.getContext().isContextLost()) {
+      RR.shadowMap.needsUpdate = gNeed || shadowMode !== 'garden'; shadowMode = 'garden'; gNeed = gSway = false; garden.fresh = (garden.fresh || 0) + 1;
+      const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr); room.t0 = performance.now();
       RR.setPixelRatio(1); RR.setSize(Wp, Hp, false);
       rcam.aspect = aspect; rcam.fov = 36; rcam.near = 2; rcam.far = 5000; rcam.updateProjectionMatrix();
       rcam.position.copy(gCam.p); rcam.lookAt(gCam.t); rcam.updateMatrixWorld();
       RR.toneMappingExposure = gExp; RR.render(gscene, rcam);
       RR.toneMappingExposure = 1.0;
-      if (gOut.width !== Wp || gOut.height !== Hp) { gOut.width = Wp; gOut.height = Hp; }
-      gOut.getContext('2d').drawImage(RR.domElement, 0, 0);
-      room.animEvery = clamp((performance.now() - t0r) * 6, 66, 1500);
-      rDims = ''; rNeed = true; // the tent must redraw next time it is shown
+      rDims = ''; rSway = true; // the tent must redraw next time it is shown
     }
     const proj = (x, y, z) => { const v = V(x, y, z).project(rcam.position.distanceTo(gCam.p) < 1 ? rcam : rcam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
     const a = proj(-w / 2, 0, 0), b = proj(w / 2, 0, 0), top = proj(0, 200, 0);
     const s = Math.abs(b[0] - a[0]) / w;
     const slotXY = i => { const j = opts.focus != null ? opts.focus : i; return proj(slotX3(j), 0, slotZ3(j) + 17); };
     const plantBox = p => { const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p), b = proj(x, y, z), t = proj(x, y + Math.max(4, p.height), z), f = proj(x, 0, z), e = proj(x + Math.max(10, (p.natH || p.height) * 0.35), y + p.height * 0.5, z); return { x: b[0], rim: b[1], top: t[1], floor: f[1], half: Math.abs(e[0] - b[0]) }; };
-    return { canvas: gOut, slotXY, plantBox, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns: LY.slots, th: 200, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
+    return { canvas: RR.domElement, ver: 'g' + (garden.fresh || 0), slotXY, plantBox, gm: { floorY: a[1], ceilY: top[1], rowX0: a[0], rowX1: b[0], s, ns: LY.slots, th: 200, fx0: 0, fx1: W, ftop: 0, fbot: H, bx0: a[0], bx1: b[0], btop: top[1], bbot: a[1] }, proj };
   }
 
   /* ---------- processing room: tiled kitchen-lab with stainless benches and the machines you own ---------- */
@@ -3850,7 +3847,6 @@
       if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; }
     });
   }
-  const lOut = document.createElement('canvas');
   const LM = {};
   function canvasTex(N, draw, rep) { const cv = document.createElement('canvas'); cv.width = cv.height = N; draw(cv.getContext('2d'), N); const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 8; if (rep) t.repeat.set(rep[0], rep[1]); return t; }
   function labInit() {
@@ -4134,20 +4130,19 @@
     if (!lCam || !camOK(lCam)) lCam = { t: target.clone(), p: pos.clone() };
     if (lCam.t.distanceTo(target) + lCam.p.distanceTo(pos) > 0.3) { lCam.t.lerp(target, 0.2); lCam.p.lerp(pos, 0.2); lNeed = true; }
     const dims = [W, H, dpr].join('x'); if (dims !== lDims) { lDims = dims; lNeed = true; lCam = { t: target.clone(), p: pos.clone() }; }
+    if (shadowMode !== 'lab') lNeed = true;
     if (lNeed && !rLost && !RR.getContext().isContextLost()) {
-      lNeed = false;
+      lNeed = false; RR.shadowMap.needsUpdate = true; shadowMode = 'lab'; lab.fresh = (lab.fresh || 0) + 1;
       const Wp = Math.round(W * dpr), Hp = Math.round(H * dpr);
       RR.setPixelRatio(1); RR.setSize(Wp, Hp, false);
       rcam.aspect = aspect; rcam.fov = vf; rcam.near = 5; rcam.far = 4000; rcam.updateProjectionMatrix();
       rcam.position.copy(lCam.p); rcam.lookAt(lCam.t); rcam.updateMatrixWorld();
       RR.render(lscene, rcam);
-      if (lOut.width !== Wp || lOut.height !== Hp) { lOut.width = Wp; lOut.height = Hp; }
-      lOut.getContext('2d').drawImage(RR.domElement, 0, 0);
       const anchors = {}; for (const id in lAnch) { const [x, y, z] = lAnch[id], v = V(x, y, z).project(rcam); anchors[id] = [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; }
       lab.anchors = anchors;
-      rNeed = true; rDims = ''; // the tent must redraw when we go back
+      rSway = true; rDims = ''; // the tent must redraw when we go back
     }
-    return { canvas: lOut, anchors: lab.anchors || {} };
+    return { canvas: RR.domElement, ver: 'l' + (lab.fresh || 0), anchors: lab.anchors || {} };
   }
 
 

@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.96';
+  const APP_VERSION = 'v0.97';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -2333,7 +2333,7 @@
       const sc = $('#scene'), op = el.offsetParent; if (sc && op) { const a = sc.getBoundingClientRect(), o = op.getBoundingClientRect(); x += a.left - o.left; y += a.top - o.top; } // 3D coordinates are relative to the scene canvas
     }
     if (!isFinite(x) || !isFinite(y)) { el.hidden = true; return; }
-    el.hidden = false; el.style.transform = `translate(${(x - w / 2).toFixed(0)}px,${(y - h).toFixed(0)}px)`; el.style.width = w.toFixed(0) + 'px'; el.style.height = h.toFixed(0) + 'px';
+    el.hidden = false; { const tf = `translate(${(x - w / 2).toFixed(0)}px,${(y - h).toFixed(0)}px)`, ws = w.toFixed(0) + 'px', hs = h.toFixed(0) + 'px'; if (el._tf !== tf) { el._tf = tf; el.style.transform = tf; } if (el._ws !== ws + hs) { el._ws = ws + hs; el.style.width = ws; el.style.height = hs; } } // only touch the DOM when the frame moved
     const S = SIM.species(p.sp), env = SIM.stageEnv(p), r = p.rz || {}, wf = r.cap ? r.water / r.cap : 0;
     const tn = (v, a, b, m) => v < a - m || v > b + m ? 'bad' : v < a || v > b ? 'warn' : 'ok';
     const H = `<i class="rc tl"></i><i class="rc tr"></i><i class="rc bl"></i><i class="rc br"></i><i class="rsweep"></i>
@@ -4555,7 +4555,7 @@
       }
       if (n) checkAlerts();
     }
-    const covered = !!(window.CINE && CINE.cover && CINE.cover()); /* a full-screen illustrated scene hides the room: don't draw the 3D under it */
+    const covered = !!(window.CINE && CINE.cover && CINE.cover()) || !!insp; /* a full-screen illustrated scene or Inspect hides the room: don't draw the 3D under it */
     if (!visitOn && !covered) { const g0 = G; G = SW(); try { RENDER.render($('#scene'), G, now, { animate: true, focus: cam === 'pot' ? focus : null, place: place === 'garden' ? 'grow' : place }); } finally { G = g0; } }
     if (!visitOn) { const g0 = G; G = SW(); try { reticle(); } catch (e) { } finally { G = g0; } }
     if (now - lastUi > 300) { lastUi = now; if (window.SFX) { const w = SW(), wx = w.wx || {}; SFX.update({ place: place === 'lab' ? 'lab' : 'grow', outdoor: !!w.outdoor, fan: (MAIN.room && MAIN.room.fan) || 0.4, air: (MAIN.C && MAIN.C.air) ? 1 : 0, wind: wx.wind || 0, rain: wx.mm || 0, storm: !!wx.storm, day: w.outdoor ? (wx.el || 0) > 0 : true, batches: (MAIN.batches || []).length }); } live(); try { dailyTick(); } catch (e) { } if (!(G._gc = (G._gc || 0) + 1) || G._gc % 3 === 0) checkGoals(); }

@@ -1025,7 +1025,11 @@
       view = [[0, focus]];
     } else for (let i = 0; i < SIM.slots(G0); i++) view.push([i, i]);
     render.focus = focus;
-    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    // the 3D views render at up to 2x, so the scene canvas matches that instead of holding a bigger upscaled copy
+    const dpr = Math.min(window.PLANT3D && PLANT3D.ok && !render.flat ? 2 : 2.5, window.devicePixelRatio || 1);
+    // the 3D image is only copied when it changed (it redraws ~15 times a second for sway, not every frame)
+    const lastSig = render.lastSig; render.lastSig = '';
+    const blit3 = (o) => { const sig = o.ver + '|' + cv.width + 'x' + cv.height; if (!o.ver || sig !== lastSig) { g.drawImage(o.canvas, 0, 0, W, H); } render.lastSig = o.ver ? sig : ''; };
     render.p3Budget = 1;
     const W = cv.clientWidth, H = cv.clientHeight;
     if (!W || !H) return;
@@ -1036,7 +1040,7 @@
       render.slotXY = () => [-9999, -9999]; render.plantBox = null; render.labAnchors = {};
       if (render.noLab3d && performance.now() - (render.noLab3dAt || 0) > 3000 && (render.lab3dFails || 0) < 6) render.noLab3d = false;
       if (window.PLANT3D && PLANT3D.ok && PLANT3D.lab && !render.flat && !render.noLab3d) {
-        try { const lr = PLANT3D.lab(G0, W, H, Math.min(dpr, 2)); g.drawImage(lr.canvas, 0, 0, W, H); render.labAnchors = lr.anchors; render.gm = { ns: 0 }; return; }
+        try { const lr = PLANT3D.lab(G0, W, H, Math.min(dpr, 2)); blit3(lr); render.labAnchors = lr.anchors; render.gm = { ns: 0 }; return; }
         catch (e) { console.warn('3D lab failed', e); render.noLab3d = true; render.noLab3dAt = performance.now(); render.lab3dFails = (render.lab3dFails || 0) + 1; }
       }
       const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#2a2d2e'); gr.addColorStop(1, '#121414'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
@@ -1050,7 +1054,9 @@
         const fullView = Array.from({ length: SIM.slots(G0) }, (_, i) => [i, i]);
         const rr = PLANT3D.room(G0, { G0, focus, view: fullView, keys, anim: !(G0.opt && G0.opt.still), snap: render.lastFocus3 !== focus && render.lastFocus3 === undefined }, W, H, Math.min(dpr, 2), tnow);
         render.lastFocus3 = focus;
-        g.drawImage(rr.canvas, 0, 0, W, H);
+        blit3(rr);
+        // slow devices sway less often: time the draw including the copy, which waits for the GPU to finish
+        if (rr.ver !== render.lastVer) { render.lastVer = rr.ver; PLANT3D.room.animEvery = Math.max(66, Math.min(1500, (performance.now() - (PLANT3D.room.t0 || 0)) * 6)); }
         render.gm = rr.gm; render.zoom = 1; render.toScreen = (x, y) => [x, y]; render.slotXY = rr.slotXY; render.plantBox = rr.plantBox;
         return;
       } catch (e) { console.warn('3D room failed, using flat art', e); render.noRoom3d = true; render.noRoom3dAt = performance.now(); render.room3dFails = (render.room3dFails || 0) + 1; }
