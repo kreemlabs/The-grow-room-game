@@ -456,3 +456,26 @@ html body.devmode #money{color:var(--warnc)!important;box-shadow:inset 0 0 0 1px
 .devb .btn{flex:1 1 auto}
 .devun{color:var(--warnc);font-size:.68em;letter-spacing:.06em;margin-left:6px}
 .devtag{font-style:normal;font-size:9px;letter-spacing:.14em;color:#1a0d00;background:var(--warnc);padding:1px 5px;margin-left:6px;vertical-align:middle}
+
+/* v1.27 Install app sticker (title menu, browser tabs only) */
+#inststk{position:fixed;z-index:198;right:calc(12px + env(safe-area-inset-right,0px));pointer-events:none;animation:isIn .45s cubic-bezier(.2,.9,.3,1.25) both}
+#inststk[hidden]{display:none}
+#inststk.on-title{top:calc(14px + env(safe-area-inset-top,0px))}
+#inststk .is-tag{pointer-events:auto;position:relative;transform:rotate(-2.5deg);transform-origin:100% 0;max-width:232px;background:linear-gradient(135deg,rgba(6,34,40,.97),rgba(2,14,18,.97));border:1px solid rgba(63,243,255,.55);box-shadow:0 10px 26px rgba(0,0,0,.55),0 0 22px rgba(63,243,255,.16),inset 0 0 0 1px rgba(255,255,255,.03);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);transition:transform .2s}
+#inststk .is-tag.open{transform:rotate(0)}
+#inststk .is-tag::before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(160,255,255,.13) 50%,transparent 65%) -160% 0/250% 100% no-repeat;animation:isShine 5s ease-in-out 1.2s infinite;pointer-events:none}
+#inststk .is-go{display:flex;align-items:center;gap:9px;padding:8px 34px 8px 10px;background:none;border:0;color:#eaffff;text-align:left;cursor:pointer;width:100%}
+#inststk .is-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border:1px solid rgba(63,243,255,.5);background:rgba(63,243,255,.12);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+#inststk svg{width:17px;height:17px;fill:none;stroke:#3ff3ff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#inststk .is-tx{display:flex;flex-direction:column;line-height:1.15}
+#inststk .is-tx b{font:700 13px 'Chakra Petch',sans-serif;letter-spacing:.1em;text-transform:uppercase}
+#inststk .is-tx small{font:500 10.5px 'Barlow',sans-serif;color:rgba(200,240,245,.7);letter-spacing:.02em;margin-top:2px}
+#inststk .is-x{position:absolute;top:3px;right:3px;width:26px;height:26px;border:0;background:none;color:rgba(200,240,245,.55);font-size:17px;line-height:1;cursor:pointer}
+#inststk .is-x:hover{color:#fff}
+#inststk .is-steps{margin:0;padding:2px 12px 10px 12px;list-style:none;counter-reset:s;border-top:1px solid rgba(63,243,255,.18)}
+#inststk .is-steps li{display:flex;align-items:center;gap:8px;margin-top:8px;font:500 12px 'Barlow',sans-serif;color:#d8f6f8}
+#inststk .is-steps li span{flex:none;display:grid;place-items:center;width:24px;height:24px;background:rgba(63,243,255,.1);border:1px solid rgba(63,243,255,.3)}
+#inststk .is-steps em{font-style:normal}#inststk .is-steps b{color:#fff}
+@keyframes isIn{from{opacity:0;transform:translateY(-8px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes isShine{0%,70%{background-position:-160% 0}100%{background-position:160% 0}}
+@media (prefers-reduced-motion:reduce){#inststk,#inststk .is-tag::before{animation:none}}
