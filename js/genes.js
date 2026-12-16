@@ -42,15 +42,51 @@
   // rare phenos: most are recessive (need a copy from both parents); a few show with one copy
   const RDOM = { diamond: 'semi', gasbomb: 'dom', champion: 'dom', monster: 'rec', potent: 'rec', obsidian: 'rec', ruby: 'rec', rainbow: 'rec', ghost: 'rec' };
   const RDOM_TXT = { rec: 'recessive: it shows only with a copy from both parents', dom: 'dominant: one copy is enough', semi: 'partly dominant: one copy gives a taste of it, two copies give the full effect' };
+  // minor cannabinoids. Varin (propyl) genes push part of the THC/CBD pool into THCV/CBDV: VR is the main gene
+  // (each copy adds more), VP a recessive booster that only matters next to VR. Two copies of both make a
+  // THCV-dominant plant. CBC and the CBG left over in THC/CBD plants are polygenic (q.cbc, q.cbg). CBN is not
+  // genetic: it forms as THC ages. Shown only by the paid lab test (COA); the gene panel shows the copies.
+  const VR = { k: 'VR', a: 'v', name: 'varin gene (THCV/CBDV)' }, VP = { k: 'VP', a: 'b', name: 'varin booster' };
+  const VBASE = [0.005, 0.025, 0.09], VBASE_B = [0.005, 0.12, 0.38];
+  function varFrac(gn) { // share of the THC/CBD pool made as the varin form
+    const g = gn.g || {}, n = ((g.VR || '++').match(/v/g) || []).length, bb = hom(g.VP, 'b');
+    return clamp((bb ? VBASE_B : VBASE)[n] * mean(gn.q.tv || [1, 1]), 0.001, 0.75);
+  }
+  const poolCut = f => 1 - 0.6 * Math.max(0, f - 0.1); // a plant pushed hard into varins builds a smaller pool overall
+  function varCopies(gn) { const g = gn.g || {}; return { n: ((g.VR || '++').match(/v/g) || []).length, b: ((g.VP || '++').match(/b/g) || []).length }; }
+  // the genes for a seed-bank strain, from its typical THCV (or CBDV) %: pick the copies, then tune the polygenic part
+  function minorGenes(S, ph, R, g, q, thc, cbd) {
+    const T = S.traits || {}, net = Math.max(thc, cbd, 0.5), tvT = T.tv, sat = ph.lean === 's';
+    const f = tvT ? tvT / (net + tvT) : null;
+    let n = f == null ? (R() < (sat ? 0.06 : 0.02) ? 1 : 0) : f > 0.07 ? 2 : f > 0.013 ? 1 : 0;
+    g.VR = n === 2 ? 'vv' : n === 1 ? 'v+' : (f != null && R() < 0.3 ? 'v+' : '++');
+    if (f == null && n === 0 && g.VR === '++' && R() < 0.02) g.VR = 'v+';
+    g.VP = T.vb ? (T.vb >= 2 ? 'bb' : 'b+') : R() < (tvT ? 0.25 : sat ? 0.04 : 0.01) ? 'b+' : '++';
+    const nn = (g.VR.match(/v/g) || []).length, base = (hom(g.VP, 'b') ? VBASE_B : VBASE)[nn];
+    const tq = f != null && nn === n ? clamp(f / base, 0.4, 1.7) : sat ? 0.8 + R() * 0.6 : 0.4 + R() * 0.5;
+    const pr = (v, a) => { const d = v * a * (0.3 + R() * 1.4); return [r3(v + d), r3(v - d)]; };
+    q.tv = pr(tq, 0.08);
+    const cbcT = T.cbc ? clamp((T.cbc / clamp((net + (tvT || 0)) / 18, 0.6, 1.3) - 0.06) / 0.18, 0.4, 3) : sat ? 0.9 + R() * 0.6 : 0.6 + R() * 0.6;
+    q.cbc = pr(cbcT, 0.1); q.cbg = pr(0.7 + R() * 0.6, 0.1);
+    return f;
+  }
+  // old saves: genomes made before the minor genes
+  function upgrade(gn, p, S) {
+    if (!gn || gn.g.VR) return gn;
+    const R = rng((p.seed || 0.5) * 0.531 + 0.07), q = {};
+    minorGenes(S, p.ph || {}, R, gn.g, q, gn.base.thc, gn.base.cbd);
+    for (const k of ['tv', 'cbc', 'cbg']) gn.q[k] = q[k];
+    return gn;
+  }
   const LWN = { s: 0.62, b: 0.97, i: 1.4 }; // typical leaflet width by frame: the lw gene is a factor on top
-  const QK = ['vig', 'size', 'root', 'mould', 'frost', 'calyx', 'l2c', 'inter', 'leafSz', 'lw', 'pt', 'tp', 'rs', 'y', 'tv', 'fox'];
-  const QNAME = { vig: 'Vigour', size: 'Size', root: 'Roots', mould: 'Mould risk', frost: 'Frost', calyx: 'Calyx size', l2c: 'Leaf to calyx', inter: 'Node spacing', leafSz: 'Fan leaf size', lw: 'Leaflet width', pt: 'Potency', tp: 'Aroma strength', rs: 'Resin', y: 'Yield', tv: 'THCV', fox: 'Foxtailing' };
+  const QK = ['vig', 'size', 'root', 'mould', 'frost', 'calyx', 'l2c', 'inter', 'leafSz', 'lw', 'pt', 'tp', 'rs', 'y', 'tv', 'fox', 'cbc', 'cbg'];
+  const QNAME = { vig: 'Vigour', size: 'Size', root: 'Roots', mould: 'Mould risk', frost: 'Frost', calyx: 'Calyx size', l2c: 'Leaf to calyx', inter: 'Node spacing', leafSz: 'Fan leaf size', lw: 'Leaflet width', pt: 'Potency', tp: 'Aroma strength', rs: 'Resin', y: 'Yield', tv: 'Varin strength', fox: 'Foxtailing', cbc: 'CBC', cbg: 'CBG carry-over' };
 
   /* ---------- a genome that matches a plant's look (bought seed, clones, old saves) ---------- */
   function attach(p, S) {
     if (!is(S)) return null;
     const ph = window.PHENO ? PHENO.ensure(p, S) : p.ph; if (!ph) return null;
-    if (ph.gn) return ph.gn;
+    if (ph.gn) return upgrade(ph.gn, p, S);
     const h = PHENO.hidden(p, S), f = ph.form || {}, b = f.bud || {}, R = rng((p.seed || ph.seed || 0.5) * 0.7131 + 0.11);
     const name = (S.name + ' ' + (S.notes || []).join(' ')).toLowerCase();
     const g = {};
@@ -68,8 +104,9 @@
     if (shown !== 'black' && g.PU === 'pp') g.BK = '++';
     // chemotype: THC and CBD synthase are co-dominant; 'o' is a broken copy that lets CBG build up
     const thc = (S.traits && S.traits.thc) || 18, cbd = (S.traits && S.traits.cbd) || 0.1;
-    g.CH = cbd >= 6 && thc < 3 ? (R() < 0.15 ? 'Do' : 'DD') : cbd >= 3 && thc >= 3 ? 'TD' : R() < 0.05 ? 'To' : R() < 0.03 ? 'TD' : 'TT';
+    g.CH = (S.traits && S.traits.cbg >= 5) ? 'oo' : cbd >= 6 && thc < 3 ? (R() < 0.15 ? 'Do' : 'DD') : cbd >= 3 && thc >= 3 ? 'TD' : R() < 0.05 ? 'To' : R() < 0.03 ? 'TD' : 'TT';
     if (g.CH === 'TD' && !(cbd >= 3 && thc >= 3)) g.CH = 'TT'; // a THC strain that shows THC
+    const q0 = {}, vf = minorGenes(S, ph, R, g, q0, thc, cbd);
     // leaf shape and frame: incomplete dominance
     g.LN = ph.lean === 's' ? 'SS' : ph.lean === 'i' ? 'II' : 'SI';
     g.DN = ph.density === 'dense' ? (R() < 0.5 ? 'dd' : 'dm') : ph.density === 'airy' ? (R() < 0.5 ? 'aa' : 'am') : (R() < 0.5 ? 'mm' : 'da');
@@ -93,9 +130,11 @@
       vig: pair(h.vig || 1), size: pair(h.size || 1), root: pair(h.root || 1), mould: pair(h.mould || 1),
       frost: pair(b.frost || 1), calyx: pair(b.calyx || 1), l2c: pair(b.l2c || 1), inter: pair(f.inter || 1), leafSz: pair(f.leafSz || 1), lw: pair((f.lw || 1) / LWN[ph.lean || 'b']),
       pt: pair(h.pot && thc ? h.pot.thc / thc / (0.88 + (h.resin || 1) * 0.05) : 1), tp: pair(h.terp == null ? 1 : h.terp + 0.01), rs: pair(h.resin == null ? 1 : h.resin + 0.01),
-      y: pair(ph.yieldMul || 1), tv: pair(ph.lean === 's' ? 0.15 + R() * 0.9 : R() * 0.25), fox: pair(b.fox || 0.1),
+      y: pair(ph.yieldMul || 1), tv: q0.tv, fox: pair(b.fox || 0.1), cbc: q0.cbc, cbg: q0.cbg,
     };
-    ph.gn = { g, q, ar, ar2, pc, bt, ra, VA, base: { thc, cbd, strain: S.name }, gen: (ph.cross && ph.cross.gen) || 0 };
+    // base is the whole pool before the varin share is split off, so crosses pass on the real capacity
+    const vfs = vf || VBASE[0] * mean(q0.tv), cut = poolCut(vfs), cbgB = (S.traits && S.traits.cbg) || 0;
+    ph.gn = { g, q, ar, ar2, pc, bt, ra, VA, base: { thc: r3(thc / (1 - vfs) / cut), cbd: r3(cbd / (1 - vfs) / cut), cbg: cbgB, strain: S.name }, gen: (ph.cross && ph.cross.gen) || 0 };
     return ph.gn;
   }
   function under2(L, top, R) { const i = Math.max(0, L.indexOf(top)), pool = L.slice(i); return pool[Math.floor(R() * pool.length)]; }
@@ -117,7 +156,7 @@
     if (g.CH) g.CH = g.CH.split('').sort((a, b) => 'TDo'.indexOf(a) - 'TDo'.indexOf(b)).join('');
     if (g.LN) g.LN = g.LN.split('').sort().reverse().join(''); // SI, SS, II
     for (const k of QK) q[k] = [r3(m.q[k]), r3(d.q[k])];
-    const base = { thc: r3((momGn.base.thc + dadGn.base.thc) / 2), cbd: r3((momGn.base.cbd + dadGn.base.cbd) / 2), strain: momGn.base.strain === dadGn.base.strain ? momGn.base.strain : momGn.base.strain + ' × ' + dadGn.base.strain };
+    const base = { thc: r3((momGn.base.thc + dadGn.base.thc) / 2), cbd: r3((momGn.base.cbd + dadGn.base.cbd) / 2), cbg: r3(((momGn.base.cbg || 0) + (dadGn.base.cbg || 0)) / 2), strain: momGn.base.strain === dadGn.base.strain ? momGn.base.strain : momGn.base.strain + ' × ' + dadGn.base.strain };
     return { g, q, ar: [m.ar, d.ar], ar2: [m.ar2, d.ar2], pc: [m.pc, d.pc], bt: [m.bt, d.bt], ra: [m.ra, d.ra], VA: momGn.VA || 0, base, gen: Math.max(momGn.gen || 0, dadGn.gen || 0) + 1, unrelated: momGn.base.strain !== dadGn.base.strain };
   }
 
@@ -153,14 +192,18 @@
   }
   // potency in % from the genes: base strain level, potency genes, resin, chemotype
   function potOf(gn, resin) {
-    const ck = chemo(gn).k, X = gn.base.thc * mean(gn.q.pt) * (0.88 + resin * 0.05), C = gn.base.cbd;
-    const o = { thc: X, cbd: Math.max(0.05, C * 0.6), cbg: 0.4 + resin * 0.15 };
+    const vf = varFrac(gn), cut = poolCut(vf), Q = k => mean(gn.q[k] || [1, 1]);
+    const ck = chemo(gn).k, X = gn.base.thc * Q('pt') * (0.88 + resin * 0.05) * cut, C = gn.base.cbd * cut;
+    const o = { thc: X, cbd: Math.max(0.05, C * 0.6), cbg: (0.3 + resin * 0.12) * Q('cbg') };
     if (ck === 'bal') { o.thc = X * 0.46; o.cbd = X * 0.52; }
     if (ck === 'cbd') { o.thc = Math.min(0.9, X * 0.04); o.cbd = Math.max(X, C) * 0.82; }
     if (ck === 'thcg') { o.thc = X * 0.86; o.cbg = 1.2 + X * 0.06; }
     if (ck === 'cbdg') { o.cbd = Math.max(X, C) * 0.7; o.thc = Math.min(0.9, X * 0.04); o.cbg = 1.2 + X * 0.06; }
-    if (ck === 'cbg') { o.thc = 0.3; o.cbd = 0.2; o.cbg = X * 0.62; }
-    for (const k in o) o[k] = +o[k].toFixed(1);
+    if (ck === 'cbg') { o.thc = 0.3; o.cbd = 0.2; o.cbg = Math.max(X * 0.62, (gn.base.cbg || 0) * Q('pt') * cut); }
+    // the varin share comes out of the THC and CBD made (THCV and CBDV), a little out of CBG (CBGV)
+    o.thcv = o.thc * vf; o.cbdv = o.cbd * vf; o.cbgv = o.cbg * vf * 0.4; o.thc *= 1 - vf; o.cbd *= 1 - vf; if (o.thcv > 5) o.thcv = 5 + (o.thcv - 5) * 0.4; // the best varin lines top out around 5-6%
+    o.cbc = (0.06 + 0.18 * Q('cbc')) * clamp((X + C) / 18, 0.6, 1.3); if (o.cbc > 0.8) o.cbc = 0.8 + (o.cbc - 0.8) * 0.4;
+    for (const k in o) o[k] = +o[k].toFixed(k === 'thc' || k === 'cbd' ? 1 : 2);
     return o;
   }
   // write the phenotype from the genome onto a plant whose ph came from PHENO.assign (that keeps the small
@@ -211,7 +254,7 @@
     if (rr && PHENO.applyRare) { const R0 = PHENO.rareOf(rr.k); if (rr.full < 1 && R0 && R0.fx && R0.fx.frost && b) b.frost = r3(Math.max(b.frost, (b.frost + R0.fx.frost) / 2)); else PHENO.applyRare(p, S); if (rr.full < 1) ph.hid.resin = Math.max(ph.hid.resin, 2); }
     if (R0fx(ph.rare, 'resin')) ph.hid.resin = Math.max(ph.hid.resin, R0fx(ph.rare, 'resin'));
     if (R0fx(ph.rare, 'terp')) ph.hid.terp = Math.max(ph.hid.terp, R0fx(ph.rare, 'terp'));
-    if (R0fx(ph.rare, 'pot') && ph.hid.pot) for (const k of ['thc', 'cbd', 'cbg']) ph.hid.pot[k] = +(ph.hid.pot[k] * R0fx(ph.rare, 'pot')).toFixed(1);
+    if (R0fx(ph.rare, 'pot') && ph.hid.pot) for (const k of ['thc', 'cbd', 'cbg', 'thcv', 'cbdv', 'cbc']) if (ph.hid.pot[k] != null) ph.hid.pot[k] = +(ph.hid.pot[k] * R0fx(ph.rare, 'pot')).toFixed(1);
     return ph;
   }
   const R0fx = (k, f) => { const R0 = k && PHENO.rareOf(k); return R0 && R0.fx && R0.fx[f] || 0; };
@@ -247,12 +290,14 @@
     for (const M of MUTG.filter(M => M.rec)) fix(M.k, M.a);
     if (g.CH && /o/.test(g.CH) && g.CH !== 'oo') g.CH = g.CH.replace('o', g.CH[0]); // a broken copy hides behind a working one
     if (mode === 'high' && g.CH && !/o/.test(g.CH) && g.CH[0] === g.CH[1]) g.CH = g.CH[0] + 'o';
+    if (!gn.coaSeen) { if (g.VR) g.VR = mode === 'high' && g.VR !== 'vv' ? 'v+' : mode === 'high' ? 'vv' : '++'; if (g.VP) g.VP = mode === 'high' && g.VP !== 'bb' ? 'b+' : mode === 'high' ? 'bb' : '++'; }
+    else if (g.VP && !hom(g.VP, 'b')) g.VP = mode === 'high' ? 'b+' : '++'; // a lab certificate shows the varin level, not a hidden booster
     const shownRare = rareOf(o.ra);
     if (!shownRare) o.ra = mode === 'high' ? ['?', '+'] : ['+', '+'];
     return o;
   }
   function tally(mg, dg, n) {
-    const R = rng(0.4242), out = { col: {}, ar: {}, lean: {}, chemo: {}, rare: {}, mut: {}, dens: {}, vig: [], frost: [] };
+    const R = rng(0.4242), out = { col: {}, ar: {}, lean: {}, chemo: {}, rare: {}, mut: {}, dens: {}, vig: [], frost: [], vr: {} };
     const inc = (o, k) => { o[k] = (o[k] || 0) + 1; };
     for (let i = 0; i < n; i++) {
       const c = cross(mg, dg, R), g = c.g;
@@ -260,6 +305,7 @@
       inc(out.ar, domOf(TERP_DOM, c.ar[0], c.ar[1]));
       inc(out.lean, g.LN === 'SS' ? 's' : g.LN === 'II' ? 'i' : 'b');
       inc(out.chemo, chemo(c).k);
+      if (g.VR) { const f = varFrac(c); inc(out.vr, f >= 0.3 ? 'dom' : f >= 0.06 ? 'high' : f >= 0.015 ? 'some' : 'none'); }
       const rr = rareOf(c.ra.map(x => x === '?' ? 'any' : x)); if (rr) inc(out.rare, rr.k);
       for (const M of MUTG) if (M.rec ? hom(g[M.k], M.a) : has(g[M.k], M.a)) inc(out.mut, M.mut);
       const dsc = (g.DN || 'mm').split('').reduce((a, ch) => a + (ch === 'd' ? 1 : ch === 'a' ? -1 : 0), 0); inc(out.dens, dsc >= 1 ? 'dense' : dsc <= -1 ? 'airy' : 'medium');
@@ -269,6 +315,7 @@
   const COLW = { green: 'green', purple: 'purple', black: 'near-black', red: 'red', lime: 'lime', frosty: 'frost-white', ghost: 'ghost-pale' };
   const LEANW = { s: 'sativa-leaning', b: 'hybrid', i: 'indica-leaning' };
   const CHEMW = { thc: 'THC-type', bal: 'balanced THC:CBD', cbd: 'CBD-type', thcg: 'THC-type, extra CBG', cbdg: 'CBD-type, extra CBG', cbg: 'CBG-type' };
+  const VRW = { none: 'little THCV', some: 'some THCV (landrace level)', high: 'THCV-rich', dom: 'THCV close to or above THC' };
   const pct = (x, n) => Math.round(x / n * 100);
   // lines of text: "Purple buds: 25%" or "Purple buds: 0–25% (untested parent)"
   function preview(momGn, dadGn) {
@@ -281,11 +328,12 @@
     lines.push({ k: 'Frame', v: list(lo.lean, k => LEANW[k]) });
     lines.push({ k: 'Bud density', v: list(lo.dens, k => k) });
     lines.push({ k: 'Chemotype', v: list(lo.chemo, k => CHEMW[k]) });
+    if (Object.keys(lo.vr).some(k => k !== 'none')) lines.push({ k: 'THCV (varin genes)', v: list(lo.vr, k => VRW[k]) });
     if (keys(lo.rare).length) lines.push({ k: 'Rare', v: list(lo.rare, k => (PHENO.rareOf(k) || {}).name || k) });
     if (keys(lo.mut).length) lines.push({ k: 'Mutations', v: list(lo.mut, k => (PHENO.mutOf(k) || {}).name || k) });
     const sameLine = momGn.base.strain === dadGn.base.strain;
     lines.push({ k: 'Vigour', v: sameLine ? 'same line: no hybrid boost, and each inbred generation loses a little vigour' : 'two different lines: expect hybrid vigour in the first generation' });
-    if (!both) lines.push({ k: 'Hidden copies', v: `Odds count only what the parents show${momGn.tested || dadGn.tested ? ' (and the tested parent\'s panel)' : ''}. An untested parent can hide recessive copies (purple, ghost, CBG, rare genes) that turn up as surprises. A gene panel shows them.` });
+    if (!both) lines.push({ k: 'Hidden copies', v: `Odds count only what the parents show${momGn.tested || dadGn.tested ? ' (and the tested parent\'s panel)' : ''}. An untested parent can hide recessive copies (purple, ghost, CBG, varin for THCV, rare genes) that turn up as surprises. A gene panel shows them.` });
     return lines;
   }
 
@@ -325,9 +373,38 @@
     if (ph.rare) { const R0 = PHENO.rareOf(ph.rare), dm = RDOM[ph.rare] || 'rec'; add(R0 ? (R0.rvOf ? R0.rvOf(S) : R0.rv) : 4, 'Rare', R0 ? R0.name : ph.rare, `${cap(RDOM_TXT[dm])}. ${M.rare === ph.rare && D.rare === ph.rare ? 'Both parents showed it.' : M.rare === ph.rare || D.rare === ph.rare ? `${M.rare === ph.rare ? 'Mom' : 'Dad'} showed it${dm === 'rec' ? `, and ${M.rare === ph.rare ? 'Dad' : 'Mom'} carried a hidden copy` : ''}.` : dm === 'rec' ? 'Neither parent showed it: both were carriers. A breeder\'s jackpot.' : 'It came from a hidden copy.'}${ph.rareHalf ? ' One copy only: a partial version.' : ''}`); }
     for (const k of ph.mut || []) { const m = PHENO.mutOf(k), G0 = MUTG.find(x => x.mut === k); if (!m) continue; add(1, 'Mutation', m.name, k === 'variegated' ? 'Variegation lives in the chloroplasts, so it passes only through the mother.' : G0 ? (G0.rec ? 'A recessive gene: both parents passed a copy.' : 'A dominant gene: one copy from either parent is enough.') : 'This plant\'s own oddity: not from the parents\' genes.'); }
     if (g.CH) add(gn.tested || ph.coa ? 0 : 9, 'Chemotype', chemo(gn).name, gn.tested || ph.coa ? 'THC and CBD synthase genes are co-dominant: one copy of each gives a balanced plant. A broken copy lets CBG build up.' : '');
+    const mc = minorCoa(p);
+    if (g.VR || mc) add(mc ? 0 : 9, 'Minor cannabinoids', mc ? minorLine(mc.minor, mc.totalTHC) : '', mc ? minorWhy(gn, mc, P) : '');
     return out.map(x => x.seen ? x : Object.assign(x, { v: x.lvl >= 9 ? 'Needs a lab test' : 'Not showing yet' }));
   }
   const cap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  // the latest lab certificate that is back (minor cannabinoids show only through it)
+  function minorCoa(p) { const L = p && p.lab, c = L && L.coa; return c && c.kind === 'canna' && c.minor && L.coaSeen ? c : null; }
+  // how a level compares with cannabis in general
+  function minorRank(k, v, thc) {
+    if (k === 'thcv') return thc > 0.05 && v >= thc * 0.85 ? 'THCV-dominant' : v >= 2.5 ? 'exceptional' : v >= 1 ? 'high' : v >= 0.3 ? 'landrace level' : 'typical';
+    if (k === 'cbdv') return v >= 1.5 ? 'exceptional' : v >= 0.5 ? 'high' : v >= 0.15 ? 'above average' : 'typical';
+    if (k === 'cbg') return v >= 5 ? 'CBG-type' : v >= 1.5 ? 'high' : v >= 0.9 ? 'above average' : 'typical';
+    if (k === 'cbc') return v >= 0.7 ? 'high' : v >= 0.4 ? 'above average' : 'typical';
+    return 'typical';
+  }
+  const MINW = { thcv: 'THCV', cbdv: 'CBDV', cbg: 'CBG', cbc: 'CBC' };
+  function minorLine(m, thc) { return ['thcv', 'cbg', 'cbc', 'cbdv'].filter(k => k !== 'cbdv' || m.cbdv >= 0.05).map(k => `${MINW[k]} ${m[k] < 0.01 ? '<0.01' : m[k]}%`).join(' · '); }
+  function minorWhy(gn, c, P) {
+    const m = c.minor, r = minorRank('thcv', m.thcv, c.totalTHC);
+    const tv = r === 'THCV-dominant' ? 'THCV is at or above THC: two varin copies plus two booster copies, a line only a breeder makes.' : r === 'exceptional' || r === 'high' ? 'High THCV: this plant carries varin genes (more copies, more THCV). Cross it with another varin plant and grow the seeds on to push it higher.' : r === 'landrace level' ? 'Landrace-level THCV, like the African sativas: likely one varin copy.' : 'Normal THCV for cannabis (under 0.3%).';
+    return `${tv} CBG and CBC add up from many small genes. CBN isn't bred: it builds up as THC ages, so harvest on time and store cool.`;
+  }
+  // buyers pay a little more for lab-certified minor cannabinoids
+  function minorMul(G, p) {
+    if (!coaReady(G, p)) return { mul: 1, tag: null };
+    const c = p.lab.coa; if (c.kind !== 'canna' || !c.minor) return { mul: 1, tag: null };
+    const m = c.minor, dom = c.totalTHC > 0.05 && m.thcv >= c.totalTHC * 0.85;
+    let mul = 1 + clamp((m.thcv - 0.6) * 0.1, 0, 0.3) + clamp((m.cbdv - 0.4) * 0.1, 0, 0.15) + (chemo(p.ph.gn).k === 'cbg' ? 0 : clamp((m.cbg - 1.2) * 0.04, 0, 0.12)) + clamp((m.cbc - 0.5) * 0.15, 0, 0.06);
+    mul = clamp(mul + (dom ? 0.1 : 0), 1, 1.45);
+    const tag = dom ? 'THCV-dominant' : m.thcv >= 1 ? 'THCV-rich' : m.cbdv >= 0.5 ? 'CBDV-rich' : m.cbg >= 1.5 && chemo(p.ph.gn).k !== 'cbg' ? 'high CBG' : null;
+    return { mul: +mul.toFixed(3), tag };
+  }
 
   /* ---------- the lab: a gene panel (leaf punch) and a full certificate of analysis (buds) ---------- */
   const PANEL_COST = 25, COA_COST = 45, LAB_DAYS = 2, LAB = 'Verdant Analytical (fictional lab)';
@@ -375,7 +452,7 @@
     const L = p.lab; if (!L) return;
     const now = mainOf(G).hour || 0;
     if (L.panelAt && now >= L.panelAt) { delete L.panelAt; if (p.ph && p.ph.gn) p.ph.gn.tested = 1; L.panelH = now; SIM.log(G, `Gene panel back for ${sp(p.sp).name}: open its Genetics card to see what it carries.`, 'good'); }
-    if (L.coaAt && now >= L.coaAt && !L.coaSeen) { L.coaSeen = L.n; if (p.ph) p.ph.coa = 1; SIM.log(G, `Lab results back for ${sp(p.sp).name}: open its Genetics card to read the certificate.`, 'good'); }
+    if (L.coaAt && now >= L.coaAt && !L.coaSeen) { L.coaSeen = L.n; if (p.ph) { p.ph.coa = 1; if (p.ph.gn) p.ph.gn.coaSeen = 1; } SIM.log(G, `Lab results back for ${sp(p.sp).name}: open its Genetics card to read the certificate.`, 'good'); }
     if (L.coaSeen && L.coaSeen !== L.n && now >= L.coaAt) { L.coaSeen = L.n; }
   }
   function tick(M) { for (const W of [M, M.garden, M.nursery]) if (W && W.plants) for (const p of W.plants) if (p.lab) labTick(M, p); }
@@ -410,15 +487,20 @@
     attach(p, S);
     const gn = p.ph.gn, h = PHENO.hidden(p, S), t = p.stage === 'flower' ? p.stageH / (S.photo.flowerDays * 24) : 1;
     const ripe = clamp(0.5 + t * 0.55, 0.5, 1.02) * clamp(0.75 + p.health / 400, 0.75, 1) * clamp(1 + Math.min(0.06, (p.uv || 0) / 24 / 20 * 0.06), 1, 1.06);
-    const pot = h.pot || potOf(gn, h.resin || 1), jit = () => 0.94 + R() * 0.12;
-    const thcTot = pot.thc * ripe * jit(), cbdTot = (pot.cbd || 0.05) * ripe * jit(), cbgTot = (pot.cbg || 0.6) * ripe * jit();
+    const pot = h.pot || potOf(gn, h.resin || 1), mp = potOf(gn, h.resin || 1), jit = () => 0.94 + R() * 0.12, vf = varFrac(gn);
+    const thcTot = pot.thc * ripe * jit(), cbdTot = (pot.cbd || 0.05) * ripe * jit(), cbgTot = (pot.cbg || mp.cbg) * ripe * jit();
     const acid = 0.9 + R() * 0.05; // most of it is still in the acid form in raw flower
-    const thcv = mean(gn.q.tv || [0.1, 0.1]) * (thcTot / 20) * jit();
+    // varins: bred plants carry them in pot; bought seed works them out from the genes against its THC/CBD
+    const thcv = (pot.thcv != null ? pot.thcv * ripe : thcTot * vf / (1 - vf)) * jit(), cbdv = (pot.cbdv != null ? pot.cbdv * ripe : cbdTot * vf / (1 - vf)) * jit();
+    const cbgv = cbgTot * vf * 0.4, cbc = (pot.cbc != null ? pot.cbc : mp.cbc) * ripe * jit();
     const cbn = 0.02 + Math.max(0, t - 0.9) * 0.6 + R() * 0.03; // creeps up as the resin ambers and ages
     const canna = [
       ['THCa', thcTot * acid / 0.877], ['Δ9-THC', thcTot * (1 - acid)], ['CBDa', cbdTot * 0.95 / 0.877], ['CBD', cbdTot * 0.05],
-      ['CBGa', cbgTot * 0.9 / 0.878], ['CBG', cbgTot * 0.1], ['THCVa', thcv * 0.9 / 0.87], ['CBC', 0.05 + R() * 0.25 + (S.traits.type || '').includes('Sativa') * 0.1], ['CBN', cbn],
+      ['CBGa', cbgTot * 0.9 / 0.878], ['CBG', cbgTot * 0.1], ['THCVa', thcv * acid / 0.87], ['THCV', thcv * (1 - acid)], ['CBDVa', cbdv * 0.95 / 0.87], ['CBDV', cbdv * 0.05], ['CBGVa', cbgv],
+      ['CBCa', cbc * 0.9 / 0.877], ['CBC', cbc * 0.1], ['CBN', cbn],
     ].map(([k, v]) => [k, Math.max(0, +v.toFixed(2))]);
+    const row = k => (canna.find(r => r[0] === k) || [0, 0])[1];
+    const minor = { thcv: +(row('THCVa') * 0.87 + row('THCV')).toFixed(2), cbdv: +(row('CBDVa') * 0.87 + row('CBDV')).toFixed(2), cbg: +(row('CBGa') * 0.878 + row('CBG')).toFixed(2), cbc: +(row('CBCa') * 0.877 + row('CBC')).toFixed(2), cbn: row('CBN') };
     const terpTot = clamp((0.9 + (h.terp == null ? 1 : h.terp) * 0.8 + (h.resin || 1) * 0.35) * ripe * jit() * (p.ph.rare === 'gasbomb' ? 1.3 : 1), 0.5, 5.2);
     const prof = {}, addP = (k, w) => { for (const [n, s] of Object.entries(TPROF[k] || TPROF.earth)) prof[n] = (prof[n] || 0) + s * w; };
     addP(p.ph.aroma[0], 0.65); addP(p.ph.aroma[1], 0.3);
@@ -432,7 +514,7 @@
     const avg = S.traits && S.traits.thc;
     return Object.assign(head, {
       kind: 'canna', sample: p.stage === 'flower' && t < 0.95 ? `top bud, ${Math.round(t * 100)}% through flower (results as dry weight)` : 'ripe top bud (results as dry weight)',
-      canna, totalTHC, totalCBD, totalCann, terps, terpTot: +terps.reduce((a, [, v]) => a + v, 0).toFixed(2), vsc,
+      canna, totalTHC, totalCBD, totalCann, minor, thcvRatio: totalTHC > 0.05 ? +(minor.thcv / totalTHC).toFixed(2) : null, terps, terpTot: +terps.reduce((a, [, v]) => a + v, 0).toFixed(2), vsc,
       chemo: chemo(gn).name, moist: +(10.5 + R() * 2.5).toFixed(1), aw: +(0.55 + R() * 0.07).toFixed(2),
       micro: mould ? 'FAIL: yeast and mould above limits' : 'Pass', pest: 'None detected', metals: 'Pass',
       vsAvg: avg ? Math.round((totalTHC / avg - 1) * 100) : null,
@@ -445,6 +527,7 @@
     out.push(['Chemotype', `${chemo(gn).name} · ${({ T: 'THC', D: 'CBD', o: 'null' }[g.CH[0]])} / ${({ T: 'THC', D: 'CBD', o: 'null' }[g.CH[1]])}`]);
     for (const L of COL) { const s = g[L.k]; out.push([cap(L.name), hom(s, L.a) ? 'shows it (2 copies)' : has(s, L.a) ? 'carrier (1 hidden copy)' : 'no copy']); }
     out.push([cap(BK.name), hom(g.BK, 'B') ? '2 copies' : has(g.BK, 'B') ? '1 copy' : 'no copy']);
+    if (g.VR) { const n = varCopies(gn); out.push(['Varin genes (THCV)', `${n.n ? n.n + ' cop' + (n.n > 1 ? 'ies' : 'y') : 'no copy'}${n.b ? ` · booster ${n.b === 2 ? '2 copies' : '1 hidden copy'}` : ''}`]); }
     out.push(['Aroma copies', gn.ar.map(TN).join(' / ') + ' · ' + gn.ar2.map(TN).join(' / ')]);
     out.push(['Pistil copies', gn.pc.join(' / ')]); out.push(['Bud-shape copies', gn.bt.map(k => (PHENO.BUDS[k] || {}).name || k).join(' / ')]);
     const rr = gn.ra.filter(x => x !== '+'); out.push(['Rare genes', rr.length ? rr.map(k => (PHENO.rareOf(k) || {}).name || k).join(' + ') + (gn.ra[0] === gn.ra[1] ? ' (2 copies)' : ' (1 copy)') : 'none']);
@@ -458,6 +541,8 @@
     for (const M of MUTG.filter(M => M.rec)) if (has(g[M.k], M.a) && !hom(g[M.k], M.a)) out.push(M.name);
     const rr = rareOf(gn.ra); for (const x of gn.ra) if (x !== '+' && !(rr && rr.k === x)) out.push((PHENO.rareOf(x) || {}).name || x);
     if (/o/.test(g.CH) && g.CH !== 'oo') out.push('CBG (broken synthase)');
+    if (has(g.VR, 'v')) out.push(hom(g.VR, 'v') ? 'varin x2 (THCV)' : 'varin (THCV)');
+    if (has(g.VP, 'b') && !hom(g.VP, 'b')) out.push('varin booster');
     return [...new Set(out)];
   }
 
@@ -488,5 +573,5 @@
 .hmain{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:7px 8px;color:var(--ink)}.hmain[disabled]{cursor:default}.htop{display:flex;gap:6px;align-items:center}.htop em{font-style:normal;font:600 10px var(--mono,monospace);color:var(--dim)}.hsex.m{color:#7fb8ff}.hsex.f{color:#f0a6ff}.hk{margin-left:auto;color:#8fd16a;font-size:11px}.hbar{display:grid;grid-template-columns:46px 1fr;align-items:center;gap:4px}.hbar small{font-size:10px;color:var(--dim)}.hbar i{display:block;height:5px;border-radius:3px;background:#8fd16a}.hn{font-size:10.5px;color:var(--dim);line-height:1.3}.hn.lab{color:#d9a6e6}.htest{all:unset;cursor:pointer;font-size:10.5px;text-align:center;padding:4px;border-top:1px solid rgba(255,255,255,.06);color:#7fb8c8}.htest[disabled]{opacity:.4}`;
     (document.head || document.documentElement).appendChild(st);
   }
-  window.GENES = { is, attach, cross, express, child, preview, notes, panelLines, carriers, chemo, stability, colourOf, potOf, publicGn, report, canPanel, panel, canCOA, coa, coaReady, tick, labTick, PANEL_COST, COA_COST, LAB, canName, nameLine, suggestName, COLW, RDOM, RDOM_TXT, TERP_DOM, MUTG, COL, sumOf, rng, het };
+  window.GENES = { varFrac, varCopies, minorMul, minorRank, minorLine, minorCoa, upgrade, is, attach, cross, express, child, preview, notes, panelLines, carriers, chemo, stability, colourOf, potOf, publicGn, report, canPanel, panel, canCOA, coa, coaReady, tick, labTick, PANEL_COST, COA_COST, LAB, canName, nameLine, suggestName, COLW, RDOM, RDOM_TXT, TERP_DOM, MUTG, COL, sumOf, rng, het };
 })();
