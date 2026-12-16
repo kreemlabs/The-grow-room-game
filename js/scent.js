@@ -230,9 +230,9 @@
     // v1.02 lineage: a seed-bank strain keeps its themes (seeded by the strain), F1 sisters share their cross's themes,
     // F2 and later of a cross between different strains shuffle per plant, and only those can throw clashing wild combos
     const gn = ph.gn, gen = gn ? gn.gen || 0 : (ph.cross && ph.cross.gen) || 0, line = gn && gn.base && gn.base.strain || (S && S.id) || '';
-    const mixed = /×/.test(line), wild = gen >= 2 && mixed;
+    const mixed = /×/.test(line), feral = !!((gn && gn.wild) || (S && S.wild)), wild = (gen >= 2 && mixed) || feral; // v1.22: wild lots and their seed are unfixed from the start
     let sh = 7; for (let i = 0; i < line.length; i++) sh = (sh * 31 + line.charCodeAt(i)) >>> 0;
-    const rs = k => hash(sh % 99991, 500 + k), rt = gen >= 2 && mixed ? r : rs, rt2 = rt === rs && r(6) < 0.12 ? r : rt; // a few sisters lean a little differently
+    const rs = k => hash(sh % 99991, 500 + k), rt = wild ? r : rs, rt2 = rt === rs && r(6) < 0.12 ? r : rt; // a few sisters lean a little differently
     let TA = pickTheme(a, rt, 1, pref);
     if (!THEMES[b].some(t => !clash(t.k, TA.k))) TA = pickTheme(a, rt, 3, pref, { k: THEMES[b].map(t => t.k).find(k => THEMES[a].some(u => !clash(u.k, k))) || '' }); // lead theme that can sit with the second family
     const TB = wild && r(4) < 0.3 ? pickTheme(b, r, 2, pref) : pickTheme(b, rt2, 2, pref, TA);

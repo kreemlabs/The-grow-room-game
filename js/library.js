@@ -237,6 +237,21 @@
   add('cannabis_photo', 'Veld Varin', { photo: { flowerDays: 63 }, growth: { heightA: 9 * 1.3, stretch: 2.3 }, yield: { hi: 0.62 * 0.85, price: 4.4 }, traits: { thc: 13, cbd: 0.1, tv: 2, vb: 1, cbc: 0.4, type: 'Sativa-dominant' }, morph: { leafColor: [84, 140, 54] }, note: 'Bred from African sativas for THCV, usually about 2%, with less THC than most. It carries a hidden varin booster: grow its seeds on and a few can turn THCV-dominant.' }, 'Cannabis');
   add('cannabis_photo', 'Pale Gold CBG', { photo: { flowerDays: 60 }, yield: { price: 3.2, label: 'Dried CBG-rich flower' }, traits: { thc: 0.3, cbd: 0.2, cbg: 11, type: 'Medicinal CBG' }, note: 'CBG-type: both THC and CBD synthase copies are broken, so the resin stays as CBG (about 11%). Hemp-legal.' }, 'Cannabis');
   add('cannabis_photo', 'Himal Varin CBD', { photo: { flowerDays: 63 }, yield: { price: 3.4, label: 'Dried CBD-rich flower' }, traits: { thc: 0.5, cbd: 9, tv: 1.4, cbc: 0.45, type: 'Medicinal CBD' }, note: 'CBD-type with two varin copies, so part of its CBD comes out as CBDV (about 1.4%).' }, 'Cannabis');
+  // v1.22 wild lots: open-pollinated seed with no fixed line (fictional names). Every seed is a different plant:
+  // smell, frame, colour and hidden carriers all vary. Regular seed only, lower average yield, and a few throw male flowers.
+  // [name, lean, flowerDays, thc, cbd, height, yield, seed $, hermie chance, aroma cues, tv, note]
+  const wildLots = [
+    ['Highland Wild Lot', 'i', 58, 15, 0.4, 0.8, 0.8, 9, 0.05, ['earth', 'pine', 'spice', 'gas'], 0, 'Seed collected from mountain hash farms. Short, broad-leaf and hardy, mostly earthy and resinous, but any sister can surprise you.'],
+    ['Valley Wild Lot', 'h', 70, 16, 0.3, 1.05, 0.85, 9, 0.06, [], 0, 'Open-pollinated farm seed from a river valley where many types grow side by side. Anything can come out of this pack.'],
+    ['Coastal Wild Lot', 's', 95, 14, 0.2, 1.5, 0.75, 9, 0.07, ['citrus', 'haze', 'fruit', 'spice'], 0.45, 'Tall tropical sativa seed from a coastal village. Very long flowering, airy and mould-resistant, with bright, unpredictable smells.'],
+    ['Seed Swap Mix', 'h', 63, 17, 0.2, 1.0, 0.9, 4, 0.14, [], 0, 'Seeds traded between growers: parents unknown, often stray seeds from a pollinated crop. Cheap and wild, but more of them turn hermaphrodite.'],
+  ];
+  wildLots.forEach(([n, t, fd, thc, cbd, h, y, cost, herm, cues, tv, note]) => add('cannabis_photo', n, {
+    photo: { flowerDays: fd }, growth: { heightA: 9 * h, stretch: t === 's' ? 2.4 : t === 'i' ? 1.5 : 1.9 }, seedCost: cost,
+    yield: { hi: 0.62 * y, price: 3.8 + (thc - 17) * 0.15 }, traits: Object.assign({ thc, cbd, type: { i: 'Wild lot (indica-leaning)', s: 'Wild lot (sativa-leaning)', h: 'Wild lot (mixed)' }[t] }, tv ? { tv, cbc: 0.3 } : {}),
+    morph: { leafColor: t === 'i' ? [48, 104, 40] : t === 's' ? [84, 140, 54] : [62, 118, 44] }, risks: { botrytis: t === 's' ? 0.65 : t === 'i' ? 0.9 : 1 },
+    wild: { cues, herm }, note
+  }, 'Cannabis'));
   // typical THCV (and CBC) for seed-bank lines known for it: African and Asian landrace sativas
   const MINOR = { 'Durban Poison': { tv: 0.7, cbc: 0.3 }, 'Malawi Gold': { tv: 0.5, cbc: 0.35 }, 'Thai Stick': { tv: 0.35, cbc: 0.3 }, 'Acapulco Gold': { tv: 0.2 }, 'Jack Herer': { tv: 0.15 }, 'Tangie': { tv: 0.12 } };
   for (const S of PLANTS) if (MINOR[S.name] && S.traits) Object.assign(S.traits, MINOR[S.name]);

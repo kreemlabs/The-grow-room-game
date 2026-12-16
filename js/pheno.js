@@ -36,11 +36,17 @@
     const txt = (S.name + ' ' + (S.notes || []).join(' ') + ' ' + (S.traits ? S.traits.type : '')).toLowerCase();
     // v1.02: a seed-bank strain is a stable line, so its seeds keep the strain's known smell. Wild mixes come from breeding.
     const [hk, hk2, alt] = house(S, (S.name + ' ' + ((S.notes || [])[0] || '')).replace(/_/g, ' ')), byK = k => TERP.find(t => t.k === k);
-    const roll = r(1), a = byK(roll < 0.94 ? hk : hk2), b = byK(roll < 0.82 ? hk2 : roll < 0.94 ? alt : hk);
+    let roll = r(1), a = byK(roll < 0.94 ? hk : hk2), b = byK(roll < 0.82 ? hk2 : roll < 0.94 ? alt : hk);
+    const W = S.wild; // v1.22: wild lots (landrace seed, seed-swap mixes) are not stable lines, so every seed rolls its own nose
+    if (W) {
+      const cue = k => (W.cues || []).includes(k) ? 3 : 1;
+      a = byK(pick(TERP.map(t => ({ k: t.k, w: cue(t.k) })), r(1)).k);
+      b = byK(pick(TERP.filter(t => t.k !== a.k).map(t => ({ k: t.k, w: cue(t.k) * (COMPAT[a.k].includes(t.k) ? 1.6 : 1) })), r(2)).k);
+    }
     const ty = (S.traits && S.traits.type) || 'Hybrid';
     const lean = pick([{ k: 'i', name: 'broad-leaf, squat (indica-leaning)', w: /Indica/.test(ty) ? 6 : 2 }, { k: 'b', name: 'balanced', w: 4 }, { k: 's', name: 'narrow-leaf, tall (sativa-leaning)', w: /Sativa/.test(ty) ? 6 : 2 }], r(3));
-    const purpleBias = /purple|grape|blue|gsc|cookies|biscuit|punch|granddaddy|black|dark/i.test(S.name) ? 0.6 : 0.14;
-    const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = /cherry|red|strawberr|ruby|pink|watermelon/i.test(S.name) ? 0.45 : 0.08;
+    const purpleBias = W ? 0.24 : /purple|grape|blue|gsc|cookies|biscuit|punch|granddaddy|black|dark/i.test(S.name) ? 0.6 : 0.14;
+    const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = W ? 0.14 : /cherry|red|strawberr|ruby|pink|watermelon/i.test(S.name) ? 0.45 : 0.08;
     const colour = r(4) < purpleBias ? (r(12) < blackBias ? 'black' : 'purple') : r(13) < redBias ? 'red' : r(5) < 0.22 ? 'lime' : r(6) < 0.33 ? 'frosty' : 'green';
     const dens = pick([{ k: 'dense', name: 'rock-hard, dense', w: lean.k === 'i' ? 5 : 2 }, { k: 'medium', name: 'medium', w: 4 }, { k: 'airy', name: 'airy and foxtailing', w: lean.k === 's' ? 4 : 1 }], r(7));
     const keeper = r(8) < 0.16; // a standout plant
@@ -139,6 +145,7 @@
   }
 
   function profile(S) {
+    if (S.category === 'Cannabis' && S.wild) return { drift: 'high', why: 'A wild lot: open-pollinated seed with no fixed line, so every seed is its own plant. Sisters differ in smell, frame, colour, buds and flowering, and some carry hidden traits (colours, mutations, rares) that only show when two carriers meet.', canna: true, wild: true };
     if (S.category === 'Cannabis') return { drift: /^hemp/.test(S.id) ? 'moderate' : 'high', why: /^hemp/.test(S.id) ? 'Hemp seed is open-pollinated, so plants differ in aroma and structure.' : 'Cannabis seed is a mix of its parents\' genes. Sisters from one packet can differ in aroma (terpenes and sulfur compounds), leaf shape, height, colour and bud density. Growers "pheno hunt" to find a keeper, then clone it.', canna: true };
     for (const [re, fn] of RULES) if (re.test(S.id)) return fn(S);
     return { drift: 'low', why: 'Mostly uniform from seed.', list: [['True to type', 1, {}]] };
@@ -219,7 +226,7 @@
   function rollRare(p, S, pr) {
     if (pr.drift === 'none' && !pr.canna) return null;
     const r = k => hash(Math.floor(p.seed * 4294967295) | 0, 700 + k * 29);
-    const chance = pr.canna ? 0.16 : ({ low: 0.04, moderate: 0.07, high: 0.1 }[pr.drift] || 0.04);
+    const chance = pr.canna ? (pr.wild ? 0.2 : 0.16) : ({ low: 0.04, moderate: 0.07, high: 0.1 }[pr.drift] || 0.04);
     if (r(1) >= chance) return null;
     return pick(RARE.filter(x => (!!x.canna === !!pr.canna || (pr.canna && x.k === 'champion')) && (!x.who || x.who(S))), r(2)).k;
   }

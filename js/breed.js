@@ -32,6 +32,7 @@
   /* ---------- seeds you can buy or plant ---------- */
   function seedOpts(S) {
     const k = kind(S);
+    if (k === 'canna' && S.wild) return [{ k: 'reg', name: 'Regular', cost: S.seedCost, txt: 'Wild seed is never feminized: about half grow into males, and a few females throw male flowers late.' }];
     if (k === 'canna') return [
       { k: 'reg', name: 'Regular', cost: S.seedCost, txt: 'About half grow into males. Needed for breeding.' },
       { k: 'fem', name: 'Feminized', cost: Math.ceil(S.seedCost * 1.5), txt: 'All female: every plant makes buds.' }
@@ -81,6 +82,7 @@
     else if (k === 'rambutan') p.sex = o && o.sex ? o.sex : Math.random() < 0.5 ? 'm' : 'h';
     else p.sex = fem ? 'f' : o && o.sex ? o.sex : (Math.random() < 0.5 ? 'm' : 'f');
     p.seedType = e ? 'bred' : fem ? 'fem' : o && o.sex ? o.k : 'reg';
+    if (k === 'canna' && p.sex === 'f' && !e && S.wild && Math.random() < (S.wild.herm || 0)) p.hermAt = 0.35 + Math.random() * 0.3; // an unstable wild female: male flowers partway through bloom
     // canna pre-flowers show at the node axils: autos early, photoperiods from about week 4; the others show when they flower
     p.sexAt = k === 'canna' ? Math.round(DAY * (S.lifecycle === 'auto' ? 16 + Math.random() * 7 : 25 + Math.random() * 12)) : 1e9;
     if (o && o.sex && k !== 'canna') p.sexShown = true; // a named rhizome or a grafted tree: you know what you bought
@@ -186,6 +188,10 @@
     let src = null, amt = 0;
     for (const p of W.plants) {
       const S = sp(p.sp); if (!dio(S)) continue;
+      if (p.hermAt && !p.hermie && p.stage === 'flower' && S.photo && p.stageH >= p.hermAt * DAY * (S.photo.flowerDays || 60)) {
+        p.hermie = true; SIM.log(W, `${S.name} in ${W.outdoor ? 'garden spot' : W.nurs ? 'nursery cell' : 'site'} ${p.slot + 1} is throwing male flowers (bananas) among its buds: wild genetics, not your care. Its pollen will seed it and its neighbours. Pull it, or keep the seed.`, 'warn');
+        if (SIM.tlEv) SIM.tlEv(W, p, 'Turned hermie', 'bad');
+      }
       if (p.sex === 'h' || (p.sex && !budKind(kind(S)) && p.sexShown)) { const s0 = shedding(p, S); if (s0 > amt) { amt = s0; src = p; } if (p.sexShown) continue; }
       if (p.sex && !p.sexShown && shows(p)) {
         p.sexShown = true;
