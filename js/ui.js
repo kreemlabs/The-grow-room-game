@@ -1643,7 +1643,7 @@
       ${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces the current game with a backup', data: { act: 'importsave' } })}
       ${row({ icon: 'leaf', title: 'Copy save as text', sub: 'For pasting into a message or note', data: { act: 'copysave' } })}
       <div class="lrow col"><span class="ltx"><b>Paste a save</b><small>Paste the text from "Copy save as text" and tap Load</small></span><div class="pastebox"><input id="savepaste" placeholder="Paste save text here" autocomplete="off"><button class="btn sm" data-act="pastesave">Load</button></div></div>
-      ${row({ icon: 'leaf', title: 'Share Grow Room', sub: 'Send the game link to a friend', data: { act: 'share' } })}
+      ${row({ icon: 'leaf', title: 'Share The Grow Room Game', sub: 'Send the game link to a friend', data: { act: 'share' } })}
       ${installable() ? row({ icon: 'sprout', title: 'Install the app', sub: installHint(), data: { act: 'install' } }) : ''}</div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
@@ -1653,10 +1653,10 @@
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function installable() { return !standalone() && (installEvt || isIOS() || /Android/.test(navigator.userAgent)); }
-  function installHint() { return installEvt ? 'Adds Grow Room to your home screen; it then opens full screen and works offline' : isIOS() ? 'In Safari: tap Share, then "Add to Home Screen"' : 'In Chrome: open the ⋮ menu, then "Add to Home screen" or "Install app"'; }
+  function installHint() { return installEvt ? 'Adds The Grow Room Game to your home screen; it then opens full screen and works offline' : isIOS() ? 'In Safari: tap Share, then "Add to Home Screen"' : 'In Chrome: open the ⋮ menu, then "Add to Home screen" or "Install app"'; }
   function saveText() { save(); return 'GROWROOM1:' + btoa(unescape(encodeURIComponent(JSON.stringify(MAIN)))); }
   function loadSaveObj(g) {
-    if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a Grow Room save.', 'bad'); return false; }
+    if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a Grow Room Game save.', 'bad'); return false; }
     try { localStorage.setItem(slotKey(curSlot), JSON.stringify(g)); sessionStorage.setItem('growroom.enter', '1'); } catch (e) { toast('Could not store the save on this device.', 'bad'); return false; }
     holdSave = true; toast(`Loading day ${day(g.hour)}…`, 'good'); setTimeout(() => location.reload(), 300); return true;
   }
@@ -1666,7 +1666,7 @@
   }
   function exportSave() {
     const blob = new Blob([JSON.stringify(MAIN)], { type: 'application/json' }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `grow-room-day${day(MAIN.hour)}.json`; document.body.appendChild(a); a.click();
+    a.href = URL.createObjectURL(blob); a.download = `tgrg-day${day(MAIN.hour)}.json`; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('Save file downloaded.', 'good');
   }
   function importSave() {
@@ -3376,7 +3376,7 @@
     g.filter = PFC[photo.f] || 'none'; g.drawImage(src, 0, 0); g.filter = 'none';
     if (photo.stamp) {
       const k = Math.max(W, H) / 800, p = place === 'grow' ? sel() : null, S = p ? SIM.species(p.sp) : null;
-      const t1 = 'GROW ROOM', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
+      const t1 = 'THE GROW ROOM GAME', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
       const gr = g.createLinearGradient(0, H * .72, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = gr; g.fillRect(0, H * .72, W, H * .28);
       g.fillStyle = '#3ff3ff'; g.fillRect(28 * k, H - 104 * k, 4 * k, 78 * k);
       g.fillStyle = '#3ff3ff'; g.font = `${Math.round(16 * k)}px "Share Tech Mono", monospace`; g.fillText(t1, 44 * k, H - 86 * k);
@@ -3392,7 +3392,7 @@
   }
   async function photoShare() {
     try { const blob = await (await fetch(photo.url)).blob(), file = new File([blob], photo.name, { type: 'image/jpeg' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'My grow', text: 'From my Grow Room' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'My grow', text: 'From The Grow Room Game' });
       else toast('Sharing isn\'t available here. Use Save instead.'); } catch (e) { }
   }
   function photoClick(e) {
@@ -4355,7 +4355,7 @@
       case 'removeplant': if (p) { if (!b.dataset.confirm) { b.dataset.confirm = 1; b.textContent = 'Tap again to pull it out'; break; } const u = snap([p]), W0 = G, i0 = G.plants.indexOf(p); SIM.remove(G, p); snd('prune'); toast('Plant removed.', 'good', () => { if (!W0.plants.includes(p)) W0.plants.splice(Math.max(0, i0), 0, p); u(); }); tab = 'plant'; view(); } break;
       case 'exportsave': exportSave(); break;
       case 'ver': checkVersion(true); break;
-      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'Grow Room', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in Grow Room. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
+      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'The Grow Room Game', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in The Grow Room Game (TGRG). Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
       case 'importsave': importSave(); break;
       case 'copysave': { const t = saveText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Save copied. Paste it anywhere to keep it.', 'good'), () => { const i = $('#savepaste'); if (i) { i.value = t; i.select(); } toast('Copy the text in the box below.'); }); break; }
       case 'pastesave': { const i = $('#savepaste'); if (i && i.value.trim()) loadSaveObj(parseSave(i.value)); else toast('Paste a save first.'); break; }
@@ -4721,7 +4721,7 @@
         SIM.step(W);
         for (const p of all()) { if (p.health <= 0) continue; const w = W.garden && W.garden.plants.includes(p) ? W.garden : W, S = SIM.species(p.sp), nm = pName(p, S);
           if (p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.2) { hit = { h, pid: p.id, kind: 'water', title: `${nm} needs water`, body: `The ${w.outdoor ? 'garden' : 'tent'} pot is nearly dry. Water it soon or it will wilt.` }; break; }
-          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open Grow Room and check on it.' }; break; }
+          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open TGRG and check on it.' }; break; }
           const hv = skipHarvest ? {} : SIM.harvestInfo(w, p); if (hv.can && !hv.dead) { hit = { h, title: `${nm} is ready to harvest`, body: 'Harvest it at its peak.' }; break; } }
       }
     } catch (e) { hit = null; } finally { G = g0; }
@@ -4779,7 +4779,7 @@
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
       load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
     };
-    el.innerHTML = `<div class="tgrid"></div><div class="tin"><div class="tlogo"><small>HALCYON OS · GROW ROOM</small><h1>GROW<span>ROOM</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div></div>`;
+    el.innerHTML = `<div class="tgrid"></div><div class="tin"><div class="tlogo"><small>HALCYON OS · TGRG</small><img class="tmark" src="icons/icon.svg" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p><div class="tpres">PRESENTED BY <b>BUDALOGUE</b></div></div><div class="tmenu">${panes[tPane]}</div></div>`;
   }
   function onTitle(e) {
     const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');
@@ -4890,7 +4890,7 @@
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg => { setInterval(() => reg.update().catch(() => { }), 30 * 60 * 1000); }).catch(() => { });
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of Grow Room is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of The Grow Room Game is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
