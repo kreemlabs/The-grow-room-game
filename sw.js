@@ -1,5 +1,5 @@
 /* Offline cache: serves the app shell when there is no network. Bump VERSION on each release. */
-const VERSION = 'growroom-v97';
+const VERSION = 'growroom-v99';
 const SHELL = ['./', './index.html', './css/hud.css', './manifest.webmanifest', './js/plants.js', './js/catalog.js', './js/library.js', './js/looks.js', './js/timing.js', './js/econ.js', './js/pheno.js', './js/scent.js', './js/guide.js', './js/sim.js', './js/breed.js', './js/genes.js', './js/hunt.js', './js/capsicum.js', './js/diary.js', './js/process.js', './js/orders.js', './js/eshop.js', './js/daily.js', './js/garden.js', './js/nursery.js', './js/mroom.js', './js/sfx.js', './js/render.js', './js/vendor/three.min.js', './js/plant3d.js', './js/mini.js', './js/comic.js', './js/cine.js', './js/street.js', './js/saga.js', './js/crew.js', './js/comps.js', './js/ui.js', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
