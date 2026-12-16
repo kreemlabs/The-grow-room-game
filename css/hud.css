@@ -313,3 +313,74 @@ html body .qa-pop{width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - m
  html body .panel{top:calc(max(6px,env(safe-area-inset-top,0px)) + 50px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 64px)!important}
  .qabtn.deck{bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}
 }
+
+/* ===== v1.18 title screen: centred, calmer, one screen on phones ===== */
+#title{align-items:center!important;padding:max(18px,env(safe-area-inset-top)) 22px max(14px,env(safe-area-inset-bottom));background:radial-gradient(120% 60% at 50% 0%,rgba(10,60,72,.55),transparent 60%),radial-gradient(140% 90% at 50% 45%,rgba(1,14,18,.78),rgba(0,3,5,.97) 75%)}
+#title .tgrid{background:repeating-linear-gradient(0deg,rgba(63,243,255,.035) 0 1px,transparent 1px 4px);mask:radial-gradient(80% 60% at 50% 35%,#000,transparent)}
+#title .tbg{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#title .tcone{position:absolute;left:50%;top:-6%;width:min(560px,130vw);height:72%;transform:translateX(-50%);background:radial-gradient(50% 100% at 50% 0%,rgba(120,250,255,.16),rgba(63,243,255,.05) 55%,transparent 80%);clip-path:polygon(38% 0,62% 0,100% 100%,0 100%);animation:tcone 7s ease-in-out infinite alternate}
+#title .tcone::before{content:'';position:absolute;left:36%;right:36%;top:0;height:3px;background:linear-gradient(90deg,transparent,#dffcff,transparent);box-shadow:0 0 24px 6px rgba(63,243,255,.35)}
+#title .tbg b{position:absolute;bottom:-10px;width:3px;height:3px;border-radius:50%;background:#bff9ff;box-shadow:0 0 6px #3ff3ff;opacity:0;animation:tspore 14s linear infinite}
+#title .tbg b:nth-child(2){left:18%;animation-delay:-2s}#title .tbg b:nth-child(3){left:34%;animation-delay:-9s;animation-duration:18s}#title .tbg b:nth-child(4){left:52%;animation-delay:-5s}
+#title .tbg b:nth-child(5){left:66%;animation-delay:-12s;animation-duration:17s}#title .tbg b:nth-child(6){left:81%;animation-delay:-7s}#title .tbg b:nth-child(7){left:91%;animation-delay:-1s;animation-duration:20s}#title .tbg b:nth-child(8){left:8%;animation-delay:-15s;animation-duration:16s}
+@keyframes tcone{from{opacity:.75}to{opacity:1}}
+@keyframes tspore{0%{transform:translate(0,0);opacity:0}10%{opacity:.7}70%{opacity:.5}100%{transform:translate(24px,-92vh);opacity:0}}
+#title .tin{width:min(400px,100%);display:flex!important;flex-direction:column;align-items:stretch;gap:clamp(18px,4.2vh,34px);padding:0!important}
+#title .tlogo{display:flex;flex-direction:column;align-items:center;text-align:center}
+#title .tmark{width:clamp(66px,11vh,96px);margin:0 0 clamp(10px,2.2vh,18px);filter:drop-shadow(0 0 22px rgba(63,243,255,.35)) drop-shadow(0 6px 14px rgba(0,0,0,.6))}
+#title .tlogo h1{font:700 clamp(38px,11.6vw,52px)/.95 'Chakra Petch',sans-serif;letter-spacing:.04em;white-space:nowrap;background:linear-gradient(100deg,#eaffff 0 40%,#fff 48%,#eaffff 56% 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 22px rgba(63,243,255,.28));animation:tshine 7s ease-in-out 1.2s infinite}
+#title .tlogo h1 em{display:flex;align-items:center;justify-content:center;gap:14px;font:600 12px/1 'Share Tech Mono',monospace;letter-spacing:.6em;padding-left:.6em;color:#3ff3ff;margin:0 0 10px;-webkit-text-fill-color:#3ff3ff}
+#title .tlogo h1 em::before,#title .tlogo h1 em::after{content:'';width:42px;height:1px;background:linear-gradient(90deg,transparent,rgba(63,243,255,.7))}#title .tlogo h1 em::after{transform:scaleX(-1)}
+#title .tlogo h1 span{display:block;margin-top:6px;font-size:.78em;letter-spacing:.42em;padding-left:.42em;-webkit-text-stroke:1.2px #3ff3ff;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 10px rgba(63,243,255,.4))}
+@keyframes tshine{0%,60%{background-position:100% 0}100%{background-position:-50% 0}}
+#title .tlogo p{margin:clamp(10px,2vh,16px) 0 0;max-width:none;font:500 14px/1.4 'Chakra Petch',sans-serif;letter-spacing:.04em;color:#8fb6c2}
+#title .tmenu{gap:10px}
+#title .tb{position:relative;min-height:60px;padding:11px 52px 11px 18px;justify-content:center;border:1px solid rgba(63,243,255,.28);background:linear-gradient(180deg,rgba(6,30,38,.78),rgba(2,14,19,.82));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+#title .tb b{font:700 16px 'Chakra Petch',sans-serif;letter-spacing:.16em}#title .tb small{font:12px 'Share Tech Mono',monospace;color:#86aeba}
+#title .tb.pri{background:linear-gradient(120deg,#4af4ff,#38ffb0);box-shadow:0 10px 30px -8px rgba(63,243,255,.5)}#title .tb.pri b{color:#00161c}#title .tb.pri small{color:#0d4148}
+#title .tb.pri::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%);background-size:250% 100%;animation:tshine 5s ease-in-out 2s infinite}
+#title .tgo{position:absolute;right:20px;top:50%;width:10px;height:10px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg);color:#3ff3ff}#title .tb.pri .tgo{color:#00161c}
+#title .tb:active{transform:scale(.985)}
+#title .tlinks{display:flex;flex-direction:column;border-top:1px solid rgba(63,243,255,.14)}#title .tlinks:empty{display:none}
+#title .tli{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:48px;padding:12px 30px 12px 4px;background:none;border:0;border-bottom:1px solid rgba(63,243,255,.14);text-align:left}
+#title .tli::after{content:'';position:absolute;right:8px;top:50%;width:7px;height:7px;border:solid #3ff3ff;border-width:1.5px 1.5px 0 0;transform:translateY(-50%) rotate(45deg);opacity:.7}
+#title .tli b{font:600 14px 'Chakra Petch',sans-serif;letter-spacing:.14em;text-transform:uppercase}#title .tli small{font:11.5px 'Share Tech Mono',monospace;color:#6f97a3}
+#title .tli:hover,#title .tli:active{background:linear-gradient(90deg,rgba(63,243,255,.08),transparent)}
+#title .trow{display:flex!important;align-items:center;justify-content:center;gap:16px;padding:4px 0 0;background:none!important;border:0!important}
+#title .trow span{width:3px;height:3px;background:#3ff3ff;opacity:.5;transform:rotate(45deg)}
+#title .tlk{min-height:40px;padding:0 8px;background:none;border:0;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#9cc4cf!important}#title .tlk:hover{color:#eaffff!important}
+#title .tfoot{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:clamp(4px,1.5vh,14px)}
+#title .tpres{margin:0;font:10.5px 'Share Tech Mono',monospace;letter-spacing:.32em;text-transform:uppercase;color:#5f8794}#title .tpres b{color:#d6f6fb;font-weight:400}
+#title .tver{display:block;margin:0;padding:4px 8px;background:none;border:0;font:10.5px 'Share Tech Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:#4f7682!important}
+/* sub-screens: smaller logo, the menu gets the room */
+#title .tin.sub .tmark{width:44px;margin-bottom:8px}#title .tin.sub .tlogo h1{font-size:30px}#title .tin.sub .tlogo p{display:none}#title .tin.sub .tlogo h1 em{font-size:10px;margin-bottom:6px}
+#title .tin.sub{gap:20px}
+#title h3{text-align:center;font-size:15px;letter-spacing:.3em;color:#3ff3ff;margin-bottom:2px}
+#title h4{margin:10px 0 0;font-size:10.5px;letter-spacing:.28em;color:#6f97a3}
+#title .tk{border-color:rgba(63,243,255,.2);background:rgba(2,16,21,.75);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);min-height:112px}
+#title .tk.on{background:linear-gradient(180deg,rgba(63,243,255,.16),rgba(63,243,255,.05));box-shadow:inset 0 0 0 1px #3ff3ff}
+#title .tseg{border-color:rgba(63,243,255,.2);background:rgba(2,16,21,.6)}
+#title .tslot{border-color:rgba(63,243,255,.16);background:rgba(2,16,21,.6)}
+#title .tb.ghost{min-height:44px;padding:0 18px;background:none;backdrop-filter:none;border-color:transparent;color:#9cc4cf}
+#title .tin>*{animation:tup .7s cubic-bezier(.2,.7,.2,1) both}#title .tin>.tmenu{animation-delay:.12s}#title .tin>.tfoot{animation-delay:.24s}
+@keyframes tup{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (min-width:900px){#title .tin{width:min(980px,100%);display:grid!important;grid-template-columns:1.15fr 1px .85fr;grid-template-rows:auto auto;column-gap:56px;align-items:center}
+ #title .tin::before{content:'';grid-column:2;grid-row:1;align-self:stretch;background:linear-gradient(180deg,transparent,rgba(63,243,255,.35),transparent)}
+ #title .tlogo{grid-column:1;grid-row:1}#title .tmenu{grid-column:3;grid-row:1}#title .tfoot{grid-column:1/-1;grid-row:2;padding-top:24px}
+ #title .tlogo h1{font-size:76px}#title .tmark{width:110px}#title .tlogo p{font-size:16px}
+ #title .tin.sub .tlogo h1{font-size:52px}#title .tin.sub .tmark{width:80px}}
+@media (max-height:620px){#title .tlogo p{display:none}#title .tmark{width:54px}}
+@media (prefers-reduced-motion:reduce){#title .tbg b,#title .tcone,#title .tlogo h1,#title .tb.pri::after,#title .tin>*{animation:none}}
+/* splash matches the title */
+html body #splash{background:radial-gradient(120% 60% at 50% 0%,#0a3540,transparent 60%),radial-gradient(circle at 50% 45%,#041418,#010405 75%)}
+html body .spl{gap:10px}html body .spl .splogo{width:96px;height:96px;animation:splb 2.4s ease-in-out infinite;margin-bottom:8px}
+html body .spl b{font:700 22px/1 'Chakra Petch',sans-serif;letter-spacing:.2em}
+html body .spl .splby{font-size:10px;letter-spacing:.34em;color:#5f8794}
+html body .spl small{order:5;margin-top:18px;font:11px 'Share Tech Mono',monospace;letter-spacing:.2em;text-transform:uppercase;color:#6f97a3}
+html body .spl i{order:6;width:140px;height:1px}
+#title{align-items:flex-start!important}#title .tin{margin:auto}
+body.title-on .qabtn,body.title-on #qabtn{display:none!important}
+#title .tli{clip-path:none;box-shadow:none;border-left:0!important;border-right:0!important;border-top:0!important;border-radius:0}
+#title .tk b{color:#eaffff;font:700 15px 'Chakra Petch',sans-serif;letter-spacing:.14em}#title .tk.on b{color:#3ff3ff}
+#title .tk small{font:500 13px/1.4 'Chakra Petch',sans-serif!important;letter-spacing:.01em;color:#9fc4d0}
+#title .tk em{position:static;order:-1;margin-bottom:-2px;font-size:9.5px;color:#38ffb0}#title .tk:not(:has(em))::before{content:'';height:11px;order:-1;margin-bottom:-2px}
