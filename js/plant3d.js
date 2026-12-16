@@ -277,7 +277,7 @@
     const map = new T.CanvasTexture(cv); map.encoding = T.sRGBEncoding; map.anisotropy = HI ? 8 : 4;
     const bump = new T.CanvasTexture(bv);
     const gl = lk.gloss != null ? lk.gloss : gloss ? 0.5 : 0.1;
-    const mat = new T.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: (HI ? 0.35 : 0.55) * (cn ? 1.15 : 1), alphaTest: 0.45, side: T.DoubleSide, roughness: cn ? (k === 'sugar' ? 0.7 : 0.64) : 0.82 - gl * 0.4, metalness: 0, vertexColors: true }); // cannabis leaves have a soft satin sheen that shows the quilting
+    const mat = new T.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: (HI ? 0.35 : 0.55) * (cn ? 1.15 : 1), alphaTest: 0.45, alphaToCoverage: true, side: T.DoubleSide, roughness: cn ? (k === 'sugar' ? 0.7 : 0.64) : 0.82 - gl * 0.4, metalness: 0, vertexColors: true }); // cannabis leaves have a soft satin sheen that shows the quilting
     // the underside: paler and duller on most leaves, gold-bronze on durian. Shaded in windify() via gl_FrontFacing
     const un = lk.under || shade(col, 0.28), uk = lk.under ? (lk.uk || 0.6) : 0.55;
     mat.userData.under = [0, 1, 2].map(i => clamp(1 + (Math.min(lin(un[i]) / lin(col[i]), lk.under ? 14 : 3.2) - 1) * uk, 0.4, 14));
@@ -568,6 +568,30 @@
     g.computeVertexNormals(); return g;
   }
   const calHi = [0, 1, 2, 3].map(v => mkCalyx(6, 9, v)), calLo = [0, 1, 2, 3].map(v => mkCalyx(4, 6, v));
+  // v1.01: most real calyxes are plump, blunt-topped pods; only some end in a sharp point. Eight rounded variants
+  // (belly high or low, fat or slim, a blunt dome or a small nub where the pistils come out, a faint seam down one
+  // side, some lopsided) so neighbouring calyxes differ. Same vertex count as the pointed ones.
+  function mkCalyxR(rings, sides, v) {
+    const e = [0.42, 0.5, 0.46, 0.56, 0.4, 0.52, 0.6, 0.48][v], pb = [0.8, 0.95, 0.7, 0.88, 1.0, 0.76, 0.9, 0.84][v], sh = [0.18, 0.3, 0.1, 0.24, 0.34, 0.14, 0.26, 0.2][v], nub = [0, 0.12, 0, 0.18, 0.08, 0, 0.14, 0.05][v];
+    const pts = [];
+    for (let i = 0; i <= rings; i++) {
+      const t = 1 - Math.pow(1 - i / rings, 1.35); // rings bunch up toward the top so the dome stays round
+      let r = Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(t, pb))), e) * (1 - sh * t) * 1.08;
+      if (nub && t > 0.8) r *= 1 - nub * (t - 0.8) / 0.2; // a little nipple at the top on some
+      pts.push(new T.Vector2(Math.max(0.001, r), t * 2 - 1 + (t > 0.95 ? nub * 0.4 : 0)));
+    }
+    const g = new T.LatheGeometry(pts, sides), P = g.attributes.position;
+    const belly = [0.1, -0.06, 0.16, 0.02, 0.12, -0.1, 0.06, 0.18][v], lean = [0.04, 0.1, -0.06, 0.12, 0, 0.08, -0.03, 0.14][v], ph = v * 1.37, flat = [0.84, 0.9, 0.8, 0.94, 0.86, 0.92, 0.82, 0.88][v];
+    for (let i = 0; i < P.count; i++) {
+      let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const t = (y + 1) / 2, a = Math.atan2(z, x);
+      const da = Math.atan2(Math.sin(a - ph), Math.cos(a - ph));
+      const k = (1 + belly * Math.cos(a) * Math.sin(Math.PI * t) + 0.06 * Math.sin(a * 2 + ph) * Math.sin(Math.PI * t) + 0.04 * Math.sin(a * 3 + ph * 2) * Math.sin(Math.PI * t)) * (1 - 0.07 * Math.exp(-da * da * 9) * Math.sin(Math.PI * t)); // the seam
+      x = x * k + lean * t * t; z *= k * flat;
+      P.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals(); return g;
+  }
+  const calRHi = [0, 1, 2, 3, 4, 5, 6, 7].map(v => mkCalyxR(6, 9, v)), calRLo = [0, 1, 2, 3, 4, 5, 6, 7].map(v => mkCalyxR(4, 6, v));
   // a closed male flower: five sepals folded into a ridged, slightly pointed bead (base at -y, tip at +y)
   function mkSac(rings, sides, v) {
     const pts = [];
@@ -1864,7 +1888,7 @@
         : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62 - hvF * 0.18, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: (HI ? 0.14 : 0.4) * (1 + hvF * 0.4), sheen: Math.min(0.5, frostAmt * 0.35 + hvF * 0.1) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.5, vertexColors: true }));
       const bodyMat = hop ? calMat : solid('bbody' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex(fLv).tc, bumpMap: coreTex().bt, bumpScale: (HI ? 0.45 : 1) * (1 - hvF * 0.4), vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
       const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: HI ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
-      const CALG = HI ? calHi : calLo;
+      const CALG = HI ? calHi : calLo, CALR = HI ? calRHi : calRLo;
       const pist = mix([248, 244, 230], BF.pistRGB, clamp((rip - 0.45) * 1.7, 0, 1));
       const pistMat = solid('pistW', () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, vertexColors: true }));
       const pistNew = mix([250, 248, 236], BF.pistRGB, 0.15); // foxtail spires keep pushing fresh white hairs
@@ -1971,7 +1995,7 @@
           const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * ck, ng.r * ng.e * ck, ng.r * ck * (0.9 + R(132, j + k) * 0.2)));
           B.add(hop ? 'core' : 'bbody', hop ? coreMat : bodyMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : [0.64 + hvF * 0.22 + R(133, k) * 0.05, 0.68 + hvF * 0.22, 0.6 + hvF * 0.24].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x)); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
           const prev = ng.pv, next = ng.nx;
-          const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / (1.25 * cal * cal) * (1 - airy * 0.35))), ph = R(91, j * 17 + k) * TAU;
+          const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / (1.25 * cal * cal) * (1 - airy * 0.35) * (0.82 + R(155, j * 17 + k) * 0.36))), ph = R(91, j * 17 + k) * TAU; // some nugs pack tighter than others
           for (let q = 0; q < nCl; q++) {
             const id0 = j * 7919 + k * 613 + q * 11;
             // calyx clusters on a jittered spiral: full coverage, but no visible rows or grid
@@ -1993,7 +2017,8 @@
               const C = Cc.clone().addScaledVector(tng, Math.sin(a) * big * 0.85).addScaledVector(dir, (Math.cos(a) - 0.6) * big * 0.5 + (R(117, id) - 0.5) * big * 0.4);
               const bd = out.clone().multiplyScalar(0.35 + R(118, id) * 0.65).addScaledVector(dir, 0.72 + R(119, id) * 0.45).addScaledVector(tng, Math.sin(a) * 0.45).normalize();
               const m = basis(C, bd, out, 1, 1);
-              const sw = (0.68 + R(120, id) * 0.22) * (1 - airy * 0.15), ln = 0.92 + R(121, id) * 0.38 + airy * 0.35;
+              const sharp = R(154, id) < 0.22 + airy * 0.25; // only some calyxes are pointed; open, leafy flowers have more of them
+              const sw = (sharp ? 0.66 + R(120, id) * 0.22 : 0.7 + R(120, id) * 0.3) * (1 - airy * 0.15), ln = (sharp ? 0.92 + R(121, id) * 0.38 : 0.9 + R(121, id) * 0.45) + airy * 0.35;
               const bract = !hop && BR && BR.sd > 0 && seedAge > 4 && R(150, id) < BR.sd * 0.4 ? 1 + clamp((seedAge - 4) / 24, 0, 1) * 0.2 : 1; // a bract swelling round a seed
               m.scale(hop ? V(r * 1.5, r * 1.2, r * 0.45) : V(r * sw * bract, r * ln * (1 + (bract - 1) * 0.4), r * sw * (0.82 + R(122, id) * 0.28) * bract));
               if (bract > 1.12 && seedAge > 24 && R(151, id) < 0.12) { // the seed splits its bract: grey-brown with darker tiger stripes
@@ -2011,7 +2036,7 @@
               const pur = bc ? 0 : Math.min(1, ((sym.cold || 0) * 0.4 + CARE.cold * 0.12) * (0.65 + R(123, id0) * 0.7));
               let vc = [v * (1 + hueY + pur * 0.12), v * (1 - Math.abs(hueY) * 0.3) * (1 - pur * 0.5), v * (0.92 - hueY * 0.5) * (1 + pur * 0.3)];
               if (bcR) { const pv = ccAmt * (R(123, id0) * 0.95 - 0.25 + (c === 0 ? 0.08 : 0)); vc = vc.map((x, i) => x * Math.max(0.25, 1 + (bcR[i] - 1) * pv)); }
-              B.add('calyx', calMat, null, hop ? lowSphere : CALG[id % 4], m, vc);
+              B.add('calyx', calMat, null, hop ? lowSphere : sharp ? CALG[id % 4] : CALR[(id * 7 + (id >> 3)) % 8], m, vc);
               // pistils grow from the calyx tip: fresh ones white and straight, older ones coloured and curled back in
               if (!hop && R(93, id) < (HI ? 0.68 : 0.36) * BF.pist * (1 - CARE.heat * 0.25)) {
                 const tipP = C.clone().addScaledVector(bd, r * ln * 0.9), nh = HI ? 2 + (R(138, id) < 0.4 ? 1 : 0) + (INSP && !LOWMEM && R(139, id) < 0.3 ? 1 : 0) : 1, segs = INSP ? 6 : HI ? 5 : 3; // Inspect gets more, finer hairs; the tent keeps its old cost
@@ -2770,7 +2795,7 @@
   let rLostT = 0;
   function makeRR() {
     const R0 = RR;
-    RR = new T.WebGLRenderer({ antialias: !LOWMEM, alpha: false, preserveDrawingBuffer: true });
+    RR = new T.WebGLRenderer({ antialias: !LOWMEM || (navigator.deviceMemory || 8) > 4, alpha: false, preserveDrawingBuffer: true }); // edge smoothing on every phone with the memory for it (iPhones included); leaf edges also blend through alphaToCoverage
     setupRenderer(RR); RR.setClearColor(0x050606, 1); RR.toneMappingExposure = 1.0; RR.shadowMap.autoUpdate = false; // shadow maps redraw only when something other than the wind changed (see swayOnly)
     if (LOWMEM) RR.shadowMap.type = T.PCFShadowMap;
     const me = RR;
