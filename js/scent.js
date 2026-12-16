@@ -1,0 +1,372 @@
+/* v0.94 scent and flavour vocabulary.
+ * Every plant gets a layered profile built from its aroma genes (cannabis: the two TERP families from
+ * pheno.js / genes.js, plus a hidden third accent) and its own seed, so sisters from one packet never read
+ * alike. Layers follow how growers and tasters describe flower and produce:
+ *   nose (jar / whole fruit) -> break (grind, crush or cut) -> inhale / first taste -> exhale / mid palate -> finish, plus mouthfeel.
+ * Words are everyday smells and foods only (no brand names). Chemistry names are real compounds.
+ * SCENT.of(p, S) gives the profile; SCENT.view(prof, t) trims it to what shows at flower progress t. */
+(function () {
+  const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const L = (s, sep) => s.split(sep || ',').map(x => x.trim()).filter(Boolean);
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+
+  /* ---------- cannabis: ten aroma families, each with a nose list, a taste list and finishes ---------- */
+  const FAM = {
+    fruit: {
+      n: L('ripe mango, crushed blueberries, wild strawberry, grape skins, passion fruit, guava, lychee, papaya, pineapple chunks, cherry syrup, raspberry jam, blackcurrant, watermelon rind, peach fuzz, honeydew, red apple, pear drops, dried apricot, ripe fig, plum skin, pomegranate, sour cherry, kiwi, cranberry, boysenberry, candied mango, berry compote, fruit punch, fruit leather, overripe banana, nectarine, gooseberry, mulberry, red grape, tamarind, persimmon'),
+      t: L('berry jam, grape juice, juicy mango, sweet cherry, fruit chews, tropical juice, stewed plum, strawberry candy, blueberry muffin, fruit gums, peach nectar, sour candy, red berry, pineapple juice, grape soda, fruit syrup'),
+      f: L('jammy aftertaste; sweet fruit on the lips; long candy finish; tart berry finish; juicy, mouth-watering finish', ';'),
+      tp: [['myrcene', 5], ['ocimene', 3], ['linalool', 1.5], ['nerolidol', 1]] },
+    citrus: {
+      n: L('lemon peel, Meyer lemon, lime zest, pink grapefruit, blood orange, tangerine, clementine, yuzu, bergamot, kumquat, sweet orange oil, lemon sherbet, candied peel, grapefruit pith, lime leaf, citron, pomelo, lemon curd, orange marmalade, lime cordial, sour lemon drops, satsuma, calamansi, mandarin, lemon verbena, orange zest, lemonade'),
+      t: L('lemon sherbet, sour lemon, orange juice, grapefruit, lime, tangerine, marmalade, lemon drops, citrus soda, lemon curd, zesty peel, sweet orange'),
+      f: L('zesty, mouth-watering finish; sour pucker; clean lemon finish; bitter peel finish; bright, fizzy finish', ';'),
+      tp: [['limonene', 7], ['valencene', 1.5], ['terpinene', 1], ['ocimene', 1]] },
+    gas: {
+      n: L('diesel, jet fuel, petrol forecourt, burnt rubber, tyre shop, sour fuel, solvent, fresh tarmac, gun oil, motor oil, lighter fluid, struck match, kerosene, rubber cement, permanent marker, varnish, industrial glue, metal shavings, creosote, paint thinner, two-stroke exhaust, hot brake pads, nail polish, propane'),
+      t: L('diesel, sour fuel, chemical, rubbery, solvent, petrol fumes, tar, oily fuel, struck match, metallic'),
+      f: L('fuel on the back of the throat; lingering chemical bite; rubbery finish; heavy diesel coating; numbing, metallic finish', ';'),
+      tp: [['beta-caryophyllene', 5], ['humulene', 2], ['myrcene', 2], ['limonene', 1]], vsc: 1 },
+    pine: {
+      n: L('pine needles, fir sap, cedar chest, juniper berry, spruce tips, fresh-cut lumber, sawdust, cypress, pine resin, turpentine, forest floor, eucalyptus, bay leaf, rosemary sprig, birch bark, cedar shavings, Christmas tree, mountain air, green hops, camphor, larch, pine nut'),
+      t: L('pine resin, woody, cedar, sap, juniper, eucalyptus, fresh pine, sharp wood, menthol pine, green hops'),
+      f: L('cooling pine finish; dry, woody finish; resin that sticks to the palate; clean, crisp finish; menthol-cool aftertaste', ';'),
+      tp: [['alpha-pinene', 5], ['beta-pinene', 2.5], ['myrcene', 1.5], ['borneol', 0.8], ['eucalyptol', 0.7]] },
+    earth: {
+      n: L('damp soil, forest loam, wet stone, petrichor, old hashish, sandalwood, cedar incense, leather, tobacco leaf, dark cocoa, espresso, mushroom, truffle, moss, peat, oak barrel, black tea, root beer, wet bark, musk, cellar, clay, hay bale, walnut skin, molasses, dried leaves'),
+      t: L('hash, earthy, cocoa, coffee, woody, leather, black tea, nutty, dark chocolate, musky, tobacco, malt'),
+      f: L('deep, hashy finish; dry cocoa finish; long woody finish; damp, musky aftertaste; smooth, earthy finish', ';'),
+      tp: [['myrcene', 5], ['humulene', 2.5], ['beta-caryophyllene', 2], ['guaiol', 0.8], ['bisabolol', 0.6]] },
+    spice: {
+      n: L('black pepper, clove, cinnamon bark, star anise, cardamom, nutmeg, pink peppercorn, allspice, ginger root, fennel seed, cumin, Sichuan pepper, chai, cracked coriander, smoked paprika, mace, liquorice root, hot cinnamon, sumac, white pepper, curry leaf'),
+      t: L('peppery, clove, cinnamon, anise, chai spice, ginger, hot pepper, warm spice, liquorice, nutmeg'),
+      f: L('peppery tickle in the throat; warm clove finish; spicy tingle on the tongue; dry, peppery finish; warming finish', ';'),
+      tp: [['beta-caryophyllene', 7], ['humulene', 2.5], ['farnesene', 0.8]] },
+    floral: {
+      n: L('lavender, violet, rose petal, jasmine, geranium, lilac, orange blossom, honeysuckle, elderflower, chamomile, iris, hibiscus, gardenia, magnolia, sweet pea, neroli, heather honey, lily, peony, freesia, cherry blossom, wisteria, lily of the valley'),
+      t: L('floral, lavender, rose, violet sweets, honey, perfumed, jasmine tea, elderflower, hibiscus, soft and soapy'),
+      f: L('perfumed finish; soft floral aftertaste; soapy-floral finish; honeyed finish; light, lingering finish', ';'),
+      tp: [['linalool', 6], ['geraniol', 1.5], ['nerolidol', 1.5], ['bisabolol', 1]] },
+    haze: {
+      n: L('incense smoke, sharp herbs, tea tree, green apple skin, fresh basil, lemongrass, sage smudge, juniper, cut grass, temple incense, spiced citrus, cardamom pod, rosemary, minty herbs, thyme, dry hay, wildflower meadow, vetiver, anise, sweet fennel, green tea leaves'),
+      t: L('herbal, incense, sharp citrus, tea tree, anise, green apple, spiced, sweet herbs, fresh hay, minty'),
+      f: L('sharp herbal finish; incense on the breath long after; clean, heady finish; dry herbal finish; cooling, minty finish', ';'),
+      tp: [['terpinolene', 6], ['ocimene', 2], ['alpha-pinene', 1.2], ['fenchol', 0.8]] },
+    skunk: {
+      n: L('skunk spray, sharp cheese, blue cheese, locker room, garlic, onion skin, sour milk, fermented funk, cheddar rind, parmesan, scallion, wild garlic, burnt coffee, body musk, fox den, sulfur, stale beer, compost heap, durian, ammonia, pickled onion'),
+      t: L('skunky, cheesy, garlic, savoury, sour funk, onion, sharp, musky, umami, pungent'),
+      f: L('sour funk that lingers; savoury, cheesy aftertaste; pungent finish that clings; garlicky breath', ';'),
+      tp: [['myrcene', 4], ['beta-caryophyllene', 3], ['humulene', 1.5]], vsc: 1 },
+    dessert: {
+      n: L('vanilla bean, cookie dough, buttercream, caramel, toffee, birthday cake, frosting, fresh bread, pastry, waffle cone, brown sugar, marshmallow, gelato, sweet cream, butterscotch, honey, maple syrup, shortbread, custard, cake batter, cinnamon sugar, milk chocolate, nougat, burnt sugar, sugar cookie, cinnamon roll, malted milk'),
+      t: L('vanilla, sweet cream, cookie, caramel, cake, toffee, buttery, sugary, dough, ice cream, fudge, honey'),
+      f: L('creamy, buttery finish; vanilla on the lips; sweet, doughy finish; caramel aftertaste; smooth, sugary finish', ';'),
+      tp: [['beta-caryophyllene', 4], ['limonene', 3], ['linalool', 2], ['humulene', 1]] },
+  };
+  // signature blends: what the two leading families read like together
+  const BLEND = {
+    'citrus|dessert': L('lemon meringue, orange and cream lolly, key lime pie, lemon drizzle cake'),
+    'citrus|earth': L('orange peel on wet bark, lemon tea, bergamot and leather'),
+    'citrus|floral': L('orange-blossom honey, lemon and lavender soap, neroli water'),
+    'citrus|fruit': L('tropical punch, mango-lime sorbet, fruit cocktail, citrus fruit salad'),
+    'citrus|gas': L('sour lemon diesel, citrus solvent, lemon-scented fuel'),
+    'citrus|haze': L('lemon incense, zesty haze, citrus and tea tree'),
+    'citrus|pine': L('lemon-pine cleaner, gin and tonic, grapefruit and fir'),
+    'citrus|skunk': L('sour citrus funk, lemon cheese, orange skunk'),
+    'citrus|spice': L('spiced orange, lemon and black pepper, ginger-lime'),
+    'dessert|earth': L('chocolate fudge, coffee and cream, tiramisu, hash brownie'),
+    'dessert|floral': L('rose macaron, lavender shortbread, violet sweets'),
+    'dessert|fruit': L('berry cheesecake, strawberry shortcake, fruit tart, sherbet'),
+    'dessert|gas': L('forecourt doughnut, vanilla fuel, cake and diesel'),
+    'dessert|haze': L('honey and incense, spiced biscuit, herbal toffee'),
+    'dessert|pine': L('maple and pine, pine-nut brittle, spruce toffee'),
+    'dessert|skunk': L('cheesecake funk, sweet cheese pastry, garlic butter bread'),
+    'dessert|spice': L('cinnamon bun, gingerbread, chai latte'),
+    'earth|floral': L('violets in damp soil, rose and oud, iris root'),
+    'earth|fruit': L('forest berries, plum and leather, fig and earth'),
+    'earth|gas': L('old-school kush, damp garage, oiled leather'),
+    'earth|haze': L('temple hash, incense and soil, sage and stone'),
+    'earth|pine': L('forest floor, cedar hash, pine and moss'),
+    'earth|skunk': L('musky funk, truffle and cheese, barnyard'),
+    'earth|spice': L('hash spice, peppered leather, clove and soil'),
+    'floral|fruit': L('rose and lychee, grape blossom, violet candy'),
+    'floral|gas': L('perfumed fuel, lavender diesel, floral solvent'),
+    'floral|haze': L('jasmine incense, lavender and tea tree, herbal bouquet'),
+    'floral|pine': L('lavender and pine, juniper blossom, alpine meadow'),
+    'floral|skunk': L('funky flowers, lilac and garlic, sour bouquet'),
+    'floral|spice': L('rose and clove, saffron and jasmine, spiced lavender'),
+    'fruit|gas': L('grape diesel, fruit-punch fuel, berry gas, cherry solvent'),
+    'fruit|haze': L('tropical haze, mango incense, berry and tea tree'),
+    'fruit|pine': L('blueberry and pine, mango and fir, berry forest'),
+    'fruit|skunk': L('overripe fruit funk, durian-like, grape skunk'),
+    'fruit|spice': L('spiced plum, mango chutney, mulled berries'),
+    'gas|haze': L('chem haze, incense fuel, sharp solvent herbs'),
+    'gas|pine': L('pine-tar fuel, pine solvent, turpentine rag'),
+    'gas|skunk': L('chem funk, sour garbage, skunk fuel'),
+    'gas|spice': L('peppery fuel, hot rubber and clove, spiced diesel'),
+    'haze|pine': L('alpine haze, juniper incense, fresh-cut herbs'),
+    'haze|skunk': L('funky haze, old-school skunk haze, sour incense'),
+    'haze|spice': L('spiced incense, cardamom haze, chai haze'),
+    'pine|skunk': L('forest funk, pine and cheese, wet woodland'),
+    'pine|spice': L('juniper and pepper, spiced cedar, gin botanicals'),
+    'skunk|spice': L('garlic and pepper, spicy funk, hot cheese'),
+  };
+  // rare accents: one odd, memorable note on about one plant in five
+  const TWIST = L('wet pennies, pencil shavings, fresh laundry, cola, bubblegum, green tea, sea salt, cream soda, chalk, beeswax, tomato leaf, coconut, buttered popcorn, pistachio, wasabi, smoked salt, rhubarb, old books, olive brine, candle wax, fresh rain, matcha, black olive, sour beer, soy sauce, toasted sesame, menthol, white grape, cucumber skin, oyster shell, gunflint, pink lemonade');
+  const FEEL = L('silky, creamy, crisp, smooth, buttery, dry, sharp, round, light, plush');
+  // strain-name cues: these words are favoured when the plant carries that family
+  const CUES = [
+    [/lemon|limon/, L('lemon peel, lemon sherbet, lemon curd, sour lemon drops, lemonade')], [/lime|key/, L('lime zest, lime cordial, lime leaf')],
+    [/grape|purple|granddaddy|punch|harle/, L('grape skins, red grape, plum skin, grape soda, grape juice')], [/blueberr|blue_dream|blue/, L('crushed blueberries, blueberry muffin, berry compote')],
+    [/strawberr/, L('wild strawberry, strawberry candy')], [/cherry|valentine/, L('cherry syrup, sour cherry, sweet cherry')], [/pineapple/, L('pineapple chunks, pineapple juice')],
+    [/mango|tangie|mimosa|orange|tsunami/, L('tangerine, blood orange, ripe mango, orange marmalade, clementine, orange juice')],
+    [/diesel|chem|sour/, L('diesel, sour fuel, solvent, chemical, sour lemon')], [/cheese/, L('sharp cheese, cheddar rind, blue cheese, cheesy')], [/skunk/, L('skunk spray, skunky')],
+    [/cookie|gsc|cake|wedding|do_si|gelato|ice_cream|runtz|mac/, L('cookie dough, birthday cake, gelato, frosting, sweet cream, buttercream, vanilla, cookie, ice cream')],
+    [/zkittlez|runtz/, L('fruit chews, sour candy, fruit gums')], [/kush|afghani|hindu|bubba/, L('old hashish, sandalwood, damp soil, hash, cedar incense')],
+    [/jack|durban|thai|malawi|acapulco|amnesia|haze/, L('sharp herbs, incense smoke, spiced citrus, anise, sweet fennel, incense')],
+    [/northern|white_widow|critical|big_bud/, L('pine resin, forest floor, sweet cream, woody')], [/og|trainwreck/, L('pine needles, lemon peel, diesel')],
+    [/gorilla|glue/, L('industrial glue, rubber cement, diesel, pine resin')], [/hemp|cbd|charlotte|acdc|cannatonic|ringo|remedy|pennywise/, L('hay bale, green hops, cut grass, dried leaves, black tea')],
+  ];
+  const famOrder = Object.keys(FAM);
+  const TERP_NOTE = { 'myrcene': 'musky, ripe fruit', 'limonene': 'citrus peel', 'beta-caryophyllene': 'black pepper', 'alpha-pinene': 'pine', 'beta-pinene': 'pine and basil', 'linalool': 'lavender', 'terpinolene': 'fresh herbs', 'ocimene': 'sweet herbs', 'humulene': 'hops and wood', 'valencene': 'sweet orange', 'terpinene': 'lemon and wood', 'nerolidol': 'woody bark', 'geraniol': 'rose', 'bisabolol': 'chamomile', 'guaiol': 'pine wood', 'borneol': 'camphor', 'eucalyptol': 'eucalyptus', 'fenchol': 'basil and lime', 'farnesene': 'green apple' };
+
+  function rng(p) { const s = Math.floor(((p && p.seed) || 0.5) * 1e9) + 7; return k => hash(s, k); }
+  function pickN(list, n, r, k0, pref, avoid) { // weighted, distinct, deterministic
+    const out = [], av = new Set(avoid || []);
+    let pool = list.filter(w => !av.has(w));
+    for (let i = 0; i < n && pool.length; i++) {
+      const ws = pool.map(w => pref && pref.has(w) ? 6 : 1), tot = ws.reduce((a, b) => a + b, 0);
+      let t = r(k0 + i) * tot, j = 0; for (; j < pool.length - 1; j++) { t -= ws[j]; if (t <= 0) break; }
+      out.push(pool[j]); pool = pool.filter((_, q) => q !== j);
+    }
+    return out;
+  }
+  const loudOf = p => { const h = p && p.ph && p.ph.hid; return h && h.terp != null ? h.terp : 1; };
+
+  function canna(p, S) {
+    const r = rng(p), ph = p.ph || {}, [a, b] = (ph.aroma || ['earth', 'pine']).map(k => FAM[k] ? k : 'earth');
+    const id = (S && S.id || '') + ' ' + (ph.par ? '' : ''), pref = new Set();
+    for (const [re, ws] of CUES) if (re.test(id)) ws.forEach(w => pref.add(w));
+    // a hidden third family adds depth; louder plants carry more of it
+    const restF = famOrder.filter(k => k !== a && k !== b), c = restF[Math.floor(r(1) * restF.length)];
+    const A = FAM[a], B = FAM[b], Cc = FAM[c];
+    const nose = pickN(A.n, 2, r, 10, pref).concat(pickN(B.n, 1, r, 20, pref));
+    const brk = pickN(A.n, 1, r, 30, pref, nose).concat(pickN(Cc.n, 1, r, 35, pref, nose));
+    const inh = pickN(A.t, 1, r, 40, pref).concat(pickN(B.t, 1, r, 45, pref));
+    const ex1 = pickN(B.t, 1, r, 50, pref, inh), exh = ex1.concat(pickN(Cc.t, 1, r, 55, pref, inh.concat(ex1)));
+    const fin = pickN(r(60) < 0.6 ? A.f : B.f, 1, r, 61)[0];
+    const key = [a, b].sort().join('|'), blend = BLEND[key] ? BLEND[key][Math.floor(r(70) * BLEND[key].length)] : null;
+    const twist = r(80) < 0.2 ? TWIST[Math.floor(r(81) * TWIST.length)] : null;
+    const f = ph.form && ph.form.bud, dens = ph.density, hid = ph.hid || {};
+    const feel = (hid.resin >= 2 ? 'oily, resinous' : dens === 'dense' ? 'thick, coating' : dens === 'airy' ? 'light and dry' : FEEL[Math.floor(r(90) * FEEL.length)]) + (f && f.frost > 1.3 && r(91) < 0.5 ? ', sticky' : '');
+    // terpenes: shares from each family's list, then a little seed noise
+    const tw = {};
+    const add = (fam, k) => { const tot = fam.tp.reduce((s, x) => s + x[1], 0); fam.tp.forEach(([n, w]) => { tw[n] = (tw[n] || 0) + k * w / tot * (0.75 + r(100 + n.length + w * 7) * 0.5); }); };
+    add(A, 0.58); add(B, 0.3); add(Cc, 0.12);
+    const extra = ['bisabolol', 'guaiol', 'eucalyptol', 'fenchol', 'borneol', 'nerolidol', 'farnesene'][Math.floor(r(110) * 7)]; tw[extra] = (tw[extra] || 0) + 0.03 + r(111) * 0.04;
+    const loud = loudOf(p), total = Math.round((0.7 + loud * 0.85 + r(120) * 1.1 + (ph.rare === 'gasbomb' ? 1 : 0)) * 100) / 100;
+    const sum = Object.values(tw).reduce((s, v) => s + v, 0);
+    const terps = Object.entries(tw).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([n, v]) => [n, Math.round(v / sum * total * 100) / 100]);
+    const vsc = !!(A.vsc || (B.vsc && r(130) < 0.6));
+    return { kind: 'canna', fam: [a, b, c], nose, brk, inh, exh, fin, feel, blend, twist, terps, total, vsc,
+      lab: { nose: 'Jar', brk: 'Grind', inh: 'Inhale', exh: 'Exhale', fin: 'Finish' } };
+  }
+
+  /* ---------- everything else: groups matched on the species id, first match wins ---------- */
+  // n nose, b crushed/cut, t taste, f finish, c compounds, x label for the crushed layer
+  const G = (n, b, t, f, c, x) => ({ n: L(n), b: L(b), t: L(t), f: [f], c, x });
+  const GROUPS = [
+    [/hops_cascade/, G('pink grapefruit, pine needles, lychee, orange blossom, cut grass', 'sticky lupulin, spruce tips, grapefruit pith', 'bitter citrus, pine, floral', 'long, clean bitterness', 'myrcene, linalool, geraniol, humulene', 'Rub a cone')],
+    [/hops_saaz/, G('hay, wildflowers, cracked pepper, cedar, mild earth', 'lupulin, white pepper, dry herbs', 'herbal, spicy, earthy', 'soft, dry bitterness', 'humulene, farnesene, caryophyllene', 'Rub a cone')],
+    [/thai_basil/, G('star anise, liquorice, sweet clove, mint', 'anise oil, green pepper', 'anise, peppery, sweet', 'liquorice warmth', 'methyl chavicol (estragole), linalool, eucalyptol', 'Crushed leaf')],
+    [/lemon_basil/, G('lemon sherbet, lime peel, sweet basil, lemongrass', 'lemon oil, green stem', 'lemony, sweet, herbal', 'bright lemon finish', 'citral, linalool', 'Crushed leaf')],
+    [/cinnamon_basil/, G('cinnamon, sweet clove, warm spice, anise', 'cinnamon oil, green leaf', 'cinnamon, spicy, sweet', 'warm spice finish', 'methyl cinnamate, linalool', 'Crushed leaf')],
+    [/holy_basil|tulsi/, G('clove, black pepper, camphor, mint, lemon', 'clove oil, peppery sap', 'peppery, clove, slightly bitter', 'warming, numbing tingle', 'eugenol, caryophyllene, methyl eugenol', 'Crushed leaf')],
+    [/basil(?!.*(kale|chard|arugula|mizuna|collard|watercress|cilantro|dill))/, G('sweet clove, anise, warm pepper, mint edge, bay leaf, lemon', 'clove oil, green sap, liquorice', 'sweet, peppery, anise, clove', 'cool, peppery finish', 'linalool, eugenol, methyl chavicol', 'Crushed leaf')],
+    [/peppermint/, G('cool menthol, peppermint, dark chocolate edge, camphor', 'icy menthol, green stem', 'cool, sharp mint, peppery', 'long cooling finish', 'menthol, menthone', 'Crushed leaf')],
+    [/spearmint/, G('sweet spearmint, chewing gum, green leaf, caraway', 'sweet mint oil', 'sweet mint, soft, green', 'fresh, sweet finish', 'carvone, limonene', 'Crushed leaf')],
+    [/lemon_balm/, G('soft lemon, honey, mint, lemon sherbet', 'lemon oil, green leaf', 'lemony, mild, minty', 'gentle lemon finish', 'citral, citronellal', 'Crushed leaf')],
+    [/oregano/, G('hot pizza herb, thyme, camphor, dry hay, black pepper', 'pungent oil, peppery heat', 'pungent, peppery, bitter', 'numbing, peppery finish', 'carvacrol, thymol, p-cymene', 'Crushed leaf')],
+    [/thyme/, G('warm thymol, lemon-thyme, wood smoke, honey, clove', 'resinous oil, woody stem', 'savoury, peppery, woody', 'medicinal, warm finish', 'thymol, p-cymene, linalool', 'Crushed leaf')],
+    [/rosemary/, G('pine resin, camphor, eucalyptus, lemon pith, lavender', 'sticky resin, piney oil', 'piney, resinous, bitter', 'cooling, resinous finish', 'eucalyptol, camphor, alpha-pinene', 'Crushed needle')],
+    [/sage/, G('camphor, musk, balsam, eucalyptus, sage brush', 'velvety leaf, camphor oil', 'savoury, bitter, musky', 'drying, woody finish', 'thujone, camphor, eucalyptol', 'Crushed leaf')],
+    [/parsley/, G('green, celery leaf, mild pepper, cut grass', 'grassy sap, celery seed', 'fresh, green, slightly bitter', 'clean finish', 'myristicin, apiole', 'Crushed leaf')],
+    [/chives/, G('mild onion, green grass, garlic breath', 'oniony sap', 'mild onion, fresh, green', 'soft garlic finish', 'sulfur compounds (allyl sulfides)', 'Snipped')],
+    [/stevia/, G('green leaf, hay, faint liquorice', 'sweet sap', 'intensely sweet, liquorice', 'lingering sweet, slightly bitter finish', 'stevioside, rebaudioside A', 'Chewed leaf')],
+    [/lemongrass/, G('lemon, ginger, rose, fresh grass, lime leaf', 'lemon oil, gingery stem', 'lemony, gingery, floral', 'clean lemon finish', 'citral (geranial, neral), myrcene', 'Bruised stem')],
+    [/cilantro/, G('citrus leaf, green, lime, soap (to some people)', 'waxy aldehydes, green sap', 'citrusy, green, peppery', 'bright, clean finish', 'decenal and other aldehydes (the "soapy" ones), linalool', 'Crushed leaf')],
+    [/dill/, G('caraway, anise, fresh hay, lemon, cucumber', 'feathery green oil', 'grassy, anise, lemony', 'fresh, cooling finish', 'carvone, limonene, dill ether', 'Crushed frond')],
+    [/lavender_grosso/, G('sharp lavender, camphor, hay, rosemary', 'oily, resinous camphor', 'bitter, floral, soapy', 'perfumed finish', 'linalyl acetate, linalool, camphor', 'Crushed flower')],
+    [/lavender/, G('sweet lavender, honey, hay, soft wood', 'floral oil', 'floral, sweet, slightly bitter', 'perfumed finish', 'linalool, linalyl acetate', 'Crushed flower')],
+    [/chamomile/, G('apple, honey, hay, warm straw', 'sweet, waxy flower', 'honeyed, apple, slightly bitter', 'soft, sweet finish', 'bisabolol, chamazulene', 'Crushed flower')],
+    [/calendula/, G('resin, musky honey, dry straw, carrot top', 'sticky resin', 'bitter, salty, earthy', 'drying finish', 'triterpenes, carotenoids', 'Crushed flower')],
+    [/echinacea/, G('faint honey, hay, earth', 'tingly root', 'bitter, earthy, tingly', 'tongue-tingling finish', 'alkamides', 'Chewed petal')],
+    [/yarrow/, G('bitter camphor, sage, chrysanthemum, hay', 'feathery resin', 'bitter, herbal', 'drying finish', 'camphor, eucalyptol, chamazulene', 'Crushed leaf')],
+    [/feverfew/, G('sharp, bitter, camphor, chrysanthemum', 'pungent sap', 'very bitter, herbal', 'bitter finish', 'parthenolide, camphor', 'Crushed leaf')],
+    [/st_john/, G('resinous, dry hay, faint lemon', 'red oil from the flower', 'bitter, astringent', 'drying finish', 'hypericin, hyperforin', 'Crushed flower')],
+    [/passionflower/, G('sweet, grassy, faint vanilla', 'green sap', 'mild, grassy', 'soft finish', 'flavonoids', 'Crushed leaf')],
+    [/cornflower|poppy|wild_dagga|flower_herb/, G('soft green, faint honey, hay, wildflower', 'green sap', 'mild, grassy, floral', 'soft finish', 'flavonoids', 'Crushed petal')],
+    [/tobacco/, G('green hay, honey, cured leaf, raisin, cedar', 'sticky leaf, sweet hay', 'sweet hay, peppery, earthy', 'peppery finish', 'nicotine, solanone, damascenone', 'Crushed leaf')],
+    [/kratom/, G('green tea, cut grass, bitter herb, hay', 'bitter green sap', 'very bitter, grassy, tea-like', 'drying, bitter finish', 'indole alkaloids', 'Crushed leaf')],
+    [/coca/, G('green tea, hay, faint wintergreen', 'grassy sap', 'bitter, grassy, tea-like', 'faint numbing finish', 'methyl salicylate, alkaloids', 'Crushed leaf')],
+    [/tea_camellia/, G('fresh-cut grass, seaweed, steamed greens, orchid, peach', 'green sap', 'brisk, vegetal, slightly sweet', 'brisk, drying finish', 'catechins, L-theanine, linalool', 'Rolled leaf')],
+    [/moringa/, G('spinach, horseradish, cut grass', 'peppery sap', 'earthy, peppery, green', 'mustard-hot finish', 'glucosinolates', 'Crushed leaf')],
+    [/yerba_mate/, G('grassy, smoky hay, green tobacco, oak', 'green sap', 'bitter, grassy, smoky', 'drying finish', 'caffeine, chlorogenic acids', 'Crushed leaf')],
+    [/damiana/, G('fig, chamomile, dry herb, resin', 'sticky resin', 'bitter, herbal, sweet', 'warm finish', 'thymol, cineole', 'Crushed leaf')],
+    [/salvia/, G('bitter green, mint family, faint camphor', 'bitter sap', 'very bitter', 'bitter finish', 'diterpenes', 'Crushed leaf')],
+    [/kanna/, G('fermented hay, sour green, salt', 'juicy sap', 'salty, sour, green', 'tingly finish', 'alkaloids', 'Crushed leaf')],
+    [/aloe/, G('green, raw cucumber, onion skin', 'cool gel, bitter yellow sap', 'bitter, watery, green', 'bitter finish', 'aloin, polysaccharides', 'Cut leaf')],
+    [/gotu_kola/, G('green, parsley, bitter herb', 'green sap', 'bitter, grassy', 'mild bitter finish', 'asiaticoside', 'Crushed leaf')],
+    [/turmeric/, G('earthy ginger, orange peel, warm musk, mustard', 'bright orange, peppery root', 'earthy, bitter, peppery', 'warm, drying finish', 'curcumin, ar-turmerone', 'Cut root')],
+    [/ginger/, G('zingy lemon, fresh ginger, warm spice, pepper', 'juicy, hot root', 'hot, lemony, zingy', 'warming burn', 'gingerol, zingiberene, citral', 'Cut root')],
+    [/ashwagandha/, G('earthy, musky, horse-stable (its name says so)', 'bitter root', 'bitter, earthy', 'drying finish', 'withanolides', 'Cut root')],
+    [/valerian/, G('old socks, cheese, damp earth, musk', 'pungent root', 'bitter, earthy, sour', 'pungent finish', 'isovaleric acid, valerenic acid', 'Cut root')],
+    [/ginseng/, G('earthy, sweet root, bitter herb, parsnip', 'firm root', 'bittersweet, earthy', 'lingering bitterness', 'ginsenosides', 'Cut root')],
+    [/kava/, G('peppery, earthy, muddy root, soap', 'starchy root', 'peppery, bitter, earthy', 'numbing tongue and lips', 'kavalactones', 'Cut root')],
+    [/garlic/, G('sulfur sting, sweet garlic, green onion', 'hot sap', 'pungent, hot, sweet when cooked', 'lingering garlic breath', 'allicin', 'Crushed clove')],
+    [/onion/, G('sweet onion, sulfur, green', 'tear-jerking juice', 'sweet, sharp, juicy', 'sweet finish', 'propanethial S-oxide', 'Cut bulb')],
+    [/radish/, G('peppery, earthy, mustard', 'crisp, hot juice', 'peppery, crisp, juicy', 'nose-tickling heat', 'glucosinolates', 'Bite')],
+    [/carrot/, G('sweet, earthy, parsley top, faint pine', 'crisp, sweet juice', 'sweet, earthy, crisp', 'clean, sweet finish', 'terpinolene, falcarinol', 'Bite')],
+    [/beet/, G('earthy, damp soil, sweet', 'staining juice', 'earthy, sweet', 'mineral finish', 'geosmin (that rain-on-soil smell)', 'Cut root')],
+    [/turnip/, G('mild mustard, earthy, sweet', 'crisp juice', 'peppery, sweet', 'mild bite', 'glucosinolates', 'Bite')],
+    [/potato/, G('damp earth, starch, raw nut', 'starchy juice', 'earthy, creamy when cooked', 'clean finish', 'pyrazines', 'Cut tuber')],
+    [/sweet_potato/, G('earthy, sweet chestnut, caramel when roasted', 'sticky sap', 'sweet, nutty, buttery', 'caramel finish', 'maltol (after roasting)', 'Cut root')],
+    [/saffron/, G('honey, hay, leather, metallic', 'red threads', 'honeyed, bitter, earthy', 'long, hay-like finish', 'safranal, picrocrocin', 'Threads')],
+    [/strawberry_dn_strawberry_mara|alpine/, G('wild strawberry, rose, violet, forest floor', 'perfumed juice', 'intensely sweet, wild, floral', 'long perfumed finish', 'furaneol, methyl anthranilate', 'Bite')],
+    [/strawberry/, G('strawberry jam, candy floss, rose, green stem', 'juicy flesh', 'sweet-tart, juicy', 'jammy finish', 'furaneol, mesifurane, esters', 'Bite')],
+    [/sungold/, G('tropical fruit, apricot, tomato vine', 'juicy pop', 'very sweet, fruity, tangy', 'tropical finish', 'sugars, esters', 'Bite')],
+    [/black|cherokee|krim|paul_robeson|trifele/, G('smoky, rich, wine, tomato vine', 'juicy, dark flesh', 'smoky, savoury, sweet, winey', 'long umami finish', 'glutamate, 2-isobutylthiazole', 'Bite')],
+    [/green_zebra/, G('tangy lime, green vine, herbs', 'zingy juice', 'tart, zingy, bright', 'tart finish', 'citric acid', 'Bite')],
+    [/san_marzano|roma|amish_paste|principe/, G('concentrated tomato, sun-dried, vine', 'meaty flesh', 'rich, sweet, low acid', 'savoury finish', 'glutamate', 'Bite')],
+    [/tomato/, G('tomato vine, sweet-tart, green leaf, sun warmth', 'juicy gel', 'sweet-tart, juicy, savoury', 'umami finish', '2-isobutylthiazole, hexanal, glutamate', 'Bite')],
+    [/melon_watermelon/, G('fresh watermelon, cucumber, green rind', 'crisp, watery', 'sweet, crisp, watery', 'clean finish', 'nonenal, sugars', 'Bite')],
+    [/melon/, G('musky melon, honey, floral, ripe banana', 'juicy flesh', 'sweet, musky, floral', 'honeyed finish', 'esters', 'Bite')],
+    [/cucumber/, G('cucumber, green melon, cool water', 'crisp juice', 'crisp, cool, mild', 'clean finish', 'nonadienal (cucumber aldehyde)', 'Bite')],
+    [/eggplant|squash|zucchini|okra|bean|pea/, G('green, grassy, mild', 'crisp sap', 'mild, sweet, green', 'clean finish', 'hexenal (green leaf volatiles)', 'Bite')],
+    [/kale|chard|collard|lettuce|spinach|bok_choy|cabbage|arugula|mizuna|watercress/, G('clean green, crisp leaf, fresh water', 'crisp leaf', 'fresh, sweet, slightly bitter', 'clean finish', 'hexenal, glucosinolates (brassicas)', 'Bite')],
+    [/micro_.*(radish|mustard|arugula|kohlrabi|cabbage|kale|broccoli|mizuna)/, G('peppery mustard, green, fresh', 'hot sap', 'peppery, crisp, green', 'mustard-hot finish', 'glucosinolates', 'Bite')],
+    [/micro_.*sunflower/, G('nutty, green, sunflower seed', 'crunchy stem', 'nutty, juicy, sweet', 'clean finish', 'lipids, chlorophyll', 'Bite')],
+    [/micro_.*(pea|popcorn)/, G('sweet pea, green, fresh', 'juicy stem', 'sweet, green', 'clean finish', 'sugars', 'Bite')],
+    [/micro_.*shiso/, G('mint, cumin, cinnamon, anise', 'perfumed leaf', 'minty, spicy, sweet', 'cooling finish', 'perillaldehyde', 'Bite')],
+    [/micro_.*fenugreek/, G('maple syrup, curry, celery', 'bitter stem', 'bitter, maple, nutty', 'maple finish', 'sotolon', 'Bite')],
+    [/micro_/, G('fresh green, mild', 'tender stem', 'fresh, mild, green', 'clean finish', 'chlorophyll', 'Bite')],
+    [/durian/, G('custard, caramel, sulfur, onion, ripe cheese', 'creamy pulp', 'custard, almond, caramel, garlic', 'very long, oniony finish', 'ethanethiol, esters', 'Open pod')],
+    [/mangosteen/, G('peach, strawberry, lychee, sweet-tart', 'juicy segments', 'sweet-tart, peachy, floral', 'clean finish', 'esters, hexenol', 'Open fruit')],
+    [/rambutan/, G('lychee, grape, rose', 'juicy flesh', 'sweet, floral, grapey', 'clean finish', 'esters', 'Peel')],
+    [/mango/, G('ripe mango, peach, pine resin, coconut', 'juicy flesh', 'sweet, tropical, resinous', 'long tropical finish', 'ocimene, lactones', 'Cut fruit')],
+    [/papaya/, G('musky sweet, melon, mild', 'soft flesh', 'sweet, musky, buttery', 'soft finish', 'linalool, benzyl isothiocyanate', 'Cut fruit')],
+    [/banana/, G('banana, clove, vanilla', 'soft flesh', 'sweet, creamy, banana', 'soft finish', 'isoamyl acetate', 'Peel')],
+    [/pineapple_md2|tropical_pineapple/, G('pineapple, coconut, sweet-tart', 'juicy flesh', 'sweet, tart, tropical', 'tingling finish (bromelain)', 'esters, furaneol', 'Cut fruit')],
+    [/dragon_fruit/, G('faint kiwi, pear, melon', 'crunchy seeds', 'mild, sweet, watery', 'clean finish', 'sugars', 'Cut fruit')],
+    [/meyer_lemon/, G('sweet lemon, mandarin, herbs, floral', 'oily peel', 'sweet lemon, low acid', 'floral finish', 'limonene, citral', 'Zest')],
+    [/calamansi/, G('lime, mandarin, sour', 'sharp juice', 'very sour, orange-lime', 'sour finish', 'limonene', 'Squeeze')],
+    [/kumquat/, G('sweet peel, sour orange', 'oily peel', 'sweet peel, sour flesh', 'bitter-sweet finish', 'limonene', 'Bite whole')],
+    [/key_lime/, G('lime, floral, sharp', 'oily peel', 'sour, aromatic', 'sharp finish', 'limonene, citral', 'Zest')],
+    [/yuzu/, G('grapefruit, mandarin, pine, floral', 'perfumed peel', 'tart, floral, bitter peel', 'long perfumed finish', 'limonene, linalool, yuzunone', 'Zest')],
+    [/fig/, G('honey, jam, coconut, green sap', 'sticky seeds', 'jammy, honeyed, berry', 'sweet finish', 'esters, benzaldehyde', 'Cut fruit')],
+    [/avocado/, G('green, nutty, buttery', 'creamy flesh', 'buttery, nutty, grassy', 'clean finish', 'lipids, hexanal', 'Cut fruit')],
+    [/coffee_geisha/, G('jasmine, bergamot, peach, honey', 'sweet cherry pulp', 'floral, tea-like, citrus', 'long, clean finish', 'linalool, geraniol, trigonelline', 'Cherry')],
+    [/coffee/, G('jasmine blossom, cherry, brown sugar', 'sweet cherry pulp', 'sweet, fruity, mild', 'clean finish', 'trigonelline, chlorogenic acids', 'Cherry')],
+    [/cacao/, G('tropical pulp, lychee, citrus, nuts', 'bitter bean, sweet pulp', 'tangy pulp, bitter bean', 'astringent finish', 'theobromine, linalool', 'Open pod')],
+    [/blueberry/, G('blueberry, floral, faint pine', 'juicy pop', 'sweet-tart, floral', 'clean finish', 'linalool, esters', 'Bite')],
+    [/passionfruit/, G('intensely tropical, guava, citrus, musk', 'jelly-like pulp', 'tart, tropical, sweet', 'long tart finish', 'esters, sulfur compounds', 'Cut fruit')],
+    [/vanilla/, G('green bean, faint sweet', 'cured pod: vanilla, raisin, tobacco', 'sweet, creamy (once cured)', 'long sweet finish', 'vanillin (after curing)', 'Split pod')],
+    [/miracle_fruit/, G('faint berry, mild', 'thin pulp', 'mild, slightly sweet', 'sour things taste sweet for a while', 'miraculin', 'Chew')],
+  ];
+  // chilli pods: from the pod aroma gene in capsicum.js
+  const POD = {
+    smoky: L('smoked paprika, dark raisin, tobacco, cocoa nib, dried plum, leather, coffee'),
+    apricot: L('ripe apricot, passion fruit, papaya, mango, pineapple, guava, peach'),
+    citrus: L('lemon zest, lime, lemongrass, grapefruit, green mandarin, orange peel'),
+    floral: L('hibiscus, rose water, perfume, orange blossom, violet, jasmine'),
+    apple: L('crisp apple, melon, cucumber, pear, green grape'),
+    sweet: L('red berries, sweet tomato, cherry, plum, red pepper'),
+    grassy: L('green bell pepper, cut grass, fresh pea, snap bean, green apple, celery'),
+  };
+  function heatOf(S, p) {
+    const shu = (S.traits && S.traits.shu || 0) * ((p.ph && p.ph.heat) || 1), id = S.id || '';
+    if (shu < 100) return 'no heat at all';
+    if (shu < 5000) return 'gentle warmth on the lips';
+    if (/pubescens/.test(id)) return 'heat that hits the lips and gums fast';
+    if (/baccatum/.test(id)) return 'quick, bright sting at the front of the tongue';
+    if (shu < 60000) return 'sharp tip-of-the-tongue heat that fades fast';
+    if (shu < 400000) return 'building heat that blooms at the back of the throat';
+    return 'scorching, slow-building burn that climbs for minutes';
+  }
+
+  function other(p, S) {
+    const r = rng(p), ph = p.ph || {}, id = S.id || '';
+    if (S.category === 'Peppers' && /^pepper_/.test(id)) {
+      const pod = ph.pod || {}, k1 = POD[pod.aroma] ? pod.aroma : (S.traits && S.traits.shu === 0 ? 'grassy' : /chinense/.test(id) ? 'apricot' : /baccatum/.test(id) ? 'citrus' : /pubescens/.test(id) ? 'apple' : 'grassy');
+      const k2 = pod.aroma2 && POD[pod.aroma2] ? pod.aroma2 : 'grassy';
+      const nose = pickN(POD[k1], 2, r, 10).concat(k2 !== k1 ? pickN(POD[k2], 1, r, 15) : []);
+      const brk = pickN(POD[k1], 1, r, 20, null, nose).concat(['fresh capsicum']);
+      const heat = heatOf(S, p);
+      return { kind: 'chilli', fam: [k1, k2], nose, brk, inh: pickN(POD[k1], 1, r, 30, null, nose).concat(['crisp flesh']), exh: [heat], fin: (S.traits && S.traits.shu > 300000) ? 'heat that keeps climbing after you swallow' : (S.traits && S.traits.shu) ? 'warm, lingering tingle' : 'sweet, clean finish', feel: S.traits && S.traits.shu > 300000 ? 'oily, fiery' : 'crisp, juicy', twist: null, blend: null,
+        terps: [], comp: 'capsaicin (heat), esters and pyrazines (aroma)', lab: { nose: 'Whole pod', brk: 'Cut open', inh: 'First bite', exh: 'Heat', fin: 'Finish' } };
+    }
+    const g = (GROUPS.find(([re]) => re.test(id)) || [null, null])[1];
+    const lab = { nose: 'Nose', brk: g ? g.x : 'Crushed', inh: 'First taste', exh: 'Mid palate', fin: 'Finish' };
+    if (!g) return { kind: 'plain', fam: [], nose: ['soft green', 'earthy'], brk: ['green sap'], inh: ['mild'], exh: ['green'], fin: 'clean finish', feel: 'crisp', terps: [], lab, twist: null, blend: null };
+    let own = ph.smell ? String(ph.smell).replace(/\s*\([^)]*\)/g, '').trim() : null; // this pheno's own chemotype leads
+    if (own && own.length > 34) { const c0 = own.split(/,\s*|;\s*/)[0]; own = c0.split(' ').length >= 2 && c0.length <= 34 ? c0 : null; }
+    if (own && own.toLowerCase() === 'typical') own = null;
+    const ownL = (own || '').toLowerCase(), dup = own ? g.n.filter(w => w.toLowerCase().split(/[\s-]+/).some(x => x.length > 3 && ownL.includes(x))) : [];
+    const nose = (own ? [own] : []).concat(pickN(g.n, own ? 2 : 3, r, 10, null, dup));
+    const inh = pickN(g.t, 2, r, 30), exh = pickN(g.t, 1, r, 40, null, inh);
+    return { kind: 'other', fam: [], nose, brk: pickN(g.b, Math.min(2, g.b.length), r, 20), inh, exh: exh.length ? exh : [g.f[0]], fin: pickN(g.f, 1, r, 50)[0], feel: null, terps: [], comp: g.c, lab, twist: null, blend: null };
+  }
+
+  const isCanna = (p, S) => !!(p && p.ph && p.ph.aroma && S && S.category === 'Cannabis');
+  function of(p, S) {
+    if (!p || !S) return null;
+    const key = (p.ph && p.ph.aroma ? p.ph.aroma.join('') : '') + '|' + (p.ph && p.ph.pod ? p.ph.pod.aroma + p.ph.pod.aroma2 : '') + '|' + (p.ph && p.ph.smell || '');
+    if (p._sc && p._sc.k === key) return p._sc.v; // cached on the plant object (not saved: underscore fields are rebuilt)
+    const v = isCanna(p, S) ? canna(p, S) : other(p, S);
+    try { Object.defineProperty(p, '_sc', { value: { k: key, v }, writable: true, configurable: true, enumerable: false }); } catch (e) { }
+    return v;
+  }
+  // how much of the profile shows at flower progress t (0..1+): the nose opens up as resin builds
+  function view(prof, t) {
+    if (!prof) return null;
+    if (prof.kind !== 'canna' || t == null || t >= 0.7) return prof;
+    const n = t < 0.25 ? 1 : t < 0.45 ? 2 : 3;
+    return Object.assign({}, prof, { nose: prof.nose.slice(0, n), brk: t < 0.45 ? prof.brk.slice(0, 1) : prof.brk, twist: t < 0.55 ? null : prof.twist, blend: t < 0.45 ? null : prof.blend });
+  }
+  const joinW = ws => ws.length < 2 ? ws.join('') : ws.some(w => / and /.test(w)) ? ws.join(', ') : ws.slice(0, -1).join(', ') + ' and ' + ws[ws.length - 1];
+  function line(prof) { // one short sentence for lists and labels
+    if (!prof) return '';
+    return cap(joinW(prof.nose)) + (prof.twist ? `, a hint of ${prof.twist}` : '');
+  }
+  // a compact copy stored on harvested stock, so tasting can read it later
+  function pack(prof) { if (!prof) return null; const o = {}; ['kind', 'fam', 'nose', 'brk', 'inh', 'exh', 'fin', 'feel', 'blend', 'twist', 'terps', 'total', 'vsc', 'comp', 'lab'].forEach(k => { if (prof[k] != null) o[k] = prof[k]; }); return o; }
+  // tasting lines for a stored lot; mode from PROC.tasteMode (smoke, drink, eat, smell)
+  const CURE_UP = L('rounder, deeper, softer, richer, more layered');
+  function tasting(sc, mode, cured, u) {
+    if (!sc || !sc.nose) return [];
+    const r = k => hash(Math.floor((u || 1) * 7919), k);
+    const lab = sc.lab || {}, out = [];
+    if (mode === 'smoke') {
+      out.push(`${lab.nose || 'Jar'}: ${joinW(sc.nose)}${sc.twist ? `, and a hint of ${sc.twist}` : ''}.`);
+      if (sc.brk && sc.brk.length) out.push(`${lab.brk || 'Grind'}: ${joinW(sc.brk)}.`);
+      out.push(`Inhale: ${joinW(sc.inh || [])}${cured ? `, ${CURE_UP[Math.floor(r(1) * CURE_UP.length)]} after the cure` : ', with a green, grassy edge'}.`);
+      out.push(`Exhale: ${joinW(sc.exh || [])}.`); out.push(`Finish: ${sc.fin || 'clean'}.`);
+      if (sc.blend) out.push(`Reads like ${sc.blend}.`);
+      if (sc.feel) out.push(`Feel: ${sc.feel}.`);
+    } else if (mode === 'smell') {
+      out.push(`Nose: ${joinW(sc.nose)}.`); if (sc.brk && sc.brk.length) out.push(`Underneath: ${joinW(sc.brk)}.`);
+      if (sc.blend) out.push(`Reads like ${sc.blend}.`);
+    } else {
+      out.push(`Nose: ${joinW(sc.nose)}.`);
+      out.push(`${mode === 'drink' ? 'First sip' : lab.inh || 'First taste'}: ${joinW(sc.inh || [])}.`);
+      out.push(`${lab.exh === 'Heat' ? 'Heat' : 'Then'}: ${joinW(sc.exh || [])}.`);
+      out.push(`Finish: ${sc.fin || 'clean'}.`);
+    }
+    return out;
+  }
+  // terpene notes for an at-a-glance list: [[name, pct, note]]
+  const terpRows = prof => (prof && prof.terps || []).map(([n, v]) => [n, v, TERP_NOTE[n] || '']);
+  const famName = k => window.PHENO && PHENO.TERP ? ((PHENO.TERP.find(t => t.k === k) || {}).name || k) : k;
+
+  window.SCENT = { of, view, line, pack, tasting, terpRows, famName, joinW, FAM, BLEND, TWIST, GROUPS, POD, TERP_NOTE, isCanna };
+})();

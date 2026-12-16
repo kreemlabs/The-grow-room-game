@@ -403,7 +403,7 @@
     if (r.keep) it.g += P.g1 * r.keep; // sifted flower goes back
     G.stock = G.stock.filter(x => x.g > 0.01);
     const pid = r.as || r.id, pname = r.as ? recipe(r.as).name : r.name;
-    const outs = [{ aroma: it.aroma || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
+    const outs = [{ aroma: it.aroma || null, scent: it.scent || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
     if (P.hydro) outs.push({ sp: S.id, src: S.name, prod: 'hydrosol', name: 'Hydrosol · ' + shortSp(S), unit: 'mL', g: P.hydro, q: P.q, shelf: 365, price: 0.012, tags: ['hydrosol'] });
     G.batches = G.batches || [];
     G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name, score: score == null ? null : Math.round(score * 100) });
@@ -481,7 +481,8 @@
     const overall = sc(parts.reduce((a, x) => a + x[1], 0) / parts.length + (it.rare ? 0.3 : 0));
     const notes = [];
     const what = (it.name || '').split(' · ')[0].toLowerCase();
-    if (it.aroma) notes.push(`${m.v === 'smoke' || m.v === 'smell' ? 'Nose' : 'Comes through'}: ${it.aroma}.`);
+    const scN = it.scent && window.SCENT ? SCENT.tasting(it.scent, m.v, cured, it.u) : [];
+    if (!scN.length && it.aroma) notes.push(`${m.v === 'smoke' || m.v === 'smell' ? 'Nose' : 'Comes through'}: ${it.aroma}.`);
     if (it.phName) notes.push(`From your ${it.phName}: you can taste why it stood out.`);
     if (m.v === 'smoke') notes.push(cured ? 'Smooth, even burn with clean white ash. The cure did its job.' : 'A little harsh on the throat and grassy. A slow cure in jars would smooth it out and lift the aroma.');
     if (m.v === 'smoke' && strength != null) notes.push(strength >= 8 ? 'Strong: it creeps up after a few minutes and stays.' : strength >= 6 ? 'Solid, pleasant strength.' : 'Mild and easy.');
@@ -494,7 +495,7 @@
     const tier = overall >= 8.5 ? 'Outstanding' : overall >= 7.2 ? 'Excellent' : overall >= 6 ? 'Good' : overall >= 4.5 ? 'Fair' : 'Poor';
     const first = !it.tasted;
     it.g -= use; it.tasted = { o: overall, h: G.hour }; if (it.g <= 0.01) G.stock = G.stock.filter(x => x !== it);
-    const rec = { h: G.hour, name: it.name, verb: m.verb, mode: m.v, use, unit: it.unit, parts, overall, tier, notes, first, what };
+    const rec = { h: G.hour, name: it.name, verb: m.verb, mode: m.v, use, unit: it.unit, parts, overall, tier, notes, first, what, scent: it.scent || null, sn: scN };
     (G.tastings = G.tastings || []).unshift({ h: G.hour, name: it.name, o: overall }); G.tastings.length = Math.min(G.tastings.length, 40);
     return rec;
   }
