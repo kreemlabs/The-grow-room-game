@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.20';
+  const APP_VERSION = 'v1.21';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1949,7 +1949,7 @@
     if (!ins.length) return ['', 'Nothing suitable in your store', ''];
     if (r.in2 && !ins2.length) return ['', `Also needs ${r.in2.label}`, ''];
     if (busyId) return ['warn', `${PROC.eq(busyId).name} is busy`, ''];
-    return ['good', `Ready · ${ins.length} input${ins.length > 1 ? 's' : ''} in store`, ''];
+    const ns = PROC.stacks(G, ins).length; return ['good', `Ready · ${ns} input${ns > 1 ? 's' : ''} in store`, ''];
   }
   let procOnlyReady = false;
   /* ---------- trading-screen pieces: sparklines, ticker, price charts ---------- */
@@ -2369,24 +2369,26 @@
   function sheetRec(rid, u) {
     const r = PROC.recipe(rid), ids = PROC.eqFor(G, r), ins = PROC.inputs(G, r), ins2 = PROC.inputs2(G, r);
     if (!recSel || recSel.rid !== rid) recSel = { rid, u: null, u2: null, g: null };
-    if (u != null && ins.some(i => i.u === +u)) recSel.u = +u;
+    const sts = PROC.stacks(G, ins), stOf = x => x == null ? null : sts.find(t => t.lots.some(i => i.u === +x)) || null; // v1.21: identical lots stack
+    if (u != null && stOf(u)) recSel.u = stOf(u).u;
     if (r.in2 && (recSel.u2 == null || !ins2.some(i => i.u === recSel.u2))) recSel.u2 = ins2.length ? ins2[0].u : null;
-    if (recSel.u == null || !ins.some(i => i.u === recSel.u)) { // default to the input that gains the most
+    if (!stOf(recSel.u)) { // default to the input that gains the most
       let best = null, bv = -1e9; const it2 = r.in2 ? ins2.find(i => i.u === recSel.u2) : null;
-      for (const i of ins) { const P = PROC.plan(G, r, i, Math.min(i.g, PROC.capFor(G, r) || i.g), it2); const v = P ? P.valueOut - P.valueIn : -1e8; if (v > bv) { bv = v; best = i; } }
+      for (const t of sts) { const P = PROC.plan(G, r, t.lots, Math.min(t.g, PROC.capFor(G, r) || t.g), it2); const v = P ? P.valueOut - P.valueIn : -1e8; if (v > bv) { bv = v; best = t; } }
       recSel.u = best ? best.u : null;
     }
-    const it = ins.find(i => i.u === recSel.u), S = it ? SIM.species(it.sp) : null, cap = PROC.capFor(G, r) || 99999;
-    const it2s = r.in2 ? ins2.find(i => i.u === recSel.u2) : null, maxG = it ? Math.min(it.g, cap, it2s ? it2s.g / r.in2.r : Infinity) : 0; if (recSel.g == null || recSel.g > maxG) recSel.g = maxG;
-    const chip = (i, attr, on) => `<button class="${on ? 'on' : ''}" data-${attr}="${i.u}">${esc(i.name.split(' · ').slice(-1)[0])} · ${amt(i.g, i.unit)}</button>`;
+    const st = stOf(recSel.u); recSel.u = st ? st.u : null;
+    const it = st ? st.lots[0] : null, S = it ? SIM.species(it.sp) : null, cap = PROC.capFor(G, r) || 99999;
+    const it2s = r.in2 ? ins2.find(i => i.u === recSel.u2) : null, maxG = st ? Math.min(st.g, cap, it2s ? it2s.g / r.in2.r : Infinity) : 0; if (recSel.g == null || recSel.g > maxG) recSel.g = maxG;
+    const chip = (i, attr, on) => `<button class="${on ? 'on' : ''}" data-${attr}="${i.u}">${esc(i.name.split(' · ').slice(-1)[0])} · ${amt(i.g, i.unit)}${i.lots && i.lots.length > 1 ? ` <small>×${i.lots.length} lots</small>` : ''}</button>`;
     const eqRows = r.eq.map((g, k) => { const id = ids[k] || g[0], e = PROC.eq(id), own = !!ids[k]; return row({ icon: 'box', title: esc(e.name) + (g.length > 1 && !own ? ` <small>or ${g.slice(1).map(x => esc(PROC.eq(x).name)).join(' or ')}</small>` : ''), sub: own ? (PROC.busy(G, id) ? (PROC.count(G, id) > 1 ? `all ${PROC.count(G, id)} sets busy` : 'busy with another batch') : PROC.count(G, id) > 1 ? `${PROC.free(G, id)} of ${PROC.count(G, id)} sets free` : 'ready') : 'not owned · tap to buy', right: own ? pill('Owned', 'good') : money(e.cost), tone: own ? (PROC.busy(G, id) ? 'warn' : 'good') : 'bad', data: { info: 'peq:' + id } }); }).join('');
     const ready = ids.every(Boolean) && !ids.some(id => PROC.busy(G, id)) && it && (!r.in2 || recSel.u2 != null);
     return `${sheetHead('star', esc(r.name), esc(r.grp) + (r.game ? ' · game mechanic' : ''))}
       ${sec('How', esc(PROC.txt(r.how, S || { id: '' })))}${sec('What it does', esc(PROC.txt(r.fx, S || { id: '' })))}
       <div class="ssec"><h4>Equipment</h4></div><div class="list tight">${eqRows}</div>
-      <div class="ssec"><h4>From your store</h4></div>${ins.length ? `<div class="chipbar wrap">${ins.map(i => chip(i, 'rsel', i.u === recSel.u)).join('')}</div>` : `<p class="sub">Nothing in your store fits. Grow and harvest something suitable.</p>`}
+      <div class="ssec"><h4>From your store</h4></div>${sts.length ? `<div class="chipbar wrap">${sts.map(t => chip(t, 'rsel', t.u === recSel.u)).join('')}</div>${st && st.lots.length > 1 ? `<p class="sub">${st.lots.length} lots of the same item, stacked. The oldest go in first, and the grade is their weighted average.</p>` : ''}` : `<p class="sub">Nothing in your store fits. Grow and harvest something suitable.</p>`}
       ${r.in2 ? `<div class="ssec"><h4>Plus ${esc(r.in2.label)}</h4></div>${ins2.length ? `<div class="chipbar wrap">${ins2.map(i => chip(i, 'rsel2', i.u === recSel.u2)).join('')}</div>` : `<p class="sub">You need some ${esc(r.in2.label)} in store as well.</p>`}` : ''}
-      ${it ? `${range('recg', 'Amount to use', 0, Math.ceil(maxG), Math.max(1, Math.round(maxG / 100)), Math.round(recSel.g), ' g')}<div id="recprev">${recPreview()}</div>` : ''}
+      ${it ? `${maxG < 20 ? range('recg', 'Amount to use', 0, Math.ceil(maxG * 10) / 10, 0.1, Math.round(recSel.g * 10) / 10, ' g') : range('recg', 'Amount to use', 0, Math.ceil(maxG), Math.max(1, Math.round(maxG / 100)), Math.round(recSel.g), ' g')}<div id="recprev">${recPreview()}</div>` : ''}
       ${(m => m ? `<div class="step info"><b>Mini-game: ${esc(m.t)}</b><p>${esc(m.goal)} Your score sets the quality (up to +12%, or down to −12%). Skip it for a plain run.</p></div>` : '')(window.MINI && MINI.forEq(PROC.eqFor(G, r)))}
       <div class="sbuy"><button class="btn pri wide" data-pstart="1" ${ready ? '' : 'disabled'}>Start batch</button></div>${bulkBox(r)}`;
   }
@@ -2406,11 +2408,11 @@
     MINI.play(cfg, r.name, (sc, played) => { speed = sp0; markSpeed(); if (played) M0.miniN[r.id] = tries + 1; go(sc); }, { learn: tries < 2 ? 0.2 : 0, tries });
   }
   function recPreview() {
-    const r = PROC.recipe(recSel.rid), it = (G.stock || []).find(x => x.u === recSel.u), it2 = recSel.u2 != null ? (G.stock || []).find(x => x.u === recSel.u2) : null;
-    if (!it) return '';
-    const P = PROC.plan(G, r, it, recSel.g, r.in2 ? it2 : null); if (!P) return '';
+    const r = PROC.recipe(recSel.rid), st = PROC.stacks(G, PROC.inputs(G, r), recSel.u), it2 = recSel.u2 != null ? (G.stock || []).find(x => x.u === recSel.u2) : null;
+    if (!st) return '';
+    const P = PROC.plan(G, r, st.lots, recSel.g, r.in2 ? it2 : null); if (!P) return '';
     const hrs = r.hrs >= 48 ? fmt(r.hrs / 24) + ' days' : r.hrs + ' h';
-    return `<div class="specs"><div><span>Uses</span><b>${amt(P.g1, 'g')}${P.g2 ? ' + ' + amt(P.g2, 'g') : ''}</b></div><div><span>Makes</span><b>${amt(P.out, r.unit)}${P.hydro ? ` + ${amt(P.hydro, 'mL')} hydrosol` : ''}</b></div><div><span>Grade</span><b>${gradeOf(P.q)}</b></div><div><span>Takes</span><b>${hrs}</b></div><div><span>Ingredients</span><b>${money(P.cost)}</b></div><div><span>Worth</span><b>${money(P.valueOut)} <small>vs ${money(P.valueIn)} as is</small></b></div></div>`;
+    return `<div class="specs"><div><span>Uses</span><b>${amt(P.g1, 'g')}${P.g2 ? ' + ' + amt(P.g2, 'g') : ''}${P.lots > 1 ? ` <small>from ${P.lots} lots</small>` : ''}</b></div><div><span>Makes</span><b>${amt(P.out, r.unit)}${P.hydro ? ` + ${amt(P.hydro, 'mL')} hydrosol` : ''}</b></div><div><span>Grade</span><b>${gradeOf(P.q)}</b></div><div><span>Takes</span><b>${hrs}</b></div><div><span>Ingredients</span><b>${money(P.cost)}</b></div><div><span>Worth</span><b>${money(P.valueOut)} <small>vs ${money(P.valueIn)} as is</small></b></div></div>`;
   }
   function placeSync() { const a = document.getElementById('app'); a.classList.toggle('in-lab', place === 'lab'); a.classList.toggle('in-garden', place === 'garden'); }
   // targeting reticle on the plant in focus, with live callouts (HUD)
@@ -4182,10 +4184,10 @@
     if (d.gcat) { gCat = d.gcat; view(); return; }
     if (d.goff) { const W = GW(); GARDEN.setOn(W, d.goff, GARDEN.isOff(W, d.goff)); snd('tap'); view(); return; }
     if (d.pstart) {
-      const r = PROC.recipe(recSel.rid), ids = PROC.eqFor(G, r), u2 = r.in2 ? recSel.u2 : null, sel0 = Object.assign({}, recSel);
+      const r = PROC.recipe(recSel.rid), ids = PROC.eqFor(G, r), u2 = r.in2 ? recSel.u2 : null, sel0 = Object.assign({}, recSel), st0 = PROC.stacks(G, PROC.inputs(G, r), recSel.u); sel0.us = st0 ? st0.lots.map(i => i.u) : [recSel.u];
       if (ids.some(x => !x)) { toast('You need the equipment first.', 'bad'); return; }
       const b0 = ids.find(id => PROC.busy(G, id)); if (b0) { toast(`The ${PROC.eq(b0).name.toLowerCase()} is busy with another batch.`, 'bad'); return; }
-      const go = score => { const err = PROC.start(G, sel0.rid, sel0.u, sel0.g, u2, score); if (err) { toast(err, 'bad'); return; } toast(`${r.name} started${score != null && score !== 0.5 ? ` · run ${Math.round(score * 100)}%` : ''}.`, 'good'); tab = 'proc'; procTab = 'make'; place = 'lab'; drawer = true; save(); view(); };
+      const go = score => { const err = PROC.start(G, sel0.rid, sel0.us, sel0.g, u2, score); if (err) { toast(err, 'bad'); return; } toast(`${r.name} started${score != null && score !== 0.5 ? ` · run ${Math.round(score * 100)}%` : ''}.`, 'good'); tab = 'proc'; procTab = 'make'; place = 'lab'; drawer = true; save(); view(); };
       closeSheet(); miniRun(r, ids, go);
       return;
     }
