@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56).
-  const APP_VERSION = 'v0.92';
+  const APP_VERSION = 'v0.95';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -356,11 +356,11 @@
   const gearCat = g => { const k = Object.keys(g.eff); const c = GEAR_CATS.find(x => k.some(y => x[3].includes(y))); return c ? c[0] : 'sensors'; };
   const gearKey = g => Object.keys(g.eff)[0] || 'ctrl';
   function difficulty(S) {
-    if (/kratom|vanilla|saffron|mangosteen|durian|ginseng|coca|salvia|kava|rambutan/i.test(S.id)) return ['Expert', 'bad'];
-    if (S.lifecycle === 'micro' || S.lifecycle === 'leafy' || S.category === 'Herbs') return ['Beginner', 'good'];
-    if (S.category === 'Fruit & trees' || S.lifecycle === 'head') return ['Advanced', 'warn'];
-    if (S.lifecycle === 'auto') return ['Beginner', 'good'];
-    return ['Intermediate', 'info'];
+    if (/kratom|vanilla|saffron|mangosteen|durian|ginseng|coca|salvia|kava|rambutan/i.test(S.id)) return ['Expert', 'd4'];
+    if (S.lifecycle === 'micro' || S.lifecycle === 'leafy' || S.category === 'Herbs') return ['Beginner', 'd1'];
+    if (S.category === 'Fruit & trees' || S.lifecycle === 'head') return ['Advanced', 'd3'];
+    if (S.lifecycle === 'auto') return ['Beginner', 'd1'];
+    return ['Intermediate', 'd2'];
   }
   function timeToHarvest(S) { const t = harvestTime(S); return S.start ? `${S.start} · ${t}${S.raw ? ` · from ${S.raw.kind === 'seed' ? 'seed' : 'a ' + S.raw.kind} ~${S.raw.days >= 540 ? Math.round(S.raw.days / 365 * 2) / 2 + ' yr' : Math.round(S.raw.days / 30) + ' mo'}` : ''}` : t; }
   function harvestTime(S) {
@@ -482,7 +482,7 @@
   function view() {
     setDrawer(drawer); document.body.dataset.tab = tab;
     { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: ['04', 'Market & lab'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
-      if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()} · D${Math.floor(G.hour / 24) + 1} ${String(G.hour % 24).padStart(2, '0')}:00`; }
+      if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
     $('#ptitle').textContent = { plant: plantingSlot != null ? `Plant site ${plantingSlot + 1}` : sel() ? pName(sel(), SIM.species(sel().sp)) : `Site ${focus + 1}`, room: 'Tent climate', shop: 'Shop', notes: 'Notebook', proc: 'Market', garden: 'Garden', nurs: 'Nursery' }[tab];
     const v = $('#view');
     if (sel()) focus = sel().slot; else if (plantingSlot != null) focus = plantingSlot;
@@ -614,8 +614,11 @@
   function phenoBlock(p, S) {
     const c = PHENO.card(p, S), sm = PHENO.aromaText(p, S, G);
     const hl = PHENO.hiddenList ? PHENO.hiddenList(p, S) : [];
-    const hidH = hl.length ? `<div class="phhid">${hl.map(t => `<div class="phh ${t.tone}${t.seen ? '' : ' unk'}"><em>${esc(t.k)}</em><b>${esc(t.v)}</b><small>${t.seen ? 'confirmed' : esc(t.when)}</small></div>`).join('')}</div>` : '';
-    return `<h3>This plant <small>${c.drift === 'none' ? 'true to type' : esc(c.drift) + ' phenotype variation'}</small></h3>${hidH}<div class="list"><div class="lrow phrow"><span class="ltx"><b>${esc(c.name)}</b><small>${esc(sm)}</small>${c.rare ? `<small class="phrare">${ic('star')} Rare pheno: <b>${esc(c.rare.name)}</b> · ${esc(c.rare.txt)} Worth ${Math.round((c.rare.val - 1) * 100)}% more.</small>` : ''}${c.drift !== 'none' && c.traits.length ? `<small class="phtr">${c.traits.map(esc).join(' · ')}</small>` : ''}${c.drift !== 'none' && c.hiddenTxt ? `<small class="phlater">${esc(c.hiddenTxt)}</small>` : ''}${c.muts && c.muts.length && !(p.stage === 'seedling' && p.stageH < 144) ? `<small class="phmut">${ic('star')} Mutation: ${c.muts.map(m => esc(m.name)).join(', ')}</small>` : ''}</span></div></div>`;
+    // v0.92 clarity: only traits that have shown get a tile; the rest sit on one quiet line
+    const seenL = hl.filter(t => t.seen), unkL = hl.filter(t => !t.seen), sc = scentNow(p, S);
+    const hidH = (seenL.length ? `<div class="phhid">${seenL.map(t => `<div class="phh ${t.tone}"><em>${esc(t.k)}</em><b>${esc(t.v)}</b><small>confirmed</small></div>`).join('')}</div>` : '')
+      + (unkL.length ? `<p class="phlock">${ic('lock')} <span>Still hidden: ${unkL.map(t => esc(t.k)).join(' · ')}</span></p>` : '');
+    return `<h3>This plant <small>${c.drift === 'none' ? 'true to type' : esc(c.drift) + ' phenotype variation'}</small></h3>${hidH}<div class="list"><div class="lrow phrow"><span class="ltx"><b>${esc(c.name)}</b>${sc ? scentHTML(sc, false) : `<small>${esc(sm)}</small>`}${c.rare ? `<small class="phrare">${ic('star')} Rare pheno: <b>${esc(c.rare.name)}</b> · ${esc(c.rare.txt)} Worth ${Math.round((c.rare.val - 1) * 100)}% more.</small>` : ''}${c.drift !== 'none' && c.traits.length ? `<span class="phtr2">${c.traits.filter(t => !(sc && /^Aroma:/.test(t))).map(t => { const i = t.indexOf(':'); return i > 0 && i < 26 ? `<span><small>${esc(t.slice(0, i))}</small><b>${esc(t.slice(i + 1).trim())}</b></span>` : `<span><b>${esc(t)}</b></span>`; }).join('')}</span>` : ''}${c.drift !== 'none' && c.hiddenTxt ? `<small class="phlater">${esc(c.hiddenTxt)}</small>` : ''}${c.muts && c.muts.length && !(p.stage === 'seedling' && p.stageH < 144) ? `<small class="phmut">${ic('star')} Mutation: ${c.muts.map(m => esc(m.name)).join(', ')}</small>` : ''}</span></div></div>`;
   }
   function careLive() {
     const p = sel(), el = $('#care'); if (!p || !el) return;
@@ -899,7 +902,7 @@
     const done = GOALS.filter(g => (G.goals || {})[g[0]]).length;
     const todo = GOALS.filter(g => !(G.goals || {})[g[0]]);
     return `${MAIN.story && MAIN.story.ch === 'own' ? `<button class="btn wide storyb" data-act="campsheet">${ic('star')} Story & grow nights</button>` : ''}<div class="career"><div class="lvl"><b>${L}</b><span>level</span></div><div class="ltx"><b>Grower level ${L}</b><div class="xpbar"><i style="width:${pct}%"></i></div><small>${xp} / ${hi} XP · ${done} of ${GOALS.length} goals${L < 3 ? ' · mid-range gear at level 3' : L < 5 ? ' · pro gear at level 5' : ''}</small></div></div>
-      ${full ? `<div class="list tight">${todo.slice(0, 4).map(g => row({ icon: 'star', title: esc(g[1]), sub: esc(g[2]), right: `+${g[3]} XP${g[4] ? ` · ${money(g[4])}` : ''}`, rtone: 'price' })).join('')}${done ? row({ icon: 'check', tone: 'good', title: `${done} goal${done > 1 ? 's' : ''} complete`, sub: GOALS.filter(g => G.goals[g[0]]).map(g => g[1]).join(' · ') }) : ''}</div>` : ''}`;
+      ${full ? `<div class="list tight">${todo.slice(0, 4).map(g => row({ icon: 'star', title: esc(g[1]), sub: esc(g[2]), right: `<span class="xpv">+${g[3]} XP</span>${g[4] ? ` · <span class="cash">${money(g[4])}</span>` : ''}` })).join('')}${done ? row({ icon: 'check', tone: 'good', title: `${done} goal${done > 1 ? 's' : ''} complete`, sub: GOALS.filter(g => G.goals[g[0]]).map(g => g[1]).join(' · ') }) : ''}</div>` : ''}`;
   }
 
   /* ---------- Guided vs Grower mode ---------- */
@@ -1379,7 +1382,7 @@
     shopPlace = catPlace(shopCat);
     const tiers = shopCat === 'lights' || shopCat === 'fans' || shopCat === 'process';
     const pseg = `<div class="seg shopat">${SHOP_PLACES.map(([k, n, icn]) => `<button data-shopat="${k}" class="${shopPlace === k ? 'on' : ''}">${ic(icn)}<span>${n}</span></button>`).join('')}</div>`;
-    return `<div class="vhead"><h2>Shop · ${SHOP_PLACES.find(x => x[0] === shopPlace)[1]}</h2><span class="sub">${money(G.money)}</span></div>${pseg}
+    return `<div class="vhead"><h2>Shop · ${SHOP_PLACES.find(x => x[0] === shopPlace)[1]}</h2><span class="sub cash">${money(G.money)}</span></div>${pseg}
       ${shopPlace === 'tent' ? `<div class="chipbar">${SHOP_CATS.map(([k, n]) => `<button data-scat="${k}" class="${shopCat === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
       ${tiers ? `<div class="seg" id="tiers">${['All', 'Budget', 'Mid-range', 'Pro'].map(t => `<button data-tier="${t}" class="${shopTier === t ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
       <div class="list">${shopList()}</div>`;
@@ -2024,6 +2027,7 @@
     return `${sheetHead('star', esc(T.name.split(' · ')[0]), esc(T.verb))}
       <div class="tastehd"><b class="num">${T.overall.toFixed(1)}</b><span><small>out of 10</small><em>${T.tier}</em></span></div>
       <div class="tparts">${T.parts.map(([k, v]) => `<div><span>${k}</span>${bar(v)}<b class="num">${v.toFixed(1)}</b></div>`).join('')}</div>
+      ${T.sn && T.sn.length ? `<div class="ssec"><h4>Scent and flavour</h4></div><div class="scent">${T.scent && T.scent.fam && T.scent.kind === 'canna' ? `<div class="scfam">${T.scent.fam.slice(0, 2).map(k => `<span style="--c:${(PHENO.TCOL || {})[k] || '#9fd0a0'}">${esc(SCENT.famName(k))}</span>`).join('')}</div>` : ''}${T.sn.map(l => { const i = l.indexOf(':'); return i > 0 && i < 20 ? `<div class="scrow"><small>${esc(l.slice(0, i))}</small><b>${esc(l.slice(i + 1).trim().replace(/\.$/, ''))}</b></div>` : `<p class="scblend">${esc(l)}</p>`; }).join('')}</div>` : ''}
       <div class="ssec"><h4>Tasting notes</h4></div><ul class="tnotes">${T.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
       <p class="sub">Used ${amt(T.use, T.unit)}. ${T.first ? 'Your notes go on the label, so this lot sells about 3% better.' : 'Same lot, same notes.'}</p>
       <div class="sbuy">${still ? `<button class="btn wide" data-info="stk:${u}">Back to the item</button>` : `<button class="btn wide" data-proctab="store">Back to the store</button>`}</div>`;
@@ -2039,6 +2043,7 @@
       <div class="mkhead"><span class="sym">${sym}</span><b>${esc(kn)}</b><span class="num big">${(now * 100).toFixed(1)}</span>${chgTxt(chg(h30[28], now))}<small>index · 100 = normal price</small></div>${priceChart(k, 30)}
       <div class="mkstats"><span><small>30 d high</small><b class="num">${(Math.max(...h30) * 100).toFixed(1)}</b></span><span><small>30 d low</small><b class="num">${(Math.min(...h30) * 100).toFixed(1)}</b></span><span><small>vs avg</small>${chgTxt(vs)}</span></div><p class="sub">${tip} Selling a lot at once pushes the price down for a few days.</p>
       <div class="specs"><div><span>Amount</span><b>${amt(it.g, it.unit)}</b></div><div><span>Grade</span><b>${gradeOf(it.q)} · ${fmt(it.q * 100)}%</b></div><div><span>Freshness</span><b>${fmt(PROC.fresh(G, it) * 100)}% · ${fmt(daysLeft(it))} d left</b></div><div><span>Market today</span><b>${pct(PROC.market(G, it))}</b></div><div><span>Price</span><b>$${uv < 1 ? fmt(uv * (it.unit === 'g' ? 1000 : 1), it.unit === 'g' ? 1 : 2) + (it.unit === 'g' ? '/kg' : '/' + it.unit) : fmt(uv, 2) + '/' + it.unit}</b></div><div><span>Worth</span><b>${money(PROC.value(G, it))}</b></div></div>
+      ${it.scent && window.SCENT ? `<div class="ssec"><h4>Scent and flavour</h4></div>${scentHTML(it.scent, true)}` : ''}
       ${r ? sec('How it was made', esc(PROC.txt(r.how, S))) + sec('What it does', esc(PROC.txt(r.fx, S))) : sec('Keeping', `Fresh produce keeps its full price for half of its ${it.shelf}-day shelf life, then loses value until it spoils.`)}
       ${uses.length ? `<div class="ssec"><h4>Turn it into</h4></div><div class="list tight">${uses.map(x => { const s = recState(x); return row({ title: esc(x.name), sub: esc(s[1]), tone: s[0], data: { info: `rec:${x.id}:${it.u}` } }); }).join('')}</div>` : ''}
       ${PROC.backOnly(it) ? `<div class="sbuy"><p class="sub">${it.street || it.pre ? "Back-room goods don't sell on the open market. Move them through your contacts." : 'No legal buyers for cannabis. Only back-room contacts ask for it.'}</p>${STREET.visible(MAIN) ? '<button class="btn pri wide" data-proctab="back">Open the back room</button>' : ''}</div>` : ''}<div class="sbuy row" ${PROC.backOnly(it) ? 'hidden' : ''}><button class="btn" data-psell="${it.u}:0.5">Sell half · ${money(PROC.value(G, it) / 2)}</button><button class="btn pri" data-psell="${it.u}:1">Sell all · ${money(PROC.value(G, it))}</button></div>${tryRow(it)}`;
@@ -3575,12 +3580,33 @@
     return `<button class="iphen ${cls}" data-iphen="1" aria-label="Phenotype details"><span class="iph-k">Phenotype</span><b>${esc(I.c.name)}</b><span class="iph-t">${esc(tier)}</span>
       <span class="iph-bar"><i style="width:${pct}%"></i></span><small>${n} of ${tot} traits expressed${next ? ` · next ${esc(next.when)}` : ' · fully revealed'}</small></button>`;
   }
+  // v0.92 layered scent card: jar, grind, inhale, exhale, finish, plus terpenes (cannabis) or aroma compounds
+  function scentNow(p, S) {
+    if (!window.SCENT || !window.PHENO) return null;
+    const rv = PHENO.reveal(p, S), canna = SCENT.isCanna(p, S);
+    if (rv < (canna ? 2 : 1) || p.health <= 0) return null;
+    const t = S.yield.part === 'flower' && p.stage === 'flower' && S.photo && S.photo.flowerDays ? p.stageH / (S.photo.flowerDays * 24) : 1;
+    const sc = SCENT.view(SCENT.of(p, S), t);
+    if (sc && !canna && sc.kind === 'chilli' && p.stage !== 'fruit') return null;
+    return sc;
+  }
+  function scentHTML(sc, full) {
+    if (!sc || !sc.nose) return '';
+    const L = sc.lab || {}, col = k => (PHENO.TCOL && PHENO.TCOL[k]) || '#9fd0a0';
+    const fams = sc.kind === 'canna' ? `<div class="scfam">${sc.fam.slice(0, full ? 3 : 2).map((k, i) => `<span style="--c:${col(k)}" class="${i === 2 ? 'acc' : ''}">${esc(SCENT.famName(k))}${i === 2 ? ' <small>accent</small>' : ''}</span>`).join('')}</div>` : '';
+    const rowH = (k, v) => v && (v.length || typeof v === 'string') ? `<div class="scrow"><small>${esc(k)}</small><b>${esc(Array.isArray(v) ? v.join(' · ') : v)}</b></div>` : '';
+    const terps = sc.terps && sc.terps.length ? `<div class="scterp"><small>Terpenes · ${sc.total ? sc.total.toFixed(1) + '% total' : ''}${sc.vsc ? ' · skunky sulfur compounds' : ''}</small>${SCENT.terpRows(sc).map(([n, v, note]) => `<div><span>${esc(n)}<em>${esc(note)}</em></span><i style="width:${Math.min(100, v / (sc.terps[0][1] || 1) * 100).toFixed(0)}%"></i><b class="num">${v.toFixed(2)}%</b></div>`).join('')}</div>` : sc.comp ? `<p class="sub sccomp">Behind it: ${esc(sc.comp)}</p>` : '';
+    return `<div class="scent">${fams}${sc.blend ? `<p class="scblend">Reads like <b>${esc(sc.blend)}</b>${sc.twist ? `, with an odd hint of <b>${esc(sc.twist)}</b>` : ''}</p>` : sc.twist ? `<p class="scblend">An odd hint of <b>${esc(sc.twist)}</b></p>` : ''}
+      ${rowH(L.nose || 'Nose', sc.nose)}${rowH(L.brk || 'Crushed', sc.brk)}${full ? rowH(L.inh || 'Taste', sc.inh) + rowH(L.exh || 'Then', sc.exh) + rowH(L.fin || 'Finish', sc.fin) + rowH('Feel', sc.feel) : ''}${full ? terps : ''}</div>`;
+  }
   function inspPheno(p) {
     const I = phInfo(p), head = `<div class="ihd"><b>Phenotype</b><button class="ibtn sm" data-ihealth="0">Close</button></div>`;
     if (!I) return head;
     const [cls, tier] = phTier(I), seen = new Set(p.phSeen || []);
     const row = x => `<div class="iptr ${x.kind}${x.tone ? ' ' + x.tone : ''}"><small>${esc(x.title)}${seen.has(x.key) ? '' : ' <em>new</em>'}</small><p>${esc(x.txt)}</p><p class="sub">${esc(x.why)}</p></div>`;
+    const sc = scentNow(p, I.S);
     return head + `<div class="iphead ${cls}"><b>${esc(I.c.name)}</b><span>${esc(tier)}</span></div>`
+      + (sc ? `<h5 class="iph5">Scent and flavour</h5>${scentHTML(sc, true)}` : '')
       + (I.rare.length || I.muts.length ? I.rare.concat(I.muts).map(row).join('') : '')
       + (I.shown.length ? `<h5 class="iph5">Expressed</h5>` + I.shown.map(row).join('') : `<p class="sub">Nothing to read yet. Traits show as the plant grows: shape in veg, aroma and colour in flower.</p>`)
       + (I.locked.length ? `<h5 class="iph5">Still hidden</h5>` + I.locked.map(l => `<div class="iptr lock"><small>🔒 ${esc(l.title)}</small><p class="sub">Shows ${esc(l.when)}</p></div>`).join('') : '')
