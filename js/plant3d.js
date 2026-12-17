@@ -3417,7 +3417,7 @@
       const k = (opts.keys.get(p.id) || '') + (roomLo() ? 'L' : 'H'), o = rplants.get(p.id);
       const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5) + LY;
       if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.y !== y || o.grp.position.z !== z) { o.grp.position.set(x, y, z); rNeed = true; } continue; }
-      if (o && (built || now - rLastBuild < 300 || now - o.t < 1200)) continue;
+      if (o && (built || now - rLastBuild < Math.max(300, (room.animEvery || 66) * 4) || now - o.t < Math.max(1200, (room.animEvery || 66) * 10))) continue;
       let grp; try { grp = build(p, SIM.species(p.sp), { hi: !roomLo() }); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else rplants.set(p.id, { key: '', grp: new T.Group(), t: now }); rLastBuild = now; built = true; continue; } // one plant that fails to build never takes the whole 3D room down
       grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4 * clamp(dpr * 0.8, 1, 2); m.material.sizeAttenuation = false; } });
       grp.position.set(x, y, z);
@@ -4049,7 +4049,7 @@
       const k = (opts.keys.get(p.id) || '') + (roomLo() ? 'L' : 'H'), o = gplants.get(p.id);
       const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5);
       if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.z !== z) { o.grp.position.set(x, y, z); gNeed = true; } continue; }
-      if (o && (built || now - gLastBuild < 300 || now - o.t < 1200)) continue;
+      if (o && (built || now - gLastBuild < Math.max(300, (room.animEvery || 66) * 4) || now - o.t < Math.max(1200, (room.animEvery || 66) * 10))) continue;
       let grp; try { grp = build(p, SIM.species(p.sp), { hi: !roomLo() }); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else gplants.set(p.id, { key: '', grp: new T.Group(), t: now }); gLastBuild = now; built = true; continue; } // one plant that fails to build never takes the whole 3D garden down
       grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4 * clamp(dpr * 0.8, 1, 2); m.material.sizeAttenuation = false; } });
       grp.position.set(x, y, z);
