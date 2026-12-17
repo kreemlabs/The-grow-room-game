@@ -416,6 +416,7 @@
       if (key !== 'post' && key !== 'root' && key !== 'net') windify(b.mat, !!b.depth);
       if (b.depth) mesh.customDepthMaterial = b.depth; // shadows are cast without the wind, so sway frames skip the shadow passes (plant3d shadowMode); if wind ever moves shadows, sway must set rNeed/gNeed
       if (/^fruit/.test(key)) mesh.userData.fruit = true;
+      mesh.userData.key = key;
       mesh.userData.items = b.items.filter(it => it.info).map(it => ({ t0: it.t0, t1: it.t1, info: it.info }));
       grp.add(mesh);
     }
@@ -433,9 +434,12 @@
   }
 
   /* ---------- stems: tapered tubes along a curve ---------- */
-  function tube(pts, r0, r1, sides, vLen) { // vLen: texture v runs with length (one repeat per vLen) instead of 0..1, and 'tf' keeps 0..1 for tints
+  function tube(pts, r0, r1, sides, vLen, irr) { // vLen: texture v runs with length (one repeat per vLen) instead of 0..1, and 'tf' keeps 0..1 for tints
+    // irr { a, s, ov }: a living stem is never a perfect cone. It swells and narrows a little along its length (a), and its
+    // cross-section is slightly flattened and lumpy rather than round (ov), turning as it goes. s seeds both.
     sides = sides || 7; if (HI) sides = Math.round(sides * 1.8);
     const n = pts.length, P = [], N = [], U = [], I = [], TF = [];
+    const ia = irr ? irr.a || 0 : 0, ov = irr ? irr.ov || 0 : 0, is = irr ? irr.s || 0 : 0, f1 = 0.45 + hash(is, 401) * 0.5, f2 = 1.3 + hash(is, 402) * 1.2, p1 = hash(is, 403) * TAU, p2 = hash(is, 404) * TAU, po = hash(is, 405) * TAU, tw = (hash(is, 406) - 0.5) * 0.5;
     let prevN = null, run = 0;
     for (let i = 0; i < n; i++) {
       if (i) run += pts[i].distanceTo(pts[i - 1]);
@@ -445,10 +449,12 @@
       if (nn.lengthSq() < 1e-8) nn = V(0, 0, 1);
       nn.normalize(); prevN = nn;
       const bn = new T.Vector3().crossVectors(tan, nn);
-      const r = lerp(r0, r1, Math.pow(t, 0.8));
+      let r = lerp(r0, r1, Math.pow(t, 0.8));
+      if (ia) r *= 1 + ia * (0.62 * Math.sin(run * f1 + p1) + 0.38 * Math.sin(run * f2 + p2)) * (0.4 + 0.6 * Math.min(1, t * 4)); // the flared base stays true
+      const oa = po + run * tw;
       for (let k = 0; k <= sides; k++) {
         const a = k / sides * TAU, dir = nn.clone().multiplyScalar(Math.cos(a)).addScaledVector(bn, Math.sin(a));
-        const q = pts[i].clone().addScaledVector(dir, r);
+        const q = pts[i].clone().addScaledVector(dir, ov ? r * (1 + ov * Math.cos(2 * (a - oa)) + ov * 0.45 * Math.cos(3 * a + p2 + run * 0.2)) : r);
         P.push(q.x, q.y, q.z); N.push(dir.x, dir.y, dir.z); U.push(k / sides, vLen ? run / vLen : t); if (vLen) TF.push(t);
       }
     }
@@ -1054,9 +1060,40 @@
       }
       B.add(t.key, t.mat, t.depth, g, basis(O, d, up, L * PH.leaf, M.leaf === 'palmate' ? PH.wide : 1), tc, info || { frac, kind: top ? 'top' : 'fan' });
     };
+    let tubeN = 0; const irrOf = () => { const k = tubeN++; return { a: 0.07 + R(410, k) * 0.07, s: SD + k * 13, ov: (CN ? 0.07 : 0.045) + R(411, k) * 0.05 }; };
     const stemTube = (curve, r0, r1, segs, sides, tint, woody) => { const pts = curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? 56 : 28)));
-      if (!CST) return B.add('stem', stemMat, null, tube(pts, r0, r1, sides), ID, tint || [1, 1, 1]);
-      B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 9), ID, stemGrad(tint || [1, 1, 1], woody || 0, stemN++)); };
+      if (!CST) return B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 0, irrOf()), ID, tint || [1, 1, 1]);
+      B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 9, irrOf()), ID, stemGrad(tint || [1, 1, 1], woody || 0, stemN++)); };
+    // gnarl: real stems and branches are never one smooth, even arc. Each run between nodes is nearly straight and the
+    // stem changes direction a little at a node (a zig-zag), it bows and wanders a little on the way, and no two plants or
+    // branches do it alike. The kinks are laid out by distance from the base, so a growing stem keeps the kinks it has
+    // and adds new ones at the tip. Everything placed along a stem (nodes, leaves, branches, colas) uses the returned
+    // curve, so it all stays on the stem. amt ~1 = a herb or cannabis branch; lower for thick, stiff main stems.
+    const GN = 0.65 + R(400, 1) * 0.75; // this plant's own wobbliness
+    const gnarl = (c, key, amt) => {
+      c.arcLengthDivisions = 40; const L = c.getLength(); if (!(amt > 0) || L < 2) return c;
+      amt *= GN; const ks = SD + key * 37 + 11, kh = (i, j) => hash(ks + j * 5, i);
+      const sp0 = clamp(L / 14, 1.6, 6) * (0.85 + kh(0, 1) * 0.4); // spacing of kinks, roughly the internode length
+      const ss = [0], ox = [0], oy = [0];
+      for (let k = 1, s = 0; k < 40 && s < L; k++) { s += sp0 * (0.6 + kh(k, 2) * 0.8); ss.push(s); const m = amt * 0.15 * sp0 * (0.35 + kh(k, 3) * 1.1); ox.push((kh(k, 4) - 0.5) * 2 * m); oy.push((kh(k, 5) - 0.5) * 2 * m); }
+      const bowA = amt * 0.04 * L * (0.35 + kh(0, 6)), bowP = kh(0, 7) * TAU, bowF = (0.7 + kh(0, 8) * 1.1) * Math.PI, bowR = kh(0, 9) * TAU;
+      const us = new Set(); const nS = clamp(Math.round(L / 1.4), 6, HI ? 44 : 26);
+      for (let i = 0; i <= nS; i++) us.add(i / nS);
+      for (const s of ss) if (s > 0 && s < L) us.add(s / L);
+      const U = [...us].sort((a, b) => a - b), base = U.map(u => c.getPoint(u)), pts = []; let prevN = null; // parametric samples: a cubic's speed is near enough even, and it is far cheaper than arc-length lookups
+      for (let i = 0; i < U.length; i++) {
+        const u = U[i], P = base[i], tan = base[Math.min(U.length - 1, i + 1)].clone().sub(base[Math.max(0, i - 1)]).normalize(), s = u * L;
+        const ref = prevN || (Math.abs(tan.y) < 0.9 ? UP : V(1, 0, 0)); let nA = ref.clone().addScaledVector(tan, -ref.dot(tan)); if (nA.lengthSq() < 1e-8) nA = V(0, 0, 1); nA.normalize(); prevN = nA;
+        const nB = new T.Vector3().crossVectors(tan, nA);
+        let k = 1; while (k < ss.length - 1 && ss[k] < s) k++;
+        const s0 = ss[k - 1], s1 = ss[k], f = s1 > s0 ? clamp((s - s0) / (s1 - s0), 0, 1) : 0;
+        const env = clamp(s / Math.max(0.8, Math.min(3, L * 0.12)), 0, 1), e = env * env * (3 - 2 * env);
+        const b = Math.sin(u * bowF + bowP) - Math.sin(bowP); // 0 at the base
+        const dx = (lerp(ox[k - 1], ox[k], f) + bowA * b * Math.cos(bowR)) * e, dy = (lerp(oy[k - 1], oy[k], f) + bowA * b * Math.sin(bowR)) * e;
+        pts.push(P.clone().addScaledVector(nA, dx).addScaledVector(nB, dy));
+      }
+      const out = new T.CatmullRomCurve3(pts, false, 'centripetal'); out.arcLengthDivisions = clamp(pts.length * 4, 48, 120); return out;
+    };
     const rotAround = (v, axis, a) => v.clone().applyAxisAngle(axis.clone().normalize(), a);
 
     // compound / simple leaves at a point O heading d
@@ -1081,8 +1118,10 @@
           blade('lance', Q, dir, up, L, frac, top, 0.18, 0.28 + droop * 0.5 + Math.abs(off) * 0.15, 0, info);
         }
       } else if (M.leaf === 'pinnate') {
-        const end = O.clone().addScaledVector(d, size).addScaledVector(UP, -size * (0.15 + droop * 0.35));
-        const c = bez(O, O.clone().addScaledVector(d, size * 0.4).addScaledVector(UP, size * 0.15), end.clone().addScaledVector(d, -size * 0.25), end);
+        // each leaf stalk arches and twists its own way: higher or flatter, kinked a little to one side, never the same S-curve twice
+        const ln = leafN, arch = 0.04 + R(412, ln) * 0.24, sw = new T.Vector3().crossVectors(d, UP); if (sw.lengthSq() < 1e-4) sw.set(1, 0, 0); sw.normalize();
+        const end = O.clone().addScaledVector(d, size).addScaledVector(UP, -size * (0.08 + R(413, ln) * 0.16 + droop * 0.35)).addScaledVector(sw, (R(414, ln) - 0.5) * 0.22 * size);
+        const c = bez(O, O.clone().addScaledVector(d, size * (0.3 + R(415, ln) * 0.2)).addScaledVector(UP, size * arch).addScaledVector(sw, (R(416, ln) - 0.5) * 0.2 * size), end.clone().addScaledVector(d, -size * (0.15 + R(417, ln) * 0.2)).addScaledVector(sw, (R(418, ln) - 0.5) * 0.16 * size), end);
         stemTube(c, Math.max(0.06, size * 0.02), Math.max(0.03, size * 0.01), 6, 5);
         const pairs = 3;
         for (let i = 0; i <= pairs; i++) {
@@ -1262,7 +1301,7 @@
       // each limb, and the foliage packed along the outer two thirds of every shoot, densest at the tips.
       const trunkR = Math.max(0.5, Math.pow(p.biomass, 0.33) * 0.3), clear = H * 0.3;
       const wob = (k) => (R(70, k) - 0.5) * H * 0.04;
-      const trunk = bez(V(0, 0, 0), V(wob(1), clear * 0.6, wob(2)), V(wob(3), H * 0.6, wob(4)), V(wob(5) * 0.5, H * 0.9, wob(6) * 0.5));
+      const trunk = gnarl(bez(V(0, 0, 0), V(wob(1), clear * 0.6, wob(2)), V(wob(3), H * 0.6, wob(4)), V(wob(5) * 0.5, H * 0.9, wob(6) * 0.5)), 1, 0.7);
       stemTube(trunk, trunkR, trunkR * 0.16, 16, 12, [1, 0.93, 0.84]);
       const flare = new T.Matrix4().makeScale(trunkR * 1.5, trunkR * 0.9, trunkR * 1.5); B.add('stem', stemMat, null, lowSphere, flare, [0.9, 0.85, 0.78]);
       const nScaf = Math.round(clamp(3 + Math.pow(p.biomass, 0.25) * 0.6, 3, 6)), az0 = R(1, 1) * TAU;
@@ -1273,7 +1312,7 @@
         const L = H * (0.5 - fy * 0.3) * (0.85 + R(72, s) * 0.3) * (M.branchiness || 1);
         const ang = 0.8 + R(73, s) * 0.25 - fy * 0.25 + droop * 0.15;
         const E = P.clone().addScaledVector(o, Math.sin(ang) * L).addScaledVector(UP, Math.cos(ang) * L);
-        const c = bez(P, P.clone().addScaledVector(o, L * 0.3).addScaledVector(UP, L * 0.18), E.clone().addScaledVector(o, -L * 0.12).addScaledVector(UP, -L * 0.04), E);
+        const c = gnarl(bez(P, P.clone().addScaledVector(o, L * 0.3).addScaledVector(UP, L * 0.18), E.clone().addScaledVector(o, -L * 0.12).addScaledVector(UP, -L * 0.04), E), 20 + s, 1.25);
         const rS = trunkR * lerp(0.55, 0.32, fy);
         stemTube(c, rS, Math.max(0.06, rS * 0.18), 10, 8);
         twigs.push({ c, fy, j: s * 11 });
@@ -1281,7 +1320,7 @@
           const t = 0.3 + k * 0.22, Q = c.getPoint(t), tan = c.getTangent(t), sd = k % 2 ? 1 : -1;
           const d2 = rotAround(tan, UP, sd * (0.8 + R(74, s * 5 + k) * 0.4)).addScaledVector(UP, 0.35).normalize();
           const L2 = L * 0.42 * (1 - t * 0.35);
-          const c2 = bez(Q, Q.clone().addScaledVector(d2, L2 * 0.35), Q.clone().addScaledVector(d2, L2 * 0.75).addScaledVector(UP, L2 * 0.12), Q.clone().addScaledVector(d2, L2).addScaledVector(UP, L2 * 0.22));
+          const c2 = gnarl(bez(Q, Q.clone().addScaledVector(d2, L2 * 0.35), Q.clone().addScaledVector(d2, L2 * 0.75).addScaledVector(UP, L2 * 0.12), Q.clone().addScaledVector(d2, L2).addScaledVector(UP, L2 * 0.22)), 60 + s * 5 + k, 1.35);
           stemTube(c2, Math.max(0.06, rS * 0.42), 0.05, 6, 6);
           twigs.push({ c: c2, fy: Q.y / H, j: s * 11 + k + 1 });
         }
@@ -1408,7 +1447,7 @@
       }
       const bark = LK.bark || [112, 90, 66], bk = LK.barkT || 'smooth', bt = barkTex(bk);
       const barkMat = solid('bark' + bark.join() + bk, () => new T.MeshStandardMaterial({ color: col3(bark), map: bt.t, bumpMap: bt.bt, bumpScale: bk === 'rough' ? 2.2 : 0.8, roughness: 0.92, vertexColors: true }));
-      const green = H < 30, wood = (c, r0, r1, segs, sides) => green ? stemTube(c, r0, r1, 10, sides || 7) : B.add('bark' + bark.join() + bk, barkMat, null, tube(c.getPoints(Math.round(clamp(c.getLength() / (HI ? 0.8 : 1.6), 4, HI ? 48 : 24))), r0, r1, sides || 8), ID, [0.94 + R(98, segs | 0) * 0.1, 1, 1]);
+      const green = H < 30, wood = (c, r0, r1, segs, sides) => green ? stemTube(c, r0, r1, 10, sides || 7) : B.add('bark' + bark.join() + bk, barkMat, null, tube(c.getPoints(Math.round(clamp(c.getLength() / (HI ? 0.8 : 1.6), 4, HI ? 48 : 24))), r0, r1, sides || 8, 0, irrOf()), ID, [0.94 + R(98, segs | 0) * 0.1, 1, 1]);
       const trunkR = Math.max(0.35, Math.pow(p.biomass, 0.33) * (hb === 'bush' ? 0.18 : 0.28));
       const wob = (k) => (R(70, k) - 0.5) * H * 0.03;
       const sp = Math.max(0.5, leafSz * 0.25 / Math.sqrt(dens)); // spacing of leaves along a twig
@@ -1463,7 +1502,7 @@
         const o = V(Math.cos(az), 0, Math.sin(az));
         if (tied && !lvl) { ang = Math.max(ang, 1.38); sag = Math.min(sag, 0.02); L *= 1.12; } // LST: limbs tied out level to open the centre
         const E = P.clone().addScaledVector(o, Math.sin(ang) * L).addScaledVector(UP, Math.cos(ang) * L - sag * L);
-        const c = bez(P, P.clone().addScaledVector(o, L * 0.35 * Math.sin(ang)).addScaledVector(UP, L * 0.35 * Math.cos(ang) + L * 0.05), E.clone().addScaledVector(o, -L * 0.2).addScaledVector(UP, sag * L * 0.4), E);
+        const c = gnarl(bez(P, P.clone().addScaledVector(o, L * 0.35 * Math.sin(ang)).addScaledVector(UP, L * 0.35 * Math.cos(ang) + L * 0.05), E.clone().addScaledVector(o, -L * 0.2).addScaledVector(UP, sag * L * 0.4), E), 400 + j, lvl ? 1.35 : 1.15);
         wood(c, r0, Math.max(0.05, r0 * 0.2), j, 6);
         tips.push({ c, main: false, frac: P.y / H });
         if (tied && !lvl && L > 6) tieTo(c.getPoint(0.7));
@@ -1480,14 +1519,14 @@
       if (hb === 'bush') {
         const ns = LK.stems || 3, forkY = (LK.fork || 0) * H;
         let base = V(0, 0, 0);
-        if (forkY > 2) { const tc = bez(V(0, 0, 0), V(wob(1), forkY * 0.4, wob(2)), V(wob(3), forkY * 0.8, wob(4)), V(wob(3), forkY, wob(4))); wood(tc, trunkR * 1.3, trunkR * 1.05, 1, 9); base = tc.getPoint(1); }
+        if (forkY > 2) { const tc = gnarl(bez(V(0, 0, 0), V(wob(1), forkY * 0.4, wob(2)), V(wob(3), forkY * 0.8, wob(4)), V(wob(3), forkY, wob(4))), 2, 0.6); wood(tc, trunkR * 1.3, trunkR * 1.05, 1, 9); base = tc.getPoint(1); }
         let nsm = Math.max(ns, forkY > 2 ? 3 : 1); const az0 = R(1, 1) * TAU;
         if (seedl) nsm = Math.min(nsm, cuts ? 1 + cuts * 2 : H > 70 ? 2 : 1); // from seed: one stem, until it is pinched or old enough to sucker
         else if (cuts) nsm = Math.min(9, nsm + cuts * 2);
         for (let s2 = 0; s2 < nsm; s2++) {
           const az = az0 + s2 * 2.39996, lean = (nsm === 1 ? 0.05 : 0.22 + R(85, s2) * 0.2) + (tied && nsm > 1 ? 0.45 : 0), hh = (H - base.y) * (0.82 + R(86, s2) * 0.18) * (cuts && s2 === 0 && seedl ? 0.55 : 1);
           const o = V(Math.cos(az), 0, Math.sin(az)), E = base.clone().addScaledVector(o, Math.sin(lean) * hh * 0.9).add(V(0, hh, 0));
-          const c = bez(base, base.clone().addScaledVector(o, hh * 0.1).add(V(0, hh * 0.35, 0)), E.clone().addScaledVector(o, -hh * 0.12).add(V(0, -hh * 0.3, 0)), E);
+          const c = gnarl(bez(base, base.clone().addScaledVector(o, hh * 0.1).add(V(0, hh * 0.35, 0)), E.clone().addScaledVector(o, -hh * 0.12).add(V(0, -hh * 0.3, 0)), E), 90 + s2, 0.9);
           wood(c, trunkR * (nsm > 1 ? 0.7 : 1), 0.08, s2, 7);
           tips.push({ c, main: s2 === 0, frac: 0, trunk: s2 === 0 });
           if (tied && nsm > 1) tieTo(c.getPoint(0.55));
@@ -1504,7 +1543,7 @@
       // topped or pinched single-leader trees: the leader ends in a healed cut and two to four new leaders take over
       if (cuts) {
         const cutY = H * (hb === 'dome' && H >= 40 ? 0.42 : H < 40 ? 0.62 : 0.72), cutTop = V(wob(3), cutY, wob(4));
-        const ld = bez(V(0, 0, 0), V(wob(1), cutY * 0.35, wob(2)), V(wob(3), cutY * 0.7, wob(4)), cutTop);
+        const ld = gnarl(bez(V(0, 0, 0), V(wob(1), cutY * 0.35, wob(2)), V(wob(3), cutY * 0.7, wob(4)), cutTop), 1, 0.7);
         wood(ld, trunkR, trunkR * 0.55, 0, 10); tips.push({ c: ld, main: true, frac: 0, trunk: true });
         cutStub(cutTop, trunkR * 0.5, UP);
         const az0 = R(1, 1) * TAU;
@@ -1525,10 +1564,10 @@
       // a single leader
       const clear = hb === 'dome' ? H * 0.3 : hb === 'jorq' && H > 70 ? H * 0.55 : H;
       const leadTop = hb === 'dome' ? V(wob(3), clear, wob(4)) : hb === 'jorq' && H > 70 ? V(wob(3), clear, wob(4)) : top;
-      let lead = bez(V(0, 0, 0), V(wob(1), leadTop.y * 0.35, wob(2)), V(wob(3), leadTop.y * 0.7, wob(4)), leadTop);
+      let lead = gnarl(bez(V(0, 0, 0), V(wob(1), leadTop.y * 0.35, wob(2)), V(wob(3), leadTop.y * 0.7, wob(4)), leadTop), 1, 0.7);
       if (tied && leadTop === top) { // LST on a young leader: the stem is bent over in an arc and tied, its tip turning back up
         const az = R(124, 1) * TAU, o = V(Math.cos(az), 0, Math.sin(az)), reach = H * 0.75;
-        lead = bez(V(0, 0, 0), V(0, H * 0.45, 0), o.clone().multiplyScalar(reach * 0.75).add(V(0, H * 0.55, 0)), o.clone().multiplyScalar(reach).add(V(0, H * 0.75, 0)));
+        lead = gnarl(bez(V(0, 0, 0), V(0, H * 0.45, 0), o.clone().multiplyScalar(reach * 0.75).add(V(0, H * 0.55, 0)), o.clone().multiplyScalar(reach).add(V(0, H * 0.75, 0))), 1, 0.7);
         tieTo(lead.getPoint(0.62));
       }
       wood(lead, trunkR, hb === 'dome' || (hb === 'jorq' && H > 70) ? trunkR * 0.75 : Math.max(0.08, trunkR * 0.12), 0, 10);
@@ -1687,7 +1726,7 @@
           const o2 = rotAround(side, tan, az), L2 = len * (0.18 + R(52, j * 7 + q) * 0.22) * (1 - t * 0.5) * (LK.sideL || 1);
           if (L2 < 1.2) continue;
           const d = tan.clone().multiplyScalar(0.55).addScaledVector(o2, 0.8).normalize(), E = P.clone().addScaledVector(d, L2).add(V(0, L2 * 0.25, 0));
-          const c2 = bez(P, P.clone().addScaledVector(d, L2 * 0.4), E.clone().add(V(0, -L2 * 0.1, 0)), E);
+          const c2 = gnarl(bez(P, P.clone().addScaledVector(d, L2 * 0.4), E.clone().add(V(0, -L2 * 0.1, 0)), E), 300 + j * 7 + q, 1.3);
           drawStem(c2, Math.max(0.05, r0 * 0.45), 0.04, 0);
           leafStem(c2, L2, j * 31 + q + 500, 0.05, 1, mul * 0.85, 0);
           if (stalkL) stalkFrom(c2, stalkL * (0.75 + R(53, j * 7 + q) * 0.3), r0 * 0.25, j * 7 + q); // lavender: every side shoot sends up its own flower stalk
@@ -1709,12 +1748,12 @@
         const d0 = o.clone().multiplyScalar(Math.sin(lean0)).add(V(0, Math.cos(lean0), 0)), d1 = o.clone().multiplyScalar(Math.sin(lean1)).add(V(0, Math.cos(lean1), 0));
         const side = V(-o.z, 0, o.x), wob = (R(5, s0) - 0.5) * 0.18 * len;
         let E = b0.clone().addScaledVector(o, Math.sin(meanL) * len).add(V(0, Math.cos(meanL) * len, 0)).addScaledVector(side, wob);
-        let full = bez(b0, b0.clone().addScaledVector(d0, len * 0.38), E.clone().addScaledVector(d1, -len * 0.3), E);
+        let full = gnarl(bez(b0, b0.clone().addScaledVector(d0, len * 0.38), E.clone().addScaledVector(d1, -len * 0.3), E), 200 + s0, 1.1);
         const mf = mound && ns > 2 ? Math.sqrt(s0 / (ns - 1)) : 0;
         if (mf) { // outer stems run out low over the pot rim, then turn up at the tip: the foliage fills a dome down to the soil
           const reach = H * (0.15 + mound * 0.6) * mf * (0.8 + R(8, s0 + 40) * 0.35), ht = H * hFrac;
           E = b0.clone().addScaledVector(o, reach).add(V(0, ht, 0)).addScaledVector(side, wob * 0.5);
-          full = bez(b0, b0.clone().addScaledVector(o, reach * 0.6).add(V(0, ht * 0.14, 0)), E.clone().addScaledVector(o, -reach * 0.1).add(V(0, -ht * 0.42, 0)), E);
+          full = gnarl(bez(b0, b0.clone().addScaledVector(o, reach * 0.6).add(V(0, ht * 0.14, 0)), E.clone().addScaledVector(o, -reach * 0.1).add(V(0, -ht * 0.42, 0)), E), 200 + s0, 1.1);
           len = (reach + ht) * 0.82;
         }
         const r0 = rs * (s0 === 0 ? 1 : 0.8 + R(6, s0) * 0.2), bare = (LK.bare || 0.08) * clamp(age / 120, 0.3, 1.4) * (1 - mf * 0.85);
@@ -1722,7 +1761,7 @@
         if (!cut) {
           if (blooming2 && LK.stalk) { // lavender: the leafy shoot, then a long bare flower stalk above the mound
             const lf = 0.62;
-            const leafy = bez(b0, b0.clone().addScaledVector(d0, len * lf * 0.38), E.clone().lerp(b0, 1 - lf).addScaledVector(d1, -len * lf * 0.3), E.clone().lerp(b0, 1 - lf));
+            const leafy = gnarl(bez(b0, b0.clone().addScaledVector(d0, len * lf * 0.38), E.clone().lerp(b0, 1 - lf).addScaledVector(d1, -len * lf * 0.3), E.clone().lerp(b0, 1 - lf)), 200 + s0, 1.1);
             stalkL = len * LK.stalk * clamp((age - 10) / 70, 0.5, 1); // young plants carry short stalks
             shoot(leafy, len * lf, s0, r0, 1, 0, bare, kids);
             stalkFrom(leafy, stalkL, r0 * 0.3, s0 + 900);
@@ -1734,7 +1773,7 @@
           continue;
         }
         // cut back: the old stem ends at the cut in a healed stub; one or two fresh shoots grow from the nodes below it
-        const oldLen = len * cutF, oldE = full.getPointAt(cutF), oldC = bez(b0, b0.clone().addScaledVector(d0, oldLen * 0.38), oldE.clone().addScaledVector(d1, -oldLen * 0.3), oldE);
+        const oldLen = len * cutF, oldE = full.getPointAt(cutF), oldC = gnarl(bez(b0, b0.clone().addScaledVector(d0, oldLen * 0.38), oldE.clone().addScaledVector(d1, -oldLen * 0.3), oldE), 200 + s0, 1.1);
         drawStem(oldC, r0, r0 * 0.6, Math.max(woodyNow, 0.5));
         leafStem(oldC, oldLen, s0 + 300, Math.max(bare, 0.1), 0.97, 0.9, 0); // cut just above a leaf pair: the leaves below the cut stay
         { const tt = oldC.getTangent(1), stub = oldE.clone().addScaledVector(tt, Math.max(0.3, r0 * 1.2)); B.add('stem', stemMat, null, tube([oldE, stub], r0 * 0.6, r0 * 0.55, 6), ID, [0.82, 0.72, 0.52]);
@@ -1744,7 +1783,7 @@
           const t = 0.8 - q * 0.1, P = oldC.getPointAt(t), tan = oldC.getTangentAt(t), az2 = az + (q ? Math.PI * 0.8 : -0.3) + (R(9, s0 * 3 + q) - 0.5) * 0.6, o2 = V(Math.cos(az2), 0, Math.sin(az2));
           const L2 = Math.max(0.6, grow * (q ? 0.8 : 1) / Math.max(0.6, Math.cos(lean1)) + 0.8), dd = tan.clone().multiplyScalar(0.6).addScaledVector(o2, 0.45).add(V(0, 0.3, 0)).normalize();
           const E2 = P.clone().addScaledVector(dd, L2 * 0.35).add(V(0, L2 * 0.75, 0));
-          const c2 = bez(P, P.clone().addScaledVector(dd, L2 * 0.4), E2.clone().add(V(0, -L2 * 0.25, 0)), E2);
+          const c2 = gnarl(bez(P, P.clone().addScaledVector(dd, L2 * 0.4), E2.clone().add(V(0, -L2 * 0.25, 0)), E2), 700 + s0 * 3 + q, 1.2);
           if (sinceCut < 48 && L2 < 1.5) { leafAt(P, dd, leafSz * 0.3, 1, P.y / Math.max(1, H), true); continue; } // just cut: only a pair of buds swelling
           shoot(c2, L2, s0 * 3 + q + 700, r0 * 0.5, 0.95, 0, 0, L2 > 12 ? Math.round(kids * 0.5) : 0);
           tips.push({ c: c2, main: false, frac: 0.6 });
@@ -1830,7 +1869,7 @@
                 const o2 = V(Math.cos(az + 0.3), 0, Math.sin(az + 0.3));
                 const S0 = P.clone().addScaledVector(o2, rHere * 0.4).addScaledVector(UP, rHere * 0.8);
                 let E, c;
-                if (lst) { E = S0.clone().addScaledVector(o2, bl * 0.9); E.y = Math.max(S0.y + bl * 0.3, H * 0.78); c = bez(S0, S0.clone().addScaledVector(o2, bl * 0.65), E.clone().addScaledVector(UP, -bl * 0.45), E); }
+                if (lst) { E = S0.clone().addScaledVector(o2, bl * 0.9); E.y = Math.max(S0.y + bl * 0.3, H * 0.78); c = gnarl(bez(S0, S0.clone().addScaledVector(o2, bl * 0.65), E.clone().addScaledVector(UP, -bl * 0.45), E), 1000 + id, 0.8); }
                 else {
                   const ang = (0.5 + R(8, id) * 0.3 + 0.1 * (1 - fy)) * FM.brAng * (FM.shape === 'candle' ? 0.62 : FM.shape === 'spread' ? 1.3 : FM.shape === 'bush' ? 1.08 : 1) + droop * 0.15; // angle from vertical
                   // real side branches leave the stem at an angle and run fairly straight, curving up a little toward the tip.
@@ -1839,7 +1878,7 @@
                   const d1 = o2.clone().multiplyScalar(Math.sin(a1)).addScaledVector(UP, Math.cos(a1)), d2 = o2.clone().multiplyScalar(Math.sin(a2)).addScaledVector(UP, Math.cos(a2));
                   const side = V(-o2.z, 0, o2.x);
                   E = S0.clone().addScaledVector(o2, Math.sin(ang) * bl).addScaledVector(UP, Math.cos(ang) * bl + bl * 0.08).addScaledVector(side, (R(311, id) - 0.5) * 0.22 * bl);
-                  c = bez(S0, S0.clone().addScaledVector(d1, bl * 0.36), E.clone().addScaledVector(d2, -bl * 0.3), E);
+                  c = gnarl(bez(S0, S0.clone().addScaledVector(d1, bl * 0.36), E.clone().addScaledVector(d2, -bl * 0.3), E), 1000 + id, depth ? 1.35 : 1.1);
                 }
                 if (CST) knot(S0, Math.max(0.07, rHere * 0.62), c.getTangent(0), 1.6, !HI); // the branch collar: a swollen joint where it leaves the stem
                 const bn = Math.max(1, Math.round(bl / (palm ? 3.1 * sizeK + 1.5 : 3.8 * sizeK + 1.9)));
@@ -1869,7 +1908,7 @@
       const trunkTop = single ? H : splitH;
       const wob = (k) => (R(70, k) - 0.5) * H * (0.02 + FM.tilt * 0.25);
       const lx = Math.cos(FM.tiltAz) * FM.tilt * H, lz = Math.sin(FM.tiltAz) * FM.tilt * H; // a gentle lean or bow, different on every plant
-      const trunk = bez(V(0, 0, 0), V(wob(1) + lx * 0.25, trunkTop * 0.33, wob(2) + lz * 0.25), V(wob(3) + lx * 0.7, trunkTop * 0.66, wob(4) + lz * 0.7), V((flop ? H * 0.12 : 0) + lx * (single ? 0.6 : 0.9), trunkTop * (flop ? 0.92 : 1), lz * (single ? 0.6 : 0.9)));
+      const trunk = gnarl(bez(V(0, 0, 0), V(wob(1) + lx * 0.25, trunkTop * 0.33, wob(2) + lz * 0.25), V(wob(3) + lx * 0.7, trunkTop * 0.66, wob(4) + lz * 0.7), V((flop ? H * 0.12 : 0) + lx * (single ? 0.6 : 0.9), trunkTop * (flop ? 0.92 : 1), lz * (single ? 0.6 : 0.9))), 1, palm ? 0.6 : 0.75);
       const az0 = R(1, 1) * TAU;
       if (single) {
         let tc = trunk;
@@ -1902,10 +1941,10 @@
           if (gl < 1 || (lst && TRG.lst < 1)) { ty = sp.y + (ty - sp.y) * gl * (lst ? 0.3 + 0.7 * TRG.lst : 1); rr *= 0.3 + 0.7 * gl; } // fresh shoots still short; tied tips still turning up
           const tip = V(Math.cos(az) * rr, ty, Math.sin(az) * rr), oo = V(Math.cos(az), 0, Math.sin(az));
           const netY = H * 0.7;
-          const c = scrog ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.55).add(V(0, (netY - sp.y) * 0.55, 0)), V(tip.x * 0.96, netY * 0.97, tip.z * 0.96), tip) // runs out under the screen, then turns straight up through it
+          const c = gnarl(scrog ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.55).add(V(0, (netY - sp.y) * 0.55, 0)), V(tip.x * 0.96, netY * 0.97, tip.z * 0.96), tip) // runs out under the screen, then turns straight up through it
             : lst ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.9).add(V(0, 1.5, 0)), V(tip.x, sp.y + (ty - sp.y) * 0.2, tip.z), tip)
             : m8 ? bez(sp, sp.clone().addScaledVector(oo, rr * 0.7).add(V(0, 1, 0)), V(tip.x, sp.y + (ty - sp.y) * 0.3, tip.z), tip)
-              : bez(sp, sp.clone().addScaledVector(oo, rr * 0.35).add(V(0, (ty - sp.y) * 0.3, 0)), V(tip.x, ty - (ty - sp.y) * 0.45, tip.z), tip);
+              : bez(sp, sp.clone().addScaledVector(oo, rr * 0.35).add(V(0, (ty - sp.y) * 0.3, 0)), V(tip.x, ty - (ty - sp.y) * 0.45, tip.z), tip), 50 + m, scrog ? 0.55 : 0.85);
           let cc = c;
           if (Tr.supercrop && R(230, m) < 0.6) { // bent over at a knuckle, the top grows back up
             const k0 = c.getPoint(0.55), kd = V(Math.cos(az), 0, Math.sin(az));
