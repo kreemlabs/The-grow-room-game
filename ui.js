@@ -6,8 +6,8 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.32';
-  const APP_BUILD = 'LEAF-MORPH / INSPECT-132';
+  const APP_VERSION = 'v1.33';
+  const APP_BUILD = 'MORPHOLOGY-2 / INSPECT-HUD-133';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -3875,7 +3875,7 @@
     if (!window.PLANT3D || !PLANT3D.ok) { toast('Inspect needs WebGL, which this browser has turned off.', 'warn'); return; }
     const el = $('#inspect'), S = SIM.species(p.sp);
     el.hidden = false; insp = { id: p.id, key: inspKey(p) };
-    el.querySelector('.ititle').innerHTML = `<b>${esc(pName(p, S))}</b><small>${inspStats(p)}</small>`;
+    el.querySelector('.ititle').innerHTML = `<span class="i-kicker">FIELD ANALYSIS <i></i> SPECIMEN ${String(p.id).padStart(4, '0')}</span><b>${esc(pName(p, S))}</b><small>${inspStats(p)}</small>`;
     if (!el.querySelector('.iviews')) { const v = document.createElement('div'); v.className = 'iviews'; el.appendChild(v); const h = document.createElement('div'); h.className = 'ihealth'; h.hidden = true; el.appendChild(h); }
     if (!el.querySelector('.iaroma')) { // aroma drifts in its own layer under the panels; the pheno card and trait banners sit over it
       const a = document.createElement('div'); a.className = 'iaroma'; el.insertBefore(a, el.querySelector('.itop'));
@@ -3886,7 +3886,7 @@
     el.querySelector('.iaroma').innerHTML = ''; el.querySelector('.idisc').innerHTML = ''; el.querySelector('.iphbox').innerHTML = inspHero(p);
     clearInterval(airT); airT = setInterval(airTick, 350);
     const flowering = p.stage === 'flower' || p.stage === 'fruit';
-    el.querySelector('.iviews').innerHTML = Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || flowering).map(([k, v]) => `<button class="ichip" data-iview="${k}">${v[4]}</button>`).join('') + `<button class="ichip hc" data-isoil="1">${ic('drop')} Feel the soil</button><button class="ichip hc" data-ihealth="1">${ic('heart')} Health check</button><button class="ichip hc" data-itime="1">${ic('clock')} Timeline</button>`;
+    el.querySelector('.iviews').innerHTML = `<span class="iview-label">CAMERA / INSPECTION</span>` + Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || flowering).map(([k, v]) => `<button class="ichip" data-iview="${k}">${v[4]}</button>`).join('') + `<span class="iview-sep"></span><button class="ichip hc" data-isoil="1">${ic('drop')} Soil</button><button class="ichip hc" data-ihealth="1">${ic('heart')} Health</button><button class="ichip hc" data-itime="1">${ic('clock')} Timeline</button>`;
     el.querySelector('.ihealth').hidden = true;
     { const t = el.querySelector('.itop'), v = el.querySelector('.iviews'); v.style.top = t.offsetHeight + 'px'; } // a long name wraps on phones: keep the view chips below the header, not over Close
     el.querySelector('.icard').hidden = true; el.querySelector('.ihint').hidden = false;

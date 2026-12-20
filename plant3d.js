@@ -328,10 +328,10 @@
   const geoCache = new Map();
   let HI = false; // level of detail: Inspect builds high, tent sprites low
   let ROOM_BUDGET_SCALE = 1; // shared room-wide flower complexity budget; protects full late-flower rooms
-  function leafGeo(aspect, fold, bend, ruffle, cannabis) {
+  function leafGeo(aspect, fold, bend, ruffle, cannabis, morph) {
     // Cannabis leaflets get a denser, genuinely cupped 3D surface in both the room and Inspect
     // views. The old low-detail plane could look like a paper cut-out when the camera moved.
-    const key = [HI ? 'h' : 'l', cannabis ? 'c' : 'g', aspect.toFixed(3), fold.toFixed(2), bend.toFixed(2), ruffle.toFixed(2)].join('|');
+    const key = [HI ? 'h' : 'l', cannabis ? 'c' : 'g', morph || '', aspect.toFixed(3), fold.toFixed(2), bend.toFixed(2), ruffle.toFixed(2)].join('|');
     let g = geoCache.get(key); if (g) return g;
     ruffle = Math.round(ruffle * 10) / 10;
     const sx = cannabis ? (HI ? 18 : 6) : (HI ? (ruffle > 1 ? 22 : ruffle > 0.5 ? 12 : 6) : (ruffle > 1 ? 10 : ruffle > 0.5 ? 6 : 3));
@@ -339,16 +339,22 @@
     g = new T.PlaneGeometry(1, 1, sx, sy);
     const P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
-      const x = P.getX(i) * aspect, y = P.getY(i) + 0.5, ax = Math.min(1, Math.abs(x) / Math.max(0.01, aspect / 2));
+      let x = P.getX(i) * aspect; const y = P.getY(i) + 0.5, ax = Math.min(1, Math.abs(x) / Math.max(0.01, aspect / 2));
+      // Mutation-specific leaflet architecture: webbed leaves broaden the tissue bridges; freak leaves
+      // develop asymmetric, irregular margins and a wandering midrib instead of only changing colour.
+      if (cannabis && morph === 'webbed') x *= 1 + 0.16 * Math.sin(y * Math.PI * 5) * Math.pow(ax, 1.4);
+      if (cannabis && morph === 'freak') x += Math.sin(y * 19 + x * 11) * 0.035 * Math.pow(y, 0.7) + Math.sin(y * 7) * 0.018;
       // A raised midrib, shallow quilt between veins, cupped margins and a slight natural twist.
       // Keep this subtle: the painted vein map supplies the fine detail; geometry supplies the silhouette in light.
-      const rib = cannabis ? Math.pow(1 - ax, 2.4) * Math.sin(Math.PI * y) * 0.055 : 0;
-      const quilt = cannabis ? Math.sin(y * 31 + ax * 8) * Math.pow(ax, 1.7) * 0.006 : 0;
+      const rib = cannabis ? Math.pow(1 - ax, 2.4) * Math.sin(Math.PI * y) * (morph === 'freak' ? 0.075 : 0.055) : 0;
+      const quilt = cannabis ? Math.sin(y * (morph === 'webbed' ? 23 : 31) + ax * 8) * Math.pow(ax, 1.7) * (morph === 'webbed' ? 0.012 : 0.006) : 0;
       const edgeCurl = cannabis ? Math.pow(ax, 2.2) * (0.018 + 0.012 * Math.sin(y * 18 + x * 9)) : 0;
       const twist = cannabis ? Math.sin(y * Math.PI * 1.3) * x * 0.035 : 0;
       let z = Math.abs(x) * fold - bend * y * y + rib + quilt + edgeCurl + twist
         + ruffle * Math.sin(y * 15 + x * 7) * ax * ax * 0.1 - ruffle * ax * ax * 0.03
-        + (ruffle > 0.9 ? (ruffle - 0.9) * Math.sin(y * 36 + x * 19) * ax * ax * ax * 0.16 : 0);
+        + (ruffle > 0.9 ? (ruffle - 0.9) * Math.sin(y * 36 + x * 19) * ax * ax * ax * 0.16 : 0)
+        + (morph === 'freak' ? Math.sin(y * 27 + x * 17) * ax * ax * 0.028 : 0)
+        + (morph === 'webbed' ? Math.sin(y * 12) * ax * 0.012 : 0);
       P.setXYZ(i, x, y * (1 - bend * 0.12), z);
     }
     g.computeVertexNormals();
@@ -1120,7 +1126,7 @@
       if (vg) { const base = window.RENDER ? RENDER.leafColor(S, p, Math.round(clamp(frac, 0, 1) * 4) / 4, top) : M.leafColor; colOver = mix(base, MU.has('variegated') ? [232, 226, 160] : [240, 240, 220], MU.has('variegated') ? 0.45 + R(69, leafN % 3) * 0.2 : 0.8).map(v => Math.round(v / 6) * 6); }
       const t = leafMat(k, frac, top); colOver = prevC;
       const hot = heat * clamp((frac - 0.55) * 3, 0, 1);
-      const fk = !young && MU.has('freak') && R(61, leafN) < 0.7, g = leafGeo(t.aspect * (fk ? 0.7 + R(62, leafN) * 0.8 : 1), clamp((fold || 0.22) + hot * 1.1 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0), -1.2, 1.6), clamp((bend || 0.2) + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + (fk ? 0.6 : 0), CN && k === 'lance');
+      const fk = !young && MU.has('freak') && R(61, leafN) < 0.82, wm = !young && MU.has('webbed'), morph = fk ? 'freak' : wm ? 'webbed' : '', g = leafGeo(t.aspect * (fk ? 0.62 + R(62, leafN) * 0.9 : wm ? 1.12 : 1), clamp((fold || 0.22) + hot * 1.1 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0) + (wm ? 0.12 : 0), -1.2, 1.6), clamp((bend || 0.2) + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + (fk ? 0.75 : wm ? 0.16 : 0), CN && k === 'lance', morph);
       const rxz = Math.hypot(O.x, O.z) + L * 0.5, ao = clamp(0.42 + 0.45 * rxz / Math.max(6, H * 0.4) + 0.3 * O.y / H, 0.42, 1.04);
       const ln = leafN, tn = tints(40, leafN++);
       STAT.n++; STAT.a += L * L * (t.aspect || 0.5);
