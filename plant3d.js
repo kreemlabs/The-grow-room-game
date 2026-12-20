@@ -1043,7 +1043,8 @@
     if (PD0 && PD0.pf) stemCol = mix(stemCol, [46, 24, 50], 0.78); else if (PD0 && PD0.purple) stemCol = mix(stemCol, [112, 52, 102], 0.38);
     if (PH.purple && !M.tree) stemCol = mix(stemCol, [130, 60, 110], PH.purple);
     if (PH.redstem && !M.tree) stemCol = mix(stemCol, [160, 44, 56], PH.redstem);
-    const CST = CN && !M.tree && !dead; // cannabis stems: fibrous, hairy, shaded from a woody base to a fresh green tip
+    const IS_CANNABIS = /cannabis|marijuana|hemp|weed/i.test(String(S.id || '')) || CN;
+    const CST = IS_CANNABIS && !dead; // identify cannabis by species as well as the leaf/flower morph; never fall back to bead-like generic nodes
     const stemMat = CST ? solid('cstem' + stemCol.map(v => v | 0).join(','), () => new T.MeshStandardMaterial({ color: col3(stemCol), map: cannaStemTex().t, bumpMap: cannaStemTex().bt, bumpScale: HI ? 0.9 : 1.4, roughness: 0.7, vertexColors: true }))
       : solid('stem' + stemCol.map(v => v | 0).join(','), () => new T.MeshStandardMaterial({ color: col3(stemCol), map: stemTex().t, bumpMap: stemTex().bt, bumpScale: HI ? 0.6 : 1.2, roughness: 0.62, vertexColors: true }));
     // some phenos blush red or purple up the stems and leaf stalks, strongest low down and at the nodes
@@ -1834,7 +1835,7 @@
       }
     }
     function buildStemmed() {
-      if (M.tree) return LK.habit ? buildHabit() : buildTree();
+      if (M.tree && !IS_CANNABIS) return LK.habit ? buildHabit() : buildTree();
       if (LK.habit === 'clump') return buildClump();
       // Real shoot architecture: the stem is a chain of nodes. Each node carries a leaf (or an opposite
       // pair) and, in the leaf's axil, a side branch. Lower branches are longer (apical dominance), so an
@@ -2769,6 +2770,12 @@
 
   /* ---------- Inspect: full-screen, orbit, zoom, tap a leaf ---------- */
   let IR = null, iscene, ilights, icam, igrp, ipot, state = null, raf = 0;
+  // Keep a tiny LRU of recently inspected plants. Switching back to a plant reuses its already-built
+  // high-detail geometry instead of synchronously rebuilding hundreds/thousands of meshes.
+  const inspectBuildCache = new Map();
+  const inspectBuildKey = (p, S) => [p.id, S.id, p.stage, p.ageH, p.biomass, p.height, p.ph && p.ph.seed, p.prune, p.colas, JSON.stringify(p.train || {})].join('|');
+  const INSPECT_CACHE_LIMIT = 2;
+  const INSPECT_HI = (() => { const n = typeof navigator !== 'undefined' ? navigator : {}; return (n.deviceMemory == null || n.deviceMemory >= 6) && (n.hardwareConcurrency == null || n.hardwareConcurrency >= 6); })();
   function feltTex() {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
     const bv = document.createElement('canvas'); bv.width = 512; bv.height = 256; const b = bv.getContext('2d');
@@ -2857,9 +2864,21 @@
   }
   function rebuildInspect(reset) {
     const { p, S } = state;
-    if (igrp) { iscene.remove(igrp); disposeGroup(igrp); }
-    if (ipot) { iscene.remove(ipot); }
-    igrp = build(p, S, { hi: true, inspect: true }); igrp.position.y = -1.7; iscene.add(igrp); // stem base sits just under the soil surface
+    if (igrp) iscene.remove(igrp); // keep the previous plant in the small inspect cache; do not destroy/rebuild on every switch
+    if (ipot) { iscene.remove(ipot); disposeGroup(ipot); ipot = null; }
+    const key = inspectBuildKey(p, S);
+    igrp = inspectBuildCache.get(key);
+    if (igrp) {
+      inspectBuildCache.delete(key); inspectBuildCache.set(key, igrp); // refresh LRU position
+    } else {
+      igrp = build(p, S, { hi: INSPECT_HI, inspect: true }); igrp.position.y = -1.7;
+      inspectBuildCache.set(key, igrp);
+      while (inspectBuildCache.size > INSPECT_CACHE_LIMIT) {
+        const oldestKey = inspectBuildCache.keys().next().value, oldest = inspectBuildCache.get(oldestKey);
+        inspectBuildCache.delete(oldestKey); if (oldest !== igrp) disposeGroup(oldest);
+      }
+    }
+    iscene.add(igrp); // stem base sits just under the soil surface
     ipot = potMesh(p); iscene.add(ipot);
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(p.height < 3 ? 4 : 10, bb.getSize(new T.Vector3()).length() * 0.5);
     ilights.aim(c, r * 1.2); IR.shadowMap.needsUpdate = true;
@@ -2868,7 +2887,7 @@
   }
   function stepInspect() {
     const s = state, el = IR.domElement, w = el.clientWidth || 300, h = el.clientHeight || 300;
-    if (el.width !== Math.round(w * Math.min(2, devicePixelRatio)) || el.height !== Math.round(h * Math.min(2, devicePixelRatio))) { IR.setPixelRatio(Math.min(2, devicePixelRatio)); IR.setSize(w, h, false); icam.aspect = w / h; icam.updateProjectionMatrix(); }
+    if (el.width !== Math.round(w * Math.min(INSPECT_HI ? 2 : 1.35, devicePixelRatio)) || el.height !== Math.round(h * Math.min(INSPECT_HI ? 2 : 1.35, devicePixelRatio))) { IR.setPixelRatio(Math.min(INSPECT_HI ? 2 : 1.35, devicePixelRatio)); IR.setSize(w, h, false); icam.aspect = w / h; icam.updateProjectionMatrix(); }
     if (s.anim) { s.anim.k += 0.06; const k = Math.min(1, s.anim.k), e = 1 - Math.pow(1 - k, 3); s.target.lerpVectors(s.anim.t0, s.anim.t1, e); s.dist = lerp(s.anim.d0, s.anim.d1, e); if (s.anim.y1 != null) { s.yaw = lerp(s.anim.y0, s.anim.y1, e); s.pitch = lerp(s.anim.p0, s.anim.p1, e); } if (k >= 1) s.anim = null; }
     s.pitch = clamp(s.pitch, -0.1, 1.35);
     const cp = Math.cos(s.pitch);
@@ -2915,7 +2934,7 @@
     if (state.onPick) state.onPick(null);
   }
   function inspectUpdate(p) { if (!state) return; state.p = p; rebuildInspect(false); }
-  function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
+  function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } if (igrp) { iscene.remove(igrp); igrp = null; } for (const g of inspectBuildCache.values()) disposeGroup(g); inspectBuildCache.clear(); if (ipot) { iscene.remove(ipot); disposeGroup(ipot); ipot = null; } }
   // where the plant sits on screen (CSS px inside the Inspect canvas), so Inspect can float its aroma round it; zoomed in, it is the visible part
   const _bb = new T.Box3(), _pv = new T.Vector3();
   function inspectBox() {
