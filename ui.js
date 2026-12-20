@@ -6,7 +6,8 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.31';
+  const APP_VERSION = 'v1.32';
+  const APP_BUILD = 'LEAF-MORPH / INSPECT-132';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -14,7 +15,7 @@
       const m = t.match(/growroom-v(\d+)/); if (!m) return; const live = 'v' + (+m[1] / 100).toFixed(2), mine = Math.round(parseFloat(APP_VERSION.slice(1)) * 100); // growroom-v100 = v1.00
       verNew = +m[1] > mine ? live : null; verMsg = verNew ? `${verNew} is out · tap to update` : 'Up to date';
       if (manual) { if (verNew) { save(); navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(reg => reg && reg.update()).finally(() => setTimeout(() => location.reload(), 600)); toast(`Updating to ${verNew}…`); } else toast(`${APP_VERSION} · up to date`, 'good'); }
-      const tv = document.querySelector('#title .tver'); if (tv) tv.textContent = `Version ${APP_VERSION} · ${verMsg}`;
+      const tv = document.querySelector('#title .tver'); if (tv) tv.textContent = `Version ${APP_VERSION} · ${APP_BUILD} · ${verMsg}`;
     }).catch(() => { if (manual) toast(`Version ${APP_VERSION} · could not check (offline?)`); });
   }
   const STAGE = { seedling: 'Seedling', veg: 'Vegetative', stretch: 'Flower stretch', flower: 'Flowering', fruit: 'Fruiting', bolt: 'Bolting' };
@@ -1630,7 +1631,7 @@
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
     const slider = (id, title, sub, v) => `<div class="lrow"><span class="ltx"><b>${title}</b><small>${sub}</small></span><input type="range" id="${id}" min="0" max="100" step="5" value="${v}" style="width:42%"></div>`;
     return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
-      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: verMsg || 'Tap to check for updates', data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
+      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: `${APP_BUILD} · ${verMsg || 'Tap to check for updates'}`, data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Graphics</h4></div>
@@ -4876,7 +4877,7 @@
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
       load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
     };
-    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/tgrg-logo-v125.webp" onerror="this.onerror=null;this.src='icons/tgrg-logo-v125.png'" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
+    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/tgrg-logo-v125.webp" onerror="this.onerror=null;this.src='icons/tgrg-logo-v125.png'" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION} · ${APP_BUILD}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
   }
   function onTitle(e) {
     const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');

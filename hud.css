@@ -479,3 +479,34 @@ html body.devmode #money{color:var(--warnc)!important;box-shadow:inset 0 0 0 1px
 @keyframes isIn{from{opacity:0;transform:translateY(-8px) scale(.9)}to{opacity:1;transform:none}}
 @keyframes isShine{0%,70%{background-position:-160% 0}100%{background-position:160% 0}}
 @media (prefers-reduced-motion:reduce){#inststk,#inststk .is-tag::before{animation:none}}
+
+
+/* v1.32 — Inspection instrument panel: aligned with the main Grow Room HUD */
+#inspect{background:radial-gradient(ellipse at 50% 38%,rgba(18,34,38,.42),transparent 58%),#090e11!important;color:#d9e5df}
+#inspect .ihost{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,12,15,.14),transparent 24%,transparent 74%,rgba(3,9,12,.42));}
+#inspect .itop{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;gap:10px;padding:9px 11px;background:linear-gradient(110deg,rgba(9,22,27,.94),rgba(10,16,19,.88));border:1px solid rgba(75,213,205,.24);border-left:2px solid #46d8c5;box-shadow:0 8px 28px rgba(0,0,0,.32);backdrop-filter:blur(12px);z-index:8}
+#inspect .ititle{min-width:0;flex:1;color:#e4eee9;font-family:'Chakra Petch',sans-serif;letter-spacing:.035em}
+#inspect .ititle b{display:block;font-size:17px;line-height:1.15;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#inspect .ititle small{display:block;margin-top:4px;color:#8ca8a5;font:10px/1.35 'Share Tech Mono',monospace;letter-spacing:.035em;white-space:normal}
+#inspect .ibtn{min-height:34px;padding:6px 10px;border:1px solid rgba(87,203,192,.25);border-radius:2px;background:rgba(10,28,31,.84);color:#b9d8d0;font:11px 'Share Tech Mono',monospace;letter-spacing:.06em;text-transform:uppercase}
+#inspect .iviews{position:absolute;top:72px!important;left:12px;right:12px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:5px 0 8px;z-index:7}
+#inspect .iviews::-webkit-scrollbar{display:none}
+#inspect .ichip{flex:0 0 auto;min-height:31px;padding:6px 10px;border:1px solid rgba(83,190,180,.2);border-radius:2px;background:rgba(7,19,22,.83);color:#91b9b1;font:10px 'Share Tech Mono',monospace;letter-spacing:.045em;text-transform:uppercase;backdrop-filter:blur(8px)}
+#inspect .ichip:active,#inspect .ichip:focus-visible{border-color:#57ddc8;background:rgba(22,68,66,.85);color:#d8fff2}
+#inspect .ihint{position:absolute;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 12px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);padding:8px 12px;border:1px solid rgba(83,190,180,.18);background:rgba(6,15,18,.78);color:#8daaa4;font:10px 'Share Tech Mono',monospace;text-align:center;backdrop-filter:blur(8px);z-index:6}
+#inspect .iphbox{position:absolute;left:14px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 48px);width:min(330px,calc(100% - 28px));z-index:6;pointer-events:auto}
+#inspect .iphen{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:12px 14px;border:1px solid rgba(83,190,180,.28);border-left:2px solid #55d9bd;border-radius:2px;background:linear-gradient(130deg,rgba(7,22,26,.94),rgba(9,15,18,.9));box-shadow:0 12px 32px rgba(0,0,0,.28);color:#dce9e1;text-align:left;backdrop-filter:blur(12px)}
+#inspect .iph-k{color:#61c9b9;font:9px 'Share Tech Mono',monospace;letter-spacing:.2em;text-transform:uppercase}
+#inspect .iphen>b{font:700 17px 'Chakra Petch',sans-serif;letter-spacing:.04em}
+#inspect .iph-t{color:#b4c9a0;font:10px 'Share Tech Mono',monospace}
+#inspect .iph-bar{width:100%;height:3px;margin:5px 0 2px;background:rgba(146,176,165,.16)}
+#inspect .iph-bar i{display:block;height:100%;background:linear-gradient(90deg,#42bcae,#b4d17a)}
+#inspect .iphen small{color:#8da7a0;font:9px 'Share Tech Mono',monospace}
+#inspect .icard,#inspect .ihealth,#inspect .idisc{border:1px solid rgba(83,190,180,.24)!important;border-left:2px solid #55d9bd!important;border-radius:2px!important;background:rgba(7,17,20,.94)!important;color:#d7e5df!important;box-shadow:0 14px 34px rgba(0,0,0,.34)!important;backdrop-filter:blur(14px)}
+#inspect .icard h4,#inspect .ihd b{font:700 14px 'Chakra Petch',sans-serif;letter-spacing:.08em;color:#e0eee7}
+#inspect .icard li,#inspect .isense p{color:#a9beb5;font-size:12px;line-height:1.5}
+#inspect .isense{border-top:1px solid rgba(91,157,149,.14);padding:8px 0}
+#inspect .isense small{color:#5bc8b7;font:9px 'Share Tech Mono',monospace;letter-spacing:.12em;text-transform:uppercase}
+#inspect .iphbox .iph-nose{color:#b9d9cc}
+@media(max-width:700px){#inspect .itop{left:8px;right:8px;gap:6px;padding:7px 8px}#inspect .ititle b{font-size:15px}#inspect .ititle small{font-size:9px}#inspect .iviews{left:8px;right:8px;top:76px!important}#inspect .iphbox{left:8px;right:8px;width:auto;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 46px)}#inspect .iphen{padding:9px 11px}#inspect .iphen>b{font-size:15px}#inspect .ihint{font-size:9px}}
+@media(min-width:900px){#inspect .iphbox{left:auto;right:16px;bottom:18px;width:350px}#inspect .iviews{left:16px;right:auto;max-width:calc(100% - 390px)}#inspect .ihint{bottom:18px}}
