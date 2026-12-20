@@ -574,3 +574,52 @@ html body.devmode #money{color:var(--warnc)!important;box-shadow:inset 0 0 0 1px
 #inspect .icard button,#inspect .ihealth button,#inspect .idisc button{border-radius:0!important}
 @media(min-width:900px){#inspect .iphbox{left:auto;right:22px;bottom:22px;width:370px}#inspect .iviews{left:18px;right:auto;max-width:calc(100% - 430px)}#inspect .ihint{bottom:22px}}
 @media(max-width:700px){#inspect .itop{left:7px;right:7px;top:max(7px,env(safe-area-inset-top));min-height:76px;padding:8px 7px;gap:5px}#inspect .itop:before{display:none}#inspect .ititle{padding:5px 3px 0}#inspect .ititle b{font-size:15px}#inspect .ititle small{font-size:8px;line-height:1.3}#inspect .itop .ibtn{min-height:32px;padding:0 8px;font-size:9px}#inspect .iviews{left:7px;right:7px;top:88px!important;padding:7px;gap:4px}#inspect .iview-label{font-size:8px}#inspect .ichip{min-height:29px;padding:0 8px;font-size:9px}#inspect .iphbox{left:7px;right:7px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 42px);width:auto}#inspect .iphen{padding:12px 13px}#inspect .iphen:after{font-size:7px;right:9px;top:8px}#inspect .iphen>b{font-size:17px}#inspect .iph-t{font-size:9px}#inspect .ihint{bottom:calc(max(7px,env(safe-area-inset-bottom)) + 5px);font-size:8px;padding:7px 9px}}
+
+
+/* v1.35 — INSPECTION THEME: ULTRAVIOLET / CYAN ORBIT
+   Deliberately replaces the previous ivory/forest palette. Keep this block last. */
+html body #inspect{
+  --ix-ink:#f5f0ff;--ix-paper:#17152d;--ix-paper2:#252044;--ix-forest:#4d35a8;
+  --ix-green:#42e8e0;--ix-hot:#ff785f;--ix-muted:#a9a0d0;
+  background:radial-gradient(ellipse at 50% 42%,#30245f 0%,#17142f 48%,#090b18 100%)!important;
+  color:#f5f0ff!important;font-family:'Chakra Petch',sans-serif!important;isolation:isolate
+}
+html body #inspect:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;opacity:.17;background-image:linear-gradient(rgba(116,103,222,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(116,103,222,.22) 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(to bottom,black,transparent 82%)}
+html body #inspect .ihost{z-index:0;background:radial-gradient(ellipse at 50% 55%,transparent 25%,rgba(7,8,22,.18) 72%,rgba(5,7,17,.66) 100%)!important}
+html body #inspect .iaroma{z-index:2;opacity:.42}
+html body #inspect .itop{z-index:10;left:18px;right:18px;top:max(16px,env(safe-area-inset-top));min-height:78px;padding:12px 16px;gap:14px;background:linear-gradient(105deg,#45e5df 0%,#8c83ff 100%)!important;border:0!important;border-bottom:5px solid #ff785f!important;border-radius:3px!important;box-shadow:0 12px 38px rgba(0,0,0,.48),0 0 28px rgba(83,224,224,.16)!important;color:#11152b!important;backdrop-filter:none!important;clip-path:none!important}
+html body #inspect .itop:before{content:"GROW ROOM / LIVE SPECIMEN";position:absolute;right:18px;top:7px;color:rgba(17,21,43,.62);font:800 8px 'Share Tech Mono',monospace;letter-spacing:.2em}
+html body #inspect .ititle{min-width:0;flex:1;padding:8px 10px 0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px}
+html body #inspect .ititle .i-kicker{color:#29205f!important;font:800 9px 'Share Tech Mono',monospace;letter-spacing:.2em}
+html body #inspect .ititle .i-kicker i{display:inline-block;width:24px;height:2px;background:#ff5e58!important}
+html body #inspect .ititle b{color:#10152b!important;font:800 21px/1.05 'Chakra Petch',sans-serif!important;letter-spacing:.035em;text-transform:uppercase}
+html body #inspect .ititle small{color:#28365a!important;font:700 10px/1.45 'Share Tech Mono',monospace!important;white-space:normal}
+html body #inspect .itop .ibtn{position:relative;z-index:1;min-height:36px;padding:0 13px;border:1px solid #25204f!important;border-radius:3px!important;background:#25204f!important;color:#f8f4ff!important;font:800 10px 'Share Tech Mono',monospace!important;letter-spacing:.1em;text-transform:uppercase;box-shadow:3px 3px 0 rgba(12,12,35,.25)}
+html body #inspect .itop .ibtn:last-child{background:#ff785f!important;border-color:#ff785f!important;color:#24152a!important}
+html body #inspect .iviews{z-index:9;left:18px;right:18px;top:112px!important;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:11px 13px;background:rgba(20,16,48,.94)!important;border:1px solid rgba(140,131,255,.65)!important;border-left:5px solid #42e8e0!important;border-radius:3px!important;box-shadow:0 10px 30px rgba(0,0,0,.42)!important;backdrop-filter:blur(12px)}
+html body #inspect .iview-label{flex:0 0 100%;margin:0 0 3px;color:#42e8e0!important;font:800 9px 'Share Tech Mono',monospace;letter-spacing:.22em}
+html body #inspect .iview-sep{height:22px;background:rgba(140,131,255,.55)!important}
+html body #inspect .ichip{min-height:33px;padding:0 12px;border:1px solid rgba(166,157,255,.58)!important;border-radius:3px!important;background:#29234e!important;color:#e1dcff!important;font:700 10px 'Share Tech Mono',monospace!important;letter-spacing:.055em;text-transform:uppercase}
+html body #inspect .ichip.on,html body #inspect .ichip:active,html body #inspect .ichip:focus-visible{background:#42e8e0!important;border-color:#42e8e0!important;color:#11152b!important;outline:none}
+html body #inspect .iphbox{z-index:8;left:18px;bottom:18px;width:min(370px,calc(100% - 36px));pointer-events:auto}
+html body #inspect .iphen{position:relative;overflow:hidden;gap:5px;padding:17px 18px 16px;border:1px solid #8c83ff!important;border-top:5px solid #42e8e0!important;border-radius:3px!important;background:linear-gradient(145deg,#242044,#14132a)!important;box-shadow:0 16px 42px rgba(0,0,0,.52)!important;color:#f5f0ff!important;backdrop-filter:blur(12px);clip-path:none!important}
+html body #inspect .iphen:after{content:"LIVE TRAIT / SPECIMEN DATA";position:absolute;right:13px;top:12px;color:#a9a0d0!important;font:800 8px 'Share Tech Mono',monospace;letter-spacing:.1em}
+html body #inspect .iph-k{color:#42e8e0!important;font:800 9px 'Share Tech Mono',monospace;letter-spacing:.2em}
+html body #inspect .iphen>b{color:#fff!important;font:800 21px 'Chakra Petch',sans-serif!important;letter-spacing:.025em;text-transform:uppercase}
+html body #inspect .iph-t{color:#c2baf0!important;font:11px 'Share Tech Mono',monospace!important}
+html body #inspect .iph-bar{height:5px;margin:7px 0 4px;background:#39335f!important}
+html body #inspect .iph-bar i{background:linear-gradient(90deg,#8c83ff,#42e8e0)!important}
+html body #inspect .iphen small{color:#a9a0d0!important;font:9px 'Share Tech Mono',monospace!important}
+html body #inspect .iphbox .iph-nose{color:#f4d1a8!important}
+html body #inspect .icard,html body #inspect .ihealth,html body #inspect .idisc{z-index:11;border:1px solid #8c83ff!important;border-top:5px solid #ff785f!important;border-radius:3px!important;background:rgba(23,21,45,.97)!important;color:#f5f0ff!important;box-shadow:0 18px 48px rgba(0,0,0,.58)!important;backdrop-filter:blur(16px)!important}
+html body #inspect .icard{padding:17px!important}
+html body #inspect .icard h4,html body #inspect .ihd b{color:#42e8e0!important;font:800 16px 'Chakra Petch',sans-serif!important;letter-spacing:.06em;text-transform:uppercase}
+html body #inspect .icard li,html body #inspect .isense p{color:#d0caed!important;font-size:12px;line-height:1.55}
+html body #inspect .isense{border-top:1px solid rgba(140,131,255,.28)!important;padding:10px 0}
+html body #inspect .isense small{color:#ff9a83!important;font:800 9px 'Share Tech Mono',monospace;letter-spacing:.15em;text-transform:uppercase}
+html body #inspect .ihd{border-bottom:1px solid rgba(140,131,255,.4)!important;padding-bottom:9px}
+html body #inspect .idisc{padding:14px!important}
+html body #inspect .ihint{z-index:8;bottom:18px;left:50%;padding:9px 14px;max-width:calc(100% - 30px);background:#42e8e0!important;border:0!important;border-bottom:3px solid #8c83ff!important;border-radius:3px!important;color:#10152b!important;font:800 9px 'Share Tech Mono',monospace!important;letter-spacing:.045em;text-align:center;box-shadow:0 7px 20px rgba(0,0,0,.35)!important;backdrop-filter:none!important}
+html body #inspect .icard button,html body #inspect .ihealth button,html body #inspect .idisc button{border-radius:3px!important}
+@media(min-width:900px){html body #inspect .iphbox{left:auto;right:22px;bottom:22px;width:370px}html body #inspect .iviews{left:18px;right:auto;max-width:calc(100% - 430px)}html body #inspect .ihint{bottom:22px}}
+@media(max-width:700px){html body #inspect .itop{left:7px;right:7px;top:max(7px,env(safe-area-inset-top));min-height:76px;padding:8px 7px;gap:5px}html body #inspect .itop:before{display:none}html body #inspect .ititle{padding:5px 3px 0}html body #inspect .ititle b{font-size:15px!important}html body #inspect .ititle small{font-size:8px!important;line-height:1.3}html body #inspect .itop .ibtn{min-height:32px;padding:0 8px;font-size:9px!important}html body #inspect .iviews{left:7px;right:7px;top:88px!important;padding:7px;gap:4px}html body #inspect .iview-label{font-size:8px}html body #inspect .ichip{min-height:29px;padding:0 8px;font-size:9px!important}html body #inspect .iphbox{left:7px;right:7px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 42px);width:auto}html body #inspect .iphen{padding:12px 13px}html body #inspect .iphen:after{font-size:7px;right:9px;top:8px}html body #inspect .iphen>b{font-size:17px!important}html body #inspect .iph-t{font-size:9px!important}html body #inspect .ihint{bottom:calc(max(7px,env(safe-area-inset-bottom)) + 5px);font-size:8px!important;padding:7px 9px}}
