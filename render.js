@@ -1032,7 +1032,14 @@
     // and kitchen to the old flat pictures for good after a few tries. Now the 3D is always tried again, waiting a little
     // longer after each failure (3 s, 6 s, then every 10 s), and a good frame resets the wait.
     if (render.flat && performance.now() - (render.flatAt || 0) > back3d(render.flatFails)) render.flat = false;
-    const dpr = Math.min(window.PLANT3D && PLANT3D.ok && !render.flat ? 2 : 2.5, window.devicePixelRatio || 1);
+    const coarseDevice = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    const memGB = navigator.deviceMemory || 8;
+    const plantLoad = G0.plants.length;
+    // High-end phones retain crisp rendering; older phones and crowded late-flower rooms
+    // lower render resolution before sacrificing the plant silhouette and close-up detail.
+    const dprCap = coarseDevice ? (memGB >= 8 ? 1.75 : memGB >= 6 ? 1.5 : 1.25) : (memGB <= 4 ? 1.35 : 2);
+    const loadScale = plantLoad > 28 ? 0.68 : plantLoad > 18 ? 0.78 : plantLoad > 10 ? 0.88 : 1;
+    const dpr = Math.min(window.PLANT3D && PLANT3D.ok && !render.flat ? dprCap : Math.max(dprCap, 2), dprCap * loadScale, window.devicePixelRatio || 1);
     // the 3D image is only copied when it changed (it redraws ~15 times a second for sway, not every frame)
     const lastSig = render.lastSig; render.lastSig = '';
     const blit3 = (o) => { const sig = o.ver + '|' + cv.width + 'x' + cv.height; if (!o.ver || sig !== lastSig) { g.drawImage(o.canvas, 0, 0, W, H); } render.lastSig = o.ver ? sig : ''; };

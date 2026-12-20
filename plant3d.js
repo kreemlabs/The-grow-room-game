@@ -9,7 +9,7 @@
   if (!T) { window.PLANT3D = OFF; return; }
   let R;
   try {
-    R = new T.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+    R = new T.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
   } catch (e) { window.PLANT3D = OFF; return; }
   const setupRenderer = (r) => {
     r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
@@ -113,9 +113,11 @@
 
   /* ---------- painted leaf textures (albedo + bump), shared by every leaf of a kind/colour ---------- */
   const texCache = new Map();
-  // phones have far less GPU memory: smaller leaf textures and a smaller cache
-  const LOWMEM = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || (navigator.deviceMemory || 8) <= 4 || Math.min(screen.width, screen.height) < 600;
-  const TEX_MAX = LOWMEM ? 36 : 90;
+  // Distinguish touch devices from genuinely constrained hardware: a modern phone should
+  // retain high-quality leaves, while older/smaller devices get the lighter texture path.
+  const COARSE_DEVICE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  const LOWMEM = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 6) <= 4 || (COARSE_DEVICE && Math.min(screen.width, screen.height) < 380);
+  const TEX_MAX = LOWMEM ? 36 : COARSE_DEVICE ? 54 : 90;
   const lin = v => Math.pow(Math.max(4, v) / 255, 2.2);
   // Cannabis leaflets (v0.98): painted like the real leaf instead of one flat colour. A pale midrib that tapers to the
   // tip, a lateral vein running out to every serration tooth at an acute angle, a faint vein net between them, soft
@@ -208,7 +210,7 @@
     const key = [HI ? 'H' : 'L', k, col.map(v => Math.round(v / 14) * 14).join(','), (Math.round(frac * 10) / 10).toFixed(1), sig, Math.round(burn * 4), lk.id || '', lk.cn ? 'cn' : ''].join('|');
     let t = texCache.get(key);
     if (t) { t.used = performance.now(); return t; }
-    const S = SHAPES[k], Hh = HI ? (LOWMEM ? 512 : 1024) : (LOWMEM ? 256 : 512), Ww = Math.max(48, Math.round(Hh * S.a * 2.25 / 8) * 8), sc = Hh / 512;
+    const S = SHAPES[k], Hh = HI ? (LOWMEM ? 512 : COARSE_DEVICE ? 768 : 1024) : (LOWMEM ? 256 : COARSE_DEVICE ? 384 : 512), Ww = Math.max(48, Math.round(Hh * S.a * 2.25 / 8) * 8), sc = Hh / 512;
     const cv = document.createElement('canvas'); cv.width = Ww; cv.height = Hh;
     const bv = document.createElement('canvas'); bv.width = Ww; bv.height = Hh;
     const g = cv.getContext('2d'), b = bv.getContext('2d');
@@ -297,6 +299,7 @@
   /* ---------- leaf geometry: folded along the midrib, arched along its length ---------- */
   const geoCache = new Map();
   let HI = false; // level of detail: Inspect builds high, tent sprites low
+  let ROOM_BUDGET_SCALE = 1; // shared room-wide flower complexity budget; protects full late-flower rooms
   function leafGeo(aspect, fold, bend, ruffle, cannabis) {
     // Cannabis leaflets get a denser, genuinely cupped 3D surface in both the room and Inspect
     // views. The old low-detail plane could look like a paper cut-out when the camera moved.
@@ -629,7 +632,7 @@
     }
     g.computeVertexNormals(); return g;
   }
-  const calHi = [0, 1, 2, 3].map(v => mkCalyx(6, 9, v)), calLo = [0, 1, 2, 3].map(v => mkCalyx(4, 6, v));
+  const calHi = [0, 1, 2, 3].map(v => mkCalyx(9, 14, v)), calLo = [0, 1, 2, 3].map(v => mkCalyx(5, 8, v));
   // v1.01: most real calyxes are plump, blunt-topped pods; only some end in a sharp point. Eight rounded variants
   // (belly high or low, fat or slim, a blunt dome or a small nub where the pistils come out, a faint seam down one
   // side, some lopsided) so neighbouring calyxes differ. Same vertex count as the pointed ones.
@@ -647,13 +650,29 @@
     for (let i = 0; i < P.count; i++) {
       let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const t = (y + 1) / 2, a = Math.atan2(z, x);
       const da = Math.atan2(Math.sin(a - ph), Math.cos(a - ph));
-      const k = (1 + belly * Math.cos(a) * Math.sin(Math.PI * t) + 0.06 * Math.sin(a * 2 + ph) * Math.sin(Math.PI * t) + 0.04 * Math.sin(a * 3 + ph * 2) * Math.sin(Math.PI * t)) * (1 - 0.07 * Math.exp(-da * da * 9) * Math.sin(Math.PI * t)); // the seam
-      x = x * k + lean * t * t; z *= k * flat;
+      const shoulder = Math.pow(Math.sin(Math.PI * t), 0.7);
+      const k = (1
+        + belly * Math.cos(a) * shoulder
+        + 0.06 * Math.sin(a * 2 + ph) * shoulder
+        + 0.04 * Math.sin(a * 3 + ph * 2) * shoulder
+        + 0.018 * Math.sin(a * 5 + ph * 1.7 + t * 3.2) * shoulder
+        + 0.012 * Math.sin(a * 2.3 - t * 8 + ph) * shoulder)
+        * (1 - 0.07 * Math.exp(-da * da * 9) * shoulder); // shallow seam and uneven bract shoulders
+      x = x * k + lean * t * t + 0.018 * Math.sin(ph + t * 4) * t * t;
+      z *= k * flat;
       P.setXYZ(i, x, y, z);
     }
+    // Gentle crease occlusion helps neighbouring bracts read as overlapping plant tissue, not beads.
+    const ao = new Float32Array(P.count);
+    for (let i = 0; i < P.count; i++) {
+      const y = P.getY(i), t = (y + 1) * 0.5, a = Math.atan2(P.getZ(i), P.getX(i));
+      const seam = Math.exp(-Math.pow(Math.sin(a * 3.5 + ph + t * 0.8) * 5.5, 2));
+      ao[i] = 1 - 0.105 * seam * Math.sin(Math.PI * t);
+    }
+    g.setAttribute('ao', new T.BufferAttribute(ao, 1));
     g.computeVertexNormals(); return g;
   }
-  const calRHi = [0, 1, 2, 3, 4, 5, 6, 7].map(v => mkCalyxR(6, 9, v)), calRLo = [0, 1, 2, 3, 4, 5, 6, 7].map(v => mkCalyxR(4, 6, v));
+  const calRHi = [0, 1, 2, 3, 4, 5, 6, 7].map(v => mkCalyxR(9, 14, v)), calRLo = [0, 1, 2, 3, 4, 5, 6, 7].map(v => mkCalyxR(6, 9, v));
   // a closed male flower: five sepals folded into a ridged, slightly pointed bead (base at -y, tip at +y)
   function mkSac(rings, sides, v) {
     const pts = [];
@@ -1844,9 +1863,14 @@
       const flowering = p.stage === 'flower' || p.stage === 'fruit';
       const suckD = Tr.suckerH > 0 ? (G_hour - Tr.suckerH) / 24 : 99, brScale = (M.branchiness || 0.5) * (suckD < 8 ? 0.2 : suckD < 20 ? 0.2 + (suckD - 8) / 12 * 0.8 : 1) * (M.tree ? 1.2 : 1); // pruned suckers regrow over a couple of weeks
       const fanSkip = (k) => (pruneL === 3 && R(32, k) < 0.5) || (pruneL === 2 && R(33, k) < 0.2);
-      const knot = (P, r, dir, el, lo) => { // a node is only a slight, smooth swelling along the stem, never a ring
+      const knot = (P, r, dir, el, lo) => { // non-cannabis species retain their subtle node swelling
+        // Cannabis nodes are expressed by the continuous stem, leaf/branch attachment and local stem shading.
+        // Do not add a separate sphere here: even a scaled-down sphere reads as a bead or watermelon bump,
+        // especially when repeated down the main stem and at every branch collar. The branch tubes already
+        // overlap the parent stem and provide the attachment silhouette without a detached-looking joint.
+        if (CST) return;
         const q = new T.Quaternion().setFromUnitVectors(UP, (dir || UP).clone().normalize()), m = new T.Matrix4().compose(P, q, V(r * 1.04, r * (el || 2.4), r * 1.04));
-        B.add('stem', stemMat, null, HI && !lo ? hiSphere : lowSphere, m, CST ? [0.94 * (1 + (blushC[0] - 1) * blush * 0.9), 0.97 * (1 + (blushC[1] - 1) * blush * 0.9), 0.9 * (1 + (blushC[2] - 1) * blush * 0.9)] : [0.98, 0.99, 0.96]); }; // cannabis nodes darker, and where a pheno blushes, they blush first
+        B.add('stem', stemMat, null, HI && !lo ? hiSphere : lowSphere, m, [0.98, 0.99, 0.96]); };
 
       function axis(curve, n, r0, r1, sizeMul, isMain, depth, az0, cut, b0, b1) {
         const cy0 = curve.getPoint(0).y, cy1 = curve.getPoint(1).y;
@@ -2147,7 +2171,7 @@
         sats.forEach(sg => { sg.pv = sg.par; sg.nx = null; });
         return { tp, j, len, wid, cal, gap, dir, side0, base, nugs: nugs.concat(sats), est, larf, dens, top: tip };
       });
-      const total = colas.reduce((a, c) => a + c.est, 0), budget = (INSP ? (LOWMEM ? 9000 : 17000) : HI ? (LOWMEM ? 2600 : 3400) : 900) * (INSP ? clamp(Math.sqrt(total / 9000), 1, LOWMEM ? 1.5 : 2.2) : 1), kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.2, 1 / Math.sqrt(kS));
+      const total = colas.reduce((a, c) => a + c.est, 0), budget = (INSP ? (LOWMEM ? 9000 : 17000) : HI ? (LOWMEM ? 2600 : 3400) : 900) * (INSP ? clamp(Math.sqrt(total / 9000), 1, LOWMEM ? 1.5 : 2.2) : ROOM_BUDGET_SCALE), kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.2, 1 / Math.sqrt(kS));
       // pass 2: build them
       colas.forEach(cl => {
         const { j, dir, side0, nugs, gap } = cl, cal = cl.cal * cScale;
@@ -2316,7 +2340,7 @@
         if (BR.male) tips.forEach((tp, j) => { const tip = tp.c.getPoint(1); sites.push({ P: tip, d: tp.c.getTangent(1).lerp(UP, 0.5).normalize(), out: V(tip.x, 0, tip.z).normalize(), size: (tp.main ? 1 : 0.7) * (0.85 + R(410, j) * 0.3), term: true, j }); });
         nodeSites.forEach((n, k) => { if (BR.male ? (n.isMain ? n.fy > 0.42 : n.u > 0.3) && R(411, k) < 0.85 : (n.isMain ? n.fy > 0.55 : n.u > 0.55) && R(411, k) < 0.3) sites.push({ P: n.P, d: n.out.clone().multiplyScalar(0.7).addScaledVector(UP, 0.75).normalize(), out: n.out, size: (BR.male ? 0.5 : 0.3) * (n.isMain ? 1 : 0.8) * (0.7 + R(412, k) * 0.5), term: false, j: 50 + k }); });
         // keep the triangle count in budget: fewer flowers per cluster on big plants
-        const want = sites.reduce((a, s0) => a + (s0.term ? 110 : 34) * s0.size, 0), budget = INSP ? 3200 : HI ? (LOWMEM ? 900 : 1400) : 320, fk = Math.min(1, budget / Math.max(1, want));
+        const want = sites.reduce((a, s0) => a + (s0.term ? 110 : 34) * s0.size, 0), budget = (INSP ? 3200 : HI ? (LOWMEM ? 900 : 1400) : 320) * (INSP ? 1 : ROOM_BUDGET_SCALE), fk = Math.min(1, budget / Math.max(1, want));
         const sacCol = [mix([120, 164, 80], [158, 176, 98], clamp((mp - 0.3) * 1.5, 0, 1)), [110, 150, 74]];
         const sepCol = mix([214, 214, 160], [150, 126, 78], clamp((mp - 0.95) * 2.2, 0, 1)), antCol = mix([236, 214, 120], [180, 150, 90], clamp((mp - 0.95) * 2.5, 0, 1));
         sites.forEach(s0 => {
@@ -2721,11 +2745,12 @@
   const ocam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 6000);
   const PITCH = 0.2;
 
-  function disposeGroup(grp) { grp.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
+  function disposeGroup(grp) { grp.traverse(o => { if (o.isMesh || o.isPoints) { if (o.geometry) o.geometry.dispose(); if (o.isPoints && o.material) o.material.dispose(); } }); }
 
   /* Render a plant into a canvas sized like the flat sprite. Base of the stem sits at (w/2, h - padB). */
   const out2d = document.createElement('canvas');
   function sprite(p, S, s, dpr, w, h, padB, opt) {
+    ROOM_BUDGET_SCALE = 1;
     const grp = build(p, S, opt);
     grp.traverse(o => { if (o.isPoints) { o.material.size = clamp(0.09 * s * dpr, 1, 3); o.material.sizeAttenuation = false; } });
     scene.add(grp);
@@ -2974,7 +2999,7 @@
   let rLostT = 0;
   function makeRR() {
     const R0 = RR;
-    RR = new T.WebGLRenderer({ antialias: !LOWMEM || (navigator.deviceMemory || 8) > 4, alpha: false, preserveDrawingBuffer: true }); // edge smoothing on every phone with the memory for it (iPhones included); leaf edges also blend through alphaToCoverage
+    RR = new T.WebGLRenderer({ antialias: !LOWMEM || (navigator.deviceMemory || 8) > 4, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' }); // edge smoothing on every phone with the memory for it (iPhones included); leaf edges also blend through alphaToCoverage
     setupRenderer(RR); RR.setClearColor(0x050606, 1); RR.toneMappingExposure = 1.0; RR.shadowMap.autoUpdate = false; // shadow maps redraw only when something other than the wind changed (see swayOnly)
     if (LOWMEM) RR.shadowMap.type = T.PCFShadowMap;
     const me = RR;
@@ -3398,6 +3423,18 @@
     if (!RR) roomInit();
     if (opts.G0 && opts.G0.outdoor && window.GARDEN) return garden(opts.G0, opts, W, H, dpr, tnow);
     const Tn = SIM.tent(G), w = Tn.w * 100, d = Tn.d * 100, h = Tn.h, ns = SIM.slots(G), G0 = opts.G0;
+    // Adaptive room quality: keep close inspection rich, but spend less geometry and GPU work
+    // when a full canopy of flowering plants is on screen.
+    const plantCount = G.plants.length;
+    const flowerCount = G.plants.reduce((n, p) => n + (p.stage === 'flower' || p.stage === 'fruit' ? 1 : 0), 0);
+    const memGB = navigator.deviceMemory || 8, cores = navigator.hardwareConcurrency || 6;
+    const weakDevice = memGB <= 4 || cores <= 4;
+    const roomTier = roomLo() ? 'low' : opts.focus != null ? 'high'
+      : (plantCount > 22 || flowerCount > 15 || (weakDevice && plantCount > 8)) ? 'low'
+      : (plantCount > 10 || flowerCount > 7 || (weakDevice && plantCount > 4)) ? 'medium' : 'high';
+    ROOM_BUDGET_SCALE = opts.focus != null ? 1 : clamp(1 / (1 + Math.max(0, plantCount - 5) * 0.035 + flowerCount * 0.025), 0.42, 1);
+    if (roomTier === 'medium') ROOM_BUDGET_SCALE *= 0.84;
+    if (roomTier === 'low') ROOM_BUDGET_SCALE *= 0.66;
     // sites sit on a grid like a real tent (2 x 2 in a 4 x 4), site 1 at the front left
     const lay = layoutOf(Tn, ns), LY = lay.y, cwid = lay.cwid || lay.cellW;
     const slotPos = i => lay.pos[i] || [0, 0];
@@ -3412,7 +3449,7 @@
     }
     // lights and pots
     const view = opts.view;
-    const dKey = view.map(([v, r]) => { const c = SIM.cellOf(G0, r); return c ? [v, c.id, Math.round(c.height), c.dim, SIM.cellOn(G0, r) ? 1 : 0].join(':') : v + ':-'; }).join(',') + '|' + G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.rz.water / p.rz.cap * 4)).join(',');
+    const dKey = view.map(([v, r]) => { const c = SIM.cellOf(G0, r); return c ? [v, c.id, Math.round(c.height), c.dim, SIM.cellOn(G0, r) ? 1 : 0].join(':') : v + ':-'; }).join(',') + '|' + G.plants.map(p => p.id + ':' + p.slot + ':' + p.pot + ':' + p.mk + ':' + Math.round(p.rz.water / p.rz.cap * 4)).join(',') + '|q:' + roomTier;
     if (dKey !== roomKeyD) {
       roomKeyD = dKey; rNeed = true;
       if (rdyn) { rscene.remove(rdyn); rdyn.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
@@ -3426,7 +3463,7 @@
         anyOn = true; spec0 = fx.spec; dimSum += fx.glow;
         const sp = new T.SpotLight(col3(mix(fx.spec, [255, 255, 255], 0.55)), 2.2 + fx.glow * 3.2, 0, clamp(Math.atan((cellW * 0.9) / Math.max(30, fx.y)), 0.55, 1.15), 0.85, 0);
         sp.position.set(slotX3(v), fx.y - 1, slotZ3(v)); sp.target.position.set(slotX3(v), LY, slotZ3(v));
-        if (nShadow < 4) { sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.6; sp.shadow.radius = 5; sp.shadow.camera.near = 5; sp.shadow.camera.far = fx.y + 10; nShadow++; }
+        if (roomTier === 'high' && nShadow < 2) { sp.castShadow = true; sp.shadow.mapSize.set(768, 768); sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.6; sp.shadow.radius = 5; sp.shadow.camera.near = 5; sp.shadow.camera.far = fx.y + 10; nShadow++; }
         rdyn.add(sp, sp.target);
         // a faint beam of light in the air under the lamp
         const bh = fx.y - 2 - LY, br = Math.min(cellW * 0.55, Math.tan(sp.angle) * bh * 0.8);
@@ -3442,7 +3479,7 @@
       const hemi = new T.HemisphereLight(anyOn ? col3(mix(spec0, [255, 255, 255], 0.6)) : col3([60, 80, 110]), col3([12, 12, 14]), anyOn ? 0.18 + dimSum / Math.max(1, view.length) * 0.22 : 0.07);
       rdyn.add(hemi);
       const roomL = new T.SpotLight(col3([255, 226, 190]), anyOn ? 0.35 : 0.5, 0, 0.9, 1, 0); roomL.position.set(w * 0.9, h * 2.2, d * 2.2); roomL.target.position.set(0, h * 0.3, 0);
-      roomL.castShadow = true; roomL.shadow.mapSize.set(1024, 1024); roomL.shadow.bias = -0.0005; roomL.shadow.radius = 6; rdyn.add(roomL, roomL.target);
+      roomL.castShadow = roomTier === 'high' && plantCount <= 10; roomL.shadow.mapSize.set(roomTier === 'high' ? 768 : 512, roomTier === 'high' ? 768 : 512); roomL.shadow.bias = -0.0005; roomL.shadow.radius = 6; rdyn.add(roomL, roomL.target);
       if (window.ROOMDBG) { hemi.intensity = 1.2; }
       if (!anyOn) { const moon = new T.PointLight(col3([90, 140, 255]), 0.25, 0, 0); moon.position.set(0, h * 0.8, d * 1.5); rdyn.add(moon); } // a dim room-light leak through the door
       mylarMat.envMapIntensity = anyOn ? 0.9 : 0.15;
@@ -3453,12 +3490,12 @@
     for (const [id, o] of rplants) if (!G.plants.some(p => p.id === id)) { rscene.remove(o.grp); disposeGroup(o.grp); rplants.delete(id); rNeed = true; }
     let built = false;
     for (const p of G.plants) {
-      const k = (opts.keys.get(p.id) || '') + (roomLo() ? 'L' : 'H'), o = rplants.get(p.id);
+      const k = (opts.keys.get(p.id) || '') + '|' + roomTier, o = rplants.get(p.id);
       const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5) + LY;
       if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.y !== y || o.grp.position.z !== z) { o.grp.position.set(x, y, z); rNeed = true; } continue; }
       if (o && (built || now - rLastBuild < Math.max(300, (room.animEvery || 66) * 4) || now - o.t < Math.max(1200, (room.animEvery || 66) * 10))) continue;
-      let grp; try { grp = build(p, SIM.species(p.sp), { hi: !roomLo() }); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else rplants.set(p.id, { key: '', grp: new T.Group(), t: now }); rLastBuild = now; built = true; continue; } // one plant that fails to build never takes the whole 3D room down
-      grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4 * clamp(dpr * 0.8, 1, 2); m.material.sizeAttenuation = false; } });
+      let grp; try { grp = build(p, SIM.species(p.sp), { hi: roomTier !== 'low' }); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else rplants.set(p.id, { key: '', grp: new T.Group(), t: now }); rLastBuild = now; built = true; continue; } // one plant that fails to build never takes the whole 3D room down
+      grp.traverse(m => { if (m.isMesh) { m.castShadow = roomTier === 'high' && plantCount <= 10; m.receiveShadow = false; } if (m.isPoints) { m.material.size = 1.4 * clamp(dpr * 0.8, 1, 2); m.material.sizeAttenuation = false; } });
       grp.position.set(x, y, z);
       if (o) { rscene.remove(o.grp); disposeGroup(o.grp); }
       rscene.add(grp); rplants.set(p.id, { key: k, grp, t: now }); rLastBuild = now; built = true; rNeed = true;
@@ -4027,6 +4064,7 @@
     }
   }
   function garden(G, opts, W, H, dpr, tnow) {
+    ROOM_BUDGET_SCALE = 1;
     if (!gscene) gardenInit();
     const Tn = SIM.tent(G), w = Tn.w * 100, d = Tn.d * 100, LY = GARDEN.layoutOf(G), ncol = LY.cols, wx = G.wx || GARDEN.wxHour(G, G.hour);
     const nrow = LY.rows || 2, cwid = w * 0.94 / ncol, cdep = d * 0.92 / nrow;
