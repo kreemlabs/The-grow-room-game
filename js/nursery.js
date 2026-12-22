@@ -146,6 +146,15 @@
     N.sel = p.id;
     return p;
   }
+  // a free young plant that takes no tray cell (pheno finds go to their own shelf, see hunt.js)
+  function start(MAIN, spId) {
+    const N = get(MAIN), money = MAIN.money, spent = MAIN.spent, sel = N.sel;
+    MAIN.money = 1e9;
+    const p = SIM.plant(N, spId, 'peat', 0, 'plastic_nursery_pot_3_gal', 'reg');
+    MAIN.money = money; MAIN.spent = spent; N.plants = N.plants.filter(q => q !== p); N.log.shift(); N.sel = sel;
+    plug(p, 0.5); p.nurs = 1; delete p.slot;
+    return p;
+  }
   function canCut(W, p) {
     const S = SIM.species(p.sp), d = cloneDays(S);
     if (!d) return `${S.name} doesn't grow well from cuttings. Start it from seed.`;
@@ -164,7 +173,7 @@
     plug(p, 0.3); p.nurs = 1;
     // a clone carries the mother's genetics; small differences in how it grows still come from its own history
     if (parent.ph) p.ph = JSON.parse(JSON.stringify(parent.ph));
-    for (const k of ['sex', 'sexShown', 'seedType', 'reversed']) if (parent[k] != null) p[k] = parent[k]; // a cutting is the same sex as its parent
+    for (const k of ['sex', 'sexShown', 'seedType', 'reversed', 'tag']) if (parent[k] != null) p[k] = parent[k]; // a cutting is the same sex as its parent
     if (p.sex) p.sexAt = 0;
     p.mutHidden = parent.mutHidden; p.motherId = parent.id; p.gen = (parent.gen || 0) + 1;
     delete p.germ; delete p.germH; p.cut = true; p.root = 0; p.cutDays = cloneDays(S); p.stage = 'veg'; p.stageH = 0;
@@ -193,9 +202,10 @@
     p.recoverH = Math.max(p.recoverH || 0, 36); // transplant shock: a day or two of slow growth
     if (toW.outdoor) { p.sunH = 0; p.harden = true; if (window.GARDEN) GARDEN.ground(toW, p); }
     N.plants = N.plants.filter(q => q !== p); if (N.sel === p.id) N.sel = null;
+    if (window.HUNT && p.hunt) HUNT.drop(MAIN, p);
     toW.plants.push(p); toW.sel = p.id; N.done = (N.done || 0) + 1;
     SIM.tlEv(toW, p, toW.outdoor ? 'Transplanted into the garden' : 'Transplanted into the tent', 'move');
-    SIM.log(toW, `Transplanted ${S.name} from the nursery into ${toW.outdoor ? `garden spot ${slot + 1}. Hardening off: it goes out by day and comes in at night for about two weeks` : `tent site ${slot + 1}`}.`, 'good');
+    SIM.log(toW, `Transplanted ${S.name}${p.tag ? ' ' + p.tag : ''} from the nursery into ${toW.outdoor ? `garden spot ${slot + 1}. Hardening off: it goes out by day and comes in at night for about two weeks` : `tent site ${slot + 1}`}.`, 'good');
     return p;
   }
   /* move a growing plant between the tent and the garden */
@@ -235,5 +245,5 @@
     return out;
   }
 
-  window.NURSERY = { GEAR, GI, get, create, link, step, env, buy, equip, sow, cut, canCut, cloneDays, transplant, move, remove, status, advice, cap, owns };
+  window.NURSERY = { GEAR, GI, get, create, link, step, env, buy, equip, sow, start, cut, canCut, cloneDays, transplant, move, remove, status, advice, cap, owns };
 })();
