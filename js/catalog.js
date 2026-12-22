@@ -95,7 +95,7 @@
     // controllers and sensors
     g('timer', 'Digital timer outlet', 15, 'Already built into the light schedule; adds nothing.', {}),
     g('controller', 'Environment controller', 160, 'Ramps fan, heater and humidity gear smoothly on temperature and humidity.', { ctrl: 1 }),
-    g('controller_pro', 'Pro VPD controller', 480, 'Automatically retargets humidity to hold the ideal VPD for the selected plant\'s stage.', { ctrl: 2 }),
+    g('controller_pro', 'Pro VPD controller', 480, 'Retargets humidity for the best VPD across every plant in the tent, weighted by size, keeping flowering buds below their mould limit. Can favour the selected plant.', { ctrl: 2 }),
     g('phpen', 'Digital pH pen', 40, 'Reads root-zone pH to 0.1. Without it you only have test drops (±0.5).', { ph: 1 }),
     g('ecmeter', 'EC meter', 40, 'Reads root-zone EC.', { ec: 1 }),
     g('combo_pro', 'Pro combo meter (pH, EC, temperature)', 260, 'Lab-grade pH and EC in one probe.', { ph: 1, ec: 1 }),
