@@ -6,8 +6,8 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.38';
-  const APP_BUILD = 'ULTRAVIOLET-INSPECT / CYAN-ORBIT-138';
+  const APP_VERSION = 'v1.40';
+  const APP_BUILD = 'BOTANICAL-BRACTS / OPEN-MOUTHS / PISTIL-DETAIL-140';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
