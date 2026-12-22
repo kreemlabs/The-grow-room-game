@@ -1,0 +1,3 @@
+const {open}=require('./lib'),fs=require('fs');(async()=>{const {b,pg}=await open(400,400);
+const r=await pg.evaluate(p=>{p=JSON.parse(p);const S=SIM.species(p.sp),n=24;const s=Math.min(1,Math.max(.42,1/(1+19*0.035+24*0.025)))*.66;PLANT3D._x.setS(s);const out=[];
+for(const seed of [p.seed,.1,.37,.62,.88]){p.seed=seed;p.ph=null;PHENO.assign(p,S);p.sex='f';const t0=performance.now(),g=PLANT3D.build(p,S,{hi:false});let t=0,d=0;g.traverse(m=>{if(m.isMesh){t+=m.geometry.index.count/3;d++}else if(m.isPoints)d++});out.push([t,d,Math.round(performance.now()-t0)])}return{s,out}},fs.readFileSync('p.json','utf8'));console.log(JSON.stringify(r));await b.close()})();
