@@ -336,8 +336,8 @@
     let g = geoCache.get(key); if (g) return g;
     ruffle = Math.round(ruffle * 10) / 10;
     // the full 18 x 32 surface is for Inspect; at room distance 8 x 16 gives the same cupped shape for a fraction of the triangles
-    const sx = cannabis ? (HI ? (LEAF_HD ? 24 : 8) : 6) : (HI ? (ruffle > 1 ? 22 : ruffle > 0.5 ? 12 : 6) : (ruffle > 1 ? 10 : ruffle > 0.5 ? 6 : 3));
-    const sy = cannabis ? (HI ? (LEAF_HD ? 44 : 16) : 12) : (HI ? (ruffle > 1 ? 40 : ruffle > 0.5 ? 24 : 16) : (ruffle > 1 ? 18 : ruffle > 0.5 ? 10 : 6));
+    const sx = cannabis ? (HI ? (LEAF_HD ? 18 : 8) : 6) : (HI ? (ruffle > 1 ? 22 : ruffle > 0.5 ? 12 : 6) : (ruffle > 1 ? 10 : ruffle > 0.5 ? 6 : 3));
+    const sy = cannabis ? (HI ? (LEAF_HD ? 32 : 16) : 12) : (HI ? (ruffle > 1 ? 40 : ruffle > 0.5 ? 24 : 16) : (ruffle > 1 ? 18 : ruffle > 0.5 ? 10 : 6));
     g = new T.PlaneGeometry(1, 1, sx, sy);
     const P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
@@ -685,7 +685,6 @@
     { e: 0.86, pb: 0.5, u: 0.915, top: 0.68, lip: 0.95, sh: 4.2, curl: -0.2, notch: 0.14, two: 0, fl: 0.06, w: 0.8 },     // 7 horn: a long spire (foxtails)
     { e: 0.62, pb: 0.64, u: 0.89, top: 0.68, lip: 0.5, sh: 4, curl: -0.12, notch: 0.2, two: 0.42, fl: 0.08, w: 0.94 },    // 8 two-lipped, like an open beak
   ];
-  const SIDES = LOWMEM || COARSE_DEVICE ? 15 : 20; // round the calyx in Inspect: five ribs need at least three points each
   function mkMouth(nOut, nIn, sides, v) {
     const M = MOUTHS[v], front = Math.PI / 2, back = -Math.PI / 2 + [0.25, -0.3, 0.1, 0.35, -0.2, 0.15, -0.35, 0.3, -0.1][v], ph = v * 1.37, flat = [0.88, 0.94, 0.9, 0.86, 0.92, 0.9, 0.94, 0.96, 0.88][v];
     const pos = [], uv = [], ao = [], idx = [], W = sides + 1, dA = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -697,7 +696,6 @@
       let R0 = M.w * 1.02 * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(q, M.pb) * M.u)), M.e) + M.fl * sm((q - 0.86) / 0.14);
       R0 *= 1 - [0.5, 0.42, 0.55, 0.22, 0.46, 0.3, 0.36, 0.4, 0.34][v] * sm((q - 0.45) / 0.55) * (1 - 0.25 * lip); // the neck pinches in below the rim
       R0 *= 1 + 0.07 * lap * mid + 0.05 * Math.sin(a * 2 + ph) * mid + 0.03 * Math.sin(a * 3 + ph * 2 + q * 3) * mid;
-      R0 *= 1 + 0.045 * Math.cos(a * 5 + ph + q * 0.35) * mid; // the same five shallow ribs as the sealed bracts (v1.40)
       const y = -1 + (1 + top) * q, q4 = q * q * q * q;
       return [Math.cos(a) * R0 + 0.06 * Math.sin(ph) * q * q, y, Math.sin(a) * R0 * flat + M.curl * lip * q4 - 0.05 * lip2 * M.two * q4, lap, lip];
     };
@@ -723,48 +721,7 @@
     g.userData.mouth = [0.06 * Math.sin(ph), -1 + (1 + M.top) * 0.9, 0]; // where the stigmas come out
     return g;
   }
-  const mouthSet = (a, b, c) => MOUTHS.map((_, v) => mkMouth(a, b, c, v)), mouthHi = mouthSet(8, 2, SIDES), mouthMid = mouthSet(5, 1, 9), mouthLo = mouthSet(3, 1, 6);
-  // v1.40: closed, botanical bracts. The old lathe profile read as a hollow cup at close range.
-  // This profile has a full sealed base, a broad lower shoulder and a tapered closed apex.
-  // Five shallow longitudinal ribs and restrained asymmetry break the repeated-pod look.
-  function mkCalyxR(rings, sides, v) {
-    const e = [0.48, 0.54, 0.44, 0.58, 0.5, 0.46, 0.56, 0.5][v];
-    const pb = [0.78, 0.92, 0.72, 0.86, 0.98, 0.76, 0.88, 0.82][v];
-    const sh = [0.2, 0.27, 0.14, 0.24, 0.3, 0.17, 0.25, 0.21][v];
-    const lean = [0.04, 0.1, -0.05, 0.12, -0.02, 0.07, -0.04, 0.09][v];
-    const phase = v * 1.713;
-    const pts = [];
-    for (let i = 0; i <= rings; i++) {
-      const t = i / rings;
-      // A rounded shoulder that narrows continuously into a closed, slightly offset tip.
-      const profile = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(t, pb))), e) * (1 - sh * t);
-      pts.push(new T.Vector2(Math.max(0.001, profile * 1.06), t * 2 - 1));
-    }
-    const g = new T.LatheGeometry(pts, sides), P = g.attributes.position;
-    for (let i = 0; i < P.count; i++) {
-      const x0 = P.getX(i), y = P.getY(i), z0 = P.getZ(i);
-      const t = (y + 1) * 0.5, a = Math.atan2(z0, x0);
-      const shoulder = Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.8);
-      const ribs = Math.cos(a * 5 + phase + t * 0.35) * 0.052 * shoulder;
-      const fine = Math.sin(a * 3 + phase * 1.7 + t * 2.8) * 0.018 * shoulder;
-      const belly = 0.075 * Math.cos(a + phase) * shoulder;
-      const k = 1 + ribs + fine + belly + 0.018 * Math.sin(a * 2 + phase) * shoulder;
-      const x = x0 * k + lean * t * t;
-      const z = z0 * k * (0.86 + 0.025 * v);
-      // Very slight backward curl at the tip; never an open rim or a cup-shaped depression.
-      const yy = y + (t > 0.78 ? -0.035 * Math.pow((t - 0.78) / 0.22, 2) : 0);
-      P.setXYZ(i, x, yy, z);
-    }
-    const ao = new Float32Array(P.count);
-    for (let i = 0; i < P.count; i++) {
-      const y = P.getY(i), t = (y + 1) * 0.5, a = Math.atan2(P.getZ(i), P.getX(i));
-      const crease = Math.pow(Math.max(0, Math.cos(a * 5 + phase + t * 0.35)), 8);
-      ao[i] = 1 - 0.075 * crease * Math.sin(Math.PI * t);
-    }
-    g.setAttribute('ao', new T.BufferAttribute(ao, 1));
-    g.computeVertexNormals(); return g;
-  }
-  const sealSet = (rings, sides) => [0, 1, 2, 3, 4, 5, 6, 7].map(v => mkCalyxR(rings, sides, v)), sealHi = sealSet(8, SIDES), sealMid = sealSet(6, 10), sealLo = sealSet(4, 6);
+  const mouthSet = (a, b, c) => MOUTHS.map((_, v) => mkMouth(a, b, c, v)), mouthHi = mouthSet(8, 2, 14), mouthMid = mouthSet(5, 1, 9), mouthLo = mouthSet(3, 1, 6);
   // a closed male flower: five sepals folded into a ridged, slightly pointed bead (base at -y, tip at +y)
   function mkSac(rings, sides, v) {
     const pts = [];
@@ -819,7 +776,7 @@
   function mkCore(v) {
     // Flower core: overlapping rounded bract/calyx shoulders rather than a smooth, generic berry.
     // The low-frequency lobes keep the silhouette organic; finer ridges catch side light in Inspect.
-    const g = new T.SphereGeometry(1, 32, 24), P = g.attributes.position;
+    const g = new T.SphereGeometry(1, 24, 18), P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
       const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
       const a = Math.atan2(z, x), lat = Math.acos(clamp(y, -1, 1));
@@ -832,8 +789,7 @@
         + 0.045 * Math.sin(z * 5.2 - y * 3.7 + v * 3)
         + 0.035 * shoulder * Math.sin(lat)
         + 0.022 * lobe * Math.sin(lat * 1.4)
-        - 0.018 * seam * Math.sin(lat)
-        + 0.014 * Math.sin(a * 11 + y * 8 + v * 2) * Math.sin(lat);
+        - 0.018 * seam * Math.sin(lat);
       P.setXYZ(i, x * k, y * (1 + 0.018 * Math.sin(a * 4 + v)), z * k);
     }
     g.computeVertexNormals(); return g;
@@ -1974,7 +1930,8 @@
           const u = Math.min(0.97, Math.max(0.02, Math.pow((i + 1) / (n + 0.7), (isMain ? 0.9 : 1) / Math.sqrt(FM.inter)) + (R(300, depth * 131 + i) - 0.5) * 0.05 * FM.inter));
           const P = curve.getPointAt(u), tan = curve.getTangentAt(u), fy = clamp(P.y / H, 0, 1), rHere = lerp(r0, r1, u), bN = b0 + (b1 - b0) * (isMain && depth ? Math.min(u, clamp((P.y - cy0) / Math.max(0.5, cy1 - cy0), 0, 1)) : u); // trained leaders: the old part is what was bent down low, new growth rises
           if (isMain && fy < bareBelow) continue; // lollipopped / stripped: bare lower stems
-          if (isMain && !CST) knot(P, rHere, tan); // cannabis joints are just the stem and branch tubes meeting (v1.40)
+          if (isMain) knot(P, rHere * (CST ? 1.1 : 1), tan, CST ? 2 : null);
+          else if (CST && HI && i < n - 1) knot(P, rHere * 1.12, tan, 1.7, true); // side branches swell at their nodes too
           // opposite pairs rotate roughly a quarter turn per node, but never exactly: the stem twists, each pair is
           // a little off true opposite, and cannabis drifts to alternate (spiral) nodes higher up, as real plants do
           const jz = (R(303, depth * 131 + i) - 0.5) * 0.7 + i * (FM.twist || 0) * 0.3, alt = palm && opp && (isMain ? fy > 0.45 : i > 1) && R(304, depth * 17 + i) < 0.75;
@@ -2165,10 +2122,10 @@
       if (!hop) calBase = mix(calBase, [228, 232, 222], clamp(rip * 0.12 * BF.frost * (1 + Math.min(0.3, (HX.uv || 0) / 600)), 0, 0.12) + hvF * 0.05).map(v => Math.round(v / 4) * 4); // the resin coat greys the buds toward white
       const bcR = bc ? [0, 1, 2].map(i => clamp(bc[i] / Math.max(8, calBase[i]), 0.3, 2.4)) : null;
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
-        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62 - hvF * 0.18, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: (INSP ? 0.03 : HI ? 0.14 : 0.4) * (1 + hvF * 0.4), sheen: Math.min(0.75, frostAmt * 0.5 + hvF * 0.15) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.42, vertexColors: true })); // resin sheen: a silvery rim that brightens as trichomes fill
+        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62 - hvF * 0.18, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: (HI ? 0.14 : 0.4) * (1 + hvF * 0.4), sheen: Math.min(0.75, frostAmt * 0.5 + hvF * 0.15) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.42, vertexColors: true })); // resin sheen: a silvery rim that brightens as trichomes fill
       const bodyMat = hop ? calMat : solid('bbody' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex(fLv).tc, bumpMap: coreTex().bt, bumpScale: (HI ? 0.45 : 1) * (1 - hvF * 0.4), vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
       const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: HI ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
-      const CALG = INSP ? calHi : HI ? calMid : calLo, MG = INSP ? mouthHi : HI ? mouthMid : mouthLo, SG = INSP ? sealHi : HI ? sealMid : sealLo;
+      const CALG = INSP ? calHi : HI ? calMid : calLo, MG = INSP ? mouthHi : HI ? mouthMid : mouthLo;
       // which calyx shapes this plant grows: every plant mixes them, each leans to a favourite or two, foxtailing brings long horns and
       // beaks, open flowers gape, ripe ones swell
       const mWt = [3, 1.2, 0.8 + 2 * clamp(rip - 0.5, 0, 0.8) * (BF.swell || 1), 1, 1, 0.9, 0.9, 0.3 + fox * 3, 0.7];
@@ -2304,8 +2261,7 @@
               const C = Cc.clone().addScaledVector(tng, Math.sin(a) * big * 0.85).addScaledVector(dir, (Math.cos(a) - 0.6) * big * 0.5 + (R(117, id) - 0.5) * big * 0.4);
               const bd = out.clone().multiplyScalar(0.35 + R(118, id) * 0.65).addScaledVector(dir, 0.72 + R(119, id) * 0.45).addScaledVector(tng, Math.sin(a) * 0.45).normalize();
               const m = basis(C, bd, out, 1, 1);
-              const sealed = !hop && R(93, id) >= 0.68 * BF.pist; // v1.40: bracts with no stigmas showing are sealed and tapered, the flowering ones are open
-              const mv = hop ? 0 : mPick(R(154, id), airy), sharp = !sealed && (mv === 1 || mv === 4 || mv === 7); // slim, beaked and horned ones are narrower and longer
+              const mv = hop ? 0 : mPick(R(154, id), airy), sharp = mv === 1 || mv === 4 || mv === 7; // slim, beaked and horned ones are narrower and longer
               const sw = (sharp ? 0.66 + R(120, id) * 0.22 : 0.7 + R(120, id) * 0.3) * (1 - airy * 0.15) * flowerSig.calyxForm, ln = ((sharp ? 0.92 + R(121, id) * 0.38 : 0.9 + R(121, id) * 0.45) + airy * 0.35) * (0.96 + (flowerSig.stack - 1) * 0.22);
               const bract = !hop && BR && BR.sd > 0 && seedAge > 4 && R(150, id) < BR.sd * 0.4 ? 1 + clamp((seedAge - 4) / 24, 0, 1) * 0.2 : 1; // a bract swelling round a seed
               m.scale(hop ? V(r * 1.5, r * 1.2, r * 0.45) : V(r * sw * bract, r * ln * (1 + (bract - 1) * 0.4), r * sw * (0.82 + R(122, id) * 0.28) * bract));
@@ -2324,10 +2280,10 @@
               const pur = bc ? 0 : Math.min(1, ((sym.cold || 0) * 0.4 + CARE.cold * 0.12) * (0.65 + R(123, id0) * 0.7));
               let vc = [v * (1 + hueY + pur * 0.12), v * (1 - Math.abs(hueY) * 0.3) * (1 - pur * 0.5), v * (0.92 - hueY * 0.5) * (1 + pur * 0.3)];
               if (bcR) { const pv = ccAmt * (R(123, id0) * 0.95 - 0.25 + (c === 0 ? 0.08 : 0)); vc = vc.map((x, i) => x * Math.max(0.25, 1 + (bcR[i] - 1) * pv)); }
-              const cgeo = hop ? lowSphere : sealed ? SG[(id * 7 + (id >> 3)) % 8] : MG[mv];
+              const cgeo = hop ? lowSphere : MG[mv];
               B.add('calyx', calMat, null, cgeo, m, vc);
               // stigmas grow out of the calyx mouth: fresh ones white and straight, older ones coloured and curled back in
-              if (!hop && !sealed && R(93, id) < (HI ? 0.68 : 0.36) * BF.pist * (1 - CARE.heat * 0.25)) {
+              if (!hop && R(93, id) < (HI ? 0.68 : 0.36) * BF.pist * (1 - CARE.heat * 0.25)) {
                 const mo = cgeo.userData.mouth, nh = HI ? 2 : 1, // a pair per flower, as in life
                    segs = INSP ? 6 : HI ? 5 : 3; // Inspect gets more, finer hairs; the tent keeps its old cost
                 for (let h = 0; h < nh; h++) {
@@ -2340,7 +2296,7 @@
                   let P0 = V(mo[0] + sg, mo[1] + 0.22, mo[2] + 0.04).applyMatrix4(m), dd = bd.clone().addScaledVector(out, turned ? 0.15 : 0.6).add(sd).normalize(); const pts = [tipP, P0];
                   const wv = tng.clone().cross(dd).normalize(), wa = (R(141, hid) - 0.5) * 0.9; // each hair wanders a little on its own
                   for (let s = 1; s <= segs; s++) { dd = dd.clone().addScaledVector(sd, 0.22).addScaledVector(dir, -curl * 0.4 * s / segs).addScaledVector(out, curl * 0.12).addScaledVector(wv, wa * Math.sin(s * 1.7 + hid)).normalize(); P0 = P0.clone().addScaledVector(dd, L * (INSP ? 1.15 : 1) / segs); pts.push(P0); }
-                  B.add('pist', pistMat, null, tube(pts, INSP ? 0.021 : 0.034, INSP ? 0.006 : 0.011, INSP && !(LOWMEM || COARSE_DEVICE) ? 4 : 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // fine hairs up close; vertex colours are linear
+                  B.add('pist', pistMat, null, tube(pts, INSP ? 0.036 : 0.05, INSP ? 0.008 : 0.016, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // fine hairs up close; vertex colours are linear
                 }
               }
               if (!hop && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (INSP ? 6 : HI ? 4.6 : 1.7) * frostK * (1 + hvF * 1.0) * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
@@ -3010,11 +2966,10 @@
   function inspectOpen(host, p, S, onPick, opt) {
     if (IR && IR.getContext().isContextLost()) { try { IR.dispose(); } catch (e) { } IR = null; }
     if (!IR) {
-      try { IR = new T.WebGLRenderer({ antialias: !LOWMEM, alpha: false, powerPreference: 'high-performance' }); } catch (e) { return false; }
+      try { IR = new T.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { return false; }
       setupRenderer(IR); IR.setClearColor(0x0b0d0f, 1); IR.shadowMap.autoUpdate = false; // the key light's shadow only changes when the plant is rebuilt (wind runs in the shader)
       iscene = new T.Scene(); iscene.fog = new T.Fog(0x0b0d0f, 250, 700);
       ilights = rig(iscene);
-      if (LOWMEM) { IR.shadowMap.type = T.PCFShadowMap; ilights.key.shadow.mapSize.set(1024, 1024); }
       icam = new T.PerspectiveCamera(35, 1, 0.5, 1500);
       iscene.background = stageBack(); iplat = holoStage(); iscene.add(iplat);
     }
@@ -3043,8 +2998,7 @@
   }
   function stepInspect() {
     const s = state, el = IR.domElement, w = el.clientWidth || 300, h = el.clientHeight || 300;
-    const inspectDpr = Math.min(LOWMEM ? 1.2 : COARSE_DEVICE ? 1.5 : 1.85, window.devicePixelRatio || 1); // phones: no 2x/3x targets
-    if (el.width !== Math.round(w * inspectDpr) || el.height !== Math.round(h * inspectDpr)) { IR.setPixelRatio(inspectDpr); IR.setSize(w, h, false); icam.aspect = w / h; icam.updateProjectionMatrix(); }
+    if (el.width !== Math.round(w * Math.min(2, devicePixelRatio)) || el.height !== Math.round(h * Math.min(2, devicePixelRatio))) { IR.setPixelRatio(Math.min(2, devicePixelRatio)); IR.setSize(w, h, false); icam.aspect = w / h; icam.updateProjectionMatrix(); }
     if (s.anim) { s.anim.k += 0.06; const k = Math.min(1, s.anim.k), e = 1 - Math.pow(1 - k, 3); s.target.lerpVectors(s.anim.t0, s.anim.t1, e); s.dist = lerp(s.anim.d0, s.anim.d1, e); if (s.anim.y1 != null) { s.yaw = lerp(s.anim.y0, s.anim.y1, e); s.pitch = lerp(s.anim.p0, s.anim.p1, e); } if (k >= 1) s.anim = null; }
     s.pitch = clamp(s.pitch, -0.1, 1.35);
     const cp = Math.cos(s.pitch);
