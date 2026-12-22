@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.42';
+  const APP_VERSION = 'v1.43';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -369,6 +369,7 @@
   function difficulty(S) {
     if (/kratom|vanilla|saffron|mangosteen|durian|ginseng|coca|salvia|kava|rambutan/i.test(S.id)) return ['Expert', 'd4'];
     if (S.lifecycle === 'micro' || S.lifecycle === 'leafy' || S.category === 'Herbs') return ['Beginner', 'd1'];
+    if (/radish/i.test(S.id) || /radish/i.test(S.name || '')) return ['Beginner', 'd1']; // a fast, forgiving root (v1.43)
     if (S.category === 'Fruit & trees' || S.lifecycle === 'head') return ['Advanced', 'd3'];
     if (S.lifecycle === 'auto') return ['Beginner', 'd1'];
     return ['Intermediate', 'd2'];
@@ -4782,7 +4783,11 @@
   $('#home').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) { if (e.target.id === 'home') setHome(false); return; }
     snd('tick');
-    if (b.dataset.hmenu) { homeMenu = homeMenu === b.dataset.hmenu ? null : b.dataset.hmenu; homeLive(true); return; }
+    if (b.dataset.hmenu) { // v1.43: tapping a tile opens its main page at once; the small arrow opens the quick menu
+      const k = b.dataset.hmenu, first = (qaItems(k) || []).filter(Boolean)[0];
+      if (!first || e.target.closest('.hm-car')) { homeMenu = homeMenu === k ? null : k; homeLive(true); return; }
+      qaGo(k, first[0]); return;
+    }
     if (b.dataset.qa) { const [k, id] = b.dataset.qa.split(':'); qaGo(k, id); return; }
     if (b.dataset.hgo) { homeGo(b.dataset.hgo, b.dataset); return; }
     setHome(false); onClick(e);

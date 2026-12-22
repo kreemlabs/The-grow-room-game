@@ -4355,14 +4355,14 @@
         sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -320; sc.right = 320; sc.top = 320; sc.bottom = -320; sc.near = 100; sc.far = 2600; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.8; sun.shadow.radius = 3 + wx.cloud * 8;
         gdyn.add(sun, sun.target);
       }
-      const hemi = new T.HemisphereLight(col3(up ? mix([150, 190, 235], [190, 195, 200], wx.cloud) : [40, 60, 110]), col3(up ? [70, 90, 50] : [10, 12, 16]), up ? 0.55 + sunK * 0.35 : 0.12);
+      const hemi = new T.HemisphereLight(col3(up ? mix([150, 190, 235], [190, 195, 200], wx.cloud) : [74, 100, 160]), col3(up ? [70, 90, 50] : [22, 28, 34]), up ? 0.55 + sunK * 0.35 : 0.4);
       gdyn.add(hemi);
-      if (!up) { const moon = new T.DirectionalLight(col3([140, 170, 255]), 0.18); moon.position.set(300, 700, 400); gdyn.add(moon); const zb = -d / 2 - 230; // warm wall-washers graze the feature wall; low terrace glow
+      if (!up) { const moon = new T.DirectionalLight(col3([150, 180, 255]), 0.5); moon.position.set(300, 700, 400); gdyn.add(moon); const zb = -d / 2 - 230; // warm wall-washers graze the feature wall; low terrace glow
         for (const x of [-w / 2 - 130, w / 2 + 170]) { const pl = new T.PointLight(col3([255, 196, 130]), 1.3, 560, 1.6); pl.position.set(x, 30, zb + 40); gdyn.add(pl); }
         const tg = new T.PointLight(col3([255, 205, 150]), 0.35, 600, 1.6); tg.position.set(-w / 2 - 150, 90, 60); gdyn.add(tg);
         const wm = gtx('m_wash', () => new T.MeshBasicMaterial({ map: canvasTex(128, (g, N) => { const gr = g.createRadialGradient(N / 2, N, 0, N / 2, N, N); gr.addColorStop(0, 'rgba(255,200,140,.85)'); gr.addColorStop(0.45, 'rgba(255,180,110,.25)'); gr.addColorStop(1, 'rgba(255,160,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, N, N); }), transparent: true, blending: T.AdditiveBlending, depthWrite: false })), wg = gtx('g_wash', () => new T.PlaneGeometry(90, 200));
         for (const [x, z] of gWash) { const m = new T.Mesh(wg, wm); m.position.set(x, 100, z + 0.6); m.userData.shared = true; gdyn.add(m); } }
-      gscene.environment = up ? rscene.environment : null; gExp = up ? 0.95 : 0.55;
+      gscene.environment = up ? rscene.environment : null; gExp = up ? 0.95 : 0.8; // v1.43: nights read as moonlit, not black
       for (const p of G.plants) { if (p.ground) continue; const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); gdyn.add(pot); }
       // mulch disc on top of each mulched pot
       G.cells.forEach((c, i) => { if (!c.mulch) return; const p = G.plants.find(q => q.slot === i); if (!p) return; const col = /black|silver|red|bio/.test(c.mulch) ? (/silver/.test(c.mulch) ? [200, 205, 210] : /red/.test(c.mulch) ? [150, 30, 30] : [25, 25, 25]) : /straw|rice/.test(c.mulch) ? [200, 170, 100] : /bark|wood|cocoa|coir/.test(c.mulch) ? [110, 70, 45] : /pine/.test(c.mulch) ? [150, 95, 50] : /gravel/.test(c.mulch) ? [160, 155, 145] : /clover/.test(c.mulch) ? [70, 130, 50] : [70, 55, 40]; const r = 16 * Math.cbrt(SIM.potL(p) / 19); const m = new T.Mesh(new T.CylinderGeometry(r * 0.95, r * 0.95, 1.2, 28), new T.MeshStandardMaterial({ color: col3(col), roughness: /silver/.test(c.mulch) ? 0.3 : 0.95, metalness: /silver/.test(c.mulch) ? 0.6 : 0 })); m.position.set(slotX3(i), SIM.potH(p) - 0.6, slotZ3(i)); m.receiveShadow = true; gdyn.add(m); });
