@@ -684,3 +684,6 @@ html body.devmode #money{color:var(--warnc)!important;box-shadow:inset 0 0 0 1px
 .collr i{display:block;height:6px;background:rgba(255,255,255,.08)}
 .collr u{display:block;height:100%;background:var(--holo,#59d0ff)}
 .collr b{text-align:right;font:600 11px var(--mono,monospace);color:var(--dim,#8796a3)}
+
+/* v1.50 wide screens: a roomier side panel so lists and details breathe next to the scene */
+@media (min-width:1300px){html body{--drawerW:clamp(440px,30vw,560px)}}

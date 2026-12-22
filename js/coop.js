@@ -216,6 +216,6 @@
     asking: () => { const a = M.ask; return a && now() - (a.at || 0) < 60000 ? a.pid : null; },
     linkRoom: () => { try { return new URL(location.href).searchParams.get('room'); } catch (e) { return null; } },
     lastRoom: () => LS('growroom.cooproom'),
-    act, name, link, create, join, take, give, ask, keep, ping, leave, tick, revert, push: () => push(true),
+    act, dbUrl: db, name, link, create, join, take, give, ask, keep, ping, leave, tick, revert, push: () => push(true),
   };
 })();

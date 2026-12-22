@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.49';
+  const APP_VERSION = 'v1.50';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -2365,6 +2365,26 @@
   /* ---------- grow diary and hall of fame ---------- */
   let diaF = '';
   // v1.46 collection: every species you have grown, by group, with a next target
+  /* weekly challenge (js/weekly.js): one crop each week, best single harvest value, top 10 board */
+  let wkBusy = 0;
+  function weeklyHTML() {
+    const W = window.WEEKLY, c = W && W.cur(); if (!c) return '';
+    const st = W.S(MAIN), sc = st ? W.score(MAIN) : 0, left = W.left(), d = Math.ceil(left / 864e5), me = W.pid();
+    if (st && W.ready() && !wkBusy && Date.now() - (st.at || 0) > 15000) { st.at = Date.now(); wkBusy = 1; W.post(MAIN).then(() => W.load(true)).then(() => { wkBusy = 0; if (sheetFn === diaryView || sheetFn) renderSheet(true); }); }
+    const rows = W.ready() ? (W._rows || []) : [];
+    if (W.ready() && !wkBusy && !W._ld) { W._ld = 1; W.load().then(r => { W._rows = r; W._ld = 0; if (sheetFn) renderSheet(true); }); }
+    const nm = W.name();
+    const join = !st ? `<button class="btn sm pri" data-wk="join">Join this week</button>` : `<p class="sub">Your best: <b>$${sc}</b>${sc ? '' : ' · harvest it to score'}</p>`;
+    const nameIn = st && !nm ? `<div class="lrow"><input id="wkname" class="search" maxlength="14" placeholder="Your name for the board" style="flex:1"><button class="btn sm" data-wk="name">Save</button></div>` : '';
+    const board = rows.length ? rows.map((r, i) => `<div class="collr"><span>${i + 1}. ${esc(r.n)}${r.id === me ? ' (you)' : ''}</span><b>$${r.s}</b></div>`).join('') : `<p class="sub">${W.off() ? 'The board is not switched on yet.' : 'No scores yet. Be the first.'}</p>`;
+    return `<div class="coll"><h3>Weekly challenge <small>${d} day${d === 1 ? '' : 's'} left</small></h3><p class="sub">Grow ${esc(c.name)} and make the most valuable single harvest this week.</p>${join}${nameIn}${st && MAIN.devEver ? '<p class="sub">Test saves are not posted.</p>' : ''}${W.ready() ? board : ''}</div>`;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-wk]'); if (!b || !window.WEEKLY) return; snd('tap');
+    if (b.dataset.wk === 'join') { WEEKLY.join(MAIN); toast('Joined. Harvest this week\'s crop to post a score.', 'good'); }
+    if (b.dataset.wk === 'name') { const v = (($('#wkname') || {}).value || '').trim(); if (!v) { toast('Type a name first.', 'warn'); return; } WEEKLY.setName(v); const st = WEEKLY.S(MAIN); if (st) st.at = 0; }
+    renderSheet(true);
+  });
   function collectionHTML(B) {
     const have = new Set(); for (const e of B) if (e.sp) have.add(e.sp); for (const h of MAIN.harvests || []) if (h.id) have.add(h.id); for (const W of [MAIN, MAIN.garden, MAIN.nursery]) for (const p of (W && W.plants) || []) have.add(p.sp);
     const by = {}; for (const S of PLANTS) { const c = S.category || 'Other'; const o = by[c] = by[c] || { n: 0, g: 0 }; o.n++; if (have.has(S.id)) o.g++; }
@@ -2378,7 +2398,7 @@
     const famed = fm.length ? `<h3>Hall of fame${MAIN.devEver ? ' <small class="devun">test save · unofficial</small>' : ''}</h3><div class="hof">${fm.map(([t, e, v]) => `<button class="hofc" data-info="dia:${e.k}"><small>${esc(t)}</small><b>${esc(e.name)}</b><em>${esc(v)}</em><i>${esc(e.w)} · day ${day(e.h)}</i></button>`).join('')}</div>` : '';
     const cats = [...new Set(B.map(e => e.cat))].filter(Boolean);
     const list = B.filter(e => !diaF || e.cat === diaF);
-    const coll = collectionHTML(B);
+    const coll = weeklyHTML() + collectionHTML(B);
     return `${coll}<p class="sub">Every plant you have brought in, with its whole story: phenotype, parents, how you grew it, and any seeds it left behind.</p>${famed}
       ${cats.length > 1 ? `<div class="chipbar"><button data-diaf="" class="${diaF ? '' : 'on'}">All · ${B.length}</button>${cats.map(c => `<button data-diaf="${esc(c)}" class="${diaF === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
       ${list.length ? `<div class="list">${list.slice(0, 80).map(e => row({ icon: e.rare || (e.muts && e.muts.length) ? 'star' : 'leaf', tone: e.best === 'A+' ? 'good' : '', title: `${esc(e.name)}${e.live ? ' ' + pill('still growing', 'good') : ''}`, sub: `${esc(e.w)} · ${e.ageD} days · ${e.hv.length ? `${fmt(e.g, e.g < 10 ? 1 : 0)} ${esc(e.unit || 'g')} · best ${e.best}` : esc(e.how)}${e.seeds && e.seeds.length ? ` · ${ic('sprout')} seeds` : ''}`, right: `day ${day(e.h)}`, data: { info: 'dia:' + e.k } })).join('')}</div>` : `<div class="empty">${ic('leaf', 'huge')}<h2>No plants yet</h2><p class="sub">Harvest a plant and it lands here, with every fact about it.</p></div>`}`;
