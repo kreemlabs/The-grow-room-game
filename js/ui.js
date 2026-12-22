@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.43';
+  const APP_VERSION = 'v1.45';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -546,6 +546,13 @@
     const B = BREED.bank(MAIN); if (!B.length) return '';
     return `<h4 class="lh">Your seed vault</h4><div class="list tight">${B.slice(0, 8).map(e => row({ icon: 'sprout', title: esc(e.name), sub: e.caps && window.CAPS ? CAPS.vaultSub(e) : `F${e.gen} · ${e.fem ? "♀ feminized" : "regular, male or female"}`, right: pill(`${e.n} seed${e.n > 1 ? 's' : ''}`, 'good'), data: { seedv: e.id, seedctx: ok ? attr : '' } })).join('')}</div>`;
   }
+  // v1.45 free play: three clear first picks and a goal for the first week, shown until the first plant is in
+  function starterPicks() {
+    if (G.outdoor || story() || G.plants.length || MAIN.plants.length || pickQ || (MAIN.harvests || []).length) return '';
+    const P = [['micro_microgreens_radish', 'Fastest', 'Ready in about 10 days'], ['basil_genovese', 'Easiest', 'Pick leaves every week'], ['lettuce_butter', 'Best money', 'Steady income']].filter(x => PLANTS.some(s => s.id === x[0]));
+    if (!P.length) return '';
+    return `<h4 class="lh">Start here</h4><div class="starts">${P.map(([id, k, d]) => { const s = SIM.species(id); return `<button class="${pickSp === id ? 'on' : ''}" data-pick="${id}"><small>${k}</small><b>${esc(s.name.replace(/^Microgreens: /, ''))}</b><em>${d}</em></button>`; }).join('')}</div><p class="startgoal">First goal: harvest your first crop and sell it.</p>`;
+  }
   function plantChooser() {
     const M = byId(EQUIPMENT.media, pickMed), S = pickSp ? SIM.species(pickSp) : null;
     const P = M.kind === 'hydro' ? null : byId(EQUIPMENT.pots, pickPot);
@@ -555,6 +562,7 @@
     const list = filterPlants(pickCat, pickQ);
     return `<div class="vhead"><h2>What to grow in site ${plantingSlot + 1}?</h2>${G.plants.length ? '<button class="btn ghost sm" data-act="cancelplant">Cancel</button>' : ''}</div>
       <input id="pickq" class="search" type="search" placeholder="Search ${PLANTS.length} plants: habanero, durian, lavender, basil…" value="${esc(pickQ)}" autocomplete="off">
+      ${starterPicks()}
       ${!G.outdoor && !pickQ && MAIN.nursery && MAIN.nursery.plants.some(q => q.health > 0 && !q.cut) ? `<h4 class="lh">From your nursery</h4><div class="list tight">${MAIN.nursery.plants.filter(q => q.health > 0 && !q.cut).map(q => row({ icon: 'tray', title: esc(pName(q, SIM.species(q.sp))), sub: `${fmt(q.height, 1)} cm · ${q.nodes} node${q.nodes > 1 ? 's' : ''} · ${esc(NURSERY.status(NW(), q).txt)}`, right: pill('Move here', 'good'), data: { ntpslot: q.id } })).join('')}</div>` : ''}
       ${pickQ ? '' : vaultRows(true, 'vault')}
       ${pickQ ? '' : catBar(pickCat, 'pcat')}
@@ -4699,6 +4707,16 @@
     if (b.dataset.qa) { const [k, id] = b.dataset.qa.split(':'); qaGo(k, id); } });
   document.addEventListener('pointerdown', e => { if (qaOpen && !e.target.closest('#qabtn')) qaPop(false); }, true);
   let homeMenu = null;
+  // v1.45: Breeding and Kitchen appear when they have something to do, with a New badge until first opened
+  function homeShow(k) {
+    if (MAIN.devEver || MAIN.tileSeen && MAIN.tileSeen[k]) return true;
+    const lv = level(), stock = (MAIN.stock || []).length;
+    if (k === 'breed') return lv >= 3 || (window.BREED && BREED.bank(MAIN).length > 0) || !!(MAIN.nursery && MAIN.nursery.plants && MAIN.nursery.plants.length) || !!(window.HUNT && HUNT.get(MAIN).cur);
+    if (k === 'kitchen') return lv >= 2 || stock > 0 || (MAIN.batches || []).length > 0;
+    return true;
+  }
+  const homeNew = k => (k === 'breed' || k === 'kitchen') && !(MAIN.tileSeen && MAIN.tileSeen[k]);
+  function homeSeen(k) { if (!homeNew(k)) return; MAIN.tileSeen = MAIN.tileSeen || {}; MAIN.tileSeen[k] = 1; }
   function homeData() {
     const A = areaScan(), out = {}, n = (l, f) => (l || []).filter(f || (() => 1)).length;
     const tile = (k, sub, badge, tone) => { out[k] = { sub, badge: badge || 0, tone: tone || (badge ? 'go' : '') }; };
@@ -4738,7 +4756,7 @@
   function homeHTML() {
     const D = homeData(), N = homeNext(), L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((MAIN.xp || 0) - lo) / (hi - lo) * 100);
     const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
-    const tiles = HTILES.map(([k, name, icn, hue]) => { const t = D[k], on = homeMenu === k; return `<button class="hm-t ${t.tone}${on ? ' open' : ''}" data-hmenu="${k}" aria-expanded="${on}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : ''}<i class="hm-car">${on ? '▴' : '▾'}</i></button>${on ? `<div class="hm-dd" style="--h:${hue}">${qaList(k)}</div>` : ''}`; }).join('');
+    const tiles = HTILES.filter(h => homeShow(h[0])).map(([k, name, icn, hue]) => { const t = D[k], on = homeMenu === k; return `<button class="hm-t ${t.tone}${on ? ' open' : ''}" data-hmenu="${k}" aria-expanded="${on}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : homeNew(k) ? '<i class="hm-b new">New</i>' : ''}<i class="hm-car">${on ? '▴' : '▾'}</i></button>${on ? `<div class="hm-dd" style="--h:${hue}">${qaList(k)}</div>` : ''}`; }).join('');
     const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['guide', 'book', 'Guide'], ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
       .map(([k, icn, n]) => `<button class="hm-x" data-hgo="${k}">${ic(icn)}<span>${n}</span></button>`).join('');
     return `<div class="hm-card"><div class="hm-hd"><span class="hm-k">HOME · DAY ${day(MAIN.hour)}</span><button class="hm-lv" data-hgo="notes"><b>${L}</b><span><i style="width:${pct.toFixed(0)}%"></i></span></button><button class="hm-cl" data-hgo="close" aria-label="Close home">✕</button></div>
@@ -4784,7 +4802,7 @@
     const b = e.target.closest('button'); if (!b) { if (e.target.id === 'home') setHome(false); return; }
     snd('tick');
     if (b.dataset.hmenu) { // v1.43: tapping a tile opens its main page at once; the small arrow opens the quick menu
-      const k = b.dataset.hmenu, first = (qaItems(k) || []).filter(Boolean)[0];
+      const k = b.dataset.hmenu, first = (qaItems(k) || []).filter(Boolean)[0]; homeSeen(k);
       if (!first || e.target.closest('.hm-car')) { homeMenu = homeMenu === k ? null : k; homeLive(true); return; }
       qaGo(k, first[0]); return;
     }

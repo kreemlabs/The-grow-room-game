@@ -2666,7 +2666,7 @@
         return { P, tan, out, tp };
       };
       const truss = S.id.includes('tomato') && fruiting;
-      const perTruss = truss ? clamp(Math.round((F.size > 5 ? 2 + R(30, 1) * 2 : 4 + R(30, 1) * 3) * ((FM.fruit && FM.fruit.truss) || 1)), 2, 9) : 1; // beefsteaks set two to four per truss
+      const perTruss = truss ? clamp(Math.round((F.size > 5 ? 2 + R(30, 1) * 2 : 7 + R(30, 1) * 5) * ((FM.fruit && FM.fruit.truss) || 1)), 2, F.size > 5 ? 9 : 14) : 1; // v1.45: cherry trusses carry about 7 to 12 fruit // beefsteaks set two to four per truss
       const FF = FM.fruit || { spread: 0.2, irreg: 0.3, truss: 1, curl: 0.3, lean: 0, ripen: 1 };
       const tom = S.id.includes('tomato'), pep = /^pepper/.test(S.id), beef = tom && F.size > 5, SK = skinKind(S, F), straw = F.shape === 'berry', cuc = S.family === 'Cucurbitaceae';
       const scarMat = (k, c) => solid(k, () => new T.MeshStandardMaterial({ color: col3(c), roughness: 0.95, vertexColors: true }));
@@ -3623,7 +3623,19 @@
     // rows of multi-tier racks receding into the haze, each tier lit and full of plants
     const rowsX = [], tiers = [28, 88, 148, 208], zFront = 120, zBack = HZ + 300, len = zFront - zBack;
     for (let k = 0; k < 6; k++) { rowsX.push(-(w / 2 + 210 + k * 230)); rowsX.push(w / 2 + 330 + k * 230); }
-    const plantG = new T.IcosahedronGeometry(5.5, 1), plantM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true });
+    // v1.45: each plant on the racks is a small ruffled rosette of leaves (about 40 triangles, cheaper than the old blob), not a green disc
+    const plantG = (() => {
+      const pos = [], L = 5.6, add = (a, b2, c) => pos.push(a[0], a[1], a[2], b2[0], b2[1], b2[2], c[0], c[1], c[2]);
+      const ring = (n, tilt, len, wid, rise, off) => { for (let i = 0; i < n; i++) {
+        const th = (i / n) * TAU + off, ct = Math.cos(tilt), st = Math.sin(tilt), dx = Math.cos(th), dz = Math.sin(th), px = -dz, pz = dx;
+        const at = (u, v, lift) => { const r = u * len; return [dx * r * ct + px * v * wid, r * st + lift, dz * r * ct + pz * v * wid]; };
+        const bse = at(0, 0, 0), l1 = at(0.5, -1, 0), m1 = at(0.55, 0, rise), r1 = at(0.5, 1, 0), tip = at(1, 0, -rise * 0.4);
+        add(bse, l1, m1); add(bse, m1, r1); add(l1, tip, m1); add(m1, tip, r1);
+      } };
+      ring(7, 0.34, L, 2.3, 0.7, 0); ring(5, 0.78, L * 0.72, 1.7, 0.6, 0.45); ring(3, 1.15, L * 0.45, 1.2, 0.4, 0.2);
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+    })();
+    const plantM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true, side: T.DoubleSide });
     const per = Math.floor(len / 15), nInst = rowsX.length * tiers.length * per * 2;
     const inst = new T.InstancedMesh(plantG, plantM, nInst), M4 = new T.Matrix4(), Q = new T.Quaternion(), S3 = new T.Vector3(), P3 = new T.Vector3(), C3 = new T.Color();
     let n = 0;
@@ -3634,8 +3646,8 @@
         box(70, 6, len, white, x, ty - 3.5, zFront - len / 2, grp).castShadow = false; // channel
         for (let i = 0; i < per; i++) for (const sx of [-1, 1]) {
           const r = hash(ri * 97 + ty, i * 2 + (sx > 0)), s = 0.7 + r * 0.6;
-          P3.set(x + sx * 17, ty + 3 + s * 3, zFront - 8 - i * 15); S3.set(s * 1.3, s * (0.6 + r * 0.35), s * 1.3); Q.setFromAxisAngle(UP, r * 6);
-          M4.compose(P3, Q, S3); inst.setMatrixAt(n, M4); C3.setRGB(0.12 + r * 0.1, 0.42 + r * 0.25, 0.14 + r * 0.06).convertSRGBToLinear(); inst.setColorAt(n, C3); n++;
+          P3.set(x + sx * 17, ty + 2.6, zFront - 8 - i * 15); S3.set(s * 1.05, s * (0.7 + r * 0.3), s * 1.05); Q.setFromAxisAngle(UP, r * 6);
+          M4.compose(P3, Q, S3); inst.setMatrixAt(n, M4); if (hash(ri * 31 + ty, i * 5 + (sx > 0)) > 0.86) C3.setRGB(0.42 + r * 0.15, 0.1 + r * 0.08, 0.16 + r * 0.08); else C3.setRGB(0.12 + r * 0.1, 0.42 + r * 0.25, 0.14 + r * 0.06); C3.convertSRGBToLinear(); inst.setColorAt(n, C3); n++;
         }
       }
       for (let z = zFront; z > zBack; z -= 300) for (const sx of [-1, 1]) box(4, 270, 4, steel, x + sx * 44, 135, z, grp).castShadow = false; // uprights
