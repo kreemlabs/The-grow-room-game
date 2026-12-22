@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.47';
+  const APP_VERSION = 'v1.48';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -2662,7 +2662,7 @@
     { say: 'Pinch it now. Train tab, Pinch top, confirm.', show: () => { tab = 'plant'; ptab = 'train'; drawer = true; view(); }, hl: '[data-train=pinch], [data-info="train:pinch"]', done: () => story().flags.pinched, pause: true },
     { say: 'Speed up. I\'ll call you when it\'s ready.', show: () => setDrawer(false), hl: '#speed [data-s="24"]', done: () => tp() && SIM.harvestInfo(G, tp()).can },
     { say: 'Ready. Harvest tab, cut it.', show: () => { tab = 'plant'; ptab = 'harvest'; drawer = true; view(); }, hl: '[data-act=harvest]', done: () => G.harvests.length > 0, pause: true },
-    { say: 'Clean work. You read the room and cut on time. You\'re ready.', next: 'Start my own grow', end: true },
+    { get say() { const g = (G.harvests[0] || {}).grade; return g === 'A+' || g === 'A' ? 'Clean work. You read the room and cut on time. You\'re ready.' : g === 'B' ? 'Decent first harvest. There is room to tighten, the notes show where. You\'re ready.' : 'It is in the jar. Not your best, but now you know what the plant wanted. You\'re ready.'; }, next: 'Start my own grow', end: true },
   ];
   // a tall plant can grow into the lamp during a long wait: Mara steps in instead of leaving the player stuck on an alarm
   const LIGHT_ASIDE = { aside: 1, say: 'It grew toward the lamp and the tops are bleaching. Light tab, recommended setting again.', show: () => { tab = 'plant'; ptab = 'light'; drawer = true; plantingSlot = null; view(); }, hl: '[data-act=lightrec]' };
