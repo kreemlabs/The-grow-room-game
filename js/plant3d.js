@@ -2855,12 +2855,14 @@
     const bt = new T.CanvasTexture(bv); bt.wrapS = T.RepeatWrapping; bt.repeat.set(3, 1);
     return { t, bt };
   }
+  let fadeTex = null; // the studio floor melts into the backdrop instead of ending in a hard horizon
+  function floorFade() { if (fadeTex) return fadeTex; const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'), a = g.createRadialGradient(128, 128, 30, 128, 128, 126); a.addColorStop(0, '#fff'); a.addColorStop(0.5, '#777'); a.addColorStop(1, '#000'); g.fillStyle = a; g.fillRect(0, 0, 256, 256); return fadeTex = new T.CanvasTexture(cv); }
   let feltCache = null;
   function potMesh(p, noFloor) {
     const grp = new T.Group();
     const potH = (window.SIM && SIM.potH ? SIM.potH(p) : 25), rad = Math.max(8, potH * 0.62);
     const felt = feltCache || (feltCache = feltTex());
-    const fm = new T.MeshStandardMaterial({ map: felt.t, bumpMap: felt.bt, bumpScale: 2.5, roughness: 1, color: col3([200, 200, 200]) });
+    const fm = new T.MeshStandardMaterial({ map: felt.t, bumpMap: felt.bt, bumpScale: 2.5, roughness: 1, color: col3([200, 200, 200]), emissive: noFloor ? 0x000000 : 0x5f7a80, emissiveMap: noFloor ? null : felt.t }); // Inspect: a touch of light from the dial, so the pot is not a black hole
     // fabric bag: soft belly, slight sag, a rolled lip folding over the top
     const pts = [];
     for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new T.Vector2(rad * (0.95 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.15)) - 0.02 * t), -potH + t * (potH - 1.6))); }
@@ -2897,11 +2899,71 @@
     sgeo.computeVertexNormals();
     const soilM = new T.Mesh(sgeo, new T.MeshStandardMaterial({ map: st, roughness: 0.97, metalness: 0, color: col3([150, 150, 150]) }));
     soilM.rotation.x = -Math.PI / 2; soilM.position.y = -1.4; soilM.receiveShadow = true; grp.add(soilM);
-    const floor = new T.Mesh(new T.CircleGeometry(260, 64), new T.MeshLambertMaterial({ color: col3([16, 17, 19]) }));
+    const floor = new T.Mesh(new T.CircleGeometry(260, 64), new T.MeshLambertMaterial({ color: col3([16, 17, 19]), transparent: true, alphaMap: floorFade(), depthWrite: false }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -potH; floor.receiveShadow = true; if (!noFloor) grp.add(floor);
     return grp;
   }
-  function inspectOpen(host, p, S, onPick) {
+  /* v1.39 the Inspect stage: a dark studio glow behind the plant and a projected dial on the floor under the pot, with one scan ring that sweeps up the plant */
+  let iplat = null;
+  function stageBack() {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; const g = cv.getContext('2d');
+    g.fillStyle = '#05090c'; g.fillRect(0, 0, 256, 512);
+    const a = g.createRadialGradient(128, 215, 10, 128, 215, 250); a.addColorStop(0, 'rgba(26,62,70,0.9)'); a.addColorStop(0.45, 'rgba(14,34,40,0.6)'); a.addColorStop(1, 'rgba(5,9,12,0)');
+    g.fillStyle = a; g.fillRect(0, 0, 256, 512);
+    const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; return t;
+  }
+  function holoStage() {
+    const N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), C = N / 2;
+    const arc = (r, w, a0, a1, al) => { g.strokeStyle = `rgba(63,243,255,${al})`; g.lineWidth = w; g.beginPath(); g.arc(C, C, r, a0, a1); g.stroke(); };
+    const gl = g.createRadialGradient(C, C, 120, C, C, 500); gl.addColorStop(0, 'rgba(63,243,255,0.16)'); gl.addColorStop(1, 'rgba(63,243,255,0)'); g.fillStyle = gl; g.fillRect(0, 0, N, N);
+    arc(300, 2, 0, TAU, 0.45); arc(470, 2, 0, TAU, 0.3);
+    for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; arc(330, 9, a, a + 1.1, 0.75); arc(446, 4, a + 0.5, a + 2.0, 0.5); }
+    for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, l = i % 6 ? 10 : 26; g.strokeStyle = `rgba(63,243,255,${i % 6 ? 0.35 : 0.8})`; g.lineWidth = i % 6 ? 2 : 4; g.beginPath(); g.moveTo(C + Math.cos(a) * 470, C + Math.sin(a) * 470); g.lineTo(C + Math.cos(a) * (470 - l), C + Math.sin(a) * (470 - l)); g.stroke(); }
+    const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 4;
+    const mat = (o, side) => new T.MeshBasicMaterial({ map: t, transparent: true, opacity: o, depthWrite: false, blending: T.AdditiveBlending, fog: false, toneMapped: false, side });
+    const grp = new T.Group(), disc = new T.Mesh(new T.PlaneGeometry(2, 2), mat(1, T.FrontSide)); disc.rotation.x = -Math.PI / 2;
+    const ring = new T.Mesh(new T.RingGeometry(0.9, 0.935, 96), new T.MeshBasicMaterial({ color: 0x3ff3ff, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false, toneMapped: false, side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.visible = false;
+    grp.add(disc, ring); grp.userData = { disc, ring, scan: -1 }; return grp;
+  }
+  function inspectScan() { if (iplat && state && !state.still) iplat.userData.scan = 0; }
+  // points on the plant the HUD pins its readouts to: the top flower or leaf, a ring of outer leaves to choose from as it turns, the crown and the soil line
+  function inspectMarks(p) {
+    const leaves = []; let top = null, ty = -1e9;
+    igrp.updateMatrixWorld(true);
+    igrp.children.forEach(m => {
+      const its = m.userData.items; if (!its || !m.geometry.index) return; const P = m.geometry.attributes.position, I = m.geometry.index;
+      its.forEach(it => {
+        const k = it.info && it.info.kind; if (k === 'stem') return;
+        const v = V(0, 0, 0), q = V(0, 0, 0), a = it.t0 * 3, b = it.t1 * 3; for (let i = 0; i < 6; i++) v.add(q.fromBufferAttribute(P, I.getX(a + Math.floor((b - a - 1) * i / 5)))); v.multiplyScalar(1 / 6).applyMatrix4(m.matrixWorld);
+        const sc = v.y + (k === 'bud' ? 2 : 0); if (sc > ty) { ty = sc; top = v.clone(); }
+        if (k !== 'bud') leaves.push(v);
+      });
+    });
+    const bb = new T.Box3().setFromObject(igrp), hr = Math.max(1, Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.z, bb.max.z)) * 0.8), outer = [];
+    for (let i = 0; i < 16; i++) { // the outermost mid-height leaf in each direction
+      const a0 = i / 16 * TAU; let best = null, bs = -1e9;
+      leaves.forEach(v => { const f = (v.y - bb.min.y) / Math.max(1, bb.max.y - bb.min.y); const s = Math.cos(Math.atan2(v.x, v.z) - a0) * 2 + Math.hypot(v.x, v.z) / hr - Math.abs(f - 0.6) * 2; if (s > bs) { bs = s; best = v; } });
+      if (best && !outer.includes(best)) outer.push(best);
+    }
+    const potH = window.SIM && SIM.potH ? SIM.potH(p) : 25;
+    return { top: top || V(0, bb.max.y, 0), leaves: outer, crown: bb.max.y, hr, potH, rad: Math.max(8, potH * 0.62), leaf: null };
+  }
+  // one update per moved frame: where each mark is on screen (CSS px). fn gets nothing while the camera is still
+  function inspectTrack(fn) { if (state) { state.track = fn; state.tk = ''; } }
+  function inspectShift(x, y) { if (state) { state.sx1 = x; state.sy1 = y; if (state.still) { state.sx = x; state.sy = y; } } }
+  function inspectPicked(on) { if (state && !on) { state.pick = null; state.tk = ''; } }
+  function trackStep(w, h) {
+    const s = state, M = s.trk; if (!M || !s.track) return;
+    const cd = V(Math.sin(s.yaw), 0, Math.cos(s.yaw)), rt = V(Math.cos(s.yaw), 0, -Math.sin(s.yaw));
+    const proj = v => { const q = v.clone().project(icam); return { x: (q.x + 1) / 2 * w, y: (1 - q.y) / 2 * h, on: q.z < 1 && Math.abs(q.x) < 0.98 && Math.abs(q.y) < 0.98 }; };
+    const good = v => v.dot(cd) > -0.15 * M.hr && v.dot(rt) > 0.1 * M.hr;
+    if (M.leaves.length && (!M.want || !good(M.want))) { let b = null, bs = -1e9; M.leaves.forEach(v => { const q = v.dot(rt) + v.dot(cd) * 0.6; if (q > bs) { bs = q; b = v; } }); M.want = b; }
+    let moving = false; if (M.want) { if (!M.leaf) M.leaf = M.want.clone(); else if (M.leaf.distanceTo(M.want) > 0.05) { M.leaf.lerp(M.want, s.still ? 1 : 0.16); moving = true; } }
+    const k = [s.yaw.toFixed(3), s.pitch.toFixed(3), s.dist.toFixed(2), s.target.x.toFixed(2), s.target.y.toFixed(2), s.target.z.toFixed(2), s.sx.toFixed(3), s.sy.toFixed(3), w, h].join();
+    if (k === s.tk && !moving) return; s.tk = k;
+    s.track({ w, h, up: s.p.height >= 1.5, yaw: s.yaw, zoom: s.home.d / s.dist, top: proj(M.top), leaf: proj(M.leaf || M.top), pot: proj(cd.clone().multiplyScalar(M.rad * 0.92).addScaledVector(rt, -M.rad * 0.35).setY(-M.potH * 0.22)), base: proj(V(0, 0, 0)), crown: proj(V(0, M.crown, 0)), side: proj(rt.clone().multiplyScalar(-M.hr)), pick: s.pick ? proj(s.pick) : null, box: inspectBox() });
+  }
+  function inspectOpen(host, p, S, onPick, opt) {
     if (IR && IR.getContext().isContextLost()) { try { IR.dispose(); } catch (e) { } IR = null; }
     if (!IR) {
       try { IR = new T.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { return false; }
@@ -2909,10 +2971,11 @@
       iscene = new T.Scene(); iscene.fog = new T.Fog(0x0b0d0f, 250, 700);
       ilights = rig(iscene);
       icam = new T.PerspectiveCamera(35, 1, 0.5, 1500);
+      iscene.background = stageBack(); iplat = holoStage(); iscene.add(iplat);
     }
     host.appendChild(IR.domElement);
     IR.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
-    state = { p, S, host, onPick, yaw: 0.5, pitch: 0.28, dist: 0, target: V(0, 0, 0), key: '', pointers: new Map(), moved: 0, ptsDist: 0, anim: null };
+    state = { p, S, host, onPick, yaw: 0.5, pitch: 0.28, dist: 0, target: V(0, 0, 0), key: '', pointers: new Map(), moved: 0, ptsDist: 0, anim: null, sx: 0, sy: 0, sx1: 0, sy1: 0, pick: null, trk: null, still: !!(opt && opt.still) };
     rebuildInspect(true);
     bindInput(IR.domElement);
     const loop = () => { raf = requestAnimationFrame(loop); if (!state) return; stepInspect(); };
@@ -2924,10 +2987,13 @@
     if (igrp) { iscene.remove(igrp); disposeGroup(igrp); }
     if (ipot) { iscene.remove(ipot); }
     igrp = build(p, S, { hi: true, inspect: true }); igrp.position.y = -1.7; iscene.add(igrp); // stem base sits just under the soil surface
-    ipot = potMesh(p); iscene.add(ipot);
+    ipot = potMesh(p); iscene.add(ipot); state.trk = inspectMarks(p); state.tk = '';
+    { const M = state.trk, R0 = Math.max(M.rad * 1.6, Math.min(M.hr * 1.05, M.rad * 2.4)), U = iplat.userData; iplat.position.y = -M.potH + 0.35; U.disc.scale.set(R0, R0, 1); U.R = Math.max(M.hr * 1.1, M.rad * 1.15); U.y1 = M.crown + M.potH + 4; }
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(p.height < 3 ? 4 : 10, bb.getSize(new T.Vector3()).length() * 0.5);
     ilights.aim(c, r * 1.2); IR.shadowMap.needsUpdate = true;
-    if (reset) { state.target.copy(c); state.dist = r * 2.9; state.home = { t: c.clone(), d: r * 2.9 }; state.minD = 6; state.maxD = r * 6; }
+    if (reset) { state.target.copy(c); state.dist = r * 2.9; state.home = { t: c.clone(), d: r * 2.9, v: r * 2.9 };
+      { const el = state.host, as = (el.clientWidth || 1) / (el.clientHeight || 1); if (as < 0.9) { const d = clamp(Math.max(state.trk.hr, state.trk.rad) * 2.15 / (2 * Math.tan(35 * Math.PI / 360) * as), r * 2.9, r * 4.6); state.home.d = d; state.dist = d; } } // tall phone screens: step back until the whole width fits
+      state.minD = 6; state.maxD = r * 6.5; }
     if (iscene && iscene.fog) { iscene.fog.near = Math.max(250, r * 5.5); iscene.fog.far = Math.max(700, r * 14); icam.far = Math.max(1500, r * 16); icam.updateProjectionMatrix(); } // big plants were fading into the fog
   }
   function stepInspect() {
@@ -2939,6 +3005,10 @@
     icam.position.set(s.target.x + Math.sin(s.yaw) * cp * s.dist, s.target.y + Math.sin(s.pitch) * s.dist, s.target.z + Math.cos(s.yaw) * cp * s.dist);
     icam.lookAt(s.target);
     const nr = clamp(s.dist * 0.04, 0.4, 2); if (Math.abs(icam.near - nr) > 0.05) { icam.near = nr; icam.updateProjectionMatrix(); } // keep the near plane tiny so nothing in front of the camera gets sliced away
+    if (s.sx !== s.sx1 || s.sy !== s.sy1) { for (const a of ['sx', 'sy']) { s[a] = lerp(s[a], s[a + '1'], 0.14); if (Math.abs(s[a] - s[a + '1']) < 0.002) s[a] = s[a + '1']; } }
+    { const vk = `${w},${h},${s.sx.toFixed(4)},${s.sy.toFixed(4)}`; if (s.vk !== vk) { s.vk = vk; if (s.sx || s.sy) icam.setViewOffset(w, h, s.sx * w, s.sy * h, w, h); else icam.clearViewOffset(); } } // slide the plant clear of an open readout
+    { const U = iplat.userData; if (!s.still) U.disc.rotation.z = performance.now() / 26000; if (U.scan >= 0) { U.scan += 0.013; const k = Math.min(1, U.scan); U.ring.visible = k < 1; U.ring.position.y = U.y1 * k; U.ring.scale.set(U.R, U.R, 1); U.ring.material.opacity = Math.sin(k * Math.PI) * 0.8; if (k >= 1) U.scan = -1; } }
+    icam.updateMatrixWorld(); trackStep(w, h);
     WIND.t.value = performance.now() / 1000; WIND.amp.value = clamp(s.dist / ((s.home && s.home.d) || s.dist || 1), 0.2, 1) * 0.8; // close up, the camera rides with the plant: far less sway in the frame
     IR.render(iscene, icam);
   }
@@ -2973,9 +3043,11 @@
       if (m.map && h.uv && m.map.image) { const img = m.map.image, px = Math.floor(h.uv.x * img.width), py = Math.floor((1 - h.uv.y) * img.height); try { if (img.getContext('2d').getImageData(px, py, 1, 1).data[3] < 110) continue; } catch (err) { /* ignore */ } }
       const it = (h.object.userData.items || []).find(q => h.faceIndex >= q.t0 && h.faceIndex < q.t1);
       flyTo(h.point.clone(), Math.max(state.minD * 2, Math.min(state.dist, 28)));
+      state.pick = h.point.clone(); state.tk = '';
       if (state.onPick) state.onPick(it ? it.info : { kind: 'stem' }, h.point);
       return;
     }
+    state.pick = null; state.tk = '';
     if (state.onPick) state.onPick(null);
   }
   function inspectUpdate(p) { if (!state) return; state.p = p; rebuildInspect(false); }
@@ -2991,11 +3063,11 @@
     if (x0 > x1) return null;
     return { x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(w, x1), y1: Math.min(h, y1), w, h };
   }
-  function inspectHome() { if (state && state.home) flyTo(state.home.t.clone(), state.home.d); }
+  function inspectHome(turn) { if (!state || !state.home) return; const a = turn && state.anim; flyTo(state.home.t.clone(), state.home.d); if (a) Object.assign(state.anim, { y0: a.y0, y1: a.y1, p0: a.p0, p1: a.p1 }); }
 
   // camera control for scripted views: dist is a fraction of the home distance, ty a fraction of plant height
   function inspectView(yaw, pitch, dist, ty, animate) {
-    if (!state) return; const t1 = V(state.home.t.x, (igrp.userData.H || 30) * ty, state.home.t.z), d1 = state.home.d * dist;
+    if (!state) return; const t1 = V(state.home.t.x, (igrp.userData.H || 30) * ty, state.home.t.z), d1 = (dist >= 1 ? state.home.d : state.home.v) * dist;
     if (!animate) { state.anim = null; state.yaw = yaw; state.pitch = pitch; state.dist = d1; state.target.copy(t1); return; }
     state.anim = { k: 0, t0: state.target.clone(), t1, d0: state.dist, d1, y0: state.yaw, y1: yaw, p0: state.pitch, p1: pitch };
   }
@@ -4768,5 +4840,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _mouth: mouthHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _mouth: mouthHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
