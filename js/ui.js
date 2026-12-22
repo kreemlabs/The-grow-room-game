@@ -3528,7 +3528,7 @@
     if (k === 't' || k === 'l') { if (tab !== 'plant') { tab = 'plant'; } ptab = k === 't' ? 'train' : 'light'; setDrawer(true); view(); }
   });
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet' || e.target.closest('.sclose')) closeSheet(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && homeOn && !sheetFn) { setHome(false); return; } if (e.key === 'Escape' && sheetFn) closeSheet(); else if (e.key === 'Escape' && insp) closeInspect(); else if (e.key === 'Escape' && drawer) setDrawer(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && homeOn && !sheetFn) { setHome(false); return; } if (e.key === 'Escape' && sheetFn) closeSheet(); else if (e.key === 'Escape' && insp) { if (!$('#inspect .ihealth').hidden) inspPanel(null); else if (!$('#inspect .icard').hidden) inspCard(false); else closeInspect(); } else if (e.key === 'Escape' && drawer) setDrawer(false); });
   $('#inspect').addEventListener('click', onClick);
 
   const snd = k => { if (window.SFX) SFX.play(k); };
@@ -3890,31 +3890,111 @@
   /* ---------- Inspect: full-screen realistic plant ---------- */
   let insp = null;
   function inspKey(p) { return [Math.floor(p.ageH / 12), p.stage, Math.round(p.health / 10), JSON.stringify(p.train), p.prune, p.harvests, Object.keys(p.stress).join()].join('|'); }
+  const inspP = () => insp && (G.plants.find(x => x.id === insp.id) || (MAIN.nursery && MAIN.nursery.plants.find(x => x.id === insp.id)));
   function openInspect(p) {
     sflag('inspected'); if (window.DAILY) DAILY.bump('inspect');
     if (!window.PLANT3D || !PLANT3D.ok) { toast('Inspect needs WebGL, which this browser has turned off.', 'warn'); return; }
-    const el = $('#inspect'), S = SIM.species(p.sp);
-    el.hidden = false; insp = { id: p.id, key: inspKey(p) };
-    el.querySelector('.ititle').innerHTML = `<span class="i-kicker">FIELD ANALYSIS <i></i> SPECIMEN ${String(p.id).padStart(4, '0')}</span><b>${esc(pName(p, S))}</b><small>${inspStats(p)}</small>`;
-    if (!el.querySelector('.iviews')) { const v = document.createElement('div'); v.className = 'iviews'; el.appendChild(v); const h = document.createElement('div'); h.className = 'ihealth'; h.hidden = true; el.appendChild(h); }
-    if (!el.querySelector('.iaroma')) { // aroma drifts in its own layer under the panels; the pheno card and trait banners sit over it
-      const a = document.createElement('div'); a.className = 'iaroma'; el.insertBefore(a, el.querySelector('.itop'));
-      const ph = document.createElement('div'); ph.className = 'iphbox'; el.appendChild(ph);
-      const d = document.createElement('div'); d.className = 'idisc'; el.appendChild(d);
-      el.querySelector('.ihost').addEventListener('pointerdown', e => { const r = el.getBoundingClientRect(); inspTap = [e.clientX - r.left, e.clientY - r.top]; }, { passive: true });
+    const el = $('#inspect'), S = SIM.species(p.sp), still = !!(MAIN.opt && MAIN.opt.still) || matchMedia('(prefers-reduced-motion:reduce)').matches;
+    el.hidden = false; el.className = 'inspect' + (still ? ' still' : ''); insp = { id: p.id, key: inspKey(p), view: 'whole' };
+    if (!el.querySelector('.hx-svg')) {
+      el.insertAdjacentHTML('beforeend', `<svg class="hx-svg" aria-hidden="true"><g class="hx-rule"><path class="a"/><path class="t"/><text></text></g>${['pheno', 'health', 'soil', 'time'].map(k => `<g class="hx-ln ${k}"><path/><circle class="o" r="7"/><circle class="d" r="2.5"/></g>`).join('')}<g class="hx-lock"><g class="s"><path d="M-26 0A26 26 0 0 1 -8 -24.7M26 0A26 26 0 0 1 8 24.7"/><path class="b" d="M0 -33V-22M0 33V22M-33 0H-22M33 0H22"/></g><circle r="2.5"/></g></svg>
+        <div class="hx-cos"></div><div class="hx-dial"><svg aria-hidden="true"></svg><div class="hx-nodes"></div><span class="hx-brg"></span></div><div class="hx-sheet"><span class="hx-edge"></span><div class="ihealth" hidden></div></div><div class="idisc"></div>`);
+      const a = document.createElement('div'); a.className = 'iaroma'; el.insertBefore(a, el.querySelector('.hx-svg'));
+      el.querySelector('.ihost').addEventListener('pointerdown', e => { const b = el.getBoundingClientRect(); inspTap = [e.clientX - b.left, e.clientY - b.top]; el.classList.add('used'); }, { passive: true });
+      addEventListener('resize', () => { if (insp) { inspDial(inspP()); inspPorts(); inspShift(); } });
     }
-    el.querySelector('.iaroma').innerHTML = ''; el.querySelector('.idisc').innerHTML = ''; el.querySelector('.iphbox').innerHTML = inspHero(p);
+    el.querySelector('.iaroma').innerHTML = ''; el.querySelector('.idisc').innerHTML = '';
+    el.querySelector('.ihealth').hidden = true; el.querySelector('.icard').hidden = true;
+    el.classList.add('intro'); setTimeout(() => el.classList.remove('intro'), 1400); // the readouts animate in once, not on every refresh
+    inspHead(p, S); inspDial(p); inspCos(p);
     clearInterval(airT); airT = setInterval(airTick, 350);
-    const flowering = p.stage === 'flower' || p.stage === 'fruit';
-    el.querySelector('.iviews').innerHTML = `<span class="iview-label">CAMERA / INSPECTION</span>` + Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || flowering).map(([k, v]) => `<button class="ichip" data-iview="${k}">${v[4]}</button>`).join('') + `<span class="iview-sep"></span><button class="ichip hc" data-isoil="1">${ic('drop')} Soil</button><button class="ichip hc" data-ihealth="1">${ic('heart')} Health</button><button class="ichip hc" data-itime="1">${ic('clock')} Timeline</button>`;
-    el.querySelector('.ihealth').hidden = true;
-    { const t = el.querySelector('.itop'), v = el.querySelector('.iviews'); v.style.setProperty('top', (t.offsetTop + t.offsetHeight + 6) + 'px', 'important'); const dc = el.querySelector('.idisc'); if (innerWidth <= 700) dc.style.setProperty('top', (v.offsetTop + v.offsetHeight + 8) + 'px', 'important'); else dc.style.removeProperty('top'); } // a long name wraps on phones: keep the view chips below the header, not over Close
-    el.querySelector('.icard').hidden = true; el.querySelector('.ihint').hidden = false;
-    if (!PLANT3D.inspectOpen(el.querySelector('.ihost'), p, S, leafCard)) { closeInspect(); toast('Inspect could not start on this device.', 'warn'); return; }
+    if (!PLANT3D.inspectOpen(el.querySelector('.ihost'), p, S, leafCard, { still })) { closeInspect(); toast('Inspect could not start on this device.', 'warn'); return; }
+    PLANT3D.inspectTrack(inspTrack); PLANT3D.inspectScan(); inspPorts();
     inspDiscover(p);
   }
+  /* ----- v1.39 the Inspect HUD: nothing sits in a box. Four readouts are pinned to the plant itself with live leader lines,
+     a ruler stands beside it, and the camera views ride a dial at the bottom that turns with the plant ----- */
+  function inspHead(p, S) { $('#inspect .ititle').innerHTML = `<b>${esc(pName(p, S))}</b><small>${esc(stName(p))} · ${p.slot == null || !G.plants.includes(p) ? 'nursery' : `site ${p.slot + 1}`} · ${p.nodes} nodes</small>`; }
+  // a gauge of 24 short segments, open at the bottom
+  function hxRing(v, inner) {
+    let on = '', off = ''; const n = 24, v1 = Math.max(0, Math.min(1, v || 0));
+    for (let i = 0; i < n; i++) { const a = (-225 + (i + 0.5) * 270 / n) * Math.PI / 180, c = Math.cos(a), q = Math.sin(a), d = `M${(28 + c * 21).toFixed(1)} ${(28 + q * 21).toFixed(1)}L${(28 + c * 26).toFixed(1)} ${(28 + q * 26).toFixed(1)}`; if ((i + 0.5) / n <= v1) on += d; else off += d; }
+    return `<span class="hx-ring"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="off" d="${off}"/><path class="on" d="${on}"/></svg><i>${inner}</i></span>`;
+  }
+  function inspSoil(p) { const r = p.rz || {}, wf = r.cap ? r.water / r.cap : 0; return { wf, tone: wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'good', word: p.mk === 'hydro' ? (wf < 0.3 ? 'Low' : 'Topped up') : wf < 0.15 ? 'Bone dry' : wf < 0.3 ? 'Drying' : wf < 0.6 ? 'Moist' : wf < 0.85 ? 'Wet' : 'Soggy' }; }
+  function inspSigns(p) { const Y = RENDER.computeSym(p, SIM.species(p.sp)); return { Y, rows: ISIGNS.filter(([k]) => (Y[k] || 0) > 0.12).sort((a, b) => (Y[b[0]] || 0) - (Y[a[0]] || 0)) }; }
+  function inspCos(p) {
+    const box = $('#inspect .hx-cos'); if (!box) return;
+    const S = SIM.species(p.sp), I = phInfo(p), W = inspSoil(p), n = p.health > 0 ? inspSigns(p).rows.length : 0, day = Math.floor(p.ageH / 24) + 1;
+    const ht = p.health > 70 ? (n ? 'warn' : 'good') : p.health > 40 ? 'warn' : 'bad';
+    const fl = S.yield.part === 'flower' && p.stage === 'flower' && S.photo && S.photo.flowerDays ? p.stageH / (S.photo.flowerDays * 24) : null;
+    const co = (k, attr, cls, ring, lab, b, em) => `<button class="hx-co ${k} ${cls}" ${attr}>${ring}<span class="hx-tx"><small>${lab}</small><b>${b}</b>${em ? `<em>${em}</em>` : ''}</span></button>`;
+    let ph = '';
+    if (I) {
+      const [cls, tier] = phTier(I), n1 = I.all.length, tot = n1 + I.locked.length, Lo = loudNow(p, I.S), X = Lo && scentNow(p, I.S);
+      const nose = Lo ? `<span class="iph-nose lv${Lo.lv}" style="--sc:${scCol(X.prof)}">${loudBars(Lo.lv)}${esc(Lo.word)} nose</span>` : `${n1} of ${tot} traits`;
+      ph = co('pheno', 'data-iphen="1" aria-label="Phenotype details"', cls, hxRing(tot ? n1 / tot : 1, ic(cls === 'rare' ? 'star' : 'dna')), esc(tier.split(' · ')[0].replace('★ ', '')) + (cls === 'rare' ? ' phenotype' : ''), esc(I.c.name), nose);
+    }
+    box.innerHTML = ph
+      + co('health', 'data-ihealth="1"', ht, hxRing(p.health / 100, `${fmt(Math.max(0, p.health))}`), 'Health', p.health <= 0 ? 'Dead' : n ? `${n} sign${n > 1 ? 's' : ''}` : 'Clean', '')
+      + co('soil', 'data-isoil="1"', W.tone, hxRing(W.wf, `${fmt(W.wf * 100)}`), p.mk === 'hydro' ? 'Reservoir' : 'Soil', W.word, '')
+      + co('time', 'data-itime="1"', '', hxRing(fl == null ? p.stageH / 24 / (SIM.stageEnv(p).days || 1e9) : fl, `${day}`), 'Day', esc(stName(p)), '');
+    if (insp) insp.cm = fmt(p.height);
+  }
+  // camera dial: the views sit on a big arc; its ticks turn with the plant
+  const IVICO = { whole: '<path d="M12 21V7M12 13c-4 0-6-2-6-5 4 0 6 2 6 5zM12 10c0-4 2-6 6-6 0 4-2 6-6 6zM8 21h8"/>', canopy: '<path d="M12 12c-3-2-3-6 0-9 3 3 3 7 0 9zM12 12c2-3 6-3 9 0-3 3-7 3-9 0zM12 12c3 2 3 6 0 9-3-3-3-7 0-9zM12 12c-2 3-6 3-9 0 3-3 7-3 9 0z"/>', under: '<path d="M3 9c3-5 15-5 18 0M6 9c1 3 3 3 4 0M14 9c1 3 3 3 4 0M12 21v-9M9 15l3-3 3 3"/>', stem: '<path d="M10 3c0 7-1 10-3 14M14 3c0 7 1 10 3 14M4 18h16M11 9l-4-3M13 12l4-3"/>', buds: '<path d="M12 3c3 2 4 4 3 6 2 1 3 3 2 5 1 2-1 5-5 5s-6-3-5-5c-1-2 0-4 2-5-1-2 0-4 3-6zM12 19v3M9 11l3 2 3-2M9 15l3 2 3-2"/>' };
+  function inspDial(p) {
+    const el = $('#inspect .hx-dial'); if (!el || !p) return;
+    const w = innerWidth, h = innerHeight, low = h < 520, views = Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || p.stage === 'flower' || p.stage === 'fruit');
+    const R = low ? 1500 : w < 700 ? 540 : 760, H = low ? 84 : 132, top = low ? 24 : 34, cx = w / 2, cy = top + R, gap = Math.min(w < 700 ? 82 : 104, (w - 64) / (views.length - 1 || 1));
+    el.style.height = H + 'px'; let tk = '', tb = '';
+    if (!low) for (let i = 0; i < 180; i++) { const a = i * 2 * Math.PI / 180, c = Math.cos(a), q = Math.sin(a), l = i % 5 ? 6 : 12, r = R - 58, d = `M${(c * r).toFixed(1)} ${(q * r).toFixed(1)}L${(c * (r - l)).toFixed(1)} ${(q * (r - l)).toFixed(1)}`; if (i % 5) tk += d; else tb += d; }
+    const x1 = gap * (views.length - 1) / 2, sp = Math.min(w / 2 + 20, x1 + 150), pt = x => `${(cx + x).toFixed(1)} ${(cy - Math.sqrt(R * R - x * x)).toFixed(1)}`;
+    const sv = el.querySelector('svg'); sv.setAttribute('viewBox', `0 0 ${w} ${H}`);
+    sv.innerHTML = `<defs><linearGradient id="hxfade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".22" stop-color="#fff"/><stop offset=".78" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="hxm" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${H}"><rect x="${cx - sp}" width="${sp * 2}" height="${H}" fill="url(#hxfade)"/></mask></defs><g mask="url(#hxm)"><path class="arc" d="M${pt(-sp)}A${R} ${R} 0 0 1 ${pt(sp)}"/><g transform="translate(${cx} ${cy})"><g class="tk"><path d="${tk}"/><path class="b" d="${tb}"/></g></g></g>`;
+    el.querySelector('.hx-nodes').innerHTML = views.map(([k, v], i) => { const x = -x1 + i * gap, y = cy - Math.sqrt(R * R - x * x); return `<button class="hx-nd${insp.view === k ? ' on' : ''}" data-iview="${k}" aria-label="${v[4]}" style="left:${(cx + x).toFixed(1)}px;top:${y.toFixed(1)}px;--i:${i}"><i><svg viewBox="0 0 24 24" aria-hidden="true">${IVICO[k]}</svg></i><span>${v[5]}</span></button>`; }).join('');
+  }
+  let hxP = {}; // where each readout's leader line starts
+  let hxT = 0;
+  function inspPorts(again) {
+    const el = $('#inspect'), o = el.getBoundingClientRect(); hxP = {};
+    el.querySelectorAll('.hx-co').forEach(c => { const b = c.querySelector('.hx-ring').getBoundingClientRect(), t = c.querySelector('.hx-tx').getBoundingClientRect(), k = ['pheno', 'health', 'soil', 'time'].find(q => c.classList.contains(q)), left = b.left + b.width / 2 < o.width / 2; hxP[k] = { x: (left ? t.right : t.left) - o.left, y: b.top + b.height / 2 - o.top, d: left ? 1 : -1, rx: b.left + b.width / 2 - o.left, ry: (k === 'soil' || k === 'time' ? b.top + 4 : b.bottom - 4) - o.top, vis: c.offsetParent !== null }; });
+    if (insp && insp.last) inspTrack(insp.last);
+    clearTimeout(hxT); if (!again) hxT = setTimeout(() => { if (insp) inspPorts(true); }, 1000); // measured again once the readouts have finished moving in
+  }
+  function inspTrack(T) {
+    if (!insp) return; insp.last = T;
+    const el = $('#inspect'), P = { pheno: T.top, health: T.leaf, soil: T.pot, time: T.base };
+    for (const k in P) {
+      const g = el.querySelector('.hx-ln.' + k), a = hxP[k], q = P[k], on = a && a.vis && q && q.on && (T.up || k === 'soil' || k === 'time'); g.classList.toggle('off', !on); if (!on) continue;
+      const sx = a.x + a.d * 6, dx = q.x - sx, dy = q.y - a.y, m = Math.min(Math.abs(dy), Math.abs(dx) * 0.7), kx = q.x - Math.sign(dx) * m, L = Math.max(1, Math.hypot(q.x - kx, dy)); // flat run out of the gauge, then one angled drop, stopping at the marker's edge
+      if (dx * a.d < 14) { const ex = q.x - a.rx, ey = q.y - a.ry, s = Math.sign(ey) || 1, vy = a.ry + s * Math.max(0, Math.abs(ey) - Math.abs(ex)), l2 = Math.max(1, Math.hypot(ex, q.y - vy)); g.firstChild.setAttribute('d', `M${a.rx.toFixed(1)} ${a.ry.toFixed(1)}V${vy.toFixed(1)}L${(q.x - ex / l2 * 7).toFixed(1)} ${(q.y - (q.y - vy) / l2 * 7).toFixed(1)}`); } // the mark is behind the label: leave from the gauge, not through the words
+      else g.firstChild.setAttribute('d', `M${sx.toFixed(1)} ${a.y.toFixed(1)}H${kx.toFixed(1)}L${(q.x - (q.x - kx) / L * 7).toFixed(1)} ${(q.y - dy / L * 7).toFixed(1)}`);
+      g.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', q.x.toFixed(1)); c.setAttribute('cy', q.y.toFixed(1)); });
+    }
+    const ru = el.querySelector('.hx-rule'), hgt = T.base.y - T.crown.y, rOn = T.up && T.box && T.crown.on && T.base.on && hgt > 30; ru.classList.toggle('off', !rOn);
+    if (rOn) { const x = Math.max(16, T.side.x - 10), n = Math.max(2, Math.min(20, Math.round(hgt / 14))); let t = ''; for (let i = 0; i <= n; i++) t += `M${x.toFixed(1)} ${(T.crown.y + hgt * i / n).toFixed(1)}h${i % 5 ? 4 : 9}`; ru.querySelector('.a').setAttribute('d', `M${x.toFixed(1)} ${T.crown.y.toFixed(1)}V${T.base.y.toFixed(1)}`); ru.querySelector('.t').setAttribute('d', t); const tx = ru.querySelector('text'); tx.setAttribute('x', x.toFixed(1)); tx.setAttribute('y', (T.crown.y - 7).toFixed(1)); if (tx.textContent !== insp.cm + ' cm') tx.textContent = insp.cm + ' cm'; }
+    const lk = el.querySelector('.hx-lock'); lk.classList.toggle('on', !!(T.pick && T.pick.on)); if (T.pick) lk.setAttribute('transform', `translate(${T.pick.x.toFixed(1)} ${T.pick.y.toFixed(1)})`);
+    const deg = ((T.yaw * 180 / Math.PI) % 360 + 360) % 360, tk = el.querySelector('.hx-dial .tk'); if (tk) tk.setAttribute('transform', `rotate(${deg.toFixed(1)})`);
+    el.querySelector('.hx-brg').innerHTML = `${String(Math.round(deg) % 360).padStart(3, '0')}°<i>×${T.zoom.toFixed(1)}</i>`;
+  }
+  // slide the plant into the space the open readout leaves free
+  function inspShift() { const op = !$('#inspect .ihealth').hidden, cd = !$('#inspect .icard').hidden, side = innerWidth > 860 || innerHeight < 520; PLANT3D.inspectShift(op && side ? Math.min(0.25, 210 / innerWidth) : cd && side ? -Math.min(0.16, 170 / innerWidth) : 0, op && !side ? 0.25 : cd && !side ? 0.08 : 0); }
+  function inspPanel(mode) {
+    const el = $('#inspect'), hp = el.querySelector('.ihealth'), p = inspP(); if (!hp || !p) return;
+    const was = hp.hidden ? '' : imode; hp.hidden = !mode; el.classList.toggle('open', !!mode); el.classList.add('used');
+    if (mode) { imode = mode; hp.innerHTML = inspHealth(p); if (was !== mode) { hp.scrollTop = 0; hp.classList.remove('in'); void hp.offsetWidth; hp.classList.add('in'); } inspCard(false); el.querySelectorAll('.idc').forEach(x => x.remove()); el.classList.remove('disc'); }
+    inspShift(); inspPorts();
+  }
+  function inspCard(on) { const el = $('#inspect'); el.querySelector('.icard').hidden = !on; el.classList.toggle('card', on); if (!on) PLANT3D.inspectPicked(false); inspShift(); inspPorts(); }
+  const inspTabs = m => `<div class="ihd"><nav>${[['pheno', 'Pheno', 'data-iphen'], ['health', 'Health', 'data-ihealth'], ['soil', 'Soil', 'data-isoil'], ['time', 'Timeline', 'data-itime']].map(([k, n, a]) => `<button class="${k === m ? 'on' : ''}" ${a}="1">${n}</button>`).join('')}</nav><button class="hx-x" data-ihealth="0" aria-label="Close">${HXX}</button></div>`;
+  const HXX = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function inspSoilView(p) {
+    const W = inspSoil(p), sn = window.PHENO ? PHENO.senses(p, SIM.species(p.sp), G) : [], soil = (sn.find(q => q[0] === 'Soil and roots') || [])[1];
+    return inspTabs('soil') + `<div class="hx-big ${W.tone}">${hxRing(W.wf, fmt(W.wf * 100))}<div><b>${W.word}</b><small>${p.mk === 'hydro' ? 'Reservoir level' : 'Finger in the pot'}</small></div></div><p>${esc(soil || '')}</p>`;
+  }
   let airT = 0, inspTap = null;
-  const IVIEWS = { whole: [0.5, 0.28, 1, 0.5, 'Whole plant'], canopy: [0.6, 0.95, 0.55, 0.95, 'Canopy'], under: [1.8, -0.05, 0.45, 0.32, 'Under the canopy'], stem: [2.6, 0.05, 0.38, 0.12, 'Stem & base'], buds: [0.9, 0.32, 0.3, 0.88, 'Flowers & fruit'] };
+  const IVIEWS = { whole: [0.5, 0.28, 1, 0.5, 'Whole plant', 'Whole'], canopy: [0.6, 0.95, 0.55, 0.95, 'Canopy', 'Canopy'], under: [1.8, -0.05, 0.45, 0.32, 'Under the canopy', 'Under'], stem: [2.6, 0.05, 0.38, 0.12, 'Stem & base', 'Stem'], buds: [0.9, 0.32, 0.3, 0.88, 'Flowers & fruit', 'Buds'] };
   const ISIGNS = [
     ['n', 'Lower leaves yellowing from the bottom up', 'Nitrogen running low', 0.2], ['p', 'Dark, dull leaves with purple leaf stems', 'Phosphorus running low', 0.45],
     ['k', 'Leaf edges browning and crisp', 'Potassium running low', 0.5], ['ca', 'Rusty spots on newer leaves', 'Calcium or magnesium short', 0.75],
@@ -3922,11 +4002,6 @@
     ['light', 'Pale, bleached leaves right under the lamp', 'Too much light', 0.97], ['cold', 'Purple stems and slow growth', 'Too cold, especially at night', 0.3],
     ['wilt', 'Limp, drooping leaves', 'The pot is too dry', 0.6], ['over', 'Heavy, drooping leaves that feel full', 'Watered too often; roots short of air', 0.6],
     ['pm', 'White powder on leaves', 'Powdery mildew from humid, still air', 0.5]];
-  function inspStats(p) { return `Site ${p.slot + 1} · ${Math.floor(p.ageH / 24) + 1} d old · ${stName(p)} · ${fmt(p.height)} cm · ${p.nodes} nodes · health ${fmt(p.health)}%`; }
-  function inspSenses(p) {
-    const S = SIM.species(p.sp), rows = window.PHENO ? PHENO.senses(p, S, G) : [], c = window.PHENO ? PHENO.card(p, S) : null;
-    return `<div class="ihd"><b>Smell & feel</b><button class="ibtn sm" data-ihealth="0">Close</button></div>${rows.map(([k, t]) => `<div class="isense"><small>${esc(k)}</small><p>${esc(t)}</p></div>`).join('')}${window.PHENO && PHENO.hiddenList ? PHENO.hiddenList(p, S).map(t => `<div class="isense"><small>${esc(t.k)}${t.seen ? '' : ' · ' + esc(t.when)}</small><p>${esc(t.v)}</p></div>`).join('') : ''}${c && c.drift !== 'none' ? `<div class="isense ph"><small>Phenotype · ${esc(c.drift)} variation</small><p><b>${esc(c.name)}</b></p>${c.rare ? `<p class="phrare">★ Rare: <b>${esc(c.rare.name)}</b>. ${esc(c.rare.txt)}</p>` : ''}${c.traits.length ? `<ul>${c.traits.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${c.hiddenTxt ? `<p class="sub">${esc(c.hiddenTxt)}</p>` : ''}<p class="sub">${esc(c.why)}</p></div>` : c ? `<div class="isense ph"><small>Phenotype</small><p>${esc(c.why)}</p></div>` : ''}${c && c.muts && c.muts.length && !(p.stage === 'seedling' && p.stageH < 144) ? c.muts.map(m => `<div class="isense ph mut"><small>Mutation</small><p><b>${esc(m.name)}</b></p><p>${esc(m.seen)}</p><p class="sub">${esc(m.why)}</p></div>`).join('') : ''}`;
-  }
   /* ----- Inspect: the phenotype is the star. A hero card, a full pheno sheet, and a banner the first time each trait shows ----- */
   const PH_EXPL = {
     type: 'The indica–sativa balance in its genes. It sets leaflet width, node spacing and how far it stretches once flowering starts.',
@@ -3967,13 +4042,6 @@
     if (I.c.drift === 'none') return ['', 'True to type'];
     if (I.shown.some(s => /keeper/i.test(s.title))) return ['keep', 'Keeper'];
     return ['', I.c.drift === 'high' ? 'Unique pheno' : 'Seed-grown pheno'];
-  }
-  function inspHero(p) {
-    const I = phInfo(p); if (!I) return '';
-    const [cls, tier] = phTier(I), n = I.all.length, tot = n + I.locked.length, next = I.locked.length ? I.locked.reduce((a, b) => a, I.locked[0]) : null;
-    const pct = tot ? Math.round(n / tot * 100) : 100;
-    return `<button class="iphen ${cls}" data-iphen="1" aria-label="Phenotype details"><span class="iph-k">Phenotype</span><b>${esc(I.c.name)}</b><span class="iph-t">${esc(tier)}</span>
-      <span class="iph-bar"><i style="width:${pct}%"></i></span><small>${n} of ${tot} traits expressed${next ? ` · next ${esc(next.when)}` : ' · fully revealed'}</small>${(() => { const Lo = loudNow(p, I.S), X = Lo && scentNow(p, I.S); if (!Lo) return ''; const w = (X.prof.kind === 'canna' ? SCENT.live(X.prof, X.o.t) : X.prof).nose[0]; return `<span class="iph-nose lv${Lo.lv}" style="--sc:${scCol(X.prof)}">${loudBars(Lo.lv)}<b>${esc(Lo.word)} nose</b>${w ? ` · ${esc(w)}` : ''}</span>`; })()}</button>`;
   }
   // v0.98 layered scent card. Only what could really be known shows: the plant's smell and a squeeze while it grows;
   // jar, grind and taste once a dried bud has been tried; terpene numbers only from a paid lab test (COA).
@@ -4023,7 +4091,7 @@
     return `<div class="scent${Lo ? ' lv' + Lo.lv : ''}">${paintH}${fams}${linH}${K.blend ? `<p class="scblend">Reads like <b>${esc(K.blend)}</b></p>` : ''}${open.map(rowH).join('')}${lockH}${full ? terps : ''}${full && !K.terps && K.comp ? `<p class="sub sccomp">Behind it: ${esc(K.comp)}</p>` : ''}${dryBtn}${whyH}</div>`;
   }
   function inspPheno(p) {
-    const I = phInfo(p), head = `<div class="ihd"><b>Phenotype</b><button class="ibtn sm" data-ihealth="0">Close</button></div>`;
+    const I = phInfo(p), head = inspTabs('pheno');
     if (!I) return head;
     const [cls, tier] = phTier(I), seen = new Set(p.phSeen || []);
     const row = x => `<div class="iptr ${x.kind}${x.tone ? ' ' + x.tone : ''}"><small>${esc(x.title)}${seen.has(x.key) ? '' : ' <em>new</em>'}</small><p>${esc(x.txt)}</p><p class="sub">${esc(x.why)}</p></div>`;
@@ -4043,14 +4111,14 @@
     if (!fresh.length) return;
     p.phSeen.push(...fresh.map(x => x.key));
     const box = $('#inspect .idisc'); if (!box) return;
-    const show = fresh.slice(0, 3), more = fresh.length - show.length;
-    const narrow = innerWidth <= 560, gap = narrow ? 4800 : 1300; // v1.31 phones: one small banner at a time, so the plant stays in view
+    const token = insp; const show = fresh.slice(0, 3), more = fresh.length - show.length;
+    const narrow = innerWidth <= 560 || innerHeight < 520, gap = 4800; // v1.31 phones: one small banner at a time, so the plant stays in view
     show.forEach((x, i) => setTimeout(() => {
-      if (!insp) return;
+      if (insp !== token || !$('#inspect .ihealth').hidden || !$('#inspect .icard').hidden) return; // a readout is open: the trait is listed there
       const d = document.createElement('button'); d.className = 'idc ' + x.kind + (narrow ? ' compact' : ''); d.dataset.iphen = '1';
-      d.innerHTML = `<small>${x.kind === 'ra' ? '★ Rare phenotype' : x.kind === 'mu' ? 'Mutation' : first ? 'Trait expressed' : 'New trait expressed'}</small><b>${esc(x.title)}: ${esc(x.txt)}</b><p>${esc(x.why)}</p>${i === show.length - 1 && more > 0 ? `<p class="sub">+${more} more in the Phenotype card</p>` : ''}${narrow ? '<em class="idm">Tap for details</em>' : ''}`;
+      $('#inspect').classList.add('disc'); d.innerHTML = `<small>${x.kind === 'ra' ? '★ Rare phenotype' : x.kind === 'mu' ? 'Mutation' : first ? 'Trait expressed' : 'New trait expressed'}</small><b>${esc(x.title)}: ${esc(x.txt)}</b><p>${esc(x.why)}</p>${i === show.length - 1 && more > 0 ? `<p class="sub">+${more} more in the Pheno readout</p>` : ''}${narrow ? '<em class="idm">Tap for details</em>' : ''}`;
       box.appendChild(d); snd(x.kind === 'ra' || x.kind === 'mu' ? 'harvest' : 'tick');
-      setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 600); }, narrow ? 4200 : 7000 + i * 600);
+      setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); if (!box.childElementCount) { $('#inspect').classList.remove('disc'); inspPorts(); } }, 600); }, 4200);
     }, 700 + i * gap));
   }
   // aroma drifts up off the plant on its own: louder plants, more often
@@ -4072,7 +4140,7 @@
     lay.appendChild(d); d.addEventListener('animationend', () => d.remove());
   }
   function aromaPuff(x, y) { // squeeze a bud or rub a leaf: a burst of its smell where you touched
-    const p = insp && G.plants.find(q => q.id === insp.id), lay = $('#inspect .iaroma'); if (!p || !lay || !window.PHENO || !PHENO.airNotes) return;
+    const p = inspP(), lay = $('#inspect .iaroma'); if (!p || !lay || !window.PHENO || !PHENO.airNotes) return;
     const A = PHENO.airNotes(p, SIM.species(p.sp)); if (!A) return;
     const ws = A.words.concat(A.loud > 0.75 && A.second ? A.second.slice(0, 2) : []).slice(0, A.loud > 0.75 ? 5 : 3); // loud plants burst with more
     ws.forEach((w, i) => setTimeout(() => wisp(lay, w, x + (i - (ws.length - 1) / 2) * 46, y - 10 - i * 8, i >= 2 && A.col2 ? A.col2 : A.col, 0.95, true, 0.85 + A.loud * 0.5), i * 220));
@@ -4081,7 +4149,7 @@
   // the plant's life so far: height and health by day, stage bands, and every event (training, stress, moves)
   const TL_COL = { seedling: '#7fa36b', veg: '#4f9a5a', stretch: '#b9a24a', flower: '#c07a3c', fruit: '#c0503c', bolt: '#9a6ab8' };
   function inspTimeline(p) {
-    const t = p.tl || [], ev = (p.tlE || []).slice().reverse(), head = `<div class="ihd"><b>Timeline</b><button class="ibtn sm" data-ihealth="0">Close</button></div>`;
+    const t = p.tl || [], ev = (p.tlE || []).slice().reverse(), head = inspTabs('time');
     if (t.length < 2) return head + `<p class="sub">Day ${Math.floor(p.ageH / 24)}. The timeline fills in as the days pass: one point per day, plus every training step, stress and move.</p>`;
     const W = 300, H = 96, d0 = t[0][0], d1 = Math.max(d0 + 1, t[t.length - 1][0]), maxH = Math.max(10, ...t.map(r => r[1])), maxY = Math.max(1, ...t.map(r => r[3]));
     const x = d => ((d - d0) / (d1 - d0) * (W - 4) + 2).toFixed(1), y = (v, m) => (H - 4 - v / m * (H - 12)).toFixed(1);
@@ -4097,26 +4165,25 @@
     return head + `<div class="tlrange"><small>Day ${d0}</small><small>Day ${d1}</small></div>` + svg + key + list;
   }
   function inspHealth(p) {
-    if (imode === 'sense') return inspSenses(p);
+    if (imode === 'soil') return inspSoilView(p);
     if (imode === 'time') return inspTimeline(p);
     if (imode === 'pheno') return inspPheno(p);
-    const S = SIM.species(p.sp), Y = RENDER.computeSym(p, S), rows = ISIGNS.filter(([k]) => (Y[k] || 0) > 0.12).sort((a, b) => (Y[b[0]] || 0) - (Y[a[0]] || 0));
-    if (p.health <= 0) return `<div class="ihd"><b>Health check</b><button class="ibtn sm" data-ihealth="0">Close</button></div><p class="sub">This plant has died: brown, brittle leaves that crumble. Remove it from the Harvest tab to free the site.</p>`;
-    return `<div class="ihd"><b>Health check</b><button class="ibtn sm" data-ihealth="0">Close</button></div>${rows.length ? rows.map(([k, seen, cause, ty]) => `<button class="isign" data-ilook="${ty}"><span class="ib ${(Y[k] || 0) > 0.5 ? 'bad' : 'warn'}"></span><span><b>${esc(seen)}</b><small>${guided() ? esc(cause) : 'Tap to look closer'}${(Y[k] || 0) < 0.3 ? ' · faint' : ''}</small></span></button>`).join('') : `<p class="sub">No visible problems. Leaves are even in colour, firm and flat.</p>`}<p class="sub" style="margin-top:8px">${guided() ? 'Signs show on the plant before any warning appears.' : 'Grower mode: you see the signs, not the cause. Your notebook learns what they mean.'}</p>`;
+    const { Y, rows } = inspSigns(p);
+    if (p.health <= 0) return inspTabs('health') + `<p class="sub">This plant has died: brown, brittle leaves that crumble. Remove it from the Harvest tab to free the site.</p>`;
+    return inspTabs('health') + `${rows.length ? rows.map(([k, seen, cause, ty]) => `<button class="isign" data-ilook="${ty}"><span class="ib ${(Y[k] || 0) > 0.5 ? 'bad' : 'warn'}"></span><span><b>${esc(seen)}</b><small>${guided() ? esc(cause) : 'Tap to look closer'}${(Y[k] || 0) < 0.3 ? ' · faint' : ''}</small></span></button>`).join('') : `<p class="sub">No visible problems. Leaves are even in colour, firm and flat.</p>`}<p class="sub" style="margin-top:8px">${guided() ? 'Signs show on the plant before any warning appears.' : 'Grower mode: you see the signs, not the cause. Your notebook learns what they mean.'}</p>`;
   }
-  function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); clearInterval(airT); $('#inspect').hidden = true; insp = null; renderCoach(); }
+  function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); $('#inspect').classList.remove('open', 'card', 'disc'); clearInterval(airT); $('#inspect').hidden = true; insp = null; renderCoach(); }
   function inspLive() {
     if (!insp) return;
-    const p = G.plants.find(x => x.id === insp.id) || (MAIN.nursery && MAIN.nursery.plants.find(x => x.id === insp.id));
-    if (!p) { closeInspect(); return; }
-    const k = inspKey(p);
-    if (k !== insp.key) { insp.key = k; PLANT3D.inspectUpdate(p); const S = SIM.species(p.sp); $('#inspect .ititle small').textContent = inspStats(p); const hp = $('#inspect .ihealth'); if (hp && !hp.hidden) hp.innerHTML = inspHealth(p); const hb = $('#inspect .iphbox'); if (hb) hb.innerHTML = inspHero(p); inspDiscover(p); }
+    const p = inspP(); if (!p) { closeInspect(); return; }
+    const k = inspKey(p), ck = [Math.round(p.health), Math.round((p.rz ? p.rz.water / p.rz.cap : 0) * 50), Math.floor(p.ageH / 24), Math.round(p.height)].join();
+    if (ck !== insp.ck) { insp.ck = ck; inspCos(p); inspPorts(); if (imode === 'soil' && !$('#inspect .ihealth').hidden) $('#inspect .ihealth').innerHTML = inspHealth(p); }
+    if (k !== insp.key) { const st = insp.stage; insp.key = k; insp.stage = p.stage; PLANT3D.inspectUpdate(p); inspHead(p, SIM.species(p.sp)); if (st !== p.stage) inspDial(p); const hp = $('#inspect .ihealth'); if (!hp.hidden) hp.innerHTML = inspHealth(p); inspCos(p); inspPorts(); inspDiscover(p); }
   }
   // what a grower would see on the part they tapped (Grower mode never names the cause)
   function leafCard(info) {
-    const card = $('#inspect .icard'); $('#inspect .ihint').hidden = true;
-    if (!info) { card.hidden = true; return; }
-    const p = G.plants.find(x => x.id === insp.id); if (!p) return;
+    const card = $('#inspect .icard'); if (!info) { inspCard(false); return; }
+    const p = inspP(); if (!p) return; if (!$('#inspect .ihealth').hidden) inspPanel(null);
     const S = SIM.species(p.sp), Y = RENDER.computeSym(p, S), f = info.frac == null ? 0.6 : info.frac, low = f < 0.4, top = f > 0.7;
     const seen = [], cause = [];
     const add = (amt, txt, why) => { if (amt > 0.08) { seen.push(`${amt > 0.55 ? '' : amt > 0.25 ? '' : 'Faint: '}${txt}`); cause.push(why); } };
@@ -4157,8 +4224,8 @@
       if (inspTap && info.kind !== 'stem') aromaPuff(inspTap[0], inspTap[1]); }
     card.innerHTML = `<h4>${title}</h4><ul>${seen.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       ${cause.length ? guided() ? `<p class="icause">Likely: ${esc([...new Set(cause)].join('; '))}.</p>` : `<p class="icause">Grower mode: work out the cause from the leaves, the readings and your notebook.</p>` : ''}
-      <div class="iacts"><button class="ibtn" data-info="leaves">Reading the leaves</button></div>`;
-    card.hidden = false;
+      <div class="iacts"><button data-info="leaves">Reading the leaves</button></div><button class="hx-x" data-icard="0" aria-label="Close">${HXX}</button>`;
+    inspCard(true);
   }
 
   function onClick(e) {
@@ -4262,15 +4329,12 @@
     if (d.ptry) { const u = +d.ptry, T = PROC.taste(G, u); if (typeof T === 'string') { toast(T, 'bad'); return; } snd(T.overall >= 7 ? 'buy' : 'tick'); save(); openSheet(() => tasteCard(T, u)); procLive(); return; }
     if (d.inspect) { const q = G.plants.find(x => x.id === +d.inspect); if (q) { snd('open'); openInspect(q); } return; }
     if (d.act === 'inspclose') { closeInspect(); return; }
-    if (d.iview) { const v = IVIEWS[d.iview]; if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .ichip').forEach(c => c.classList.toggle('on', c === b)); $('#inspect .icard').hidden = true; return; }
-    if (d.itime) { imode = 'time'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspTimeline(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; return; }
-    if (d.sctest) { const q = insp && G.plants.find(x => x.id === insp.id); if (q && q.ph && !q.ph.dryAt) { q.ph.dryAt = (MAIN.hour || 0) + 72; SIM.log(G, `${SIM.species(q.sp).name}: snipped a small lower bud to dry. Jar, grind and taste notes in 3 days.`, 'info'); if (SIM.tlEv) SIM.tlEv(G, q, 'Test bud snipped to dry', 'act'); snd('tick'); save(); const hp = $('#inspect .ihealth'); if (hp && imode === 'pheno') hp.innerHTML = inspPheno(q); } return; }
-    if (d.iphen) { imode = 'pheno'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspPheno(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; document.querySelectorAll('#inspect .idc').forEach(x => x.remove()); return; }
-    if (d.isoil) { const q = insp && G.plants.find(x => x.id === insp.id), card = $('#inspect .icard'); if (!q || !window.PHENO) return; const sn = PHENO.senses(q, SIM.species(q.sp), G), soil = (sn.find(r => r[0] === 'Soil and roots') || [])[1]; card.innerHTML = `<h4>${ic('drop')} Finger in the pot</h4><ul><li>${esc(soil || '')}</li></ul>`; card.hidden = false; $('#inspect .ihint').hidden = true; $('#inspect .ihealth').hidden = true; return; }
-    if (d.isense) { imode = 'sense'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = false; hp.innerHTML = inspSenses(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; return; }
-    if (d.ihealth) { if (d.ihealth === '1') imode = 'health'; const hp = $('#inspect .ihealth'), q = insp && G.plants.find(x => x.id === insp.id); if (!hp || !q) return; hp.hidden = d.ihealth === '0'; if (!hp.hidden) { hp.innerHTML = inspHealth(q); $('#inspect .icard').hidden = true; $('#inspect .ihint').hidden = true; } return; }
+    if (d.iview) { const v = IVIEWS[d.iview]; insp.view = d.iview; snd('tap'); inspCard(false); if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .hx-nd').forEach(c => c.classList.toggle('on', c === b)); return; }
+    if (d.iphen || d.itime || d.isoil || d.ihealth) { const m = d.iphen ? 'pheno' : d.itime ? 'time' : d.isoil ? 'soil' : d.ihealth === '1' ? 'health' : null; if (m) snd('tap'); inspPanel(m); return; }
+    if (d.icard) { inspCard(false); return; }
+    if (d.sctest) { const q = inspP(); if (q && q.ph && !q.ph.dryAt) { q.ph.dryAt = (MAIN.hour || 0) + 72; SIM.log(G, `${SIM.species(q.sp).name}: snipped a small lower bud to dry. Jar, grind and taste notes in 3 days.`, 'info'); if (SIM.tlEv) SIM.tlEv(G, q, 'Test bud snipped to dry', 'act'); snd('tick'); save(); const hp = $('#inspect .ihealth'); if (hp && imode === 'pheno') hp.innerHTML = inspPheno(q); } return; }
     if (d.ilook) { const ty = +d.ilook; PLANT3D.inspectView(ty < 0.4 ? 1.9 : 0.7, ty < 0.4 ? 0.02 : ty > 0.9 ? 0.75 : 0.3, 0.42, ty, true); return; }
-    if (d.act === 'insphome') { PLANT3D.inspectHome(); $('#inspect .icard').hidden = true; return; }
+    if (d.act === 'insphome') { insp.view = 'whole'; const v = IVIEWS.whole; PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); PLANT3D.inspectHome(true); inspCard(false); document.querySelectorAll('#inspect .hx-nd').forEach(c => c.classList.toggle('on', c.dataset.iview === 'whole')); return; }
     if (d.fix) { doFix(d.fix); return; }
     if (d.ctl) { if (d.ctl === 'rh') sflag('rh'); openCtl(d.ctl); return; }
     if (d.pick) { pickSp = d.pick; const S = SIM.species(pickSp); pickSeed = (BREED.seedOpts(S) || [{ k: 'reg' }])[0].k; if (S.lifecycle === 'micro') pickPot = 'microgreen_tray_10_20'; else if (pickPot === 'microgreen_tray_10_20') pickPot = 'fabric_pot_5_gal_19_l'; if (S.lifecycle === 'micro' && byId(EQUIPMENT.media, pickMed).kind === 'hydro') pickMed = 'coco'; view(); return; }
