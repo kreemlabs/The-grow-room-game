@@ -18,7 +18,7 @@ for b in r['batches']:
     ids=a[:,22].astype(int)
     for i in np.unique(ids):
         v,f=geo(i)
-        if b['key']=='calyx': v,f=geo(18+i)
+        if b['key']=='calyx': v,f=geo(34+i)
         elif len(v)==627: g=np.arange(627).reshape(-1,19) if True else 0; 
         if len(v)==627:
             k=g[::4,::6]; # grid subsample
@@ -40,10 +40,10 @@ def ao(P,N,nr=24,eps=0.02,far=25,up=0.0):
     return out
 res={}
 # calyx: 7 surface samples
-a=B['calyx'];v,_=geo(9);pick=np.linspace(6,59,8).astype(int)
+a=B['calyx'];
 A=np.zeros((len(a),8))
-for i in range(9):
-    m=a[:,22]==i;vv,_=geo(9+i);S=a[m];R=S[:,:12].reshape(-1,3,4)[:,:,:3]
+for i in range(17):
+    m=a[:,22]==i;vv,_=geo(17+i);pick=np.linspace(6,59,8).astype(int) if i<9 else np.linspace(12,64,8).astype(int);S=a[m];R=S[:,:12].reshape(-1,3,4)[:,:,:3]
     P=np.einsum('nij,vi->nvj',R,vv[pick,:3])+S[:,12:15][:,None]
     N=np.einsum('nij,vi->nvj',R/np.square(np.linalg.norm(R,axis=2,keepdims=True)),vv[pick,3:6]);N/=np.linalg.norm(N,axis=2,keepdims=True)
     A[m]=ao(P.reshape(-1,3),N.reshape(-1,3),16).reshape(-1,8)

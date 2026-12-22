@@ -53,6 +53,9 @@ BT={b['key']:b for b in r['batches']}
 c=batch(BT['calyx']);A=ao['calyx'];vis=A.max(1)>0.09;print('visible calyx',vis.sum());c=c[vis];A=A[vis]
 aon=np.clip(np.sort(A,1)[:,3:].mean(1)*1.55,0.06,1)
 CC=c[:,12:15]
+c=c.copy();sl=c[:,22]>8;c[sl,22]=9+(c[sl,22]-9)%4  # four sealed bract shapes are plenty and save draw calls
+NS=13;print('sealed',sl.mean())
+rows=lambda vi:11 if vi<9 else 9
 K=int(np.clip(len(c)/420,30,110));cen,lab=kmeans2(CC.astype(float),K,seed=2,minit='++');print('clusters',K,np.bincount(lab,minlength=K).min(),np.bincount(lab,minlength=K).max())
 # trichome bits: stalk + round head
 def trich(rh,h):
@@ -68,7 +71,7 @@ def trich(rh,h):
         q2=(q+1)%ring;f+=[[o,o+1+q,o+1+q2],[o+1+q,o+1+ring+q,o+1+q2],[o+1+q2,o+1+ring+q,o+1+ring+q2]]
     return np.array(v),np.array(f)
 def hairy(v,f,n,seed):
-    g=np.random.default_rng(seed);ff=f[(f<135).all(1)];p=v[:,:3];ar=np.linalg.norm(np.cross(p[ff[:,1]]-p[ff[:,0]],p[ff[:,2]]-p[ff[:,0]]),axis=1);out=[v];of=[f];kind=[np.zeros(len(v))];o=len(v)
+    g=np.random.default_rng(seed);ff=f[(f<144).all(1)];p=v[:,:3];ar=np.linalg.norm(np.cross(p[ff[:,1]]-p[ff[:,0]],p[ff[:,2]]-p[ff[:,0]]),axis=1);out=[v];of=[f];kind=[np.zeros(len(v))];o=len(v)
     out[0]=np.concatenate([v[:,:6],v[:,6:10]],1)
     cand=g.choice(len(ff),n*5,p=ar/ar.sum());got=[]
     for t in cand:
@@ -83,8 +86,8 @@ def hairy(v,f,n,seed):
         out.append(z);of.append(tf+o);kind.append(tv[:,7]+1);o+=len(tv)
     return np.concatenate(out),np.concatenate(of),np.concatenate(kind)
 geos={}
-for vi in range(9):
-    for tier,gi in(('hi',vi),('mid',9+vi)):
+for vi in range(NS):
+    for tier,gi in(('hi',vi),('mid',17+vi)):
         v,f=geo(gi);v=v.astype(float);f=orient(v,f);v[:,9]=np.clip((v[:,1]+1)/2.2,0,1)
         kind=np.zeros(len(v));geos[tier,vi]=(v,f)
         L=[(tier,v,f,kind)]
@@ -94,11 +97,11 @@ for vi in range(9):
             tg=tangents(v2,f2);rec('geo_'+nm,(len(v2),len(f2)))
             col=np.stack([v2[:,8],k2/2,v2[:,9],np.zeros(len(v2))],1)
             add_mesh(f'cal_{nm}_{vi}','calyx_i',nm,v2[:,:3]*1.0,v2[:,3:6],tg,v2[:,6:8],col,np.stack([v2[:,9],k2/2],1),f2,shape=1)
-hv,_=geos['hi',0];W=15
+hv,_=geos['hi',0];W=16
 for k in range(K):
     m=lab==k;C=c[m];an=aon[m]
     L=[]
-    for vi in range(9):
+    for vi in range(NS):
         q=C[:,22]==vi
         if not q.any():continue
         S=C[q];R=S[:,:12].reshape(-1,3,4)[:,:,:3].transpose(0,2,1) # columns
@@ -110,7 +113,7 @@ for k in range(K):
         # far tier: 25-tri calyx, only the ones you can really see
         qf=q&(A[m].max(1)>0.17)
         if qf.any():
-            v,_=geos['hi',vi];f=orient(v,grid(11,15,[0,4,8,10],[0,3,6,8,11,14]));L.append(inst(v,f,tangents(v,geos['hi',vi][1]),C[qf],np.stack([an[qf]*.5,an[qf]*.85,an[qf]],1)))
+            v,_=geos['hi',vi];f=orient(v,grid(rows(vi),W,[0,4,8,10] if vi<9 else [0,2,5,8],[0,3,6,9,12,15]));L.append(inst(v,f,tangents(v,geos['hi',vi][1]),C[qf],np.stack([an[qf]*.5,an[qf]*.85,an[qf]],1)))
     if L:
         o=cat(L);rec('calyx_far',add_mesh(f'calfar_{k}','calyx_m','far',*o[:6],o[6],center=(cen[k]*.01).tolist()))
 # ---------- stigmas ----------
@@ -174,7 +177,7 @@ o=cat(L);rec('body',add_mesh('body','body','all',*o[:6],o[6],center=[0,.4,0]))
 bodymesh=o
 # ---------- shadow stand-in (no wind, so the shadow is drawn once) ----------
 v,f=geos['hi',0];q=rng.random(len(c))<.5
-ff=orient(v,grid(11,15,[0,4,8],[0,5,10,14]));sc=c[q].copy();sc[:,:3]*=1.15;sc[:,8:11]*=1.15;s1=inst(v,ff,tangents(v,f),sc,np.ones((q.sum(),3)))
+ff=orient(v,grid(11,W,[0,4,8],[0,5,10,15]));sc=c[q].copy();sc[:,:3]*=1.15;sc[:,8:11]*=1.15;s1=inst(v,ff,tangents(v,f),sc,np.ones((q.sum(),3)))
 o=cat([s1,tuple(stemmesh),tuple(bodymesh)]);rec('shadow',add_mesh('shadow_solid','shadow','shadow',*o[:6],o[6],center=[0,.4,0]))
 # ---------- pot, tent, lamp ----------
 import load as _l
@@ -199,7 +202,7 @@ for mt,L in by.items():
 allleaf=[b for b in lk if '|lance|' in b['key']]
 def lodplant(nm,frac,scale,ri,ci,lri,lci,stemk,sugar):
     L=[];vis2=A.max(1)>.2;score=rng.random(len(c));q=vis2&(score<frac);v,f=geos['hi',0]
-    ff=orient(v,grid(11,15,ri,ci));C=c[q].copy();C[:,:3]*=scale;C[:,4:7]*=1+(scale-1)*.6;C[:,8:11]*=scale;an=aon[q]
+    ff=orient(v,grid(11,W,ri,ci));C=c[q].copy();C[:,:3]*=scale;C[:,4:7]*=1+(scale-1)*.6;C[:,8:11]*=scale;an=aon[q]
     x=list(inst(v,ff,tangents(v,f),C,np.stack([an*.45,an*.8,an],1)));bc=np.array(r['mats'][BT['calyx']['mat']]['color'])*.72
     cc=cen[lab[q]];nout=np.repeat(C[:,12:15]-cc,len(v),0);nout/=np.linalg.norm(nout,axis=1,keepdims=True)+1e-6;x[1]=x[1]*.7+nout*.45;x[1]/=np.linalg.norm(x[1],axis=1,keepdims=True)+1e-9
     col=np.square(x[4][:,:3])*1.6*bc;fr=np.array([.50,.55,.44]);col=col*.86+fr*.14
@@ -217,8 +220,8 @@ def lodplant(nm,frac,scale,ri,ci,lri,lci,stemk,sugar):
             if sg:q=q&(rng.random(len(a))<.5)
             if q.any():L.append(inst(v,fl,tangents(v,f0),a[q],AA[q]))
     o=cat(L);n2=add_mesh(nm+'_leaf','lod_leaf','lod',*o[:6],o[6],shape=1);print(nm,n1,n2)
-lodplant('lodA',.32,1.5,[0,4,8],[0,5,10,14],[0,10,21,32],(0,9,18),.75,True)
-lodplant('lodB',.09,2.3,[0,5,8],[0,5,10,14],[0,16,32],(0,18),.95,False)
+lodplant('lodA',.32,1.5,[0,4,8],[0,5,10,15],[0,10,21,32],(0,9,18),.75,True)
+lodplant('lodB',.09,2.3,[0,5,8],[0,5,10,15],[0,16,32],(0,18),.95,False)
 # the warehouse room itself
 r3=json.load(open('/home/user/gd/raw3/meta.json'));gb2=np.fromfile('/home/user/gd/raw3/geo.bin',np.uint8);RM3=r3['mats'];by={}
 for m in r3['meshes']:
@@ -249,7 +252,7 @@ for mt in sorted(set(leafm)):
     M=r['mats'][mt];dil(M['map']['f'],f'leaf{mt}.png');bn='leafn_'+M['bump']['f'];bn='leafn_s.png' if mt in (18,19) else 'leafn_l.png';(os.path.exists(P+'tex/'+bn) and BND.get(bn)) or nmap(M['bump']['f'],bn,.22);BND[bn]=1;mats[f'leaf_{mt}']=dict(map=f'leaf{mt}.png',nrm=bn,rough=M['rough'],under=M['under'])
 def solid(nm,key,rms):
     M=r['mats'][BT[key]['mat']];tex(M['map']['f'],nm+'.png');nmap(M['bump']['f'],nm+'_n.png',rms);mats[nm]=dict(map=nm+'.png',nrm=nm+'_n.png',rough=M['rough'],color=M['color'],rep=M['map']['rep'])
-solid('calyx','calyx',.35);solid('body','bbody',.5);solid('stem','stem',.3)
+solid('calyx','calyx',.16);solid('body','bbody',.5);solid('stem','stem',.3)
 SRC='/home/user/gd/raw2/'
 for mt in room:
     M=RM[mt];d=dict(color=M['color'],rough=M.get('rough',1),metal=M.get('metal',0) or 0,em=M.get('em'),ei=M.get('ei',0),basic=M['type']=='MeshBasicMaterial',side=M['side'])

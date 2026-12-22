@@ -23,8 +23,8 @@ const r=await pg.evaluate(async()=>{
  const gid=new Map(),geos=[],batches=[];let ib=[],ioff=0;
  const addG=g=>{const id=geos.length;gid.set(g,id);const A=g.attributes,n=A.position.count,V=new Float32Array(n*10);
     for(let k=0;k<n;k++){V[k*10]=A.position.getX(k);V[k*10+1]=A.position.getY(k);V[k*10+2]=A.position.getZ(k);V[k*10+3]=A.normal.getX(k);V[k*10+4]=A.normal.getY(k);V[k*10+5]=A.normal.getZ(k);if(A.uv){V[k*10+6]=A.uv.getX(k);V[k*10+7]=A.uv.getY(k);}V[k*10+8]=A.ao?A.ao.getX(k):1;V[k*10+9]=A.tf?A.tf.getX(k):(A.uv?A.uv.getY(k):0);}
-    const I=g.index?new Uint32Array(g.index.array):Uint32Array.from({length:n},(_,i)=>i);ib.push(new Uint8Array(V.buffer),new Uint8Array(I.buffer));geos.push({nv:n,ni:I.length,off:ioff,nOut:g.userData.nOut||0});ioff+=V.byteLength+I.byteLength;return id;};
- for(const L of PLANT3D._x.mouths)for(const g of L)addG(g);
+    const I=g.index?new Uint32Array(g.index.array):Uint32Array.from({length:n},(_,i)=>i);if(g.type==='LatheGeometry'&&!g.userData.nOut&&g.userData.seal){const s=g.parameters.segments+1,h=n/s,W=V.slice(),mp=k=>(k%h)*s+Math.floor(k/h);for(let k=0;k<n;k++)V.set(W.subarray(k*10,k*10+10),mp(k)*10);for(let k=0;k<I.length;k++)I[k]=mp(I[k]);}ib.push(new Uint8Array(V.buffer),new Uint8Array(I.buffer));geos.push({nv:n,ni:I.length,off:ioff,nOut:g.userData.nOut||0});ioff+=V.byteLength+I.byteLength;return id;};
+ for(const L of PLANT3D._x.mouths)L.forEach((g,i)=>{if(i>8)g.userData.seal=1;addG(g)});
  for(const q of rec){const N=q.items.length;if(!N)continue;
   if(/^pist/.test(q.key)){const F=new Float32Array(N*28);for(let i=0;i<N;i++){const it=q.items[i],A=it.geo.attributes.position,W=6,R=A.count/W;F[i*28]=R;F.set(it.tint.slice(0,3),i*28+1);for(let r=0;r<R&&r<8;r++){let x=0,y=0,z=0;for(let k=0;k<5;k++){x+=A.getX(r*W+k);y+=A.getY(r*W+k);z+=A.getZ(r*W+k)}F[i*28+4+r*3]=x/5;F[i*28+5+r*3]=y/5;F[i*28+6+r*3]=z/5;}}
    batches.push({key:q.key,pist:1,mat:await mat(q.mat),n:N,off:ioff});ib.push(new Uint8Array(F.buffer));ioff+=F.byteLength;continue;}const F=new Float32Array(N*24);
