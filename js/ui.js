@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.46';
+  const APP_VERSION = 'v1.47';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -1690,6 +1690,11 @@
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
   /* ---------- settings ---------- */
+  // v1.45 text size for panels and sheets (a device setting, not part of a save)
+  const tzNow = () => { try { return localStorage.getItem('growroom.tz') || '1'; } catch (e) { return '1'; } };
+  const tzApply = () => document.documentElement.style.setProperty('--tz', tzNow());
+  tzApply();
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tz]'); if (!b) return; try { localStorage.setItem('growroom.tz', b.dataset.tz); } catch (er) { } tzApply(); if (sheetFn) renderSheet(true); });
   function settingsView() {
     const o = G.opt || {}, vol = Math.round((o.vol != null ? o.vol : 0.7) * 100), mv = Math.round((o.musVol != null ? o.musVol : 1) * 100);
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
@@ -1698,6 +1703,8 @@
       <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: `${APP_BUILD} · ${verMsg || 'Tap to check for updates'}`, data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
+      <div class="ssec"><h4>Reading</h4></div>
+      <div class="list"><div class="lrow"><span class="lic">${ic('eye')}</span><span class="ltx"><b>Text size</b><small>Makes the menus and panels bigger. Saved on this device.</small></span><span class="seg">${[['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger']].map(([v, n]) => `<button class="${tzNow() === v ? 'on' : ''}" data-tz="${v}">${n}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Graphics</h4></div>
       <div class="list">${tog('roomLo', 'Full plant detail in the room', 'Every calyx, pistil, foxtail and fruit, as in Inspect. Turn off for a lighter room on older phones; Inspect always stays full detail.', true)}
       ${tog('noAutoGfx', 'Automatic graphics', 'Lowers detail by itself if the room runs slowly on this device', true)}
@@ -2357,12 +2364,22 @@
 
   /* ---------- grow diary and hall of fame ---------- */
   let diaF = '';
+  // v1.46 collection: every species you have grown, by group, with a next target
+  function collectionHTML(B) {
+    const have = new Set(); for (const e of B) if (e.sp) have.add(e.sp); for (const h of MAIN.harvests || []) if (h.id) have.add(h.id); for (const W of [MAIN, MAIN.garden, MAIN.nursery]) for (const p of (W && W.plants) || []) have.add(p.sp);
+    const by = {}; for (const S of PLANTS) { const c = S.category || 'Other'; const o = by[c] = by[c] || { n: 0, g: 0 }; o.n++; if (have.has(S.id)) o.g++; }
+    const rows = Object.entries(by).filter(([, o]) => o.n > 0).sort((a, b) => (b[1].g / b[1].n) - (a[1].g / a[1].n));
+    const tot = PLANTS.filter(S => have.has(S.id)).length, near = Object.entries(by).filter(([, o]) => o.g > 0 && o.g < o.n).sort((a, b) => (a[1].n - a[1].g) - (b[1].n - b[1].g))[0];
+    return `<div class="coll"><h3>Collection <small>${tot} of ${PLANTS.length} species grown</small></h3>${near ? `<p class="sub">Next target: ${near[1].n - near[1].g} more ${esc(near[0].toLowerCase())} to finish that group.</p>` : '<p class="sub">Grow something new to start your collection.</p>'}`
+      + rows.map(([c, o]) => `<div class="collr"><span>${esc(c)}</span><i><u style="width:${Math.round(o.g / o.n * 100)}%"></u></i><b>${o.g}/${o.n}</b></div>`).join('') + '</div>';
+  }
   function diaryView() {
     const M = MAIN, B = DIARY.book(M), fm = DIARY.fame(M);
     const famed = fm.length ? `<h3>Hall of fame${MAIN.devEver ? ' <small class="devun">test save · unofficial</small>' : ''}</h3><div class="hof">${fm.map(([t, e, v]) => `<button class="hofc" data-info="dia:${e.k}"><small>${esc(t)}</small><b>${esc(e.name)}</b><em>${esc(v)}</em><i>${esc(e.w)} · day ${day(e.h)}</i></button>`).join('')}</div>` : '';
     const cats = [...new Set(B.map(e => e.cat))].filter(Boolean);
     const list = B.filter(e => !diaF || e.cat === diaF);
-    return `<p class="sub">Every plant you have brought in, with its whole story: phenotype, parents, how you grew it, and any seeds it left behind.</p>${famed}
+    const coll = collectionHTML(B);
+    return `${coll}<p class="sub">Every plant you have brought in, with its whole story: phenotype, parents, how you grew it, and any seeds it left behind.</p>${famed}
       ${cats.length > 1 ? `<div class="chipbar"><button data-diaf="" class="${diaF ? '' : 'on'}">All · ${B.length}</button>${cats.map(c => `<button data-diaf="${esc(c)}" class="${diaF === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
       ${list.length ? `<div class="list">${list.slice(0, 80).map(e => row({ icon: e.rare || (e.muts && e.muts.length) ? 'star' : 'leaf', tone: e.best === 'A+' ? 'good' : '', title: `${esc(e.name)}${e.live ? ' ' + pill('still growing', 'good') : ''}`, sub: `${esc(e.w)} · ${e.ageD} days · ${e.hv.length ? `${fmt(e.g, e.g < 10 ? 1 : 0)} ${esc(e.unit || 'g')} · best ${e.best}` : esc(e.how)}${e.seeds && e.seeds.length ? ` · ${ic('sprout')} seeds` : ''}`, right: `day ${day(e.h)}`, data: { info: 'dia:' + e.k } })).join('')}</div>` : `<div class="empty">${ic('leaf', 'huge')}<h2>No plants yet</h2><p class="sub">Harvest a plant and it lands here, with every fact about it.</p></div>`}`;
   }
