@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.48';
+  const APP_VERSION = 'v1.49';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -5148,23 +5148,79 @@
     if (g.garden && g.garden.plants.some(p => p.id === s2)) g.garden.sel = s2;
     G = wk === 'g' && g.garden ? GW() : wk === 'n' && g.nursery ? g.nursery : g;
     if (g.hour !== h0) { trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery); }
-    coopK0 = coopKey(); coopDrift = performance.now();
+    coopK0 = coopKey(); coopC0 = coopCore(); coopDrift = performance.now();
     if (loud) { view(); if (sheetFn) renderSheet(true); }
   }
   // runs every frame while in a room; true while watching (someone else holds the controls)
   function coopTick() {
     COOP.tick();
     const g = COOP.guest();
-    if (g && coopK0 && performance.now() - coopDrift > 2000) { coopDrift = performance.now(); if (coopKey() !== coopK0) COOP.revert(false); }
+    if (g && coopK0 && performance.now() - coopDrift > 2000) { coopDrift = performance.now(); coopFlush(true); }
     if (coopNote && performance.now() > coopNoteT) { coopNote = null; coopBar(); }
     return g;
   }
-  function coopBlock() { if (!window.COOP || !COOP.guest()) return false; toast(`${COOP.ctlName()} has the controls. Tap Take controls to run the game yourself.`, 'warn'); coopBar(); return true; }
-  // a watcher tapped something that changed the game: put it back
+  function coopBlock() { if (!window.COOP || !COOP.guest()) return false; toast(`${COOP.ctlName()} runs the clock. Tap Take controls to change the speed or skip days.`, 'warn'); coopBar(); return true; }
+  // everyone acts at once: a watcher's change is worked out as a small patch (what changed since the last shared game) and sent to the player who runs the clock
+  const DEL = { $del: 1 };
+  const isO = v => v && typeof v === 'object' && !Array.isArray(v);
+  function coopDiff(a, b, path, out) {
+    if (a === b) return out;
+    if (typeof a === 'number' && typeof b === 'number') { out.push([path, { $add: b - a }]); return out; }
+    if (Array.isArray(a) && Array.isArray(b)) {
+      const keyed = x => x.every(e => isO(e) && e.id != null);
+      if (keyed(a) && keyed(b)) {
+        const ma = new Map(a.map(e => [e.id, e])), mb = new Map(b.map(e => [e.id, e]));
+        for (const [id, e] of mb) { if (!ma.has(id)) out.push([path.concat('@' + id), e]); else coopDiff(ma.get(id), e, path.concat('@' + id), out); }
+        for (const id of ma.keys()) if (!mb.has(id)) out.push([path.concat('@' + id), DEL]);
+        return out;
+      }
+      if (JSON.stringify(a) !== JSON.stringify(b)) out.push([path, b]);
+      return out;
+    }
+    if (isO(a) && isO(b)) {
+      for (const k of new Set(Object.keys(a).concat(Object.keys(b)))) {
+        if (!(k in b)) out.push([path.concat(k), DEL]); else if (!(k in a)) out.push([path.concat(k), b[k]]); else coopDiff(a[k], b[k], path.concat(k), out);
+      }
+      return out;
+    }
+    out.push([path, b]); return out;
+  }
+  function coopPatch(list) {
+    for (const [path, v] of list) {
+      let o = MAIN, ok = true;
+      for (let i = 0; i < path.length - 1 && ok; i++) {
+        const k = path[i];
+        if (k[0] === '@' && Array.isArray(o)) { o = o.find(e => String(e.id) === k.slice(1)); ok = !!o; }
+        else { if (o[k] == null) o[k] = {}; o = o[k]; }
+      }
+      if (!ok) continue;
+      const k = path[path.length - 1];
+      if (k[0] === '@' && Array.isArray(o)) {
+        const i = o.findIndex(e => String(e.id) === k.slice(1));
+        if (v && v.$del) { if (i >= 0) o.splice(i, 1); }
+        else if (i < 0 || !isO(o[i])) { // a new thing (plant, order): if both players made one with the same number, give this one the next free number
+          if (v && o.some(e => e.id === v.id)) { const nid = Math.max(...o.map(e => +e.id || 0)) + 1; v.id = nid; const par = path.length > 1 ? null : MAIN; if (par && par.nextId <= nid) par.nextId = nid + 1; }
+          o.push(v);
+        } else o[i] = v;
+      } else if (v && v.$del) delete o[k];
+      else if (v && typeof v.$add === 'number') o[k] = (+o[k] || 0) + v.$add;
+      else o[k] = v;
+    }
+    if (G && G.plants && !G.plants.some(p => p.id === G.sel)) G.sel = null;
+  }
+  let coopC0 = '';
+  function coopFlush(needCore) {
+    if (!window.COOP || !COOP.guest() || !MAIN || !coopK0) return;
+    const k = coopKey(); if (k === coopK0) return;
+    const c = coopCore(), core = c !== coopC0;
+    let d = [];
+    if (core || !needCore) { try { d = coopDiff(JSON.parse(coopK0), JSON.parse(k), [], []); } catch (e) { } }
+    coopK0 = k; coopC0 = c; coopDrift = performance.now();
+    if (d.length) { COOP.act(JSON.stringify(d)); coopNote = { text: 'Sent' }; coopNoteT = performance.now() + 900; coopBar(); }
+  }
   const coopGuard = e => {
     if (!window.COOP || !COOP.guest() || !MAIN || e.target.closest('[data-coop],#coopwatch,#coopnote,#title')) return;
-    const k0 = coopKey(), c0 = coopCore();
-    setTimeout(() => { if (!COOP.guest() || coopKey() === k0) return; const loud = coopCore() !== c0; COOP.revert(true); if (loud) toast(`${COOP.ctlName()} has the controls. Tap Take controls to do that yourself.`, 'warn'); }, 0);
+    setTimeout(() => coopFlush(false), 0); setTimeout(() => coopFlush(false), 500); setTimeout(() => coopFlush(false), 2500);
   };
   document.addEventListener('click', coopGuard, true); document.addEventListener('change', coopGuard, true);
   function coopFind(id) { for (const [w, W] of [['room', MAIN], ['garden', MAIN.garden], ['nursery', MAIN.nursery]]) { const p = W && (W.plants || []).find(q => q.id === id); if (p) return [w, p]; } return [null, null]; }
@@ -5185,7 +5241,7 @@
     let html = '';
     if (on && COOP.status() === 'lost') html = `<span class="cw">${ic('info')} Reconnecting to the room…</span>`;
     else if (on && !COOP.players().some(p => p.ctl)) html = `<span class="cw">${ic('info')} Connecting…</span>`;
-    else if (guest) html = `<span class="cd" style="background:${COOP.ctlCol()}"></span><span class="cw"><b>${esc(COOP.ctlName())}</b> is playing</span>${asking === COOP.pid() ? '<span class="cw sub">asked…</span>' : '<button class="cb" data-coop="ask">Take controls</button>'}`;
+    else if (guest) html = `<span class="cd" style="background:${COOP.ctlCol()}"></span><span class="cw"><b>${esc(COOP.ctlName())}</b> runs the clock</span>${asking === COOP.pid() ? '<span class="cw sub">asked…</span>' : '<button class="cb" data-coop="ask">Take controls</button>'}`;
     else if (on && asking) html = `<span class="cw"><b>${esc(COOP.players().find(p => p.id === asking)?.n || 'Someone')}</b> wants the controls</span><button class="cb" data-coop="give" data-to="${esc(asking)}">Hand over</button><button class="cb alt" data-coop="keep">Keep</button>`;
     if (coopNote) html = (html ? html.replace(/<button[^]*$/, '') + '<span class="cw sub">·</span>' : '') + `<span class="cw">${esc(coopNote.text)}</span>${coopNote.pg ? '<button class="cb" data-coop="show">Show</button>' : ''}`;
     w.innerHTML = html; w.hidden = !html;
@@ -5202,15 +5258,15 @@
       ${lr ? `<button class="btn pri" data-coop="join" data-id="${esc(lr)}">Join the room</button><p class="sub">You join someone else's game. Your own saves stay as they are.</p>` : ''}
       ${can ? `<button class="btn ${lr ? '' : 'pri'}" data-coop="create">Start a room with this game</button><p class="sub">Friends join from a link. You keep this game in your save slot too.</p>` : ''}
       <div class="ssec"><h4>Join with a code</h4></div><div class="list"><div class="lrow"><input id="coopcode" class="search" placeholder="Room code or link" autocomplete="off" style="flex:1"><button class="btn sm" data-coop="join">Join</button></div></div>
-      <div class="ssec"><h4>How it works</h4><p>One player holds the controls and runs the game. Everyone else sees the same plants, money and orders live, and can ask for the controls at any time. If that player leaves, the next one takes over.</p></div>`;
+      <div class="ssec"><h4>How it works</h4><p>Everyone plays the same game at the same time: water, plant, buy and sell, and the others see it within a few seconds. One phone runs the clock (speed and skipping days); anyone can ask to take that over, and if that player leaves the next one does.</p></div>`;
     }
     const ps = C.players(), ctl = C.ctl(), asking = C.asking(), p = sel();
     return `${sheetHead('user', 'Play together', `Room ${esc(C.room().toUpperCase())} · ${ps.filter(x => x.on).length} of ${C.MAX} here`)}
       <div class="ssec"><h4>Invite</h4></div><div class="crow"><button class="btn sm pri" data-coop="wa">WhatsApp</button><button class="btn sm" data-coop="share">Share</button><button class="btn sm" data-coop="copy">Copy link</button></div>
-      <div class="ssec"><h4>Players</h4></div><div class="list">${ps.map(x => `<div class="lrow"><span class="cdot" style="background:${x.col};opacity:${x.on ? 1 : 0.35}"></span><span class="ltx"><b>${esc(x.n || 'Player')}${x.me ? ' (you)' : ''}</b><small>${x.ctl ? 'Has the controls' : x.on ? 'Watching' : 'Away'}${asking === x.id ? ' · asking for the controls' : ''}</small></span>${ctl && !x.me && x.on ? `<button class="btn sm" data-coop="give" data-to="${esc(x.id)}">Hand over</button>` : ''}</div>`).join('')}</div>
+      <div class="ssec"><h4>Players</h4></div><div class="list">${ps.map(x => `<div class="lrow"><span class="cdot" style="background:${x.col};opacity:${x.on ? 1 : 0.35}"></span><span class="ltx"><b>${esc(x.n || 'Player')}${x.me ? ' (you)' : ''}</b><small>${x.ctl ? 'Runs the clock' : x.on ? 'Playing' : 'Away'}${asking === x.id ? ' · asking for the controls' : ''}</small></span>${ctl && !x.me && x.on ? `<button class="btn sm" data-coop="give" data-to="${esc(x.id)}">Hand over</button>` : ''}</div>`).join('')}</div>
       ${ctl ? '' : asking === C.pid() ? '<p class="sub">Asked. They can say yes, or it moves to you in 20 seconds if nobody answers.</p>' : '<button class="btn pri" data-coop="ask">Take controls</button>'}
       ${p ? `<button class="btn" data-coop="ping">Point everyone to ${esc(pName(p, SIM.species(p.sp)))}</button>` : ''}
-      <div class="ssec"><p>${ctl ? 'You hold the controls: the clock runs on this phone and your taps change the game for everyone.' : 'You are watching. Look around and open Inspect freely; to water, buy or sell, take the controls.'}</p></div>
+      <div class="ssec"><p>${ctl ? 'You run the clock on this phone. Everyone can water, buy, sell and plant at the same time.' : 'Water, plant, buy and sell as normal; it goes to everyone. Only the player running the clock sets the speed and skips days.'}</p></div>
       <button class="btn ghost" data-coop="leave">Leave the room</button>`;
   }
   const coopMsg = () => `Grow with me in Grow Room. Tap to join: ${COOP.link()}`;
@@ -5247,6 +5303,7 @@
     apply: coopApply, bar: coopBar,
     becameCtl: first => { speed = 0; markSpeed(); if (!first) { toast('You have the controls. The game now runs on your phone.', 'good'); buzz(20); } catchUp(); save(); coopBar(); },
     becameGuest: first => { speed = 0; acc = 0; markSpeed(); toast(first ? `You're in. ${COOP.ctlName()} has the controls.` : `${COOP.ctlName()} has the controls now.`); coopBar(); },
+    acts: list => { let n = 0; for (const a of list) { try { coopPatch(JSON.parse(a.d)); n++; } catch (e) { console.warn('co-op: could not apply an action', e); } } if (n) { coopK0 = coopKey(); view(); if (sheetFn) renderSheet(true); } },
     asked: () => { snd('open'); buzz(15); coopBar(); },
     pinged: (who, pg) => { const [, p] = coopFind(pg.id); if (!p) return; snd('tap'); buzz(12); coopNote = { text: `${who} points at ${pName(p, SIM.species(p.sp))}`, pg }; coopNoteT = performance.now() + 12000; coopBar(); },
   });
