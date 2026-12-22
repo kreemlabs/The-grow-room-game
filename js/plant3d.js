@@ -2004,7 +2004,7 @@
       const stemR = Math.max(0.14, Math.pow(p.biomass, 0.33) * 0.2);
       const flop = p.flopped && !Tr.staked && p.stage === 'flower';
       const flowering = p.stage === 'flower' || p.stage === 'fruit';
-      const suckD = Tr.suckerH > 0 ? (G_hour - Tr.suckerH) / 24 : 99, brScale = (M.branchiness || 0.5) * (suckD < 8 ? 0.2 : suckD < 20 ? 0.2 + (suckD - 8) / 12 * 0.8 : 1) * (M.tree ? 1.2 : 1); // pruned suckers regrow over a couple of weeks
+      const suckD = Tr.suckerH > 0 ? (G_hour - Tr.suckerH) / 24 : 99, brScale = (M.branchiness || 0.5) * (suckD < 8 ? 0.2 : suckD < 20 ? 0.2 + (suckD - 8) / 12 * 0.8 : 1) * (M.tree ? 1.2 : 1) * (palm && single ? 1.2 : 1); // untrained cannabis grows a fuller, bushier frame; pruned suckers regrow over a couple of weeks
       const fanSkip = (k) => (pruneL === 3 && R(32, k) < 0.5) || (pruneL === 2 && R(33, k) < 0.2);
       const knot = (P, r, dir, el, lo) => { // non-cannabis species retain their subtle node swelling
         // Cannabis nodes are expressed by the continuous stem, leaf/branch attachment and local stem shading.
@@ -2052,7 +2052,7 @@
               }
             }
             // the side branch in the leaf's axil
-            if (isMain && depth < 2 && !m8 && !scrog && i < n - 1 && brScale > 0.05 && !(R(301, id) < FM.skip + (FM.shape === 'lanky' ? 0.15 : 0))) {
+            if (isMain && depth < 2 && !m8 && !scrog && i < n - 1 && brScale > 0.05 && !(R(301, id) < FM.skip * (palm && single ? 0.75 : 1) + (FM.shape === 'lanky' ? 0.15 : 0))) {
               const prof = FM.shape === 'candle' ? 1.2 * Math.pow(1 - fy, 0.45) : FM.shape === 'bush' ? 0.95 * Math.pow(1 - fy, 0.4) : FM.shape === 'lanky' ? 0.8 * Math.pow(1 - fy, 0.9) : FM.shape === 'spread' ? 1.12 * Math.pow(1 - fy, 0.7) : Math.pow(1 - fy, 0.85);
               const side1 = 1 + FM.asym * Math.cos(az - FM.asymAz);
               const bl = H * (palm ? 0.47 : 0.55) * brScale * prof * side1 * FM.brLen * (0.72 + R(302, id) * 0.5) * clamp(fy * 5, 0.12, 1) * (depth && fy < 0.6 ? 0.55 + fy * 0.75 : 1) * (!depth && fy < 0.3 ? 0.62 + fy * 1.25 : 1) * (depth ? 0.55 : 1) * (lst ? 1.1 * Math.min(1.6, NH / H) : 1) * (pruneL === 0 ? 1.1 : 1);
