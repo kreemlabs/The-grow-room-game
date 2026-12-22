@@ -6,8 +6,8 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.36';
-  const APP_BUILD = 'ULTRAVIOLET-INSPECT / CYAN-ORBIT-136';
+  const APP_VERSION = 'v1.37';
+  const APP_BUILD = 'ULTRAVIOLET-INSPECT / CYAN-ORBIT-137';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -1350,11 +1350,31 @@
     const tT = env && guided() ? tone(R.t, env.temp[0], env.temp[2], 2) : '', tH = env && guided() ? tone(R.rh, env.rh[0], env.rh[1], 6) : '';
     el.innerHTML = `<div class="list">
       ${row({ icon: 'thermo', tone: tT, title: 'Temperature', sub: `set ${G.set.day}° day / ${G.set.night}° night · ${heatTxt}`, right: fmt(R.t, 1) + ' °C', rtone: tT, data: { ctl: 'temp' } })}
-      ${row({ icon: 'drop', tone: tH, title: 'Humidity', sub: `${c.ctrl >= 2 ? 'VPD controller' : `target ${G.set.rh}%`} · ${rhTxt}`, right: fmt(R.rh) + '%', rtone: tH, data: { ctl: 'rh' } })}
+      ${row({ icon: 'drop', tone: tH, title: 'Humidity', sub: `${c.ctrl >= 2 ? vpdPlanLine() : `target ${G.set.rh}%`} · ${rhTxt}`, right: fmt(R.rh) + '%', rtone: tH, data: { ctl: 'rh' } })}
       ${row({ icon: 'fan', title: 'Exhaust fan', sub: `${esc(byId(EQUIPMENT.fans, G.fan.id).name.split(',')[0])} · ${G.fan.mode}`, right: fmt(R.fan * 100) + '%', data: { ctl: 'fan' } })}
       ${c.co2 ? row({ icon: 'co2', title: 'CO₂', sub: `target ${G.set.co2} ppm with lights on`, right: fmt(R.co2) + ' ppm', data: { ctl: 'co2' } }) : ''}
       ${row({ icon: 'bolt', title: 'Power', sub: `${fmt(G.kwh, 1)} kWh so far · ${money(G.kwh * 0.15)}`, right: fmt(R.watts || 0) + ' W', data: { info: 'stat:watts' } })}
     </div>`;
+  }
+  /* v1.37: what the Pro VPD controller is aiming for with everything in the tent, who it can't please, and why */
+  const RH_SHORT = { hum: 'Humidifier flat out: too small to reach it', nohum: 'No humidifier: the air stays drier than this', dehum: 'Dehumidifier flat out: too small to pull it down', nodehum: 'No dehumidifier: the air stays wetter than this' };
+  function vpdPlanLine() {
+    SIM.rhTarget(G); const Q = G.room.vplan;
+    if (!Q) return 'VPD controller';
+    return `VPD controller → ${Q.rh}%${Q.n > 1 ? ` · ${Q.ok}/${Q.n} in band` : ''}`;
+  }
+  function vpdPlanHtml() {
+    const rh = SIM.rhTarget(G), P = G.room.vplan, R = G.room;
+    const nm = r => { const q = G.plants.find(x => x.id === r.id); return esc(q ? pName(q, SIM.species(q.sp)) : shortName(SIM.species(r.sp))); };
+    const off = P ? P.rows.filter(r => r.st !== 'ok') : [], fl = G.plants.filter(q => q.health > 0 && /flower|fruit|stretch/.test(q.stage));
+    const cap = fl.length ? Math.min(...fl.map(q => SIM.stageEnv(q).rh[1])) : 0, fq = P && P.focus ? G.plants.find(q => q.id === P.focus) : null;
+    const why = !P ? 'No plants yet' : !off.length ? (P.n > 1 ? 'Every plant in its VPD band' : 'This plant\'s ideal VPD') : `${P.ok} of ${P.n} plants in their VPD band`;
+    const how = !P || P.n < 2 ? '' : [fq ? `Favouring ${esc(pName(fq, SIM.species(fq.sp)))}` : 'Bigger plants count more', cap && rh >= cap - 1 ? `buds kept under ${cap}% (mould)` : ''].filter(Boolean).join(' · ');
+    return `<div class="list tight"><div class="lrow"><span class="ltx"><b>Holding ${fmt(rh)}%</b><small>${why}</small>${how.split(' · ').map(t => t ? `<small>${t}</small>` : '').join('')}</span><span class="chev">${P && P.n > 1 ? `${P.ok}/${P.n}` : ''}</span></div>
+      ${off.map(r => `<div class="lrow"><span class="ltx"><b>${nm(r)}</b><small>${r.st === 'wet' ? 'wants drier air' : 'wants wetter air'} · VPD ${fmt(r.v, 2)}, likes ${r.lo}–${r.hi}</small></span></div>`).join('')}
+      ${R.rhShort && RH_SHORT[R.rhShort] ? `<div class="lrow"><span class="ltx"><b class="warn">${RH_SHORT[R.rhShort]}</b><small>now ${fmt(R.rh)}%</small></span></div>` : ''}</div>
+      <div class="seg" style="margin-top:10px" id="vpdfocus"><button data-vfocus="all" class="${G.set.vpdFocus !== 'sel' ? 'on' : ''}">Balance all</button><button data-vfocus="sel" class="${G.set.vpdFocus === 'sel' ? 'on' : ''}">Favour selected</button></div>
+      ${off.length ? '<p class="hint">Plants with very different needs share one tent\'s air. Grouping them by stage or crop lets every plant sit in its band.</p>' : ''}`;
   }
   /* control sheets: the slider, the equipment that acts on it, and what it is doing right now */
   function sheetCtl(k) {
@@ -1368,7 +1388,7 @@
       <p class="hint">The exhaust fan speeds up when it's warmer than the target. A heater switches on below it and an AC switches on above it. Both work automatically once they're switched on here.</p>
       <h3>Heating and cooling</h3>${devList(['heat', 'ac'], 'climate', 'Buy a heater or AC')}`;
     if (k === 'rh') return `${sheetHead('drop', 'Humidity', 'Shared by every pot in the tent')}<div id="ctllive"></div>
-      ${c.ctrl >= 2 ? `<p class="lead">Your VPD controller sets humidity for the selected plant's stage automatically (${fmt(SIM.rhTarget(G))}% now).</p>` : range('srh', 'Humidity target', 30, 85, 1, G.set.rh, '%', 'stat:rh')}
+      ${c.ctrl >= 2 ? vpdPlanHtml() : range('srh', 'Humidity target', 30, 85, 1, G.set.rh, '%', 'stat:rh')}
       <p class="hint">Plants breathe out water, so a full tent gets humid. The exhaust fan removes some of it. A humidifier adds moisture below the target and a dehumidifier removes it above.</p>
       <h3>Humidifiers and dehumidifiers</h3>${devList(['hum', 'dehum'], 'climate', 'Buy a humidifier or dehumidifier')}`;
     if (k === 'fan') { const fans = EQUIPMENT.fans.filter(f => G.ownedFans.includes(f.id)); return `${sheetHead('fan', 'Exhaust fan', 'Pulls hot, wet air out through a carbon filter')}<div id="ctllive"></div>
@@ -4299,6 +4319,7 @@
     if (d.site != null) { setFocus(+d.site); ptab = 'light'; view(); return; }
     if (d.cam) { if (d.cam === 'prev') setFocus(focus - 1, true); else if (d.cam === 'next') setFocus(focus + 1, true); else { cam = d.cam; hud(); } return; }
     if (d.fm) { G.fan.mode = d.fm; if (sheetFn) renderSheet(true); view(); return; }
+    if (d.vfocus) { G.set.vpdFocus = d.vfocus === 'sel' ? 'sel' : 'all'; SIM.rhTarget(G); if (sheetFn) renderSheet(true); view(); return; }
     if (d.gear) { G.gear[d.gear] = !G.gear[d.gear]; G.C = SIM.cap(G); b.classList.toggle('on', !!G.gear[d.gear]); toast(`${byId(EQUIPMENT.gear, d.gear).name} ${G.gear[d.gear] ? 'on' : 'off'}.`); return; }
     if (d.supp) { G.supp[d.supp] = !G.supp[d.supp]; G.C = SIM.cap(G); b.classList.toggle('on', !!G.supp[d.supp]); return; }
     if (d.mode) { G.opt.mode = d.mode; renderSheet(true); return; }

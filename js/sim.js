@@ -153,12 +153,41 @@
   }
 
   function suppW(G) { let w = 0; for (const id in (G.supp || {})) if (G.supp[id]) { const x = byId(EQUIPMENT.supp, id); if (x) w += x.watts * (x.kind === 'under' ? (G.suppN && G.suppN[id]) || 1 : 1); } return w; }
-  // Pro VPD controller retargets RH to hold the selected plant's ideal VPD
-  function rhTarget(G) {
+  /* Pro VPD controller. v1.37: plants in one tent share one air, so the controller no longer chases only the selected pot
+     (which ignored everyone else and jumped whenever you tapped another plant). It picks the humidity that keeps the most
+     canopy inside its own VPD band, weighting each plant by its leaf area (flowering crops count a bit more), using each
+     plant's real leaf temperature, and it won't push wet air onto flowering buds past their mould limit. G.set.vpdFocus
+     'sel' still favours the selected plant (x4 weight) without abandoning the rest. The plan is kept on G.room.vplan. */
+  function vpdPlan(G, on) {
+    const R = G.room, T = R.t, sT = svp(T), focus = G.set.vpdFocus === 'sel' ? G.sel : null;
+    const ps = G.plants.filter(p => p.health > 0 && !sprouting(p) && !p.dormant);
+    if (!ps.length) return null;
+    const L = ps.map(p => {
+      const e = stageEnv(p), fl = p.stage === 'flower' || p.stage === 'fruit' || p.stage === 'stretch';
+      const off = p.lit === on && p.leafT != null ? clamp(p.leafT - T, -3, 6) : on ? 0.5 : -0.3; // leaf temp vs air: warmer near the lamp
+      const w = Math.sqrt(Math.max(0.05, p.leaf || 0.05)) * (fl ? 1.4 : 1) * (focus && p.id === focus ? 4 : 1);
+      return { p, e, fl, sL: svp(T + off), w, mid: (e.vpd[0] + e.vpd[1]) / 2 };
+    });
+    let best = 60, bc = Infinity;
+    for (let r = 35; r <= 85; r += 0.5) {
+      let c = 0;
+      for (const x of L) {
+        const v = Math.max(0, x.sL - sT * r / 100), [v0, v1] = x.e.vpd, d = v < v0 ? v0 - v : v > v1 ? v - v1 : 0, [h0, h1] = x.e.rh;
+        c += x.w * (d * d * 25 + (v - x.mid) ** 2);                              // in its band first, then as central as possible
+        const rd = r < h0 ? h0 - r : r > h1 ? r - h1 : 0; c += x.w * (rd / 10) ** 2 * 0.5; // comfort band for the stage
+        if (x.fl && r > h1) c += x.w * ((r - h1) / 5) ** 2 * 3;                   // wet air on buds and fruit = mould
+      }
+      if (c < bc - 1e-9) { bc = c; best = r; }
+    }
+    const rows = L.map(x => { const v = Math.max(0, x.sL - sT * best / 100), [v0, v1] = x.e.vpd; return { id: x.p.id, sp: x.p.sp, v, lo: v0, hi: v1, st: v < v0 - 0.02 ? 'wet' : v > v1 + 0.02 ? 'dry' : 'ok' }; });
+    return { rh: Math.round(best), rows, n: rows.length, ok: rows.filter(r => r.st === 'ok').length, focus, hour: G.hour, on };
+  }
+  function rhTarget(G, on) {
     if (!G.C || G.C.ctrl < 2) return G.set.rh;
-    const p = G.plants.find(q => q.id === G.sel) || G.plants[0]; if (!p) return G.set.rh;
-    const e = stageEnv(p), v = (e.vpd[0] + e.vpd[1]) / 2, T = G.room.t, leaf = T - 1;
-    return clamp((svp(leaf) - v) / svp(T) * 100, 35, 85);
+    const R = G.room; on = on == null ? !!R.on : on;
+    let P = R.vplan;
+    if (!P || P.hour !== G.hour || P.on !== on || P.focus !== (G.set.vpdFocus === 'sel' ? G.sel : null) || P.np !== G.plants.length) { P = vpdPlan(G, on); if (P) P.np = G.plants.length; R.vplan = P; }
+    return P ? P.rh : G.set.rh;
   }
   /* ---------- room ---------- */
   function stepRoom(G) {
@@ -169,11 +198,12 @@
     const on = nOn > 0, F = byId(EQUIPMENT.fans, G.fan.id);
     const R = G.room;
     const target = on ? G.set.day : G.set.night;
+    const rhT = rhTarget(G, on);
     const gain = C.ctrl ? 0.3 : 0.22;
     let speed = G.fan.mode === 'auto'
-      ? clamp((R.fan || 0.4) + (R.t - target) * gain * 0.35 + Math.max(0, R.rh - rhTarget(G)) * 0.012, C.ctrl ? 0.1 : 0.15, 1)
+      ? clamp((R.fan || 0.4) + (R.t - target) * gain * 0.35 + (R.rh > rhT ? (R.rh - rhT) * 0.012 : C.ctrl >= 2 && R.t < target + 0.3 ? (R.rh - rhT) * 0.005 : 0), C.ctrl ? 0.1 : 0.15, 1) // v1.37: a VPD controller also eases the fan off when the air is too dry and the temperature allows
       : G.fan.speed / 100;
-    if (C.co2 && on && G.fan.mode === 'auto' && R.t < target + 2 && R.rh < rhTarget(G) + 5) speed = Math.min(speed, 0.3);
+    if (C.co2 && on && G.fan.mode === 'auto' && R.t < target + 2 && R.rh < rhT + 5) speed = Math.min(speed, 0.3);
     R.fan = speed;
     const flow = (F.cfm + ((tent(G).hv || {}).cfm || 0)) * 1.699 * speed * 0.72 + 5; // m³/h, carbon-filter losses + leaks
     const cond = 1206 * flow / 3600 + 6 * A + 1;     // W/K: ventilation + walls (scale with size)
@@ -190,7 +220,7 @@
     const ahAmb = satAH(AMB_T) * AMB_RH / 100;
     let ahSS = ahAmb + transp / flow;
     let humG = 0, dehG = 0;
-    const ahSet = satAH(R.t) * rhTarget(G) / 100;
+    const ahSet = satAH(R.t) * rhT / 100;
     if (C.hum && ahSS < ahSet) { humG = Math.min(C.hum, (ahSet - ahSS) * flow); ahSS += humG / flow; }
     if (C.dehum && ahSS > ahSet) { dehG = Math.min(C.dehum, (ahSS - ahSet) * flow); ahSS -= dehG / flow; }
     R.dehumOn = dehG > C.dehum * 0.08;
@@ -203,7 +233,9 @@
     if (C.co2 && on) { const seal = clamp((0.45 - speed) / 0.15, 0, 1) * Math.min(1, C.co2 / Math.max(0.5, A / 1.44)); co2 = co2 + (Math.min(G.set.co2, C.co2 < 0.5 ? 600 : 2000) - co2) * seal; }
     R.co2 = co2;
     R.on = on;
-    R.heatW = heatW; R.acW = acW; R.humG = humG; R.dehG = dehG;
+    R.heatW = heatW; R.acW = acW; R.humG = humG; R.dehG = dehG; R.rhT = rhT;
+    // v1.37: say when the gear can't reach the humidity target (humidifier flat out, none owned, or dehumidifier maxed)
+    R.rhShort = R.rh < rhT - 4 ? (C.hum ? (humG >= C.hum * 0.98 ? 'hum' : '') : 'nohum') : R.rh > rhT + 4 ? (C.dehum ? (dehG >= C.dehum * 0.98 ? 'dehum' : '') : 'nodehum') : '';
 
     const watts = lampW + (on ? suppW(G) : 0) + 8 + (F.cfm / 4) * speed ** 2.2 * (F.ec ? 0.6 : 1) + heatW + acW / C.acEff + (R.dehumOn ? C.dehumW : 0) + (humG ? 30 : 0) + C.air * 15 + (C.air_rz ? 5 : 0) + (C.chill ? 120 : 0);
     R.watts = watts;
@@ -935,5 +967,5 @@
     return p;
   }
   const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  window.SIM = { remove, KIT, tkit, toolFor, trainFx, woody, kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, cutKind, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { remove, KIT, tkit, toolFor, trainFx, woody, kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, vpdPlan, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, cutKind, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
