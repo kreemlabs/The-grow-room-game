@@ -10,6 +10,25 @@
   const CAP = 100, MAX_LOTS = 6, MIX = 25; // the bench holds 100 plugs; each extra strain costs more than the last to label, zone and keep apart
   const sp = id => SIM.species(id);
   const get = M => (M.hunt = M.hunt || { bench: 0, cur: null, done: 0 });
+  /* ---------- the finds shelf (v1.46): keepers live here, off the nursery tray, until they are planted out ----------
+     They idle in small pots (no ageing, no care), so a full tray or a missed deadline can't lose them. */
+  const SHELF = 24, AUTO = 3;
+  const tagOf = (id, i) => `#${id > 1 ? id + '-' : ''}${i + 1}`; // #12 in the first hunt, #2-12 in the second
+  function shelf(M) {
+    const H = get(M);
+    if (!H.shelf) { // older saves: keepers sat unmarked among the nursery starts, and could damp off under a sealed dome
+      H.shelf = [];
+      const N = M.nursery, old = N && N.plants ? N.plants.filter(p => p.hunt && !p.cut) : [];
+      if (old.length) {
+        N.plants = N.plants.filter(p => !old.includes(p));
+        for (const p of old) { if (p.health < 60) p.health = 100; delete p.damp; delete p.dampLog; delete p.readyLog; p.tag = tagOf(p.hunt.id, p.hunt.i); H.shelf.push(p); }
+        H.unseen = old.length;
+      }
+    }
+    return H.shelf;
+  }
+  const find = (M, id) => shelf(M).find(p => p.id === id);
+  function drop(M, p) { const H = get(M); H.shelf = shelf(M).filter(q => q !== p); }
   const packPrice = (S, n, fem) => Math.round(S.seedCost * (fem ? 1.5 : 1) * (PACK[n] || n));
   const cost = (S, n, fem, vault) => (vault ? 0 : packPrice(S, n, fem)) + Math.round(n * PLUG);
   // mixing fee: 2nd strain +$25, 3rd +$50, 4th +$75 ... (separate drip zones, tags and sorting)
@@ -84,7 +103,7 @@
   // what a grower can see on day d (0..28+) of the hunt
   function look(M, i) {
     const C = get(M).cur, x = C.list[i];
-    if (!x.up) return { i, l: x.l || 0, dead: true, tier: 'none' };
+    if (!x.up) return { i, l: x.l || 0, dead: true, moved: !!x.moved, tier: 'none' };
     const Lt = lotAt(C, x), p = model(M, i), h = PHENO.hidden(p, sp(Lt.sp)), ph = p.ph, d = ((M.hour || 0) - C.h0) / DAY;
     const o = { i, l: x.l || 0, strain: Lt.name, keep: !!x.k, tested: !!x.t, sex: null, vig: null, size: null, notes: [], tier: 'avg' };
     if (d >= 10) o.vig = h.vig;
@@ -122,8 +141,8 @@
   const TIERS = [['special', 'Special'], ['strong', 'Strong'], ['strange', 'Strange'], ['avg', 'Average'], ['weak', 'Weak']];
   function summary(M) {
     const L = looks(M), c = {}; for (const o of L) if (!o.dead) c[o.tier] = (c[o.tier] || 0) + 1;
-    const C = get(M).cur, lots = (C && C.lots && C.lots.length > 1) ? C.lots.map((lt, li) => { const g = L.filter(o => !o.dead && o.l === li); return { name: lt.name, n: lt.n, up: g.length, special: g.filter(o => o.tier === 'special').length, strong: g.filter(o => o.tier === 'strong').length }; }) : null;
-    return { counts: c, lots, dead: L.filter(o => o.dead).length, text: TIERS.filter(([k]) => c[k]).map(([k, n]) => `${c[k]} ${n.toLowerCase()}`).join(' · ') };
+    const C = get(M).cur, lots = (C && C.lots && C.lots.length > 1) ? C.lots.map((lt, li) => { const g = L.filter(o => !o.dead && o.l === li); return { name: lt.name, n: lt.n, up: g.length + L.filter(o => o.moved && o.l === li).length, special: g.filter(o => o.tier === 'special').length, strong: g.filter(o => o.tier === 'strong').length }; }) : null;
+    return { counts: c, lots, dead: L.filter(o => o.dead && !o.moved).length, moved: L.filter(o => o.moved).length, text: TIERS.filter(([k]) => c[k]).map(([k, n]) => `${c[k]} ${n.toLowerCase()}`).join(' · ') };
   }
   const dayOf = M => { const C = get(M).cur; return C ? ((M.hour || 0) - C.h0) / DAY : 0; };
   const ready = M => dayOf(M) >= DAYS;
@@ -142,13 +161,18 @@
     if (!ready(M)) return `Wait until day ${DAYS}.`;
     const keep = C.list.map((x, i) => [x, i]).filter(([x]) => x.k && x.up);
     if (!keep.length) return 'Tap the seedlings you want to keep first.';
-    const N = NURSERY.get(M), free = NURSERY.cap(N) - N.plants.length;
-    if (free < keep.length) return `The nursery tray has ${free} free cell${free === 1 ? '' : 's'}: keep fewer, or free some cells.`;
-    const moved = [];
+    const free = SHELF - shelf(M).length;
+    if (free < keep.length) return `The finds shelf has room for ${Math.max(0, free)} more: plant some out or discard some first.`;
+    const moved = store(M, keep);
+    SIM.log(M, `Pheno hunt: ${moved.length} keeper${moved.length > 1 ? 's' : ''} of ${C.name} (${moved.map(p => p.tag).join(', ')}) moved to your finds shelf in the Nursery. Transplant them into the tent or garden to see aroma, colour, frost and potency.`, 'good');
+    return moved;
+  }
+  // turn bench seedlings into real plants on the finds shelf
+  function store(M, keep) {
+    const C = get(M).cur, L = looks(M), moved = [];
     for (const [x, i] of keep) {
-      const Lt = lotAt(C, x), S = sp(Lt.sp), before = M.money;
-      const p = NURSERY.sow(M, Lt.sp, 'reg'); if (typeof p === 'string') return p;
-      M.money = before; // the seed was paid for in the pack
+      const Lt = lotAt(C, x), S = sp(Lt.sp), o = L[i];
+      const p = NURSERY.start(M, Lt.sp); // the seed was paid for in the pack
       const m = model(M, i), h = PHENO.hidden(m, S);
       p.seed = x.s; p.ph = JSON.parse(JSON.stringify(m.ph)); p.sex = Lt.fem ? 'f' : x.sex; p.seedType = Lt.e ? 'bred' : Lt.fem ? 'fem' : 'reg'; p.sexAt = DAY * 25; p.sexShown = true;
       if (Lt.e) p.bred = Lt.e.id;
@@ -157,24 +181,31 @@
       p.stage = 'veg'; p.ageH = DAY * DAYS; p.stageH = DAY * 18;
       p.biomass = +(1.4 * v * v * z).toFixed(2); p.leaf = +(p.biomass * 0.6).toFixed(2); p.height = +(8 * v * z * (p.ph.lean === 's' ? 1.15 : p.ph.lean === 'i' ? 0.88 : 1)).toFixed(1);
       p.baseH = p.height; p.natH = p.height; p.nodes = Math.max(3, Math.round(4.5 * v)); p.nodeProg = p.nodes;
-      p.hunt = { id: C.id, i };
+      p.hunt = { id: C.id, i }; p.tag = tagOf(C.id, i); p.find = { tier: o.tier, notes: o.notes.slice(0, 3), rub: o.rub || null };
       x.k = false; x.up = false; x.moved = 1;
-      moved.push(p);
+      shelf(M).push(p); moved.push(p);
     }
-    SIM.log(M, `Pheno hunt: moved ${moved.length} keeper${moved.length > 1 ? 's' : ''} of ${C.name} into the nursery. Grow them out to see aroma, colour, frost and potency.`, 'good');
     return moved;
   }
   function end(M, why) {
-    const H = get(M), C = H.cur; if (!C) return;
+    const H = get(M), C = H.cur; if (!C) return [];
+    // nothing worth keeping is thrown away: ticked seedlings are always saved, and if time ran out unattended so are the best few
+    let keep = C.list.map((x, i) => [x, i]).filter(([x]) => x.k && x.up);
+    const auto = why && !keep.length && !C.list.some(x => x.moved);
+    if (auto) keep = looks(M).filter(o => !o.dead).sort((a, b) => (b.sex === 'f') - (a.sex === 'f') || (b.score || 0) - (a.score || 0)).slice(0, AUTO).map(o => [C.list[o.i], o.i]);
+    const saved = keep.length ? store(M, keep) : [];
+    if (saved.length && why) H.unseen = (H.unseen || 0) + saved.length;
     const left = C.list.filter(x => x.up).length;
     H.cur = null; H.done = (H.done || 0) + 1; for (const k of [...cache.keys()]) if (k.startsWith(C.id + ':')) cache.delete(k);
-    SIM.log(M, `Pheno hunt of ${C.name} closed${why ? ` (${why})` : ''}: ${left} seedling${left === 1 ? '' : 's'} culled.`, 'info');
+    SIM.log(M, `Pheno hunt of ${C.name} closed${why ? ` (${why})` : ''}: ${saved.length ? `${auto ? 'the best ' : ''}${saved.length} (${saved.map(p => p.tag).join(', ')}) saved to your finds shelf in the Nursery, ` : ''}${left} seedling${left === 1 ? '' : 's'} culled.`, saved.length ? 'good' : 'info');
+    return saved;
   }
   function tick(M) {
-    const H = M.hunt; if (!H || !H.cur) return;
+    const H = M.hunt; if (!H) return;
+    shelf(M); if (!H.cur) return;
     const d = dayOf(M);
-    if (d >= DAYS && !H.cur.told) { H.cur.told = 1; SIM.log(M, `Pheno hunt of ${H.cur.name} is ready: open the bench in the Nursery and pick your keepers. The plugs get root-bound in ${HOLD} days.`, 'good'); }
+    if (d >= DAYS && !H.cur.told) { H.cur.told = 1; SIM.log(M, `Pheno hunt of ${H.cur.name} is ready: open the bench in the Nursery and pick your keepers. The bench holds them for ${HOLD} days, then saves your picks (or the best ${AUTO}).`, 'good'); }
     if (d >= DAYS + HOLD) end(M, 'the plugs got root-bound');
   }
-  window.HUNT = { DAYS, HOLD, BENCH_COST, TEST, SIZES, CAP, MAX_LOTS, MIX, get, packPrice, cost, mixFee, nextMix, batchCost, lotKey, lotAt, buyBench, strains, canStart, start, model, look, looks, summary, TIERS, dayOf, ready, toggle, test, move, end, tick };
+  window.HUNT = { DAYS, HOLD, SHELF, AUTO, tagOf, shelf, find, drop, BENCH_COST, TEST, SIZES, CAP, MAX_LOTS, MIX, get, packPrice, cost, mixFee, nextMix, batchCost, lotKey, lotAt, buyBench, strains, canStart, start, model, look, looks, summary, TIERS, dayOf, ready, toggle, test, move, end, tick };
 })();
