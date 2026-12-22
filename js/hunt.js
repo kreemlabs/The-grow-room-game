@@ -10,7 +10,7 @@
   const CAP = 100, MAX_LOTS = 6, MIX = 25; // the bench holds 100 plugs; each extra strain costs more than the last to label, zone and keep apart
   const sp = id => SIM.species(id);
   const get = M => (M.hunt = M.hunt || { bench: 0, cur: null, done: 0 });
-  /* ---------- the finds shelf (v1.44): keepers live here, off the nursery tray, until they are planted out ----------
+  /* ---------- the finds shelf (v1.46): keepers live here, off the nursery tray, until they are planted out ----------
      They idle in small pots (no ageing, no care), so a full tray or a missed deadline can't lose them. */
   const SHELF = 24, AUTO = 3;
   const tagOf = (id, i) => `#${id > 1 ? id + '-' : ''}${i + 1}`; // #12 in the first hunt, #2-12 in the second
