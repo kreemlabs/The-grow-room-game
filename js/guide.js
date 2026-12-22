@@ -110,7 +110,7 @@ window.GUIDE = {
     heat: 'Heaters hold the night temperature. Cold nights below ~16 °C slow growth and stop fruit setting.',
     ac: 'Air conditioning removes heat that the exhaust can\'t, so you can run more light or grow in a hot room. Inverter mini-splits are the most efficient.',
     co2: 'CO₂ enrichment lifts growth 20–30% under strong light, but only in a sealed tent with the exhaust at 30% or lower.',
-    ctrl: 'Controllers drive the fan and climate gear from sensors. A pro VPD controller retargets humidity automatically to the ideal VPD for the selected plant\'s stage.',
+    ctrl: 'Controllers drive the fan and climate gear from sensors. A pro VPD controller retargets humidity automatically for the best VPD across every plant in the tent (weighted by size, buds kept safe from mould), or favours the selected plant if you ask.',
     ph: 'pH meters read root-zone pH to 0.1 instead of ±0.5 with drops. Essential in coco and hydro.',
     ec: 'EC meters read how strong the root-zone solution is, so you can see salt build-up or hunger before the leaves do.',
     par: 'A quantum PAR meter measures real PPFD at the canopy instead of an estimate.',
