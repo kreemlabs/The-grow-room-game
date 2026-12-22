@@ -107,7 +107,7 @@ window.PLANTS = [
     latin: 'Capsicum annuum',
     family: 'Solanaceae',
     lifecycle: 'fruiting',
-    photo: { flowerAtNodes: 11, setDays: 20, ripenDays: 55 },
+    photo: { flowerAtNodes: 9, setDays: 18, ripenDays: 46 },
     seedCost: 3,
     footprint: 0.4,
     stages: {

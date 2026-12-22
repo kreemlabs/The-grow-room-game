@@ -7,6 +7,7 @@
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
   const APP_VERSION = 'v1.37';
+  const APP_BUILD = 'ULTRAVIOLET-INSPECT / CYAN-ORBIT-137';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
     if (!location.protocol.startsWith('http')) { if (manual) toast(`Version ${APP_VERSION}`); return; }
@@ -14,7 +15,7 @@
       const m = t.match(/growroom-v(\d+)/); if (!m) return; const live = 'v' + (+m[1] / 100).toFixed(2), mine = Math.round(parseFloat(APP_VERSION.slice(1)) * 100); // growroom-v100 = v1.00
       verNew = +m[1] > mine ? live : null; verMsg = verNew ? `${verNew} is out · tap to update` : 'Up to date';
       if (manual) { if (verNew) { save(); navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(reg => reg && reg.update()).finally(() => setTimeout(() => location.reload(), 600)); toast(`Updating to ${verNew}…`); } else toast(`${APP_VERSION} · up to date`, 'good'); }
-      const tv = document.querySelector('#title .tver'); if (tv) tv.textContent = `Version ${APP_VERSION} · ${verMsg}`;
+      const tv = document.querySelector('#title .tver'); if (tv) tv.textContent = `Version ${APP_VERSION} · ${APP_BUILD} · ${verMsg}`;
     }).catch(() => { if (manual) toast(`Version ${APP_VERSION} · could not check (offline?)`); });
   }
   const STAGE = { seedling: 'Seedling', veg: 'Vegetative', stretch: 'Flower stretch', flower: 'Flowering', fruit: 'Fruiting', bolt: 'Bolting' };
@@ -586,7 +587,7 @@
       const p = G.plants.find(q => q.slot === i), on = i === focus, cell = SIM.cellOf(G, i);
       if (!p) return `<button class="potc empty ${on ? 'on' : ''}" data-sitesel="${i}"><span class="pring">${ic('plus')}</span><b>Site ${i + 1}</b><small>${cell ? 'empty · tap to plant' : 'no light yet'}</small></button>`;
       const S = SIM.species(p.sp), j = topJob(p), ht = p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad';
-      return `<button class="potc ${on ? 'on' : ''}" data-sitesel="${i}">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · day ${Math.floor(p.ageH / 24) + 1}</small></span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
+      return `<button class="potc ${on ? 'on' : ''}" data-sitesel="${i}">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · ${Math.floor(p.ageH / 24) + 1} d old</small></span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
     }).join('');
   }
 
@@ -605,7 +606,7 @@
     if (ptab === 'feed') body = feedView(p);
     if (ptab === 'train') body = trainView(p);
     if (ptab === 'harvest') body = `<div id="harvest"></div>`;
-    return `<div class="phead"><button class="pname" data-info="plant:${S.id}"><small>${ic('info')} ${p.ph && p.ph.cross && (p.ph.cross.line || p.ph.cross.name) ? `<b class="gxn">${esc(p.ph.cross.line || p.ph.cross.name)}</b> · ` : ''}${traitLine(S) ? esc(traitLine(S)) + ' · ' : ''}site ${p.slot + 1}</small></button>${(sx => sx ? `<button class="pill sexp ${sx.tone}" data-ptab="harvest" title="${esc(sx.txt)}">${sx.k} ${esc(sx.txt.split(' · ')[0])}</button>` : '')(BREED.sexLabel(p, S))}<button class="pill ${p.stage}" id="stagepill" data-nodes="${p.nodes}" data-info="stage:${p.stage}">${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}</button></div>
+    return `<div class="phead"><button class="pname" data-info="plant:${S.id}"><small>${ic('info')} ${p.ph && p.ph.cross && (p.ph.cross.line || p.ph.cross.name) ? `<b class="gxn">${esc(p.ph.cross.line || p.ph.cross.name)}</b> · ` : ''}${traitLine(S) ? esc(traitLine(S)) + ' · ' : ''}site ${p.slot + 1}</small></button>${(sx => sx ? `<button class="pill sexp ${sx.tone}" data-ptab="harvest" title="${esc(sx.txt)}">${sx.k} ${esc(sx.txt.split(' · ')[0])}</button>` : '')(BREED.sexLabel(p, S))}<button class="pill ${p.stage}" id="stagepill" data-nodes="${p.nodes}" data-info="stage:${p.stage}">${stName(p)} · week ${Math.floor(p.stageH / 24 / 7) + 1}</button></div>
       <div class="pstick"><div class="qbar" id="qbar">${qbarHTML(p)}</div><div class="subtabs">${tabs.map(([k, n]) => `<button data-ptab="${k}" class="${ptab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>${G.outdoor ? compStrip(p, G) : ''}${body}`;
   }
   // one-tap care: the things a grower does every day, always at the top of the plant panel
@@ -1650,7 +1651,7 @@
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
     const slider = (id, title, sub, v) => `<div class="lrow"><span class="ltx"><b>${title}</b><small>${sub}</small></span><input type="range" id="${id}" min="0" max="100" step="5" value="${v}" style="width:42%"></div>`;
     return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
-      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: verMsg || 'Tap to check for updates', data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
+      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: `${APP_BUILD} · ${verMsg || 'Tap to check for updates'}`, data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Graphics</h4></div>
@@ -2274,7 +2275,7 @@
     } else if (webAdd === 'plants' || webAdd === 'cut') {
       const cut = webAdd === 'cut', ps = worldsList().flatMap(([k, W, n]) => W.plants.filter(p => p.health > 0).map(p => [k, W, n, p]));
       body = off(cut ? 'cuttings' : 'plants') + (ps.length ? `<div class="list tight">${ps.map(([k, W, n, p]) => { const S = SIM.species(p.sp), ban = ESHOP.banned(p.sp), why = cut ? ESHOP.cutState(p, S) : (p.germ != null && p.germ < 1 ? 'not sprouted yet' : null), nm = window.PHENO ? PHENO.nameOf(p, S) : S.name;
-        return `<div class="lrow"><span class="ltx"><b>${esc(nm)}</b><small>${n} ${W.outdoor ? 'spot' : W.nurs ? 'cell' : 'site'} ${p.slot + 1} · day ${Math.floor(p.ageH / 24)} · ${Math.round(p.height)} cm · ${Math.round(p.health)}%${ban ? ' · can\'t sell online' : why ? ' · ' + esc(why) : cut ? '' : ` · about ${money(ESHOP.plantBase(p, S) * 1.2)}`}</small></span>${ban || why ? '' : `<button class="btn sm ${cut ? '' : 'pri'}" data-${cut ? 'wcut' : 'wplant'}="${k}:${p.id}">${cut ? 'Take cuttings' : 'Send to shop'}</button>`}</div>`; }).join('')}</div><p class="sub">${cut ? 'Takes 2 to 4 tips from a healthy plant in veg. It recovers in a few days; next round in two weeks. Cuttings wilt if unsold after 10 days.' : 'The plant leaves your grow space for good and waits on the shelf. Same crop and size stack into one listing. It goes into your grow diary.'}</p>` : '<p class="sub">No living plants.</p>');
+        return `<div class="lrow"><span class="ltx"><b>${esc(nm)}</b><small>${n} ${W.outdoor ? 'spot' : W.nurs ? 'cell' : 'site'} ${p.slot + 1} · ${Math.floor(p.ageH / 24)} d old · ${Math.round(p.height)} cm · ${Math.round(p.health)}%${ban ? ' · can\'t sell online' : why ? ' · ' + esc(why) : cut ? '' : ` · about ${money(ESHOP.plantBase(p, S) * 1.2)}`}</small></span>${ban || why ? '' : `<button class="btn sm ${cut ? '' : 'pri'}" data-${cut ? 'wcut' : 'wplant'}="${k}:${p.id}">${cut ? 'Take cuttings' : 'Send to shop'}</button>`}</div>`; }).join('')}</div><p class="sub">${cut ? 'Takes 2 to 4 tips from a healthy plant in veg. It recovers in a few days; next round in two weeks. Cuttings wilt if unsold after 10 days.' : 'The plant leaves your grow space for good and waits on the shelf. Same crop and size stack into one listing. It goes into your grow diary.'}</p>` : '<p class="sub">No living plants.</p>');
     } else {
       const ss = (M.seeds || []).filter(e => e.n >= 5);
       body = off('seeds') + (ss.length ? `<div class="list tight">${ss.map(e => ESHOP.banned(e.sp) ? '' : `<div class="lrow"><span class="ltx"><b>${esc(e.name)}</b><small>${e.n} seeds · ${e.gen ? 'F' + e.gen + ' · your own line' : 'shop seed'}${e.fem ? ' · feminized' : ''}</small></span><button class="btn sm pri" data-wseed="${e.id}:1">1 pack</button>${e.n >= 10 ? `<button class="btn sm" data-wseed="${e.id}:99">All ${Math.floor(e.n / 5)}</button>` : ''}</div>`).join('')}</div><p class="sub">Packs of 5. Your own crosses sell for more.</p>` : '<p class="sub">You need lots of 5 or more seeds in your vault. Save seed from your plants, or breed your own.</p>');
@@ -2587,7 +2588,7 @@
   const tp = () => G.plants[0];
   const STEPS = [
     { say: 'Welcome to Halcyon. One basil plant, start to finish. I\'ll guide you.', next: 'Let\'s start' },
-    { say: 'Plant the basil. Pot and coco are ready. Tap Plant.', show: () => { tab = 'plant'; drawer = true; plantingSlot = 0; focus = 0; pickSp = TUT_PLANT; pickMed = 'coco'; pickPot = 'fabric_pot_3_gal_11_l'; view(); }, hl: '[data-act=doplant]', done: () => G.plants.length > 0 },
+    { say: 'Plant the basil. Pot and coco are ready. Tap Plant.', show: () => { tab = 'plant'; drawer = true; plantingSlot = 0; focus = 0; pickSp = TUT_PLANT; pickQ = 'basil'; pickMed = 'coco'; pickPot = 'fabric_pot_3_gal_11_l'; view(); }, hl: '[data-act=doplant]', done: () => { if (G.plants.length > 0) { pickQ = ''; return true; } return false; } },
     { say: 'That lamp burns seedlings. Light tab, then the recommended setting.', show: () => { tab = 'plant'; ptab = 'light'; drawer = true; plantingSlot = null; view(); }, hl: '[data-act=lightrec]', done: () => story().flags.lightrec },
     { say: 'Now start time. Tap Play.', show: () => setDrawer(false), hl: '#speed [data-s="1.2"]', done: () => speed > 0 },
     { say: 'Humidity is in the red. Open Climate, tap Humidity.', show: () => { tab = 'room'; drawer = true; view(); }, hl: '[data-pview=room], [data-ctl=rh]', done: () => story().flags.rh, pause: true },
@@ -3894,7 +3895,7 @@
     if (!window.PLANT3D || !PLANT3D.ok) { toast('Inspect needs WebGL, which this browser has turned off.', 'warn'); return; }
     const el = $('#inspect'), S = SIM.species(p.sp);
     el.hidden = false; insp = { id: p.id, key: inspKey(p) };
-    el.querySelector('.ititle').innerHTML = `<b>${esc(pName(p, S))}</b><small>${inspStats(p)}</small>`;
+    el.querySelector('.ititle').innerHTML = `<span class="i-kicker">FIELD ANALYSIS <i></i> SPECIMEN ${String(p.id).padStart(4, '0')}</span><b>${esc(pName(p, S))}</b><small>${inspStats(p)}</small>`;
     if (!el.querySelector('.iviews')) { const v = document.createElement('div'); v.className = 'iviews'; el.appendChild(v); const h = document.createElement('div'); h.className = 'ihealth'; h.hidden = true; el.appendChild(h); }
     if (!el.querySelector('.iaroma')) { // aroma drifts in its own layer under the panels; the pheno card and trait banners sit over it
       const a = document.createElement('div'); a.className = 'iaroma'; el.insertBefore(a, el.querySelector('.itop'));
@@ -3905,9 +3906,9 @@
     el.querySelector('.iaroma').innerHTML = ''; el.querySelector('.idisc').innerHTML = ''; el.querySelector('.iphbox').innerHTML = inspHero(p);
     clearInterval(airT); airT = setInterval(airTick, 350);
     const flowering = p.stage === 'flower' || p.stage === 'fruit';
-    el.querySelector('.iviews').innerHTML = Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || flowering).map(([k, v]) => `<button class="ichip" data-iview="${k}">${v[4]}</button>`).join('') + `<button class="ichip hc" data-isoil="1">${ic('drop')} Feel the soil</button><button class="ichip hc" data-ihealth="1">${ic('heart')} Health check</button><button class="ichip hc" data-itime="1">${ic('clock')} Timeline</button>`;
+    el.querySelector('.iviews').innerHTML = `<span class="iview-label">CAMERA / INSPECTION</span>` + Object.entries(IVIEWS).filter(([k]) => k !== 'buds' || flowering).map(([k, v]) => `<button class="ichip" data-iview="${k}">${v[4]}</button>`).join('') + `<span class="iview-sep"></span><button class="ichip hc" data-isoil="1">${ic('drop')} Soil</button><button class="ichip hc" data-ihealth="1">${ic('heart')} Health</button><button class="ichip hc" data-itime="1">${ic('clock')} Timeline</button>`;
     el.querySelector('.ihealth').hidden = true;
-    { const t = el.querySelector('.itop'), v = el.querySelector('.iviews'); v.style.top = t.offsetHeight + 'px'; } // a long name wraps on phones: keep the view chips below the header, not over Close
+    { const t = el.querySelector('.itop'), v = el.querySelector('.iviews'); v.style.setProperty('top', (t.offsetTop + t.offsetHeight + 6) + 'px', 'important'); const dc = el.querySelector('.idisc'); if (innerWidth <= 700) dc.style.setProperty('top', (v.offsetTop + v.offsetHeight + 8) + 'px', 'important'); else dc.style.removeProperty('top'); } // a long name wraps on phones: keep the view chips below the header, not over Close
     el.querySelector('.icard').hidden = true; el.querySelector('.ihint').hidden = false;
     if (!PLANT3D.inspectOpen(el.querySelector('.ihost'), p, S, leafCard)) { closeInspect(); toast('Inspect could not start on this device.', 'warn'); return; }
     inspDiscover(p);
@@ -3921,7 +3922,7 @@
     ['light', 'Pale, bleached leaves right under the lamp', 'Too much light', 0.97], ['cold', 'Purple stems and slow growth', 'Too cold, especially at night', 0.3],
     ['wilt', 'Limp, drooping leaves', 'The pot is too dry', 0.6], ['over', 'Heavy, drooping leaves that feel full', 'Watered too often; roots short of air', 0.6],
     ['pm', 'White powder on leaves', 'Powdery mildew from humid, still air', 0.5]];
-  function inspStats(p) { return `Site ${p.slot + 1} · day ${Math.floor(p.ageH / 24) + 1} · ${stName(p)} · ${fmt(p.height)} cm · ${p.nodes} nodes · health ${fmt(p.health)}%`; }
+  function inspStats(p) { return `Site ${p.slot + 1} · ${Math.floor(p.ageH / 24) + 1} d old · ${stName(p)} · ${fmt(p.height)} cm · ${p.nodes} nodes · health ${fmt(p.health)}%`; }
   function inspSenses(p) {
     const S = SIM.species(p.sp), rows = window.PHENO ? PHENO.senses(p, S, G) : [], c = window.PHENO ? PHENO.card(p, S) : null;
     return `<div class="ihd"><b>Smell & feel</b><button class="ibtn sm" data-ihealth="0">Close</button></div>${rows.map(([k, t]) => `<div class="isense"><small>${esc(k)}</small><p>${esc(t)}</p></div>`).join('')}${window.PHENO && PHENO.hiddenList ? PHENO.hiddenList(p, S).map(t => `<div class="isense"><small>${esc(t.k)}${t.seen ? '' : ' · ' + esc(t.when)}</small><p>${esc(t.v)}</p></div>`).join('') : ''}${c && c.drift !== 'none' ? `<div class="isense ph"><small>Phenotype · ${esc(c.drift)} variation</small><p><b>${esc(c.name)}</b></p>${c.rare ? `<p class="phrare">★ Rare: <b>${esc(c.rare.name)}</b>. ${esc(c.rare.txt)}</p>` : ''}${c.traits.length ? `<ul>${c.traits.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${c.hiddenTxt ? `<p class="sub">${esc(c.hiddenTxt)}</p>` : ''}<p class="sub">${esc(c.why)}</p></div>` : c ? `<div class="isense ph"><small>Phenotype</small><p>${esc(c.why)}</p></div>` : ''}${c && c.muts && c.muts.length && !(p.stage === 'seedling' && p.stageH < 144) ? c.muts.map(m => `<div class="isense ph mut"><small>Mutation</small><p><b>${esc(m.name)}</b></p><p>${esc(m.seen)}</p><p class="sub">${esc(m.why)}</p></div>`).join('') : ''}`;
@@ -4043,13 +4044,14 @@
     p.phSeen.push(...fresh.map(x => x.key));
     const box = $('#inspect .idisc'); if (!box) return;
     const show = fresh.slice(0, 3), more = fresh.length - show.length;
+    const narrow = innerWidth <= 560, gap = narrow ? 4800 : 1300; // v1.31 phones: one small banner at a time, so the plant stays in view
     show.forEach((x, i) => setTimeout(() => {
       if (!insp) return;
-      const d = document.createElement('button'); d.className = 'idc ' + x.kind; d.dataset.iphen = '1';
-      d.innerHTML = `<small>${x.kind === 'ra' ? '★ Rare phenotype' : x.kind === 'mu' ? 'Mutation' : first ? 'Trait expressed' : 'New trait expressed'}</small><b>${esc(x.title)}: ${esc(x.txt)}</b><p>${esc(x.why)}</p>${i === show.length - 1 && more > 0 ? `<p class="sub">+${more} more in the Phenotype card</p>` : ''}`;
+      const d = document.createElement('button'); d.className = 'idc ' + x.kind + (narrow ? ' compact' : ''); d.dataset.iphen = '1';
+      d.innerHTML = `<small>${x.kind === 'ra' ? '★ Rare phenotype' : x.kind === 'mu' ? 'Mutation' : first ? 'Trait expressed' : 'New trait expressed'}</small><b>${esc(x.title)}: ${esc(x.txt)}</b><p>${esc(x.why)}</p>${i === show.length - 1 && more > 0 ? `<p class="sub">+${more} more in the Phenotype card</p>` : ''}${narrow ? '<em class="idm">Tap for details</em>' : ''}`;
       box.appendChild(d); snd(x.kind === 'ra' || x.kind === 'mu' ? 'harvest' : 'tick');
-      setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 600); }, 7000 + i * 600);
-    }, 700 + i * 1300));
+      setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 600); }, narrow ? 4200 : 7000 + i * 600);
+    }, 700 + i * gap));
   }
   // aroma drifts up off the plant on its own: louder plants, more often
   function airTick() {
@@ -4542,7 +4544,7 @@
         const wp = p.mk === 'hydro' || !p.rz ? null : Math.round(100 * p.rz.water / Math.max(1e-6, p.rz.cap)), id = String(p.id);
         const flag = need.has(id) ? 'bad' : ready.has(id) ? 'good' : '';
         const stats = [`${ic('drop')} ${wp == null ? 'hydro' : wp + '%'}`, `${ic('sprout')} ${Math.round(p.height || 0)} cm`, `site ${i + 1}`].map(x => `<span>${x}</span>`).join('');
-        return `<button class="potc pov-c ${flag ? 'pov-' + flag : ''} ${W.sel === p.id ? 'on' : ''}" data-goarea="${k}:${id}:pov">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · day ${Math.floor(p.ageH / 24) + 1}</small></span><span class="pov-s">${stats}</span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
+        return `<button class="potc pov-c ${flag ? 'pov-' + flag : ''} ${W.sel === p.id ? 'on' : ''}" data-goarea="${k}:${id}:pov">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · ${Math.floor(p.ageH / 24) + 1} d old</small></span><span class="pov-s">${stats}</span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
       }).join('');
       const empty = !W.plants.length ? `<p class="sub">Nothing planted here yet. Tap a site to choose a plant.</p>` : '';
       return `${sheetHead(k === 'garden' ? 'leaf' : 'sprout', `${nm} plants`, sub)}${empty}<div class="pov-g">${cards}</div>`;
@@ -4897,7 +4899,7 @@
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
       load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
     };
-    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/tgrg-logo-v125.webp" onerror="this.onerror=null;this.src='icons/tgrg-logo-v125.png'" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
+    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/tgrg-logo-v125.webp" onerror="this.onerror=null;this.src='icons/tgrg-logo-v125.png'" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION} · ${APP_BUILD}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
   }
   function onTitle(e) {
     const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');
