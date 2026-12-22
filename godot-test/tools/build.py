@@ -50,11 +50,11 @@ stat={}
 def rec(t,n):stat.setdefault(t,[0,0]);stat[t][0]+=n[0];stat[t][1]+=n[1]
 BT={b['key']:b for b in r['batches']}
 # ---------- calyxes ----------
-c=batch(BT['calyx']);A=ao['calyx'];vis=A.max(1)>0.09;print('visible calyx',vis.sum());c=c[vis];A=A[vis]
+c=batch(BT['calyx']);A=ao['calyx'];vis=A.max(1)>0.15;print('visible calyx',vis.sum());c=c[vis];A=A[vis]
 aon=np.clip(np.sort(A,1)[:,3:].mean(1)*1.55,0.06,1)
 CC=c[:,12:15]
-c=c.copy();sl=c[:,22]>8;c[sl,22]=9+(c[sl,22]-9)%4  # four sealed bract shapes are plenty and save draw calls
-NS=13;print('sealed',sl.mean())
+c=c.copy();g6=c[:,23]==6;c[g6,16:19]=(c[g6,16:19]+c[g6,19:22])/2;c[:,23]=3  # base-to-lip tint is done in the shader
+NS=9
 rows=lambda vi:11 if vi<9 else 9
 K=int(np.clip(len(c)/420,30,110));cen,lab=kmeans2(CC.astype(float),K,seed=2,minit='++');print('clusters',K,np.bincount(lab,minlength=K).min(),np.bincount(lab,minlength=K).max())
 # trichome bits: stalk + round head
@@ -81,18 +81,18 @@ def hairy(v,f,n,seed):
         got.append(q[:3]);
         if len(got)>n:break
         N=q[3:6]/np.linalg.norm(q[3:6]);X=np.cross(N,[.3,.8,.5]);X/=np.linalg.norm(X);Y=np.cross(N,X);tl=g.normal(size=2)*.18
-        Rm=np.stack([X,Y,(N+X*tl[0]+Y*tl[1])]);tv,tf=trich(.027*g.uniform(.7,1.3),.07*g.uniform(.4,1.5))
+        Rm=np.stack([X,Y,(N+X*tl[0]+Y*tl[1])]);tv,tf=trich(.033*g.uniform(.7,1.3),.085*g.uniform(.4,1.5))
         z=np.zeros((len(tv),10));z[:,:3]=q[:3]-N*.01+tv[:,:3]@Rm;z[:,3:6]=tv[:,3:6]@Rm;z[:,6:8]=q[6:8];z[:,8]=1;z[:,9]=q[9]
         out.append(z);of.append(tf+o);kind.append(tv[:,7]+1);o+=len(tv)
     return np.concatenate(out),np.concatenate(of),np.concatenate(kind)
 geos={}
 for vi in range(NS):
-    for tier,gi in(('hi',vi),('mid',17+vi)):
+    for tier,gi in(('hi',vi),('mid',9+vi)):
         v,f=geo(gi);v=v.astype(float);f=orient(v,f);v[:,9]=np.clip((v[:,1]+1)/2.2,0,1)
         kind=np.zeros(len(v));geos[tier,vi]=(v,f)
         L=[(tier,v,f,kind)]
         if tier=='hi':
-            hv,hf,hk=hairy(v,f,54,vi);L.append(('macro',hv,hf,hk))
+            hv,hf,hk=hairy(v,f,34,vi);L.append(('macro',hv,hf,hk))
         for nm,v2,f2,k2 in L:
             tg=tangents(v2,f2);rec('geo_'+nm,(len(v2),len(f2)))
             col=np.stack([v2[:,8],k2/2,v2[:,9],np.zeros(len(v2))],1)
@@ -111,7 +111,7 @@ for k in range(K):
         buf=np.concatenate([T34.reshape(-1,12),cu],1).astype('<f4')
         surf.append(dict(kind='mm',cluster=k,shape=vi,n=int(q.sum()),buf=put(buf),center=(cen[k]*.01).tolist()))
         # far tier: 25-tri calyx, only the ones you can really see
-        qf=q&(A[m].max(1)>0.17)
+        qf=q&(A[m].max(1)>0.25)
         if qf.any():
             v,_=geos['hi',vi];f=orient(v,grid(rows(vi),W,[0,4,8,10] if vi<9 else [0,2,5,8],[0,3,6,9,12,15]));L.append(inst(v,f,tangents(v,geos['hi',vi][1]),C[qf],np.stack([an[qf]*.5,an[qf]*.85,an[qf]],1)))
     if L:
@@ -137,7 +137,7 @@ def strands(sel,rs,sides,r0,r1):
 for k in range(K):
     s=np.where(pl==k)[0]
     if not len(s):continue
-    o=strands(s,[.12,.3,.5,.7,.86,1],3,.0155,.005);rec('pist_near',add_mesh(f'pn_{k}','pistil','near',*o[:6],o[6],center=(cen[k]*.01).tolist()))
+    o=strands(s,[.12,.35,.6,.82,1],3,.0155,.005);rec('pist_near',add_mesh(f'pn_{k}','pistil','near',*o[:6],o[6],center=(cen[k]*.01).tolist()))
     s2=s[pa[s].max(1)>.3];s2=s2[::1]
     if len(s2):o=strands(s2,[.14,.5,1],2,.034,.012);rec('pist_far',add_mesh(f'pf_{k}','pistil','far',*o[:6],o[6],center=(cen[k]*.01).tolist()))
 # ---------- leaves ----------
@@ -176,8 +176,8 @@ for i in np.unique(a[:,22].astype(int)):
 o=cat(L);rec('body',add_mesh('body','body','all',*o[:6],o[6],center=[0,.4,0]))
 bodymesh=o
 # ---------- shadow stand-in (no wind, so the shadow is drawn once) ----------
-v,f=geos['hi',0];q=rng.random(len(c))<.5
-ff=orient(v,grid(11,W,[0,4,8],[0,5,10,15]));sc=c[q].copy();sc[:,:3]*=1.15;sc[:,8:11]*=1.15;s1=inst(v,ff,tangents(v,f),sc,np.ones((q.sum(),3)))
+v,f=geos['hi',0];q=rng.random(len(c))<.27
+ff=orient(v,grid(11,W,[0,4,8],[0,5,10,15]));sc=c[q].copy();sc[:,:3]*=1.5;sc[:,8:11]*=1.5;s1=inst(v,ff,tangents(v,f),sc,np.ones((q.sum(),3)))
 o=cat([s1,tuple(stemmesh),tuple(bodymesh)]);rec('shadow',add_mesh('shadow_solid','shadow','shadow',*o[:6],o[6],center=[0,.4,0]))
 # ---------- pot, tent, lamp ----------
 import load as _l
@@ -220,8 +220,8 @@ def lodplant(nm,frac,scale,ri,ci,lri,lci,stemk,sugar):
             if sg:q=q&(rng.random(len(a))<.5)
             if q.any():L.append(inst(v,fl,tangents(v,f0),a[q],AA[q]))
     o=cat(L);n2=add_mesh(nm+'_leaf','lod_leaf','lod',*o[:6],o[6],shape=1);print(nm,n1,n2)
-lodplant('lodA',.32,1.5,[0,4,8],[0,5,10,15],[0,10,21,32],(0,9,18),.75,True)
-lodplant('lodB',.09,2.3,[0,5,8],[0,5,10,15],[0,16,32],(0,18),.95,False)
+lodplant('lodA',.16,2.0,[0,4,8],[0,5,10,15],[0,10,21,32],(0,9,18),.75,True)
+lodplant('lodB',.045,3.1,[0,5,8],[0,5,10,15],[0,16,32],(0,18),.95,False)
 # the warehouse room itself
 r3=json.load(open('/home/user/gd/raw3/meta.json'));gb2=np.fromfile('/home/user/gd/raw3/geo.bin',np.uint8);RM3=r3['mats'];by={}
 for m in r3['meshes']:
@@ -252,7 +252,7 @@ for mt in sorted(set(leafm)):
     M=r['mats'][mt];dil(M['map']['f'],f'leaf{mt}.png');bn='leafn_'+M['bump']['f'];bn='leafn_s.png' if mt in (18,19) else 'leafn_l.png';(os.path.exists(P+'tex/'+bn) and BND.get(bn)) or nmap(M['bump']['f'],bn,.22);BND[bn]=1;mats[f'leaf_{mt}']=dict(map=f'leaf{mt}.png',nrm=bn,rough=M['rough'],under=M['under'])
 def solid(nm,key,rms):
     M=r['mats'][BT[key]['mat']];tex(M['map']['f'],nm+'.png');nmap(M['bump']['f'],nm+'_n.png',rms);mats[nm]=dict(map=nm+'.png',nrm=nm+'_n.png',rough=M['rough'],color=M['color'],rep=M['map']['rep'])
-solid('calyx','calyx',.16);solid('body','bbody',.5);solid('stem','stem',.3)
+solid('calyx','calyx',.09);solid('body','bbody',.5);solid('stem','stem',.3)
 SRC='/home/user/gd/raw2/'
 for mt in room:
     M=RM[mt];d=dict(color=M['color'],rough=M.get('rough',1),metal=M.get('metal',0) or 0,em=M.get('em'),ei=M.get('ei',0),basic=M['type']=='MeshBasicMaterial',side=M['side'])

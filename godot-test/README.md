@@ -1,6 +1,6 @@
 # TGRG Godot test
 
-A prototype, not a conversion: one grow tent and one White Widow copied from the web game (v1.40), plus a 24-plant warehouse with an FPS test. The web game does not load anything from this folder.
+A prototype, not a conversion: one grow tent and one White Widow copied from the web game (v1.42), plus a 24-plant warehouse with an FPS test. The web game does not load anything from this folder.
 
 - `tools/grow.js`, `export*.js`: grow the plant in the real game (Playwright) and copy its geometry, textures and room.
 - `tools/ao.py`, `build.py`, `imports.py`: remove hidden parts, bake occlusion, make the detail levels, write textures.

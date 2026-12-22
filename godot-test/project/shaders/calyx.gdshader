@@ -31,8 +31,8 @@ void fragment() {
 	c *= mix(vec3(0.86, 0.95, 0.9), vec3(1.16, 1.06, 0.92), tip);          // fresher, yellower mouths; cooler bases
 	c = mix(c, c * vec3(1.05, 0.93, 1.12), smoothstep(0.6, 1.0, tint.a) * 0.5); // small colour shifts from calyx to calyx
 	float ao = clamp(part.z, 0.0, 1.0);
-	float resin = smoothstep(0.42, 0.85, dot(t, vec3(0.34)));                    // painted resin heads in the skin texture
-	c = mix(c, vec3(0.70, 0.74, 0.64), (resin * 0.42 + 0.10) * (body ? 0.5 : 1.0) * mix(0.55, 1.0, ao));
+	float resin = (body ? smoothstep(0.42, 0.85, dot(t, vec3(0.34))) : smoothstep(0.74, 0.96, dot(t, vec3(0.34))));                    // painted resin heads in the skin texture
+	c = mix(c, vec3(0.70, 0.74, 0.64), (resin * 0.42 + (body ? 0.06 : 0.16)) * (body ? 0.5 : 1.0) * mix(0.55, 1.0, ao));
 	c = mix(c, vec3(0.62, 0.66, 0.56), fr * 0.42 * ao);                       // the frost shows as a silvery edge
 	NORMAL_MAP = texture(nrm, uv).xyz;
 	NORMAL_MAP_DEPTH = body ? 0.7 : 0.9;
