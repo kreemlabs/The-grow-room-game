@@ -641,3 +641,20 @@ html body.devmode #money{color:var(--warnc)!important;box-shadow:inset 0 0 0 1px
 @media (max-width:380px){.inspect .ititle b{font-size:20px}.hx-tx b{font-size:14.5px}.hx-ring{width:50px;height:50px}.inspect .hx-nd{width:58px;margin-left:-29px}.inspect .ihd nav{gap:15px}}
 @media (prefers-reduced-motion:reduce){.inspect *{animation:none!important;transition:none!important}}
 .inspect.still .hx-ln .o,.inspect.still .hx-lock .s{animation:none!important}
+
+/* v1.43 review fixes (items 7 and 10) */
+/* a picked plant's bar is solid, so the heading behind it no longer shows through */
+.pickbar{background:#070e11!important;border-top:1px solid rgba(89,208,255,.18);padding-top:12px!important;box-shadow:0 -10px 14px #070e11}
+/* phones: Mara's call is a slim strip under the top bar instead of a box over the panel */
+@media (max-width:860px) and (orientation:portrait){
+  html body #hcall{top:calc(max(6px,env(safe-area-inset-top,0px)) + 58px);bottom:auto;left:8px;right:8px;width:auto;padding:6px 8px;gap:8px}
+  html body #hcall .hpt{flex-basis:40px;height:40px}
+  html body #hcall p{margin:2px 0;font-size:13px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  html body #hcall b small{display:none}
+  html body #hcall span{display:none}
+}
+/* home: the arrow is its own tap target, and the small row labels fit a 320 px phone */
+.hm-t .hm-car{padding:12px 10px;margin:-12px -10px;font-size:12px}
+@media (max-width:360px){
+  .hm-x{font-size:8px!important;letter-spacing:0!important}
+}
