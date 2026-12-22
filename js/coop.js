@@ -1,7 +1,8 @@
 /* Co-op: up to 4 people share one game through a small free cloud room (Firebase Realtime Database, REST + live stream).
    Step 1 model: one player holds the controls and runs the game (clock, actions, saves). Everyone else watches the
    same game live and can ask for the controls. If the player at the controls drops out, the next one takes over.
-   Room layout (rooms/<id>): meta {ctl, host, made, v}, players/<pid> {n, c, j, seen}, snap {seq, z, by}, ask {pid, at}, ping {pid, id, w, at}.
+   Step 2: everyone acts at once. A watcher's change is sent as a small patch to acts/<key>; the player running the clock applies it, deletes it and sends the new game.
+   Room layout (rooms/<id>): acts/<key> {pid, d, at}, meta {ctl, host, made, v}, players/<pid> {n, c, j, seen}, snap {seq, z, by}, ask {pid, at}, ping {pid, id, w, at}.
    ui.js gives a bridge (COOP.bind) to read and replace the game and to show messages. */
 (function () {
   const MAX = 4, BEAT = 8000, GONE = 30000, PUSH = 2500, ASK_WAIT = 20000;
@@ -15,6 +16,7 @@
   let B = null;                 // bridge from ui.js
   let room = null, pid = null, es = null, M = {}, off = 0;
   let applied = 0, seq = 0, lastSent = '', lastPush = 0, lastBeat = 0, pushing = false, wasCtl = null;
+  const done = new Set();
   let lastJson = null, askSeen = 0, pingSeen = 0, askT = 0, status = 'off', justMade = false, verify = false, lastTickAt = 0;
 
   function db() { const u = (DEFAULT_DB || LS('growroom.coopdb') || '').trim(); return u ? u.replace(/\/+$/, '') + '/' : ''; }
@@ -84,6 +86,16 @@
     // a newer game from the player at the controls
     const s = M.snap; if (s && !c && s.seq > applied) loadSnap(false);
     if (s && s.seq > seq) seq = s.seq;
+    // actions from the other players: the player at the controls applies them to the game
+    if (c && M.acts) {
+      const todo = Object.entries(M.acts).filter(([k, a]) => a && !done.has(k) && (done.add(k), true));
+      if (todo.length) {
+        const fresh = todo.filter(([, a]) => now() - (a.at || 0) < 120000 && a.pid !== pid);
+        B.acts(fresh.map(([, a]) => ({ by: a.pid, d: a.d })));
+        todo.forEach(([k]) => req('DELETE', 'acts/' + k).catch(() => { }));
+        push(true);
+      }
+    }
     // someone asked for the controls
     const a = M.ask; if (a && c && a.pid !== pid && a.at > askSeen) { askSeen = a.at; askT = Date.now(); B.asked(who(a.pid), a.pid); }
     if (!a) askT = 0;
@@ -179,6 +191,7 @@
     if (!online(c)) return take();
     return req('PUT', 'ask', { pid, at: TS }).catch(() => { });
   }
+  function act(d) { if (!room || isCtl()) return; return req('POST', 'acts', { pid, d, at: TS }).catch(() => { status = 'lost'; B.bar(); }); }
   function keep() { askT = 0; return req('PUT', 'ask', null).catch(() => { }); }
   function ping(plant, w) { if (!room) return; pingSeen = now(); return req('PUT', 'ping', { pid, id: plant, w: w || 'room', at: TS }).catch(() => { }); }
   async function leave() {
@@ -203,6 +216,6 @@
     asking: () => { const a = M.ask; return a && now() - (a.at || 0) < 60000 ? a.pid : null; },
     linkRoom: () => { try { return new URL(location.href).searchParams.get('room'); } catch (e) { return null; } },
     lastRoom: () => LS('growroom.cooproom'),
-    name, link, create, join, take, give, ask, keep, ping, leave, tick, revert, push: () => push(true),
+    act, name, link, create, join, take, give, ask, keep, ping, leave, tick, revert, push: () => push(true),
   };
 })();
