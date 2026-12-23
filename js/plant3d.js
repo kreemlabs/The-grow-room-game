@@ -464,6 +464,29 @@
           #endif`);
       };
     }
+    if (m.userData.flesh) { // fruit and petals: light soaks a little way round soft tissue, and the skin mirrors a soft window and the pale sky above (Inspect has no surroundings to reflect)
+      const ob = m.onBeforeCompile, fl = m.userData.flesh;
+      m.onBeforeCompile = sh => {
+        ob(sh); sh.uniforms.uFG = { value: fl.g }; sh.uniforms.uFW = { value: fl.w };
+        sh.fragmentShader = 'uniform float uFG;\nuniform float uFW;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          #if NUM_DIR_LIGHTS > 0
+          { vec3 soak = vec3(0.0);
+            #pragma unroll_loop_start
+            for (int i = 0; i < NUM_DIR_LIGHTS; i++) { soak += directionalLights[i].color * (saturate((dot(normal, directionalLights[i].direction) + 0.6) / 1.6) - saturate(dot(normal, directionalLights[i].direction))); }
+            #pragma unroll_loop_end
+            reflectedLight.directDiffuse += soak * diffuseColor.rgb * mix(vec3(1.0), diffuseColor.rgb / max(0.02, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))), 0.6) * uFW * 0.32; }
+          #endif
+          #if NUM_HEMI_LIGHTS > 0
+          { vec3 gn = normalize(mix(geometryNormal, normal, 0.3)), rw = inverseTransformDirection(reflect(-geometry.viewDir, gn), viewMatrix);
+            float fz = 0.04 + 0.3 * pow(1.0 - saturate(dot(gn, geometry.viewDir)), 5.0);
+            float up = smoothstep(-0.35, 1.0, rw.y);
+            vec3 w1 = normalize(vec3(0.62, 0.62, 0.48)); float d1 = dot(rw, w1); vec2 q1 = vec2(dot(rw, normalize(vec3(0.61, 0.0, -0.79))), dot(rw, vec3(-0.49, 0.78, -0.38))) / max(d1, 0.05);
+            float box = step(0.0, d1) * smoothstep(0.34, 0.22, abs(q1.x)) * smoothstep(0.5, 0.34, abs(q1.y));
+            vec3 w2 = normalize(vec3(-0.8, 0.25, 0.35)); float d2 = dot(rw, w2); float strip = step(0.0, d2) * smoothstep(0.2, 0.1, abs(dot(rw, normalize(vec3(0.4, 0.0, 0.92))) / max(d2, 0.05))) * smoothstep(0.9, 0.5, abs(rw.y - 0.2));
+            reflectedLight.directSpecular += hemisphereLights[0].skyColor * fz * uFG * (up * 0.8 + box * 7.0 + strip * 2.4); }
+          #endif`);
+      };
+    }
     if (m.userData.band) { // the same ridges painted on the skin: they carry the look where the heads are too small to draw, and darken the grooves between them
       const ob = m.onBeforeCompile;
       m.onBeforeCompile = sh => {
@@ -473,7 +496,7 @@
             diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * uBandD, uBand), uBandC * 0.56 * min(1.0, vColor.g * 1.2), fb * uBand * mix(0.12, 0.68, fr)); }`);
       };
     }
-    m.customProgramCacheKey = () => (m.userData.thin ? 'thin' : '') + (m.userData.band ? 'band' : '') + (leafy ? 'windL' : pts ? 'windP' : 'windS') + (un ? 'U' : '');
+    m.customProgramCacheKey = () => (m.userData.thin ? 'thin' : '') + (m.userData.band ? 'band' : '') + (m.userData.flesh ? 'flesh' : '') + (leafy ? 'windL' : pts ? 'windP' : 'windS') + (un ? 'U' : '');
     m.needsUpdate = true;
   }
 
@@ -488,10 +511,10 @@
     for (const it of items) { nv += it.geo.attributes.position.count; ni += it.geo.index ? it.geo.index.count : it.geo.attributes.position.count; }
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3), I = new Uint32Array(ni), WP = new Float32Array(nv);
     const v = new T.Vector3(), nm = new T.Matrix3();
-    let vo = 0, io = 0, itn = 0;
+    let vo = 0, io = 0, itn = 0; const pc = [0, 0, 0];
     for (const it of items) {
       const wp = it.info && it.info.still ? -1 : ((Math.sin(++itn * 12.9898 + nv * 0.013) * 43758.5453) % 1 + 1) % 1; // each part (leaf) its own wind phase; -1: a bud leaf, which moves only with its cola, so the frost stays on it
-      const g = it.geo, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, ao = g.attributes.ao, tfA = g.attributes.tf; // ao: baked crease shading (pods)
+      const g = it.geo, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, ao = g.attributes.ao, tfA = g.attributes.tf, fzA = g.attributes.fz; // ao: baked crease shading (pods)
       nm.getNormalMatrix(it.m);
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(it.m); P[(vo + i) * 3] = v.x; P[(vo + i) * 3 + 1] = v.y; P[(vo + i) * 3 + 2] = v.z;
@@ -499,6 +522,7 @@
         if (u) { U[(vo + i) * 2] = u.getX(i); U[(vo + i) * 2 + 1] = u.getY(i); }
         WP[vo + i] = wp;
         const o = ao ? ao.getX(i) : 1, tt = it.tint;
+        if (typeof tt === 'function') { if (fzA) tt(fzA.getX(i), fzA.getY(i), fzA.getZ(i), pc); else tt(u ? u.getY(i) : 0, u ? u.getX(i) : 0, wp, pc); C[(vo + i) * 3] = pc[0] * o; C[(vo + i) * 3 + 1] = pc[1] * o; C[(vo + i) * 3 + 2] = pc[2] * o; } else // painted per vertex (fruit3d.js)
         if (tt.length === 6 && u) { const f = tfA ? tfA.getX(i) : u.getY(i); C[(vo + i) * 3] = (tt[0] + (tt[3] - tt[0]) * f) * o; C[(vo + i) * 3 + 1] = (tt[1] + (tt[4] - tt[1]) * f) * o; C[(vo + i) * 3 + 2] = (tt[2] + (tt[5] - tt[2]) * f) * o; } // base-to-tip shading of one leaflet
         else { C[(vo + i) * 3] = tt[0] * o; C[(vo + i) * 3 + 1] = tt[1] * o; C[(vo + i) * 3 + 2] = tt[2] * o; }
       }
@@ -598,12 +622,12 @@
     }
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) {
       const a = i * (sides + 1) + k, b = a + sides + 1;
-      I.push(a, b, a + 1, b, b + 1, a + 1);
+      I.push(a, a + 1, b, b, a + 1, b + 1); // facing out
     }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
     if (vLen) g.setAttribute('tf', new T.Float32BufferAttribute(TF, 1));
-    g.setIndex(I); return g;
+    g.setIndex(I); g.userData.r0 = r0; return g;
   }
   const bez = (a, b, c, d) => new T.CubicBezierCurve3(a, b, c, d);
   const ID = new T.Matrix4();
@@ -1409,6 +1433,7 @@
     if (F.shape === 'cuke') return 'cuke';
     return { banana: 'banana', pineapple: 'pine', bean: 'pod', berry_round: 'bloom', dragon: 'dragon', durian: 'durian', cacao: 'cacao', fig: 'fig', cherry: 'gloss', round: 'gloss' }[F.shape] || 'lent';
   }
+  const FR3 = window.FRUIT3D && FRUIT3D.init({ T, hash, V, tube, basis, bez, LOWMEM }); // fruits and blossoms (js/fruit3d.js)
   const roomLo = () => { const g = window.GAME && GAME.get && GAME.get(); return !!(g && g.opt && g.opt.roomLo); };
   const STAT = { n: 0, a: 0 }; // debug: leaf blades and rough leaf area of the last build
   function build(p, S, opt) {
@@ -1574,7 +1599,7 @@
       B.add(t.key, t.mat, t.depth, g, at, tc, info); return at;
     };
     let tubeN = 0; const irrOf = () => { const k = tubeN++; return { a: 0.07 + R(410, k) * 0.07, s: SD + k * 13, ov: (CN ? 0.07 : 0.045) + R(411, k) * 0.05 }; };
-    const stemTube = (curve, r0, r1, segs, sides, tint, woody, info) => { if (SKEL) return; const pts = curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? 56 : 28)));
+    const stemTube = (curve, r0, r1, segs, sides, tint, woody, info) => { if (SKEL) return; const pts = curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? Math.max(56, segs > 39 ? Math.min(150, curve.getLength() / 1.8) : 0) : 28)));
       if (!CST) return B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 0, irrOf()), ID, tint || [1, 1, 1], info);
       B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 9, irrOf()), ID, stemGrad(tint || [1, 1, 1], woody || 0, stemN++), info); };
     // gnarl: real stems and branches are never one smooth, even arc. Each run between nodes is nearly straight and the
@@ -1803,8 +1828,8 @@
       if (M.leaf === 'trifoliate') {
         const n = Math.min(18, 2 + nodes * 1.4);
         for (let i = 0; i < n; i++) {
-          const frac = i / n, az = i * 2.39996, d = V(Math.cos(az), 0, Math.sin(az));
-          const sz = (8 + p.height * 0.5) * (0.7 + R(2, i) * 0.4) * sizeK;
+          const frac = i / n, az = i * 2.39996 + (R(3, i) - 0.5) * 0.6, d = V(Math.cos(az), 0.05 + frac * 0.85 + (R(4, i) - 0.5) * 0.35, Math.sin(az)).normalize(); // old leaves lie low, young ones stand up in the middle
+          const sz = (8 + p.height * 0.5) * (0.62 + R(2, i) * 0.55) * sizeK;
           if (OFF && OFF.has('R.' + i)) continue;
           leafKey = 'R.' + i; leafAt(V(0, 1, 0), d, sz, 6, frac, true); leafKey = null;
           tips.push({ c: bez(V(0, 1, 0), V(0, 3, 0), V(d.x * sz * 0.6, sz * 0.5, d.z * sz * 0.6), V(d.x * sz, sz * 0.4, d.z * sz)), main: false, frac });
@@ -3100,6 +3125,8 @@
         const fmat = solid(key, () => { const t = skinTex(sk); if (stc) { const st = stripeTex(c, stc, i % 2); return new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: st, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }); } return new T.MeshPhysicalMaterial({ color: col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: t.t, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }); });
         const g = podGeo(PD, v), fat = 1 + (R(268, i) - 0.5) * 0.3 * (0.5 + (PD.IR == null ? 0.5 : PD.IR)); // some pods fill out, some stay slim
         const rot = new T.Matrix4().makeRotationFromEuler(new T.Euler((up ? Math.PI : 0) + (R(20, i) - 0.5) * (up ? 0.5 : 0.45), R(21, i) * TAU, (R(22, i) - 0.5) * 0.45));
+        const bod = FR3 && FAR < 3 ? FR3.prof(g) : null, w = bod ? Math.max(...bod.r) * fat : PD.W, box = { P: Ctop, d: V(0, -1, 0).applyMatrix4(rot).normalize(), s: size, w, l: bod ? bod.h * bod.n : 2.1 };
+        box.go = () => { // drawn once the pods have pushed each other aside
         const lift = MU.has('fasciated') && i < 2 ? 1.5 : 1, m = rot.clone().scale(V(size * lift * fat, size, size * lift * fat)); m.setPosition(Ctop);
         const br = 1, tb = [br * (0.96 + R(264, i) * 0.08), br * (0.96 + R(265, i) * 0.08), br * (0.96 + R(266, i) * 0.06)];
         B.add(key, fmat, null, g, m, stc ? tb : podTint(c, podCol2(PD, rp, c, rbw >= 0), tb));
@@ -3113,6 +3140,8 @@
           for (let k = 0; k < 5 + Math.floor(R(282, i) * 8); k++) B.add('cork', ckm, null, podPatch(PD, v, 0.2 + R(283, i * 7 + k) * 0.6, R(284, i * 7 + k) * TAU, 0.05 + R(285, i * 7 + k) * 0.07, 0.03, 0.008), m, [1, 1, 1]);
         }
         if (CARE.burn > 0.45 && R(272, i) < (CARE.burn - 0.4) * 0.6) B.add('scald', scarMat('pscald', [214, 196, 150]), null, podPatch(PD, v, 0.4 + R(274, i) * 0.2, R(273, i) * TAU, 0.13, 0.42, 0.008), m, [1, 1, 1]);
+        };
+        return box;
       };
       const fruitAt = (Ctop, i, size, rip) => {
         size *= 1 + (R(260, i) - 0.5) * 2 * FF.spread; // no two fruits the same size
@@ -3185,8 +3214,9 @@
           const a0 = Ctop.clone().add(V(Math.cos(a) * size * 0.95, -size * 0.6, Math.sin(a) * size * 0.95)); B.add('mcrack', crm, null, tube([a0, a0.clone().add(V(Math.cos(a + 1.57) * size * 0.3, -size * 0.35, Math.sin(a + 1.57) * size * 0.3)), a0.clone().add(V(Math.cos(a + 1.57) * size * 0.45, -size * 0.8, Math.sin(a + 1.57) * size * 0.45))], size * 0.04, size * 0.02, 3), ID, [1, 1, 1]);
         }
       };
-      let made = 0;
-      for (let i = 0; made < count && pool.length && i < 60; i++) {
+      const by3 = FR3 && !PD && FR3.has(S) && (dead || (BR && BR.male) || FR3.grow(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, F, R, H, FF, FM, CARE, MU, GP, tips, shoots, pool, site, count, fruiting, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), stemMat, LK }));
+      let made = 0; const podsUp = [];
+      for (let i = 0; !by3 && made < count && pool.length && i < 60; i++) {
         const rip = clamp(p.ripe * (1 + (R(16, i) - 0.5) * 0.5 * ((FM.fruit && FM.fruit.ripen) || 1)), 0, 1.2);
         if (daisyLike) { // flower heads ride on stalks at the shoot ends, the highest tips first, never down by the soil
           const dp = DPOOL || (DPOOL = (() => { const hiT = tips.filter(t => t.c.getPoint(1).y > H * 0.45).sort((a, b) => b.c.getPoint(1).y - a.c.getPoint(1).y); return hiT.length ? hiT : tips.slice().sort((a, b) => b.c.getPoint(1).y - a.c.getPoint(1).y); })());
@@ -3241,8 +3271,9 @@
           for (let k = 0; k < n && made < count + 2; k++) {
             const off = st.out.clone().applyAxisAngle(UP, (k - (n - 1) / 2) * 0.7), reach = 0.6 + size * (0.15 + Math.min(1, PD.W) * 0.22) + k * 0.3;
             const ped = st.P.clone().addScaledVector(off, reach).add(V(0, PD.erect ? 0.9 + size * 0.1 : -1.0 - size * 0.12, 0));
-            B.add('pstalk', solid('pstalk', () => new T.MeshStandardMaterial({ color: col3([78, 116, 48]), roughness: 0.6, vertexColors: true })), null, tube(bez(st.P, st.P.clone().addScaledVector(off, reach * 0.55).add(V(0, PD.erect ? 0.1 : 0.4 + size * 0.1, 0)), ped.clone().add(V(0, (PD.erect ? -1 : 1) * (0.5 + size * 0.2), 0)), ped).getPoints(FAR > 1 ? 3 : HI ? 9 : 5), Math.max(0.07, size * clamp(PD.W * 0.1, 0.03, 0.075)), Math.max(0.08, size * clamp(PD.W * 0.125, 0.04, 0.095)), HI ? 7 : 5), ID, [1, 1, 1]); // a stalk as stout as its pod, thickening into the calyx
-            podAt(ped, i * 5 + k, size * (1 - k * 0.08), clamp(rip + (k ? (R(290, i + k) - 0.5) * 0.2 : 0), 0, 1.2), PD.erect);
+            const pod = podAt(ped, i * 5 + k, size * (1 - k * 0.08), clamp(rip + (k ? (R(290, i + k) - 0.5) * 0.2 : 0), 0, 1.2), PD.erect), body = pod.go;
+            pod.go = () => { B.add('pstalk', solid('pstalk', () => new T.MeshStandardMaterial({ color: col3([78, 116, 48]), roughness: 0.6, vertexColors: true })), null, tube(bez(st.P, st.P.clone().addScaledVector(off, reach * 0.55).add(V(0, PD.erect ? 0.1 : 0.4 + size * 0.1, 0)), ped.clone().add(V(0, (PD.erect ? -1 : 1) * (0.5 + size * 0.2), 0)), ped).getPoints(FAR > 1 ? 3 : HI ? 9 : 5), Math.max(0.07, size * clamp(PD.W * 0.1, 0.03, 0.075)), Math.max(0.08, size * clamp(PD.W * 0.125, 0.04, 0.095)), HI ? 7 : 5), ID, [1, 1, 1]); // a stalk as stout as its pod, thickening into the calyx
+            body(); }; podsUp.push(pod);
           }
           made += n; continue;
         }
@@ -3254,8 +3285,9 @@
         } else fruitAt(st.tp.c.getPoint(1).add(V(0, size * 1.6, 0)), i, size, rip);
         made++;
       }
+      if (podsUp.length) { if (FR3 && FAR < 3) FR3.settle(podsUp, 0, { p, H, shoots, LK }); for (const q of podsUp) q.go(); }
     }
-    if (blooming && M.flower === 'spike' && !dead) {
+    const spk = blooming && M.flower === 'spike' && !dead; if (spk && !(FR3 && FR3.spikes(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, R, H, MU, CARE, GP, tips, LK }))) {
       // herb flower spikes on real stalks: basil whorls, cilantro and dill umbels, tobacco trumpets. Each grows out of a shoot tip over a few weeks.
       const prog = clamp((p.stage === 'stretch' ? 0.3 : 1) * (p.stageH / 24 + 3) / 22, 0.15, 1), lin2 = c => c.map(x => Math.pow(x / 255, 2.2));
       const umbel = /cilantro|dill|coriander|fennel/.test(S.id), tob = /tobacco/.test(S.id);
@@ -3323,6 +3355,7 @@
       }
     }
     if (DRY && DRY.length) return null; // textures still to paint: softBuild comes back when they are ready
+    if (FR3 && !SKEL) FR3.declip(B, FAR ? FAR + 1 : INSP ? 0 : 1, { p, H, shoots, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), LK });
     const grp = B.toGroup();
     if (p.health <= 0) grp.traverse(o => { if (o.isPoints || o.isLineSegments) o.visible = false; }); // dead resin is dull, no glints
     grp.userData.shoots = shoots; grp.userData.H = H; grp.userData.tint = B.tint || LK.col || null; // the colour Inspect's backdrop picks up
