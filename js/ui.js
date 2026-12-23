@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.50';
+  const APP_VERSION = 'v1.52';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -125,7 +125,7 @@
   const pill = (t, tone) => `<span class="pill ${tone || ''}">${t}</span>`;
   const tone = (v, lo, hi, tol) => { tol = tol || 0; return v < lo - tol || v > hi + tol ? 'bad' : v < lo || v > hi ? 'warn' : 'good'; };
   let undoFn = null;
-  function toast(text, level, undo) { if (!/Tap to fix/.test(text)) lastFix = ''; undoFn = undo || null; const t = $('#toast'); t.textContent = text; if (undo) { const b = document.createElement('button'); b.className = 'tundo'; b.textContent = 'Undo'; t.appendChild(b); } t.className = 'toast ' + (level || '') + (undo ? ' hasundo' : ''); t.hidden = false; toastT = performance.now() + (undo ? 6000 : 4500); }
+  function toast(text, level, undo) { if (undo && hard()) undo = null;  if (!/Tap to fix/.test(text)) lastFix = ''; undoFn = undo || null; const t = $('#toast'); t.textContent = text; if (undo) { const b = document.createElement('button'); b.className = 'tundo'; b.textContent = 'Undo'; t.appendChild(b); } t.className = 'toast ' + (level || '') + (undo ? ' hasundo' : ''); t.hidden = false; toastT = performance.now() + (undo ? 6000 : 4500); }
   // undo for care actions: snapshot the plants touched, put them back exactly
   function snap(list) { const keep = list.map(p => [p, JSON.parse(JSON.stringify(p))]); return () => { for (const [p, c] of keep) { const rev = (p.rev || 0) + 1; for (const k of Object.keys(p)) delete p[k]; Object.assign(p, c); p.rev = rev + 1; } view(); toast('Undone.'); }; }
   function range(id, label, min, max, step, val, unit, info) {
@@ -277,6 +277,7 @@
   }
   function ensureTank(p) {
     const f = p.lastFeed;
+    if (!f.tank && hard()) { f.water = f.water || 'ro'; f.tank = []; f.pre = null; } // Hardcore: nobody mixed it for you
     if (!f.tank) { f.water = f.water || 'ro'; f.pre = defaultPreset(p); f.tank = presetTank(f.pre, presetBrand); const e = SIM.stageEnv(p); if (p.mk !== 'soil' || p.ageH > 24 * 30) scaleTank(f, (e.ec[0] + e.ec[1]) / 2); else scaleTank(f, Math.max(0.4, e.ec[0] * 0.6)); }
     return f;
   }
@@ -429,7 +430,7 @@
       const p = G.plants.find(q => q.slot === i), x = RENDER.slotX(potMode ? 0 : i), fy = RENDER.slotY ? RENDER.slotY(potMode ? 0 : i) : fy0;
       if (!p) { html += `<button class="slotbtn" data-slot="${i}" style="left:${x}px;top:${potMode ? Math.round($('#scene').clientHeight * 0.55) : fy - 8}px">+${narrow ? '' : potMode ? ` Plant in site ${i + 1}` : ' Plant here'}</button>`; continue; }
       if (potMode) continue;
-      const S = SIM.species(p.sp), d = SIM.diagnose(G, p), bad = d.filter(x => x.lvl === 'bad').length, warn = d.filter(x => x.lvl === 'warn').length;
+      const S = SIM.species(p.sp), d = diag(G, p), bad = d.filter(x => x.lvl === 'bad').length, warn = d.filter(x => x.lvl === 'warn').length;
       if (NS > 8 && !bad) continue; // big rooms: only flag plants that need you
       html += `<button class="tag ${G.sel === p.id ? 'on' : ''}" data-slot="${i}" style="left:${x}px;top:${Math.min(fy + 6, $('#scene').clientHeight - 26)}px">${esc(narrow ? pShort(p, S) : pName(p, S))}${bad ? ` <em class="b">●</em>` : warn ? ` <em>●</em>` : ''}</button>`;
     }
@@ -446,6 +447,7 @@
   let moreSteps = false;
   function nextSteps(p) {
     const S = SIM.species(p.sp), env = SIM.stageEnv(p), out = [], c = C();
+    if (hard()) return [];
     const d = SIM.diagnose(G, p).filter(x => x.lvl === 'bad' || x.lvl === 'warn');
     d.slice(0, 2).forEach(x => out.push([x.lvl, x.title, vague(x.body)]));
     if (p.health > 0 && p.mk !== 'hydro' && !p.ground && !p.tray && (SIM.rootFill(p) > 0.8 || (SIM.potL(p) < 1 && p.ageH > 24 * 9)) && p.stage !== 'flower' && p.stage !== 'fruit') out.push(['warn', 'Root-bound: pot up', 'Roots fill the pot and growth is slowing. Move it into a bigger pot (Pot, below).']);
@@ -474,9 +476,13 @@
     if ((p.stage === 'flower' || p.stage === 'fruit') && S.risks.botrytis && G.room.rh > 85 && G.outdoor) out.push(['warn', 'Wet weather', `Humid, rainy weather rots ${S.yield.part === 'flower' ? 'dense buds' : 'ripening fruit'}. Keep rain off with a cover, thin inner leaves, and check daily for grey mould.`]);
     else if ((p.stage === 'flower' || p.stage === 'fruit') && S.risks.botrytis && G.room.rh > 55 && !G.outdoor) out.push(['warn', 'Dry the air', `Flowering ${S.yield.part === 'flower' ? 'buds' : 'fruit'} rot in humid air. Bring RH under 50–55% with the humidity target or a dehumidifier.`]);
     if (S.lifecycle === 'fruiting' && p.stage === 'flower' && S.photo.pollination && S.photo.pollination !== 'none' && p.pollen < 0.6) out.push(['info', 'Pollinate', S.photo.pollination === 'insect' && G.outdoor ? 'Bees and hoverflies do this outdoors. Flowering herbs nearby bring more of them.' : S.photo.pollination === 'insect' ? 'No bees indoors: hand-pollinate in the Train tab every couple of days.' : 'Shake the flowers or run a clip fan so pollen moves.']);
-    if (!out.length) out.push(['good', 'All good', 'Conditions are on target. Let it grow, or speed time up.']);
+    if (guided() && window.MODES) { // v1.51: Guided speaks up before the damage, not after it
+      const seen = out.map(x => x[1]).concat(d.map(x => x.title)).join(' ');
+      for (const t of MODES.tips(G, p, { S, env, C: c, dry: drySpeed(p) })) if (!(/mould/i.test(t[1]) && /botrytis|dry the air/i.test(seen)) && !(/pH out of range/.test(t[1]) && /deficiency/.test(seen))) out.push(t);
+    }
+    if (!out.some(x => x[0] !== 'info') || !out.length) out.push(['good', 'All good', 'Conditions are on target. Let it grow, or speed time up.']);
     const rank = { bad: 0, warn: 1, good: 2, info: 3 };
-    return out.map((x, i) => [x, i]).sort((a, b) => rank[a[0][0]] - rank[b[0][0]] || a[1] - b[1]).map(x => x[0]).slice(0, 6);
+    return out.map((x, i) => [x, i]).sort((a, b) => rank[a[0][0]] - rank[b[0][0]] || a[1] - b[1]).map(x => x[0]).slice(0, guided() ? 10 : 6);
   }
 
   /* ---------- views ---------- */
@@ -492,6 +498,7 @@
     return `<div class="seg placeseg">${opts.map(([k, n, icn]) => `<button data-pview="${k}" class="${cur === k ? 'on' : ''}">${ic(icn)}<span>${n}</span></button>`).join('')}</div>`;
   }
   function view() {
+    lockGuard();
     setDrawer(drawer); document.body.dataset.tab = tab; document.body.classList.toggle('nsow', tab === 'nurs' && nursTab === 'sow');
     { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: procKit() ? ['04', 'Kitchen'] : ['04', 'Market'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
       if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
@@ -513,7 +520,7 @@
   }
   function live() {
     inspLive();
-    storyTick(); campTick(); objLine(); meetTick(); consultTick(); streetTick(); reqTick(); evTick(); favTick(); crewTick(); compTick();
+    storyTick(); campTick(); objLine(); if (!campBusy) { if (storyPast(4)) meetTick(); if (storyPast(5)) { consultTick(); if (!(campF().sam === 'cut' && MAIN.street && !MAIN.street.stage)) streetTick(); evTick(); } if (storyPast(3)) { reqTick(); favTick(); } if (!areaLock('crew')) crewTick(); if (!areaLock('shows')) compTick(); }
     hud();
     if (tab === 'plant' && plantingSlot == null && sel()) { const sp = $('#stagepill'), p = sel(); if (sp) { if (sp.dataset.info !== 'stage:' + p.stage || (ptab === 'train' && +sp.dataset.nodes !== p.nodes)) { view(); return; } sp.textContent = `${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}`; } }
     if (tab === 'plant' && plantingSlot == null && sel()) { const qb = $('#qbar'); if (qb) { const h = qbarHTML(sel()); if (qb._h !== h) { qb.innerHTML = h; qb._h = h; } } }
@@ -548,7 +555,7 @@
   }
   // v1.45 free play: three clear first picks and a goal for the first week, shown until the first plant is in
   function starterPicks() {
-    if (G.outdoor || story() || G.plants.length || MAIN.plants.length || pickQ || (MAIN.harvests || []).length) return '';
+    if (hard() || G.outdoor || story() || G.plants.length || MAIN.plants.length || pickQ || (MAIN.harvests || []).length) return '';
     const P = [['micro_microgreens_radish', 'Fastest', 'Ready in about 10 days'], ['basil_genovese', 'Easiest', 'Pick leaves every week'], ['lettuce_butter', 'Best money', 'Steady income']].filter(x => PLANTS.some(s => s.id === x[0]));
     if (!P.length) return '';
     return `<h4 class="lh">Start here</h4><div class="starts">${P.map(([id, k, d]) => { const s = SIM.species(id); return `<button class="${pickSp === id ? 'on' : ''}" data-pick="${id}"><small>${k}</small><b>${esc(s.name.replace(/^Microgreens: /, ''))}</b><em>${d}</em></button>`; }).join('')}</div><p class="startgoal">First goal: harvest your first crop and sell it.</p>`;
@@ -584,10 +591,13 @@
     const r = 15, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, v / 100));
     return `<svg class="ring ${tone}" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="${r}" class="rbg"/><circle cx="18" cy="18" r="${r}" class="rfg" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/><text x="18" y="21.5">${fmt(v)}</text></svg>`;
   }
+  // the card's ring: health in Guided, days old in Hardcore (nobody's plant wears a health bar)
+  const pRing = (p, ht) => hard() ? `<span class="pring">${ic(p.health <= 0 ? 'leaf' : 'sprout')}</span>` : ring(p.health, ht);
   function topJob(p) {
     if (p.health <= 0) return ['bad', 'Dead'];
+    if (hard()) return ['info', p.mk === 'hydro' ? `${fmt(p.height)} cm` : `soil ${fmt(p.rz.water / p.rz.cap * 100)}%`]; // a reading, not a verdict
     const st = nextSteps(p);
-    const j = st.find(x => x[0] === 'bad') || st.find(x => x[0] === 'warn') || st.find(x => x[0] === 'good' && x[1] !== 'All good') || st.find(x => x[0] === 'info');
+    const j = st.find(x => x[0] === 'bad') || st.find(x => x[0] === 'warn') || st.find(x => x[0] === 'good' && x[1] !== 'All good') || st.find(x => x[0] === 'info' && !/^(This stage|Next watering)/.test(x[1]));
     return j ? [j[0], j[1]] : ['good', 'All good'];
   }
   function potCards() {
@@ -596,7 +606,7 @@
       const p = G.plants.find(q => q.slot === i), on = i === focus, cell = SIM.cellOf(G, i);
       if (!p) return `<button class="potc empty ${on ? 'on' : ''}" data-sitesel="${i}"><span class="pring">${ic('plus')}</span><b>Site ${i + 1}</b><small>${cell ? 'empty · tap to plant' : 'no light yet'}</small></button>`;
       const S = SIM.species(p.sp), j = topJob(p), ht = p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad';
-      return `<button class="potc ${on ? 'on' : ''}" data-sitesel="${i}">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · ${Math.floor(p.ageH / 24) + 1} d old</small></span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
+      return `<button class="potc ${on ? 'on' : ''}" data-sitesel="${i}">${pRing(p, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · ${Math.floor(p.ageH / 24) + 1} d old</small></span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
     }).join('');
   }
 
@@ -627,11 +637,11 @@
     const q = (attrs, icon, label, sub, cls) => `<button class="qb ${cls || ''}" ${attrs}>${ic(icon)}<span><b>${label}</b>${sub != null ? `<small>${sub}</small>` : ''}</span></button>`;
     if (dead) return q('data-ptab="harvest"', 'leaf', 'Remove', 'dead plant', 'bad');
     return [
-      q('data-act="feed"', 'drop', hyd ? 'Top up' : 'Water + feed', hyd ? 'reservoir' : `soil ${Math.round(wf * 100)}%`, !hyd && wf < 0.3 ? 'urgent' : ''),
+      q('data-act="feed"', 'drop', hyd ? 'Top up' : 'Water + feed', hyd ? 'reservoir' : `soil ${Math.round(wf * 100)}%`, !hyd && wf < 0.3 && !hard() ? 'urgent' : ''),
       hyd ? '' : q('data-act="plain"', 'drop', 'Plain water', 'no nutrients'),
       live > 1 ? q('data-act="waterall"', 'drop', 'Water all', `${live} plants`) : '',
-      G.outdoor ? '' : q('data-act="lightrec"', 'sun', 'Auto light', recFee() ? `expert $${recFee()}` : expertOnFor('light') ? 'expert on' : 'best setting'),
-      hi.can && !hi.male ? q('data-ptab="harvest"', 'leaf', 'Harvest', 'ready', 'good') : '',
+      G.outdoor || hard() ? '' : q('data-act="lightrec"', 'sun', 'Auto light', recFee() ? `expert $${recFee()}` : expertOnFor('light') ? 'expert on' : 'best setting'),
+      hi.can && !hi.male && !hard() ? q('data-ptab="harvest"', 'leaf', 'Harvest', 'ready', 'good') : '',
     ].join('');
   }
   function phenoBlock(p, S) {
@@ -645,48 +655,58 @@
   }
   function careLive() {
     const p = sel(), el = $('#care'); if (!p || !el) return;
-    const S = SIM.species(p.sp), env = SIM.stageEnv(p), r = p.rz, ec = SIM.rzEC(p), c = C(), R = G.room;
-    const wf = r.water / r.cap, [plo, phi] = S.ph[p.mk];
+    const S = SIM.species(p.sp), r = p.rz, ec = SIM.rzEC(p), c = C(), R = G.room; let env = SIM.stageEnv(p);
+    const wf = r.water / r.cap; let [plo, phi] = S.ph[p.mk];
     const steps = nextSteps(p);
     const st = (key, icon, title, val, sub, t) => row({ icon, title, sub, right: val, rtone: t, tone: t, data: { info: 'stat:' + key } });
     const ppTxt = c.par ? fmt(p.ppfd) : '≈' + fmt(Math.round(p.ppfd / 25) * 25);
     const T = trendOf(G, p), TR = trendOf(G);
     const gz = (key, code, label, val, unit, t, ser, lo, hi, ideal) => `<button class="gz ${t || ''}" data-info="stat:${key}"><span class="gzh"><code>${code}</code></span>${dial(ser && ser.length ? ser[ser.length - 1] : null, lo, hi, key === 'health')}<b>${val}<small>${unit}</small></b><span class="gzl">${label}</span>${tline(ser || [], lo, hi)}<span class="gzf">${ideal || '&nbsp;'}</span></button>`;
     const stepH = ([l, t, b]) => { const f = fixFor(t); return `<${f ? `button class="step ${l} fix" data-fix="${f}"` : `div class="step ${l}"`}><b>${esc(t)}${f ? `<span class="fixgo">${f.startsWith('ctl') ? 'Adjust' : f.startsWith('gshop') ? 'Gear' : 'Open'} ›</span>` : ''}</b>${b ? `<p>${esc(b)}</p>` : ''}</${f ? 'button' : 'div'}>`; };
-    el.innerHTML = `<div class="steps">${steps.slice(0, 2).map(stepH).join('')}${steps.length > 2 ? (moreSteps ? steps.slice(2).map(stepH).join('') + `<button class="linky sub" data-act="moresteps">Show less</button>` : `<button class="linky sub" data-act="moresteps">${steps.length - 2} more tip${steps.length > 3 ? 's' : ''} ›</button>`) : ''}</div>
+    if (!guided()) { env = Object.assign({}, env, { temp: [null, null, null], rh: [null, null], vpd: [null, null], ppfd: [null, null, null], ec: [null, null] }); plo = phi = null; } // no ideal bands on the dials
+    const H = hard(), idl = t => guided() ? t : '', gd = H ? growDay(p) : null;
+    const eyes = `<button class="step info fix" data-inspect="${p.id}"><b>Look it over<span class="fixgo">Inspect ›</span></b><p>Hardcore: your eyes and the meters are all you get. Tap leaves, stems and buds up close.</p></button>`;
+    el.innerHTML = `<div class="steps">${H ? eyes : steps.slice(0, 2).map(stepH).join('')}${steps.length > 2 ? (moreSteps ? steps.slice(2).map(stepH).join('') + `<button class="linky sub" data-act="moresteps">Show less</button>` : `<button class="linky sub" data-act="moresteps">${steps.length - 2} more tip${steps.length > 3 ? 's' : ''} ›</button>`) : ''}</div>
       ${crewBlock(p)}${compBlock(p)}
       ${window.PHENO ? phenoBlock(p, S) : ''}
       ${window.GENES ? genesBlock(p, S) : ''}
       <h3>Readings</h3>
       <div class="gauges">
-        ${gz('health', 'PH-01', 'Health', fmt(p.health), '%', p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad', T.health, 0, 100, p.recoverH > 0 ? `recovering ${p.recoverH} h` : 'stress index')}
-        ${gz('temp', 'TA-01', 'Air temp', fmt(R.t, 1), '°C', gTone(tone(R.t, env.temp[0], env.temp[2], 2)), TR.t, env.temp[0], env.temp[2], `ideal ${env.temp[0]}–${env.temp[2]}`)}
-        ${gz('rh', 'RH-01', 'Humidity', fmt(R.rh), '%', gTone(tone(R.rh, env.rh[0], env.rh[1], 6)), TR.rh, env.rh[0], env.rh[1], `ideal ${env.rh[0]}–${env.rh[1]}`)}
-        ${gz('vpd', 'VP-01', c.leaf ? 'Leaf VPD' : 'VPD', fmt(p.vpd, 2), 'kPa', p.lit ? gTone(tone(p.vpd, env.vpd[0], env.vpd[1], 0.3)) : '', T.vpd, env.vpd[0], env.vpd[1], `ideal ${env.vpd[0]}–${env.vpd[1]}`)}
-        ${gz('ppfd', 'LQ-01', 'PPFD', p.lit ? ppTxt : 'off', p.lit ? 'µmol' : '', p.lit ? gTone(tone(p.ppfd, env.ppfd[0], env.ppfd[1], 80)) : '', T.ppfd, env.ppfd[0], env.ppfd[1], `ideal ${env.ppfd[0]}–${env.ppfd[1]}`)}
-        ${gz('moisture', 'SM-01', p.mk === 'hydro' ? 'Reservoir' : 'Moisture', fmt(wf * 100), '%', wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'good', T.moist, 35, 85, `${fmt(r.water, 1)} / ${fmt(r.cap, 1)} L`)}
-        ${gz('ec', 'EC-01', 'Root EC', c.ec ? fmt(ec, 2) : '—', c.ec ? 'mS' : '', c.ec ? gTone(tone(ec, env.ec[0], env.ec[1], 0.4)) : '', c.ec ? T.ec : [], env.ec[0], env.ec[1], c.ec ? `ideal ${env.ec[0]}–${env.ec[1]}` : 'no meter')}
-        ${gz('ph', 'PH-02', 'Root pH', c.ph ? fmt(r.ph, 1) : '≈' + fmt(Math.round(r.ph * 2) / 2, 1), '', gTone(tone(r.ph, plo, phi, 0.3)), T.ph, plo, phi, `ideal ${plo}–${phi}`)}
-        ${gz('dist', 'DL-01', 'To light', fmt(p.dist || 0), 'cm', (p.dist || 0) < 15 ? 'bad' : (p.dist || 0) < 25 ? 'warn' : '', T.dist, null, null, `${fmt(p.height)} cm tall`)}
+        ${H ? gz('growth', 'GR-01', 'Growth', gd == null ? '—' : fmt(gd, 1), gd == null ? '' : 'cm/day', '', [], null, null, `${fmt(p.height)} cm tall`) : gz('health', 'PH-01', 'Health', fmt(p.health), '%', p.health > 70 ? 'good' : p.health > 40 ? 'warn' : 'bad', T.health, 0, 100, p.recoverH > 0 ? `recovering ${p.recoverH} h` : 'stress index')}
+        ${gz('temp', 'TA-01', 'Air temp', fmt(R.t, 1), '°C', gTone(tone(R.t, env.temp[0], env.temp[2], 2)), TR.t, env.temp[0], env.temp[2], idl(`ideal ${env.temp[0]}–${env.temp[2]}`))}
+        ${gz('rh', 'RH-01', 'Humidity', fmt(R.rh), '%', gTone(tone(R.rh, env.rh[0], env.rh[1], 6)), TR.rh, env.rh[0], env.rh[1], idl(`ideal ${env.rh[0]}–${env.rh[1]}`))}
+        ${gz('vpd', 'VP-01', c.leaf ? 'Leaf VPD' : 'VPD', fmt(p.vpd, 2), 'kPa', p.lit ? gTone(tone(p.vpd, env.vpd[0], env.vpd[1], 0.3)) : '', T.vpd, env.vpd[0], env.vpd[1], idl(`ideal ${env.vpd[0]}–${env.vpd[1]}`))}
+        ${gz('ppfd', 'LQ-01', 'PPFD', p.lit ? ppTxt : 'off', p.lit ? 'µmol' : '', p.lit ? gTone(tone(p.ppfd, env.ppfd[0], env.ppfd[1], 80)) : '', T.ppfd, env.ppfd[0], env.ppfd[1], idl(`ideal ${env.ppfd[0]}–${env.ppfd[1]}`))}
+        ${gz('moisture', 'SM-01', p.mk === 'hydro' ? 'Reservoir' : 'Moisture', fmt(wf * 100), '%', H ? '' : wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'good', T.moist, H ? null : 35, H ? null : 85, `${fmt(r.water, 1)} / ${fmt(r.cap, 1)} L`)}
+        ${gz('ec', 'EC-01', 'Root EC', c.ec ? fmt(ec, 2) : '—', c.ec ? 'mS' : '', c.ec ? gTone(tone(ec, env.ec[0], env.ec[1], 0.4)) : '', c.ec ? T.ec : [], env.ec[0], env.ec[1], c.ec ? idl(`ideal ${env.ec[0]}–${env.ec[1]}`) : 'no meter')}
+        ${gz('ph', 'PH-02', 'Root pH', c.ph ? fmt(r.ph, 1) : '≈' + fmt(Math.round(r.ph * 2) / 2, 1), '', gTone(tone(r.ph, plo, phi, 0.3)), T.ph, plo, phi, idl(`ideal ${plo}–${phi}`))}
+        ${gz('dist', 'DL-01', 'To light', fmt(p.dist || 0), 'cm', H ? '' : (p.dist || 0) < 15 ? 'bad' : (p.dist || 0) < 25 ? 'warn' : '', T.dist, null, null, `${fmt(p.height)} cm tall`)}
         ${gz('dli', 'DLI-1', 'Daily light', fmt(p.dli, 1), 'mol', '', [], null, null, 'mol/m²/day')}
       </div>
-      <h3>Nutrient status <small>in the leaves</small></h3>
-      <div class="list">${['n', 'p', 'k', 'ca'].map(x => { const v = Math.min(1.2, p.st[x]); const t = v < 0.6 ? 'bad' : v < 0.8 ? 'warn' : 'good'; return `<button class="lrow nrow" data-info="stat:${x}"><span class="ltx"><b>${GD.stats[x].title}</b></span><span class="meter"><i style="width:${v / 1.2 * 100}%" class="${t}"></i></span><span class="lrt ${t}">${fmt(v * 100)}%</span><span class="chev">›</span></button>`; }).join('')}</div>
+      ${H ? tissueBlock(p) : `<h3>Nutrient status <small>in the leaves</small></h3>
+      <div class="list">${['n', 'p', 'k', 'ca'].map(x => { const v = Math.min(1.2, p.st[x]); const t = v < 0.6 ? 'bad' : v < 0.8 ? 'warn' : 'good'; return `<button class="lrow nrow" data-info="stat:${x}"><span class="ltx"><b>${GD.stats[x].title}</b></span><span class="meter"><i style="width:${v / 1.2 * 100}%" class="${t}"></i></span><span class="lrt ${t}">${fmt(v * 100)}%</span><span class="chev">›</span></button>`; }).join('')}</div>`}
       ${potBlock(p, S)}
       ${window.NURSERY && p.health > 0 ? moveBlock(p, S) : ''}
       <p class="sub">Dry biomass ${fmt(p.biomass, 1)} g · leaf ${fmt(p.leaf, 1)} g${p.yieldMass > 0.05 && S.yield.part !== 'leaf' ? ` · ${S.yield.part} ${fmt(p.yieldMass, 1)} g` : ''} · ${p.ground ? esc(p.groundName || "garden soil") + ", in the ground" : esc(mediumName(p.medium))}${p.pot ? ', ' + esc(byId(EQUIPMENT.pots, p.pot).name) : ''}</p>`;
   }
 
+  // Hardcore: no live nutrient bars. A lab reads a leaf for you, days later, as plain numbers
+  function tissueBlock(p) {
+    if (p.health <= 0) return ''; const T = MODES.TISSUE, res = MODES.results(p, MAIN.hour).slice(-3), w = MODES.pending(p, MAIN.hour);
+    const tb = res.length ? `<div class="scroll"><table><thead><tr><th>% of dry leaf</th>${res.map(t => `<th>Day ${t.day}</th>`).join('')}</tr></thead><tbody>${Object.keys(T.name).map(k => `<tr><td>${T.name[k]}</td>${res.map(t => `<td>${fmt(t.v[k], 2)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
+    return `<h3>Leaf tissue test <small>numbers only</small></h3>${tb}<div class="list"><div class="lrow"><span class="lic">${ic('flask')}</span><span class="ltx"><b>${w ? 'Sample at the lab' : 'Send a leaf to the lab'}</b><small>${w ? `Results in about ${Math.max(1, Math.round(w.due - MAIN.hour))} h.` : 'What is really in the leaf, back in 2 days. The lab reports numbers and leaves the reading to you.'}</small></span>${w ? '' : `<button class="btn sm pri" data-act="tissue" ${MAIN.money >= T.cost && !SIM.sprouting(p) ? '' : 'disabled'}>${money(T.cost)}</button>`}</div></div>`;
+  }
   function potBlock(p, S) {
     if (p.mk === 'hydro' || p.ground || p.tray || p.health <= 0) return '';
     const L = SIM.potL(p), fill = SIM.rootFill(p), M = byId(EQUIPMENT.media, p.medium) || EQUIPMENT.media[0];
     const ups = EQUIPMENT.pots.filter(x => !x.tray && x.L > L * 1.3).sort((a, b) => a.L - b.L);
     const pickL = [ups[0], ups.find(x => x.L >= L * 2.5 && x.fabric), ups.find(x => x.L >= 38 && x.fabric)].filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 3);
     const st = L < 1 && p.ageH > 24 * 9 ? ['bad', 'This cup dries out within hours now. Pot up.'] : fill > 0.8 ? ['bad', 'Root-bound: growth is slowing. Pot up now.'] : fill > 0.45 ? ['warn', 'Roots fill most of the pot. Pot up in the next few days.'] : fill > 0.15 ? ['good', 'Roots are filling the pot nicely.'] : ['info', 'Plenty of room for roots.'];
+    if (hard()) { st[0] = ''; st[1] = `Slid out of the pot: roots reach about ${fmt(Math.min(100, fill * 100))}% of the mix`; }
     const fl = p.stage === 'flower' || p.stage === 'fruit';
     return `<h3>Pot <small>${fmt(L, L < 1 ? 1 : 0)} L · roots ${fmt(Math.min(100, fill * 100))}%</small></h3><div class="list">
       <div class="lrow"><span class="lic ${st[0]}">${ic('box')}</span><span class="ltx"><b>${esc(st[1])}</b><small>Start small, then pot up as the roots fill out: a small pot dries back fast, so young roots grow quickly. Each move costs a day or two of shock${fl ? ', and much more in flower' : ''}.</small></span></div>
-      ${pickL.map(x => { const c = x.cost + Math.round(M.cost * Math.max(0.3, Math.min(3, x.L / 19))); return `<div class="lrow"><span class="ltx"><b>${esc(x.name)}</b><small>${fmt(x.L / L, 1)}× the room${x.fabric ? ' · fabric air-prunes roots' : ''}</small></span><button class="btn sm ${fill > 0.45 && !fl ? 'pri' : 'ghost'}" data-potup="${x.id}" ${G.money >= c ? '' : 'disabled'}>Pot up ${money(c)}</button></div>`; }).join('') || '<p class="sub">Already in the biggest pot.</p>'}
+      ${pickL.map(x => { const c = x.cost + Math.round(M.cost * Math.max(0.3, Math.min(3, x.L / 19))); return `<div class="lrow"><span class="ltx"><b>${esc(x.name)}</b><small>${fmt(x.L / L, 1)}× the room${x.fabric ? ' · fabric air-prunes roots' : ''}</small></span><button class="btn sm ${fill > 0.45 && !fl && !hard() ? 'pri' : 'ghost'}" data-potup="${x.id}" ${G.money >= c ? '' : 'disabled'}>Pot up ${money(c)}</button></div>`; }).join('') || '<p class="sub">Already in the biggest pot.</p>'}
     </div>`;
   }
   function moveBlock(p, S) {
@@ -702,7 +722,7 @@
     if (expertOnFor('feed') && p.mk) expertFeed(p); else if (p.mk && crewFeeds()) expertFeed(p, CREW.feedLv(MAIN.crew));
     const env = SIM.stageEnv(p), S = SIM.species(p.sp), f = ensureTank(p), hydro = p.mk === 'hydro';
     const [plo, phi] = S.ph[p.mk];
-    return `${expertCard('feed')}${expertOnFor('feed') ? `<p class="hint">Recipe set by your feed expert for this plant and stage. Your edits last until its needs change.</p>` : crewFeeds() ? `<p class="hint">Recipe mixed by ${esc(crewName())} (${CREW.rank(MAIN.crew.sk).toLowerCase()}) for this plant and stage. Better skill brings in more of the catalogue. Your edits last until its needs change.</p>` : ''}<div class="card hint">${ic('flask')} <span>${guided() ? `Target for this stage: <b>EC ${env.ec[0]}–${env.ec[1]}</b>, <b>pH ${plo}–${phi}</b>.` : `Grower mode: find the strength by watching the leaves. Pale lower leaves mean hungry; burnt, clawed tips mean too strong.${noteRange(p, 'ec') ? ` Your notes: did well at root EC ${fmt(noteRange(p, 'ec')[0], 1)}–${fmt(noteRange(p, 'ec')[1], 1)}.` : ''}`} <button class="link" data-info="stat:ec">What's EC?</button> <button class="link" data-info="stat:ph">Why pH?</button></span></div>
+    return `${expertCard('feed')}${expertOnFor('feed') ? `<p class="hint">Recipe set by your feed expert for this plant and stage. Your edits last until its needs change.</p>` : crewFeeds() ? `<p class="hint">Recipe mixed by ${esc(crewName())} (${CREW.rank(MAIN.crew.sk).toLowerCase()}) for this plant and stage. Better skill brings in more of the catalogue. Your edits last until its needs change.</p>` : ''}<div class="card hint">${ic('flask')} <span>${guided() ? `Target for this stage: <b>EC ${env.ec[0]}–${env.ec[1]}</b>, <b>pH ${plo}–${phi}</b>.` : hard() ? 'No targets here. Mix it, measure it, and watch what the plant does.' : `Find the strength by watching the leaves. Pale lower leaves mean hungry; burnt, clawed tips mean too strong.${noteRange(p, 'ec') ? ` Your notes: did well at root EC ${fmt(noteRange(p, 'ec')[0], 1)}–${fmt(noteRange(p, 'ec')[1], 1)}.` : ''}`} <button class="link" data-info="stat:ec">What's EC?</button> <button class="link" data-info="stat:ph">Why pH?</button></span></div>
       <h3>Recipe</h3>
       <div class="grid2">
         <div><label class="f" for="presetsel">Load a recipe</label><select id="presetsel"><option value="">Choose…</option>${(MAIN.mixes || []).length ? `<optgroup label="Your mixes">${MAIN.mixes.map((m, i) => `<option value="my:${i}">${esc(m.name)}</option>`).join('')}</optgroup><optgroup label="Standard">` : ''}${PRESETS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}${(MAIN.mixes || []).length ? '</optgroup>' : ''}</select></div>
@@ -736,7 +756,7 @@
     const lines = (f.why || []).map(w => `<li>${esc(w)}</li>`).join('');
     if (P) return `<div class="mixwhy"><b>${ic('flask')} ${esc(P.name)}</b><span>${esc(P.why)}</span>${lines ? `<ul>${lines}</ul>` : ''}</div>`;
     if (lines) return `<div class="mixwhy"><b>${ic('flask')} Expert's call</b><ul>${lines}</ul></div>`;
-    if (f.tank.length) return '';
+    if (f.tank.length || hard()) return '';
     const D = PRESETS.find(x => x.id === defaultPreset(p));
     return D ? `<div class="mixwhy"><b>${ic('flask')} Suggested: ${esc(D.name)}</b><span>${esc(D.why)}</span></div>` : '';
   }
@@ -750,16 +770,17 @@
     if (p.mk === 'coco' && c.mix.ca < 0.14) warn.push('Coco holds onto calcium and magnesium. Add Cal-Mag or you\'ll see rusty spots.');
     if (p.mk === 'hydro' && c.used.some(n => n.org)) warn.push('Organic inputs in hydro feed bacteria, clog air stones and drop dissolved oxygen.');
     if (c.mix.n > 0.38 && (p.stage === 'flower' || p.stage === 'fruit') && S.yield.part !== 'leaf') warn.push('Nitrogen-heavy for flower or fruit: leafy, airy buds and slow ripening.');
+    if (!guided()) warn.length = 0;
     const bar = ['n', 'p', 'k', 'ca'].map(k => `<i class="${k}" style="width:${fmt(c.mix[k] * 100)}%"></i>`).join('');
     const mid = (env.ec[0] + env.ec[1]) / 2;
     el.innerHTML = `<div class="mixsum">
-        <button class="mstat ${tone(c.ec, env.ec[0], env.ec[1], 0.3)}" data-info="stat:ec"><b>${fmt(c.ec, 2)}</b><span>EC</span></button>
+        <button class="mstat ${gTone(tone(c.ec, env.ec[0], env.ec[1], 0.3))}" data-info="stat:ec"><b>${fmt(c.ec, 2)}</b><span>EC</span></button>
         <button class="mstat" data-info="stat:ph"><b>${fmt(c.rawPh, 1)}</b><span>pH before adjusting</span></button>
         <div class="mstat"><b>$${fmt(c.cost, 3)}</b><span>per litre</span></div>
       </div>
       <div class="npk">${bar}</div><div class="npkl"><span class="n">N ${fmt(c.mix.n * 100)}%</span><span class="p">P ${fmt(c.mix.p * 100)}%</span><span class="k">K ${fmt(c.mix.k * 100)}%</span><span class="ca">Ca/Mg ${fmt(c.mix.ca * 100)}%</span></div>
       ${c.fx.length ? `<div class="chips">${c.fx.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
-      ${Math.abs(c.ec - mid) > 0.15 && c.ec > 0.05 ? `<button class="btn ghost wide" data-act="scale">Scale the base nutrients to EC ${fmt(mid, 1)}</button>` : ''}
+      ${hard() ? (f.tank.length ? `<label class="f">Dilute the whole mix</label><div class="seg">${[[0.25, '¼'], [0.5, '½'], [0.75, '¾'], [1.25, '+25%']].map(([k, n]) => `<button data-dilute="${k}">${n}</button>`).join('')}</div>` : '') : Math.abs(c.ec - mid) > 0.15 && c.ec > 0.05 ? `<button class="btn ghost wide" data-act="scale">Scale the base nutrients to EC ${fmt(mid, 1)}</button>` : ''}
       ${warn.map(w => `<div class="step warn"><p>${esc(w)}</p></div>`).join('')}`;
   }
   function feedLive() {
@@ -816,7 +837,7 @@
   }
   const locked = (kind, x) => (G.opt.sandbox ? 0 : reqLevel(kind, x) > level()) ? reqLevel(kind, x) : 0;
   /* ---------- daily goals (js/daily.js): three jobs a day, a chip in the top bar, a sheet with Go buttons ---------- */
-  const dailyOn = () => !!(window.DAILY && MAIN && MAIN.opt && MAIN.opt.welcomed && !(MAIN.story && MAIN.story.ch === 'lab') && !MAIN.opt.nodaily);
+  const dailyOn = () => !!(window.DAILY && MAIN && MAIN.opt && MAIN.opt.welcomed && !(MAIN.story && MAIN.story.ch === 'lab') && !(MAIN.camp && MAIN.camp.lock && !MAIN.camp.done) && !MAIN.opt.nodaily); // the story has its own goals
   function dailyTick() {
     if (MAIN && MAIN.mkt && MAIN.mkt.fresh && MAIN.mkt.fresh !== MAIN.mkt.seen && !story()) { const e = MAIN.mkt.ev.find(x => x.id === MAIN.mkt.fresh); MAIN.mkt.seen = MAIN.mkt.fresh; if (e) toast(`Market news: ${e.txt}. ${e.mul > 1 ? '▲' : '▼'} ${Math.round(Math.abs(e.mul - 1) * 100)}% from tomorrow.`, e.mul > 1 ? 'good' : 'warn'); }
     if (!dailyOn()) return; const got = DAILY.check(MAIN); if (!got) return;
@@ -861,7 +882,7 @@
     MAIN.goals = MAIN.goals || {};
     const g0 = G; G = MAIN; // tent goals read the tent, never the garden
     try { for (const [id, t, , xp, cash, test] of GOALS) {
-      if (G.goals[id]) continue;
+      if (G.goals[id] || id === 'healthy_week' && hard()) continue; // Hardcore: a health goal would tell you the plant is fine
       let ok = false; try { ok = test(); } catch (e) { }
       if (!ok) continue;
       const before = level();
@@ -920,17 +941,35 @@
     queueFx(() => celebrate({ kind: 'harvest', grade: r.grade, title: `${fmt(r.grams, r.grams < 10 ? 2 : 0)} ${S.yield.unit} of ${shortName(S)}`, sub: `${store ? 'In your store, worth about' : 'Sold for'} ${money(r.value)} · +${xp} XP${r.seeds ? ` · ${r.seeds.n} seeds saved` : ''}`, extra: fill.length ? `<p class="celord">${ic('box')} This fills an order from ${esc(fill[0].buyer)} for ${money(fill[0].pay)}.</p><button class="btn wide" data-celok="1" data-goorders="1">Deliver it in Market</button>` : '' }));
     gainXP(xp);
   }
-  function nextGoal() { const gs = MAIN.goals = MAIN.goals || {}; const out = !!G.outdoor; return GOALS.find(g => !gs[g[0]] && (g[6] === 'g') === out) || GOALS.find(g => !gs[g[0]]); }
+  const goalOK = g => !(g[0] === 'healthy_week' && hard());
+  function nextGoal() { const gs = MAIN.goals = MAIN.goals || {}; const out = !!G.outdoor; return GOALS.find(g => goalOK(g) && !gs[g[0]] && (g[6] === 'g') === out) || GOALS.find(g => goalOK(g) && !gs[g[0]]); }
   function careerCard(full) {
     const L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, xp = G.xp || 0, pct = Math.min(100, (xp - lo) / (hi - lo) * 100);
     const done = GOALS.filter(g => (G.goals || {})[g[0]]).length;
-    const todo = GOALS.filter(g => !(G.goals || {})[g[0]]);
+    const todo = GOALS.filter(g => goalOK(g) && !(G.goals || {})[g[0]]);
     return `${MAIN.story && MAIN.story.ch === 'own' ? `<button class="btn wide storyb" data-act="campsheet">${ic('star')} Story & grow nights</button>` : ''}<div class="career"><div class="lvl"><b>${L}</b><span>level</span></div><div class="ltx"><b>Grower level ${L}</b><div class="xpbar"><i style="width:${pct}%"></i></div><small>${xp} / ${hi} XP · ${done} of ${GOALS.length} goals${L < 3 ? ' · mid-range gear at level 3' : L < 5 ? ' · pro gear at level 5' : ''}</small></div></div>
       ${full ? `<div class="list tight">${todo.slice(0, 4).map(g => row({ icon: 'star', title: esc(g[1]), sub: esc(g[2]), right: `<span class="xpv">+${g[3]} XP</span>${g[4] ? ` · <span class="cash">${money(g[4])}</span>` : ''}` })).join('')}${done ? row({ icon: 'check', tone: 'good', title: `${done} goal${done > 1 ? 's' : ''} complete`, sub: GOALS.filter(g => G.goals[g[0]]).map(g => g[1]).join(' · ') }) : ''}</div>` : ''}`;
   }
 
   /* ---------- Guided vs Grower mode ---------- */
   const guided = () => (G.opt.mode || 'guided') === 'guided';
+  // v1.51: Story and Free play. Hardcore is Free play only: readings and what you can see, never a diagnosis.
+  const isStory = M => !!M && (M.play ? M.play === 'story' : !!M.story);
+  const hard = () => !!(MAIN && MAIN.opt && MAIN.opt.mode === 'grower' && !isStory(MAIN));
+  const autoP = () => !!G.opt.autopause && !hard();
+  const diag = (W, p) => hard() ? [] : SIM.diagnose(W, p); // everything that names a problem goes through here
+  if (window.MODES) MODES.hard = hard;
+  function setMode(m) { // switching a running Free play game
+    MAIN.opt.mode = m; if (G !== MAIN && G.opt) G.opt.mode = m; earlySeen.clear(); hardInit(); knownAlerts = new Set(alertsNow().map(a => a[0])); areaKnown = null; save(); view();
+  }
+  function hardInit() { // the light and feed experts would do the thinking for you, so they leave in Hardcore and their fee comes back
+    if (!hard()) return; if (MAIN.opt.diff === 'relaxed') MAIN.opt.diff = 'real';
+    const X = MAIN.experts; if (!X) return; const n = (X.light ? 1 : 0) + (X.feed ? 1 : 0); delete MAIN.experts;
+    if (n) { MAIN.money += n * EXPERT_FEE; SIM.log(MAIN, `Hardcore: your hired expert${n > 1 ? 's have' : ' has'} moved on and refunded ${money(n * EXPERT_FEE)}.`); }
+  }
+  const wasWet = p => guided() && !story() && p.mk !== 'hydro' && p.mk !== 'coco' && p.rz.water / p.rz.cap > 0.7 ? ` It was still ${fmt(p.rz.water / p.rz.cap * 100)}% wet: let it dry to about 35% first, or the roots run short of air.` : ''; // Guided catches a watering that came too soon
+  const drySpeed = p => { const m = trendOf(G, p).moist || []; if (m.length < 5) return 0; const a = m.slice(-7), d = a[0] - a[a.length - 1]; return d > 0 && a.every((v, i) => !i || v <= a[i - 1] + 0.5) ? d / 100 / (a.length - 1) : 0; }; // share of the pot lost per hour
+  const growDay = p => { const t = p.tl || []; if (t.length < 2) return null; const a = t[Math.max(0, t.length - 4)], b = t[t.length - 1]; return b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : null; }; // cm a day over the last 3 days
   const NOTE_KEYS = { temp: [' °C', 1], rh: ['%', 0], vpd: [' kPa', 2], ppfd: [' PPFD', 0], ec: [' EC', 1], ph: [' pH', 1], dli: [' DLI', 0] };
   const STRESS_NOTE = { heat: ['temp', 'Heat stress'], cold: ['temp', 'Cold stress'], light: ['ppfd', 'Leaves bleached by light'], salt: ['ec', 'Burnt, clawed leaf tips'], deficiency: ['ph', 'Yellowing or spotted leaves'], drought: ['vpd', 'Wilting'], mildew: ['rh', 'White mildew spots'], overwater: ['rh', 'Drooping, overwatered'], rootrot: ['temp', 'Brown, slimy roots'], hypoxia: ['temp', 'Roots short of oxygen'], uv: ['ppfd', 'UV-burnt tips'] };
   function noteVal(p, k) {
@@ -942,6 +981,7 @@
   /* every few hours each plant teaches you something: conditions it thrived in, or the symptom it showed */
   function observe() {
     G.notes = G.notes || {};
+    if (hard()) { for (const p of G.plants) { if (p.health <= 0) continue; const nb = G.notes[p.sp] = G.notes[p.sp] || { st: {}, ev: [] }, run = nb.run = nb.run || {}, st = run[p.stage] = run[p.stage] || {}; for (const k in NOTE_KEYS) { const v = noteVal(p, k); if (v == null || !isFinite(v)) continue; const r = st[k]; st[k] = r ? [Math.min(r[0], v), Math.max(r[1], v)] : [v, v]; } } return; } // Hardcore: what you ran, never whether it was right
     for (const p of G.plants) {
       if (p.health <= 0) continue;
       const nb = G.notes[p.sp] = G.notes[p.sp] || { st: {}, ev: [] };
@@ -957,10 +997,17 @@
       }
     }
   }
-  const noteRange = (p, k) => { const nb = (G.notes || {})[p.sp]; const r = nb && nb.st[p.stage] && nb.st[p.stage][k]; return r && r[1] - r[0] >= 0 ? r : null; };
+  // Hardcore: what you saw when you looked, written down next to the readings at that moment
+  function noteSeen(p, txt) {
+    const nb = ((G.notes = G.notes || {})[p.sp] = G.notes[p.sp] || { st: {}, ev: [] }), L = nb.seen = nb.seen || [], d = day(G.hour);
+    if (L.some(e => e.t === txt && d - e.d < 3)) return;
+    const c = C(); L.unshift({ t: txt, d, s: stName(p), r: `${fmt(G.room.t, 1)} °C · ${fmt(G.room.rh)}% · VPD ${fmt(p.vpd, 2)} · ${p.lit ? fmt(p.ppfd) + ' PPFD' : 'dark'} · soil ${fmt(p.rz.water / p.rz.cap * 100)}%${c.ec ? ` · EC ${fmt(SIM.rzEC(p), 1)}` : ''} · pH ${c.ph ? fmt(p.rz.ph, 1) : '≈' + fmt(Math.round(p.rz.ph * 2) / 2, 1)}` }); L.length = Math.min(L.length, 20);
+  }
+  const noteRange = (p, k) => { if (hard()) return null; const nb = (G.notes || {})[p.sp]; const r = nb && nb.st[p.stage] && nb.st[p.stage][k]; return r && r[1] - r[0] >= 0 ? r : null; };
   /* the "ideal" line under a reading: real numbers in Guided, your own notes in Grower */
   function idealTxt(p, k, guidedTxt) {
     if (guided()) return guidedTxt;
+    if (hard()) return '';
     const r = noteRange(p, k), d = NOTE_KEYS[k];
     return r ? `your notes: did well at ${fmt(r[0], d[1])}–${fmt(r[1], d[1])}${d[0]}` : 'not learned yet: watch how it responds';
   }
@@ -987,7 +1034,7 @@
       ${range('lh', 'Hanging height from the floor', 40, T.h, 1, Math.min(c.height, T.h), ' cm', 'stat:dist')}
       <label class="f">Day length <button class="qi" data-info="photoperiod" aria-label="Explain">${ic('info')}</button></label>
       <div class="seg" id="photo">${[24, 20, 18, 16, 14, 13, 12, 11].map(h => `<button data-ph="${h}" class="${c.hours === h ? 'on' : ''}">${h}/${24 - h}${guided() && h === r.hours ? ' ★' : ''}</button>`).join('')}</div>
-      ${expertCard('light')}${hired('light') || story() ? `<div class="actions"><button class="btn ${story() ? 'pri ' : ''}wide" data-act="lightrec">Apply recommended settings</button></div>` : guided() ? '<p class="hint">Setting it yourself is free. The expert does it for you, for good.</p>' : `<p class="hint">Grower mode: no recommendations. Try settings, watch the plant, and your notebook fills in.</p>`}
+      ${expertCard('light')}${hard() ? '' : hired('light') || story() ? `<div class="actions"><button class="btn ${story() ? 'pri ' : ''}wide" data-act="lightrec">Apply recommended settings</button></div>` : guided() ? '<p class="hint">Setting it yourself is free. The expert does it for you, for good.</p>' : `<p class="hint">No recommendations. Try settings, watch the plant, and your notebook fills in.</p>`}
       <div class="list tight">${row({ icon: 'cart', title: 'Compare other lights for this pot', sub: 'each site can have a different fixture', data: { act: 'shoplights' } })}</div>`;
   }
   function lightLive() {
@@ -1000,7 +1047,7 @@
       <div class="list">
         ${row({ icon: 'sun', title: 'Light at the tops', sub: SIM.cellOn(G, p.slot) ? idealTxt(p, 'ppfd', `ideal ${r.ppfd[0]}–${r.ppfd[1]}`) : 'light is off now: this is what it gives when on', right: '≈' + fmt(r.nowPPFD) + ' PPFD', rtone: t1, tone: t1, data: { info: 'stat:ppfd' } })}
         ${row({ icon: 'clock', title: 'Daily light (DLI)', sub: idealTxt(p, 'dli', `ideal ${fmt(r.dli[0])}–${fmt(r.dli[1])} mol/m²/day`), right: fmt(dliNow, 1), rtone: t2, tone: t2, data: { info: 'stat:dli' } })}
-        ${row({ icon: 'ruler', title: 'Light to the tops', sub: guided() ? `about ${r.recDist} cm suits this fixture` : `${fmt(p.height)} cm tall`, right: fmt(dist) + ' cm', rtone: dist < 15 ? 'bad' : dist < 25 ? 'warn' : '', data: { info: 'stat:dist' } })}
+        ${row({ icon: 'ruler', title: 'Light to the tops', sub: guided() ? `about ${r.recDist} cm suits this fixture` : `${fmt(p.height)} cm tall`, right: fmt(dist) + ' cm', rtone: gTone(dist < 15 ? 'bad' : dist < 25 ? 'warn' : ''), data: { info: 'stat:dist' } })}
         ${row({ icon: 'bolt', title: 'Power', sub: `${c.hours} h a day`, right: `${fmt(r.L.watts * c.dim / 100)} W · ${money(r.L.watts * c.dim / 100 * c.hours * 30 / 1000 * 0.15)}/mo`, data: { info: 'stat:watts' } })}
       </div>`;
   }
@@ -1034,10 +1081,10 @@
     const p = sel(), el = $('#harvest'); if (!p || !el) return;
     const S = SIM.species(p.sp), h = SIM.harvestInfo(G, p), c = C();
     let extra = '';
-    if (h.trich) extra = c.loupe ? `<div class="trich"><i style="width:${h.trich.clear * 100}%"></i><i style="width:${h.trich.cloudy * 100}%"></i><i style="width:${h.trich.amber * 100}%"></i></div><div class="trl"><span>clear ${fmt(h.trich.clear * 100)}%</span><span>cloudy ${fmt(h.trich.cloudy * 100)}%</span><span>amber ${fmt(h.trich.amber * 100)}%</span></div><button class="link" data-info="stat:trich">How to read trichomes</button>` : '<p class="sub">Buy a jeweller\'s loupe to read trichomes.</p>';
-    if (h.ripe != null) extra = `<div class="sub">${fmt(Math.min(1, h.ripe) * 100)}% of fruit ripe${p.ber > 0.05 ? ` · ${fmt(p.ber * 100)}% blossom-end rot` : ''}.</div>`;
+    if (h.trich) extra = c.loupe ? `<div class="trich"><i style="width:${h.trich.clear * 100}%"></i><i style="width:${h.trich.cloudy * 100}%"></i><i style="width:${h.trich.amber * 100}%"></i></div><div class="trl"><span>clear ${fmt(h.trich.clear * 100)}%</span><span>cloudy ${fmt(h.trich.cloudy * 100)}%</span><span>amber ${fmt(h.trich.amber * 100)}%</span></div>${hard() ? '' : '<button class="link" data-info="stat:trich">How to read trichomes</button>'}` : '<p class="sub">Buy a jeweller\'s loupe to read trichomes.</p>';
+    if (h.ripe != null) extra = `<div class="sub">${fmt(Math.min(1, h.ripe) * 100)}% of fruit ripe${p.ber > 0.05 ? ` · ${fmt(p.ber * 100)}% ${hard() ? 'with a black, sunken end' : 'blossom-end rot'}` : ''}.</div>`;
     if (h.size != null) extra = `<div class="sub">At ${fmt(Math.min(1.5, h.size) * 100)}% of market size.</div>`;
-    const gr = h.grams || 0;
+    const gr = h.grams || 0, HC = hard();
     if (h.male) { el.innerHTML = `${breedBlock(p, S)}<button class="btn ghost wide" data-act="harvest">${ic('leaf')} Pull the male</button><p class="sub">Males give pollen, not buds. Collect what you need, then pull it to free the site.</p>`; return; }
     // v0.81: leaf crops choose pick (plant grows on) or cut back (stems regrow from low down); every crop chooses keep or sell
     const pk = h.leafy && hvMode === 'pick' && h.pick && h.pick.can, hg = pk ? h.pick.grams : gr;
@@ -1046,14 +1093,14 @@
     const ordTx = ord.length ? `<p class="sub hvord">${ic('box')} ${esc(ord[0].buyer)} wants ${fmt(ord[0].grams)} ${esc(ord[0].unit || S.yield.unit)} for ${money(ord[0].pay)}. Keep this harvest to fill it.</p>` : '';
     const modeSeg = h.leafy && h.can ? `<div class="seg hvseg"><button class="${pk ? '' : 'on'}" data-hvmode="cut">${esc(h.label)}</button><button class="${pk ? 'on' : ''}" data-hvmode="pick" ${h.pick && h.pick.can ? '' : 'disabled'}>${esc(h.pickLabel)}</button></div><p class="sub">${pk ? HV_NOTE.pick[h.ck] : HV_NOTE.cut[h.ck]}</p>` : '';
     const sellFirst = !!MAIN.opt.autosell && !ord.length, md = h.leafy ? (pk ? 'pick' : 'cut') : '';
-    const btns = !h.can ? `<button class="btn wide" data-act="harvest" disabled>${esc(h.label || 'Harvest')}</button><p class="sub">${esc(h.why || '')}</p>`
+    const btns = !h.can ? `<button class="btn wide" data-act="harvest" disabled>${esc(h.label || 'Harvest')}</button><p class="sub">${esc(HC ? 'There is nothing worth cutting yet.' : h.why || '')}</p>`
       : h.dead ? `<button class="btn pri wide" data-act="harvest">${esc(h.label)}</button>`
       : !store ? `<button class="btn pri wide" data-act="harvest" data-hvm="${md}">${esc(h.leafy ? (pk ? h.pickLabel : h.label) : h.label || 'Harvest')}</button>`
-      : `<div class="hvbtns${sellFirst ? ' sf' : ''}"><button class="btn ${sellFirst ? '' : 'pri'} wide" data-act="harvest" data-hvm="${md}" data-hvsell="0">${ic('box')} Keep in store</button><button class="btn ${sellFirst ? 'pri' : 'ghost'} wide" data-act="harvest" data-hvm="${md}" data-hvsell="1">Sell now · ${money(val)}</button></div>`;
-    const html = `<div class="card">${h.can || gr ? `<div class="big"><b>${fmt(hg, hg < 10 ? 2 : 0)} ${S.yield.unit}</b><span>estimated ${esc(S.yield.label.toLowerCase())}${h.q != null ? ` · quality ${fmt(h.q * 100)}%` : ''} · worth about ${money(val)}</span></div>` : ''}${extra}
+      : `<div class="hvbtns${sellFirst ? ' sf' : ''}"><button class="btn ${sellFirst ? '' : 'pri'} wide" data-act="harvest" data-hvm="${md}" data-hvsell="0">${ic('box')} Keep in store</button><button class="btn ${sellFirst ? 'pri' : 'ghost'} wide" data-act="harvest" data-hvm="${md}" data-hvsell="1">Sell now${HC ? '' : ' · ' + money(val)}</button></div>`;
+    const html = `<div class="card">${h.can || gr ? `<div class="big"><b>${fmt(hg, hg < 10 ? 2 : 0)} ${S.yield.unit}</b><span>estimated ${esc(S.yield.label.toLowerCase())}${HC ? ' if you cut now' : `${h.q != null ? ` · quality ${fmt(h.q * 100)}%` : ''} · worth about ${money(val)}`}</span></div>` : ''}${extra}
       ${modeSeg}${h.can ? ordTx : ''}${btns}</div>
       ${breedBlock(p, S)}
-      <h3>Harvest guide</h3><p class="sub">${esc((S.notes || []).slice(0, 2).join(' '))}</p>
+      ${HC ? '' : `<h3>Harvest guide</h3><p class="sub">${esc((S.notes || []).slice(0, 2).join(' '))}</p>`}
       ${h.dead ? '' : `<h3>Remove this plant</h3><p class="sub">Pull it out at any stage to free the ${G.outdoor ? 'spot' : 'site'}. Nothing is harvested; you keep the pot${p.mk === 'hydro' ? '' : ' and can reuse the mix'}.</p><button class="btn ghost wide danger" data-act="removeplant">${ic('leaf')} Pull it out and compost it</button>`}`;
     if (el._h !== html) { el.innerHTML = html; el._h = html; } // only redraw when something changed, so a tap never lands on a button that was just replaced
   }
@@ -1139,7 +1186,7 @@
   }
 
   /* ----- genetics, the lab and the pheno hunt bench (genes.js, hunt.js) ----- */
-  const pName = (p, S) => ((p && p.ph && p.ph.cross && (p.ph.cross.line || p.ph.cross.name)) || shortName(S)) + (p && p.tag ? ' ' + p.tag : ''); // pheno finds carry their bench number; a sown cross keeps its cross name everywhere
+  const pName = (p, S) => p && p.nick ? p.nick : ((p && p.ph && p.ph.cross && (p.ph.cross.line || p.ph.cross.name)) || shortName(S)) + (p && p.tag ? ' ' + p.tag : ''); // pheno finds carry their bench number; a sown cross keeps its cross name everywhere
   const pShort = (p, S) => pName(p && p.tag ? Object.assign({}, p, { tag: null }) : p, S).split(' (')[0].split(' × ').map(x => x.trim().split(' ').pop()).join(' × ') + (p && p.tag ? ' ' + p.tag : ''); // narrow screens: last word of each parent
   const gxBtn = (act, label, why, cls, note, extra) => `<button class="btn ${why ? 'ghost' : cls || 'pri'} wide" data-gx="${act}" ${extra || ''} ${why ? 'disabled' : ''}>${label}</button>${why ? `<p class="sub">${esc(why)}</p>` : note ? `<p class="sub">${esc(note)}</p>` : ''}`;
   function gxChips(x) {
@@ -1403,6 +1450,7 @@
   /* v1.37: what the Pro VPD controller is aiming for with everything in the tent, who it can't please, and why */
   const RH_SHORT = { hum: 'Humidifier flat out: too small to reach it', nohum: 'No humidifier: the air stays drier than this', dehum: 'Dehumidifier flat out: too small to pull it down', nodehum: 'No dehumidifier: the air stays wetter than this' };
   function vpdPlanLine() {
+    if (hard()) return `VPD set to ${fmt(G.set.vpd || 1, 2)} kPa`;
     SIM.rhTarget(G); const Q = G.room.vplan;
     if (!Q) return 'VPD controller';
     return `VPD controller → ${Q.rh}%${Q.n > 1 ? ` · ${Q.ok}/${Q.n} in band` : ''}`;
@@ -1432,7 +1480,7 @@
       <p class="hint">The exhaust fan speeds up when it's warmer than the target. A heater switches on below it and an AC switches on above it. Both work automatically once they're switched on here.</p>
       <h3>Heating and cooling</h3>${devList(['heat', 'ac'], 'climate', 'Buy a heater or AC')}`;
     if (k === 'rh') return `${sheetHead('drop', 'Humidity', 'Shared by every pot in the tent')}<div id="ctllive"></div>
-      ${c.ctrl >= 2 ? vpdPlanHtml() : range('srh', 'Humidity target', 30, 85, 1, G.set.rh, '%', 'stat:rh')}
+      ${c.ctrl >= 2 && hard() ? range('svpd', 'VPD target', 0.2, 2, 0.05, G.set.vpd || 1, ' kPa', 'stat:vpd') : c.ctrl >= 2 ? vpdPlanHtml() : range('srh', 'Humidity target', 30, 85, 1, G.set.rh, '%', 'stat:rh')}
       <p class="hint">Plants breathe out water, so a full tent gets humid. The exhaust fan removes some of it. A humidifier adds moisture below the target and a dehumidifier removes it above.</p>
       <h3>Humidifiers and dehumidifiers</h3>${devList(['hum', 'dehum'], 'climate', 'Buy a humidifier or dehumidifier')}`;
     if (k === 'fan') { const fans = EQUIPMENT.fans.filter(f => G.ownedFans.includes(f.id)); return `${sheetHead('fan', 'Exhaust fan', 'Pulls hot, wet air out through a carbon filter')}<div id="ctllive"></div>
@@ -1673,7 +1721,7 @@
   }
   function dbView() {
     const list = filterPlants(dbCat, dbQ);
-    return `<p class="sub">Every plant in the game: tap one for how it grows${guided() ? '' : ' and what your notebook says about it'}.</p>
+    return `<p class="sub">Every plant in the game: tap one for how it grows${guided() ? '' : hard() ? ' and your grow log for it' : ' and what your notebook says about it'}.</p>
       <input id="dbq" class="search" type="search" placeholder="Search the library" value="${esc(dbQ)}" autocomplete="off">
       ${dbQ ? '' : catBar(dbCat, 'dcat')}
       <div class="list">${list.slice(0, 120).map(S => { const [dl, dt] = difficulty(S); return row({ title: esc(S.name), sub: esc((traitLine(S) ? traitLine(S) + ' · ' : '') + timeToHarvest(S)), right: pill(dl, dt), data: { info: 'plant:' + S.id } }); }).join('')}</div>`;
@@ -1685,7 +1733,7 @@
     return `${careerCard(true)}${badgeRow}<div class="mixsum"><div class="mstat"><b>${money(G.earned)}</b><span>sales</span></div><div class="mstat"><b>${money(G.kwh * 0.15)}</b><span>power</span></div><div class="mstat"><b>${money(G.nutSpend || 0)}</b><span>nutrients</span></div></div>
       ${hv.length ? `<h3>Harvests</h3><div class="scroll"><table><thead><tr><th>Day</th><th>Crop</th><th>Yield</th><th>Grade</th><th>Sold</th></tr></thead><tbody>${hv.map(h => `<tr><td>${day(h.h)}</td><td>${esc(h.sp.split(' (')[0])}</td><td>${fmt(h.grams, h.grams < 10 ? 2 : 0)} ${esc(h.unit)}</td><td>${h.grade}</td><td>${money(h.value)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <h3>Settings</h3>
-      <div class="list">${row({ icon: 'gear', title: 'Settings', sub: 'Graphics detail, sound, music, auto-pause, mode', data: { settings: 1 } })}${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
+      <div class="list">${row({ icon: 'gear', title: 'Settings', sub: 'Graphics detail, sound, music, auto-pause, mode', data: { settings: 1 } })}${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${hard() ? '' : row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
       <h3>Events</h3><div class="seg logf">${[['', 'All'], ['t', 'Tent'], ['g', 'Garden'], ['n', 'Nursery']].map(([k, n]) => `<button class="${logF === k ? 'on' : ''}" data-logf="${k}">${n}</button>`).join('')}</div><div class="log" id="loglist"></div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
@@ -1702,7 +1750,7 @@
     return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
       <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: `${APP_BUILD} · ${verMsg || 'Tap to check for updates'}`, data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
-      <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
+      <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).filter(([k]) => k !== 'relaxed' || !hard()).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Reading</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('eye')}</span><span class="ltx"><b>Text size</b><small>Makes the menus and panels bigger. Saved on this device.</small></span><span class="seg">${[['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger']].map(([v, n]) => `<button class="${tzNow() === v ? 'on' : ''}" data-tz="${v}">${n}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Graphics</h4></div>
@@ -1716,11 +1764,11 @@
       ${slider('sndvol', 'Master volume', 'Sound starts after your first tap', vol)}
       ${slider('musvol', 'Music volume', 'Relative to the master volume', mv)}</div>
       <div class="ssec"><h4>Gameplay</h4></div>
-      <div class="list">${tog('live', 'Real-time clock', 'Time keeps running while the app is closed. Forget your plants and they suffer')}${tog('remind', 'Care reminders', 'A notification before a plant needs water or help')}${tog('autopause', 'Pause when a plant needs me', 'Stops time on new problems, dry pots, or a crop that\'s ready')}${tog('nostreet', 'Underground side story', 'Fictional back-room deals from friends and contacts', true)}
-      <button class="lrow" data-info="welcome"><span class="ltx"><b>Mode: ${guided() ? 'Guided' : 'Grower'}</b><small>${guided() ? 'Ideal ranges and recommendations shown' : 'Ranges hidden; your notebook fills in by trial and error'}. Set when you start a new room.</small></span><span class="chev">›</span></button></div>
+      <div class="list">${tog('live', 'Real-time clock', 'Time keeps running while the app is closed. Forget your plants and they suffer')}${tog('remind', 'Care reminders', hard() ? 'One nudge a day to look in. It never says why' : 'A notification before a plant needs water or help')}${hard() ? '' : tog('autopause', 'Pause when a plant needs me', 'Stops time on new problems, dry pots, or a crop that\'s ready')}${tog('nostreet', 'Underground side story', 'Fictional back-room deals from friends and contacts', true)}
+      ${isStory(MAIN) ? `<div class="lrow"><span class="ltx"><b>Story</b><small>${guided() ? 'Played with full guidance' : 'Ideal ranges hidden'}. Guided and Hardcore are for Free play.</small></span></div>` : `<div class="lrow"><span class="ltx"><b>Free play: ${guided() ? 'Guided' : 'Hardcore'}</b><small>${guided() ? 'Ideal ranges, early warnings and advice' : 'Readings only. Nothing tells you what is wrong'}</small></span><span class="seg">${[['guided', 'Guided'], ['grower', 'Hardcore']].map(([k, n]) => `<button class="${(guided() ? 'guided' : 'grower') === k ? 'on' : ''}" data-setmode="${k}">${n}</button>`).join('')}</span></div>`}</div>
       ${devUnlocked() ? `<div class="ssec"><h4>Developer</h4></div><div class="list">${row({ icon: 'bolt', title: 'Developer tools', sub: devOn() ? 'On for this save: money, levels, time skip, instant lab' : MAIN.devEver ? 'Off · this is a test save' : 'Off · turning it on marks this save as a test save', data: { act: 'devtools' } })}</div>` : ''}
       <div class="ssec"><h4>Help</h4></div>
-      <div class="list">${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
+      <div class="list">${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${hard() ? '' : row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
       <div class="ssec"><h4>Your game</h4></div>
       <div class="list">${row({ icon: 'star', title: 'Main menu', sub: 'Continue, new game, or switch save slot', data: { act: 'mainmenu' } })}${row({ icon: 'box', title: 'Back up my game', sub: 'Download a save file you can keep or move to another phone or computer', data: { act: 'exportsave' } })}
       ${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces the current game with a backup', data: { act: 'importsave' } })}
@@ -1775,15 +1823,16 @@
         moisture: [wf * 100, p.mk === 'soil' ? 35 : 45, p.mk === 'soil' ? 85 : 95, 0, 100, '%', 0], co2: [R.co2, 400, c.co2 ? 1200 : 450, 250, 1600, ' ppm', 0], dist: [p.dist || 0, 25, 60, 0, 120, ' cm', 0],
         health: [p.health, 80, 100, 0, 100, '%', 0], dli: [p.dli, env.ppfd[0] * cellHours(p.slot) * 0.0036, env.ppfd[1] * cellHours(p.slot) * 0.0036, 0, 70, '', 0]
       }[key];
-      if (M && !guided() && !['health', 'moisture'].includes(key)) { const nr = noteRange(p, key); if (nr) { M[1] = nr[0]; M[2] = nr[1]; } else { M[1] = M[2] = null; } }
-      if (M && M[1] == null) { cur = `<div class="bigval">${fmt(M[0], M[6])}<small>${M[5]}</small></div><p class="sub">Grower mode: you haven't learned what this plant likes here yet. Watch how it responds; good days are written into your notebook.</p>`; }
+      if (M && hard()) { M[1] = M[2] = null; if (key === 'health') return ''; }
+      else if (M && !guided() && !['health', 'moisture'].includes(key)) { const nr = noteRange(p, key); if (nr) { M[1] = nr[0]; M[2] = nr[1]; } else { M[1] = M[2] = null; } }
+      if (M && M[1] == null) { cur = `<div class="bigval">${fmt(M[0], M[6])}<small>${M[5]}</small></div>${hard() ? '' : `<p class="sub">You haven't learned what this plant likes here yet. Watch how it responds; good days are written into your notebook.</p>`}`; }
       else if (M) { cur = `<div class="bigval ${tone(M[0], M[1], M[2])}">${fmt(M[0], M[6])}<small>${M[5]}</small></div>`; g = gauge(M[0], M[1], M[2], M[3], M[4], M[5], M[6]); }
       if (key === 'ec' && !c.ec) { cur = '<div class="sub">You can\'t read root EC without an EC meter (Shop › Sensors & control).</div>'; g = ''; }
     }
     const fixMap = G.outdoor ? { temp: 'gshop:shade', rh: 'gshop:air', vpd: 'gshop:air', ppfd: 'ptab:light', dli: 'ptab:light', ec: 'ptab:feed', ph: 'ptab:feed', moisture: 'ptab:feed' } : { temp: 'ctl:temp', rh: 'ctl:rh', vpd: 'ctl:rh', ppfd: 'ptab:light', dli: 'ptab:light', dist: 'ptab:light', co2: c.co2 ? 'ctl:co2' : '', ec: 'ptab:feed', ph: 'ptab:feed', moisture: 'ptab:feed', watts: '' };
     const fixBtn = fixMap[key] ? `<button class="btn pri wide" data-fix="${fixMap[key]}">${fixMap[key].startsWith('ctl') ? 'Adjust' : fixMap[key].startsWith('gshop') ? 'Garden gear for this' : 'Open the ' + (G.outdoor && fixMap[key] === 'ptab:light' ? 'Sun' : fixMap[key].split(':')[1]) + ' tab'}</button>` : '';
     const ttl = `${S0.title}${p && env ? ` <small>· ${esc(shortName(SIM.species(p.sp)))}, ${stName(p).toLowerCase()}</small>` : ''}`;
-    return `${sheetHead({ temp: 'thermo', rh: 'drop', vpd: 'wind', ppfd: 'sun', dli: 'clock', co2: 'co2', ec: 'flask', ph: 'flask', moisture: 'drop', health: 'heart', dist: 'ruler', watts: 'bolt', transp: 'leaf', trich: 'star' }[key] || 'leaf', ttl)}${cur}${g}${fixBtn}${sec('What it is', esc(S0.what))}${sec('Why it matters', esc(S0.why))}${sec('How to control it', esc(G.outdoor && OUT_HOW[key] ? OUT_HOW[key] : S0.how))}`;
+    return `${sheetHead({ temp: 'thermo', rh: 'drop', vpd: 'wind', ppfd: 'sun', dli: 'clock', co2: 'co2', ec: 'flask', ph: 'flask', moisture: 'drop', health: 'heart', dist: 'ruler', watts: 'bolt', transp: 'leaf', trich: 'star' }[key] || 'leaf', ttl)}${cur}${g}${fixBtn}${sec('What it is', esc(S0.what))}${hard() ? '' : sec('Why it matters', esc(S0.why)) + sec('How to control it', esc(G.outdoor && OUT_HOW[key] ? OUT_HOW[key] : S0.how))}`;
   }
   // outdoors you steer the weather with gear, not set points
   const OUT_HOW = {
@@ -1952,6 +2001,14 @@
   }
   function notebook(S) {
     const nb = (G.notes || {})[S.id];
+    if (hard()) {
+      const run = nb && nb.run || {}, hv = (MAIN.harvests || []).filter(h => (h.id || h.sp) === S.id).slice(-5), cell = (o, k) => o[k] ? `${fmt(o[k][0], NOTE_KEYS[k][1])}–${fmt(o[k][1], NOTE_KEYS[k][1])}` : '–';
+      const rw = Object.entries(run).map(([stg, o]) => `<tr><td>${STAGE[stg] || stg}</td>${['temp', 'rh', 'ppfd', 'ec', 'ph'].map(k => `<td>${cell(o, k)}</td>`).join('')}</tr>`).join('');
+      if (!rw && !hv.length) return `<div class="ssec"><h4>Your grow log</h4><p>Nothing yet. It records the conditions you ran and what you saw in Inspect. What it means is up to you.</p></div>`;
+      return `<div class="ssec"><h4>Your grow log: what you ran</h4><div class="scroll"><table><thead><tr><th>Stage</th><th>°C</th><th>RH %</th><th>PPFD</th><th>EC</th><th>pH</th></tr></thead><tbody>${rw}</tbody></table></div></div>
+        ${hv.length ? `<div class="ssec"><h4>What came of it</h4><p class="sub">${hv.map(h => `Day ${day(h.h)}: grade ${esc(h.grade)}`).join(' · ')}</p></div>` : ''}
+        ${nb && (nb.seen || []).length ? `<div class="ssec"><h4>What you saw</h4>${nb.seen.map(e => `<p class="sub">Day ${e.d} · ${esc(e.s)} · ${esc(e.t)}<br><small>${esc(e.r)}</small></p>`).join('')}</div>` : ''}`;
+    }
     if (!nb) return `<div class="ssec"><h4>Your notebook</h4><p>Nothing yet. Grow one and its good days and its problems get written here.</p></div>`;
     const rows = Object.entries(nb.st).map(([stg, o]) => `<tr><td>${STAGE[stg] || stg}</td>${['temp', 'rh', 'ppfd', 'ec', 'ph'].map(k => `<td>${o[k] ? `${fmt(o[k][0], NOTE_KEYS[k][1])}–${fmt(o[k][1], NOTE_KEYS[k][1])}` : '–'}</td>`).join('')}</tr>`).join('');
     return `<div class="ssec"><h4>Your notebook: it did well at</h4><div class="scroll"><table><thead><tr><th>Stage</th><th>°C</th><th>RH %</th><th>PPFD</th><th>EC</th><th>pH</th></tr></thead><tbody>${rows}</tbody></table></div></div>
@@ -1969,7 +2026,7 @@
       <p class="lead">You start on day 1 with an empty 4 × 4 ft tent split into 4 sites. Every pot has its own light, so a tomato and a cannabis plant can each get the light and day length they need. Swipe the tent view to move between pots. You also have an exhaust fan and ${money(G.money)}. Grow anything from microgreens to durian. Every plant behaves like the real thing.</p>
       ${GD.basics.map(([h, b]) => sec(h, esc(b))).join('')}
       ${!G.plants.length && !G.opt.welcomed ? `<div class="ssec"><h4>How much help do you want?</h4></div>
-      <div class="list">${[['guided', 'Guided', 'Every ideal range, a recommended light setting and a tip for each stage. Best for learning.'], ['grower', 'Grower', 'No ideal ranges. You see symptoms and readings, experiment, and your notebook fills in as each plant reacts. Trial and error, like the real thing.']].map(([k, t, d]) => `<button class="lrow ${(G.opt.mode || 'guided') === k ? 'on' : ''}" data-mode="${k}"><span class="lic ${k === 'guided' ? 'info' : 'warn'}">${ic(k === 'guided' ? 'info' : 'leaf')}</span><span class="ltx"><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>` : ''}
+      <div class="list">${[['guided', 'Guided', 'Every ideal range, warnings before trouble starts and a plan for each stage. Best for learning.'], ['grower', 'Hardcore', 'Readings only. Nothing tells you what is wrong, when to water or when to pick. Like the real thing.']].map(([k, t, d]) => `<button class="lrow ${(G.opt.mode || 'guided') === k ? 'on' : ''}" data-mode="${k}"><span class="lic ${k === 'guided' ? 'info' : 'warn'}">${ic(k === 'guided' ? 'info' : 'leaf')}</span><span class="ltx"><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>` : ''}
       ${!G.plants.length && !G.opt.welcomed ? `<button class="btn pri wide" data-act="startstory">Start the story</button><p class="sub" style="margin:8px 2px 10px">Learn in a top-end lab room with a mentor, growing one basil plant step by step. Then you leave to start your own grow.</p><button class="btn ghost wide" data-act="startplay">Skip to my own grow</button>` : `<button class="btn pri wide" data-act="startplay">${G.plants.length ? 'Back to the room' : 'Choose my first plant'}</button>`}`;
   }
   function sheetInfo(key) {
@@ -2546,13 +2603,13 @@
     if (!isFinite(x) || !isFinite(y)) { el.hidden = true; return; }
     el.hidden = false; { const tf = `translate(${(x - w / 2).toFixed(0)}px,${(y - h).toFixed(0)}px)`, ws = w.toFixed(0) + 'px', hs = h.toFixed(0) + 'px'; if (el._tf !== tf) { el._tf = tf; el.style.transform = tf; } if (el._ws !== ws + hs) { el._ws = ws + hs; el.style.width = ws; el.style.height = hs; } } // only touch the DOM when the frame moved
     const S = SIM.species(p.sp), env = SIM.stageEnv(p), r = p.rz || {}, wf = r.cap ? r.water / r.cap : 0;
-    const tn = (v, a, b, m) => v < a - m || v > b + m ? 'bad' : v < a || v > b ? 'warn' : 'ok';
+    const HC = hard(), tn = (v, a, b, m) => !guided() ? '' : v < a - m || v > b + m ? 'bad' : v < a || v > b ? 'warn' : 'ok';
     const H = `<i class="rc tl"></i><i class="rc tr"></i><i class="rc bl"></i><i class="rc br"></i><i class="rsweep"></i>
       <span class="rtag">${esc(pName(p, S)).toUpperCase()}<em>SITE ${focus + 1} · ${esc(stName(p)).toUpperCase()} · D${Math.floor(p.ageH / 24)}</em></span>
-      <span class="rco l1 ${p.health > 70 ? 'ok' : p.health > 40 ? 'warn' : 'bad'}"><em>HLTH</em>${fmt(p.health)}<small>%</small></span>
+      ${HC ? `<span class="rco l1"><em>AIR</em>${fmt(G.room.t, 1)}<small>°C</small></span>` : `<span class="rco l1 ${p.health > 70 ? 'ok' : p.health > 40 ? 'warn' : 'bad'}"><em>HLTH</em>${fmt(p.health)}<small>%</small></span>`}
       <span class="rco l2 ${p.lit ? tn(p.vpd, env.vpd[0], env.vpd[1], 0.3) : ''}"><em>VPD</em>${fmt(p.vpd, 2)}<small>kPa</small></span>
       <span class="rco r1 ${p.lit ? tn(p.ppfd, env.ppfd[0], env.ppfd[1], 80) : ''}"><em>PPFD</em>${p.lit ? fmt(p.ppfd) : 'OFF'}</span>
-      <span class="rco r2 ${wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'ok'}"><em>H₂O</em>${fmt(wf * 100)}<small>%</small></span>
+      <span class="rco r2 ${HC ? '' : wf < 0.22 ? 'bad' : wf < 0.35 ? 'warn' : 'ok'}"><em>H₂O</em>${fmt(wf * 100)}<small>%</small></span>
       <span class="rht">${fmt(p.height)}<small>cm</small></span>`;
     if (H !== retH) { retH = H; el.innerHTML = H; }
   }
@@ -2587,7 +2644,7 @@
   const EXPERT_FEE = 125;
   const XP_INFO = { light: ['Light expert', 'Sets height, dimmer and day length for each plant, then keeps them right as it grows. Your flip to flower stays your call.'], feed: ['Feed expert', 'Writes each plant\'s recipe for its species, medium and stage, fixes deficiencies, and updates it as the plant grows.'] };
   const hired = k => !!(MAIN.experts && MAIN.experts[k]);
-  const expertOnFor = k => story() ? k === 'light' : hired(k) && !(MAIN.experts.off || {})[k];
+  const expertOnFor = k => hard() ? false : story() ? k === 'light' : hired(k) && !(MAIN.experts.off || {})[k];
   const recFee = () => story() || hired('light') ? 0 : EXPERT_FEE;
   function hireExpert(k) {
     if (hired(k)) return true;
@@ -2660,7 +2717,7 @@
   }
   function expertCard(k) {
     const [nm, txt] = XP_INFO[k], icn = ic(k === 'light' ? 'sun' : 'flask');
-    if (story()) return '';
+    if (story() || hard()) return '';
     if (!hired(k)) return `<div class="xpc"><div><b>${icn} ${nm}</b><small>${txt}</small></div><button class="btn pri" data-hire="${k}">Hire · $${EXPERT_FEE}</button></div>`;
     const on = expertOnFor(k);
     return `<div class="xpc on"><div><b>${icn} ${nm} ${on ? '<em>on</em>' : '<em class="off">paused</em>'}</b><small>${on ? (k === 'light' ? 'Keeping every tent light tuned.' : 'Each plant gets its own recipe, updated as it grows.') : 'Paused: you set things yourself.'}</small></div><button class="btn" data-xptog="${k}">${on ? 'Pause' : 'Resume'}</button></div>`;
@@ -2700,8 +2757,8 @@
   function storyAdvance() { const s = story(); if (!s) return; s.step++; const st = STEPS[s.step]; if (st && st.pause && speed > 0) { speed = 0; markSpeed(); } if (st && st.end) { closeSheet(); setDrawer(false); } renderCoach(true); }
   function storyEnd() {
     const xp = G.xp || 0, goals = G.goals || {}, mode = (G.story && G.story.mode) || G.opt.mode;
-    setMain(newRoom()); G.xp = xp + 60; G.goals = goals; G.money += 500; G.opt.welcomed = true; G.opt.mode = (G.story && G.story.mode) || mode; G.story = { ch: 'own', done: 1 };
-    G.log.unshift({ h: G.hour, text: 'You left Halcyon Grow Lab with Mara\'s blessing, a $500 bonus and your own 4 × 4 tent. Welcome to your own grow.', level: 'good' });
+    setMain(newRoom()); G.xp = xp + 60; G.goals = goals; G.money += 500; G.opt.welcomed = true; G.opt.mode = (G.story && G.story.mode) || mode; G.story = { ch: 'own', done: 1 }; MAIN.play = 'story'; MAIN.camp = { lock: 1, f: {} };
+    G.log.unshift({ h: G.hour, text: 'Your apprenticeship at Halcyon is over. Mara set you up with a 4 × 4 tent and $500.', level: 'good' });
     speed = 0; markSpeed(); tab = 'plant'; plantingSlot = null; drawer = false; knownAlerts = new Set(); view(); save();
     campStart(0);
   }
@@ -2710,7 +2767,7 @@
   /* ---------- campaign: acts with cut scenes, objectives and a finale (after the tutorial) ---------- */
   const hvs = () => MAIN.harvests || [];
   function startStory() {
-    closeSheet(); const m = G.opt.mode || 'guided'; setMain(tutorialRoom()); G.story.mode = m;
+    closeSheet(); const m = 'guided'; setMain(tutorialRoom()); G.story.mode = m; MAIN.play = 'story';
     speed = 0; markSpeed(); knownAlerts = new Set(); tab = 'plant'; drawer = false; plantingSlot = null; cam = 'pot'; focus = 0; view(); save();
     const go = () => cut(PROLOGUE, () => renderCoach(true));
     if (window.CINE && !window.__noCel) CINE.card('PROLOGUE', 'Night shift', 'Halcyon Grow Lab · Kuala Lumpur', go); else { renderCoach(true); go(); }
@@ -2739,13 +2796,33 @@
     CINE.play(beats, { cam: camCine, onEnd: r => { speed = sp; markSpeed(); if (dr) setDrawer(true); if (onEnd) onEnd(r); } });
   }
   function hcall(who, lines, onEnd) { if (!window.CINE || window.__noCel) { if (onEnd) onEnd(); return; } const go = (n) => { if ((sheetFn || titleOn || CINE.busy()) && n < 400) { setTimeout(() => go(n + 1), 700); return; } CINE.call(who, lines, onEnd); }; go(0); }
-  /* acts, choices, endings, home upgrades and favours live in js/saga.js; this part plays them */
-  const ACTS = SAGA.ACTS;
+  /* chapters, choices, endings, home upgrades and favours live in js/saga.js; this part plays them */
+  /* v1.52: the story is a chain of chapters (SAGA.CHAPS). MAIN.camp = { ch: chapter, act, seen: opening scene played,
+     b: counters when it began, h0, wait: hour the next chapter starts, f: choices, clues, sc: set piece scores,
+     lock: areas open one by one (only games that began the new story) } */
+  const ACTS = SAGA.ACTS, CHAPS = SAGA.CHAPS;
   const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.63 used sell/stay
-  const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA) };
+  const legalHv = () => hvs().find(h => { const S = SIM.species(h.id); return S && !(window.ORDERS && ORDERS.backOnly(S)); });
+  const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friends: () => Object.keys(HOMES).filter(k => flv(k) >= 1).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA),
+    clues: () => ((MAIN.camp || {}).clues || []).length, has: k => ((MAIN.camp || {}).clues || []).includes(k), legal: h => { const S = SIM.species(h.id); return !!S && !(window.ORDERS && ORDERS.backOnly(S)); },
+    // the player's own plants and harvests, so people can talk about them
+    plant: d => { const p = MAIN.plants.filter(q => q.health > 0).sort((a, b) => b.ageH - a.ageH)[0]; return p ? pName(p, SIM.species(p.sp)).toLowerCase() : d; }, crop: d => { const h = legalHv(); return h ? shortName(SIM.species(h.id)) : d; },
+    grade: () => { const h = legalHv(); return h ? GR[h.grade] || 0 : 0; }, gradeT: () => (legalHv() || { grade: 'C' }).grade };
   const campF = () => { const c = MAIN.camp || {}; return c.f || {}; };
-  const introOf = (A, f) => typeof A.intro === 'function' ? A.intro(f, SA) : A.intro;
-  const lastChoice = () => { const f = campF(), k = ['stand', 'mara', 'dex', 'ally'].find(q => f[q]); return k ? 'Last time: ' + SAGA.CHOICE_TXT[k][f[k]] + '.' : ''; };
+  const chap = () => { const c = MAIN.camp; return c && !c.done ? CHAPS[c.ch] : null; };
+  const val = (x, ...a) => typeof x === 'function' ? x(...a) : x;
+  // a decision that was already made (older saves, replays) plays as its outcome
+  const settled = (bs, f) => (bs || []).flatMap(b => b.choice && b.key && f[b.key] && b.key !== 'end' ? (b.branch && b.branch[f[b.key]]) || [] : [b]);
+  const lastChoice = () => { const f = campF(), k = ['stand', 'sam', 'mara', 'dex', 'open', 'ally', 'jun'].find(q => f[q]); return k ? 'Last time: ' + SAGA.CHOICE_TXT[k][f[k]] + '.' : ''; };
+  // areas that a new story opens one at a time: the chapter number while closed, else 0
+  function areaLock(k) { const c = MAIN && MAIN.camp, n = SAGA.opens(k); return c && c.lock && !c.done && n >= 0 && (c.ch < n || (c.ch === n && !c.seen)) ? n + 1 : 0; }
+  const lockSay = k => { snd('tick'); toast(`${SAGA.AREA[k][0]} opens in chapter ${areaLock(k)} of the story.`); };
+  const storyPast = n => { const c = MAIN.camp; return !c || !c.lock || c.done || c.ch >= n; }; // friends' visits, events and calls start once the story has introduced them
+  function lockGuard() { // whatever route led here, a closed area sends you back to the grow room
+    const k = world === 'garden' && /^(plant|room|garden)$/.test(tab) || tab === 'garden' ? 'garden' : tab === 'nurs' ? 'nurs' : tab === 'proc' ? (procKit() ? 'kitchen' : 'market') : tab === 'notes' && /^(crew|shows)$/.test(notesTab) ? notesTab : null;
+    if (!k || !areaLock(k)) return; lockSay(k); if (tab === 'notes') { notesTab = 'journal'; return; }
+    tab = 'plant'; world = 'room'; place = 'grow'; tentSub = 'plant'; gardenSub = 'garden'; plantingSlot = null; syncWorld();
+  }
   function homeUp(t) { // the story moves you into a bigger space; it's yours, the lights are up to you
     const H = SAGA.HOME[t]; if (!H) return; MAIN.home = Math.max(MAIN.home || 0, t); if (!H.space) return;
     const item = EQUIPMENT.tents.find(x => x.id === H.space); if (!item) return;
@@ -2756,47 +2833,124 @@
   }
   function applyChoices(beats, r) { // what you picked: remembered for later scenes and the ending, plus an effect right away
     const f = MAIN.camp.f = MAIN.camp.f || {}, got = (r && r.choices) || {}, msgs = [];
-    beats.forEach(b => { if (!b.choice || !b.key || f[b.key]) return; const v = got[b.key] || (b.key === 'end' ? 'stay' : b.choice[0][1]); f[b.key] = v;
+    (beats || []).forEach(b => { if (!b.choice || !b.key || f[b.key]) return; const v = got[b.key] || (b.key === 'end' ? 'stay' : b.choice[0][1]); f[b.key] = v;
       const E = SAGA.EFFECTS[b.key] && SAGA.EFFECTS[b.key][v]; if (E) { try { E.fn(MAIN, SA); } catch (e) { console.error(e); } msgs.push(E.txt); MAIN.log.unshift({ h: MAIN.hour, text: 'Story choice: ' + E.txt, level: 'info' }); } });
     if (msgs.length) toast(msgs.join(' '), 'good');
   }
-  function campStart(i) {
-    const A = ACTS[i]; if (!A) return; const f = campF();
-    MAIN.camp = Object.assign({}, MAIN.camp, { act: i, done: false, seen: false, f }); save(); campBusy = true;
-    const t = A.home || 0, moving = t > (MAIN.home || 0); let beats = introOf(A, f);
-    if (moving) { homeUp(t); beats = SAGA.moveBeats(t).concat(beats); }
-    const go = () => cut(beats, r => { MAIN.camp.seen = true; campBusy = false; applyChoices(beats, r);
-      if (A.finale) { const e = SAGA.endingOf(MAIN.camp.f, SA); cut(SAGA.ENDINGS[e].beats(MAIN.camp.f), () => campEnd(e)); return; }
-      save(); hud(); view(); });
-    if (window.CINE && !window.__noCel) CINE.card(A.kick, A.title, A.sub, go, { n: ACTS.length, i, place: moving ? 'Moving to: ' + SAGA.HOME[t].name : '', recap: lastChoice() }); else go();
+  const cinematic = () => !!window.CINE && !window.__noCel;
+  const pCard = (k, t, s, x) => new Promise(ok => { if (cinematic()) CINE.card(k, t, s, ok, x); else ok(); });
+  const pCut = (beats, who) => new Promise(ok => { const bs = settled(beats, campF()); if (!bs.length) { ok({}); return; } const fin = r => { applyChoices(bs, r); ok(r || {}); };
+    if (who && cinematic()) { let f = null; try { f = friendPlant(who, 0.42); } catch (e) { } if (f) { f.p.health = Math.max(f.p.health, 90); visitCut(who, f, bs, fin); return; } }
+    cut(bs, fin); });
+  const pPlay = id => new Promise(ok => { if (!id || !window.SETP) { ok(null); return; } SETP.play(id, sc => { const s = MAIN.camp.sc = MAIN.camp.sc || {}; s[id] = Math.max(s[id] || 0, sc); ok(sc); }); });
+  const pCall = (who, lines) => new Promise(ok => hcall(who, lines, ok));
+  function addClue(k) { const c = MAIN.camp, l = c.clues = c.clues || []; if (l.includes(k)) return; l.push(k); MAIN.log.unshift({ h: MAIN.hour, text: `Evidence: ${SAGA.CLUES[k].t}.`, level: 'good' }); }
+  async function campStart(n) {
+    const C = CHAPS[n]; if (!C || campBusy) return; campBusy = true; const sp = speed, M0 = MAIN; speed = 0; markSpeed();
+    try {
+      const c = MAIN.camp = Object.assign({}, MAIN.camp, { ch: n, act: C.act, done: false, seen: false, f: campF(), h0: MAIN.hour, sent: [] }); delete c.wait; delete c.ks; delete c.late; c.b = SAGA.base(MAIN); save();
+      const A = ACTS[C.act], t = C.home || 0, moving = t > (MAIN.home || 0), first = A.ch === n;
+      if (window.SFX && SFX.mood) SFX.mood(C.mood || 'mystery');
+      await pCard(C.finale ? 'FINALE' : `${first ? A.kick + ' · ' : ''}CHAPTER ${n + 1}`, C.title, C.sub, { n: CHAPS.length, i: n, place: moving ? 'Moving to: ' + SAGA.HOME[t].name : '', recap: lastChoice() });
+      if (moving) { homeUp(t); await pCut(SAGA.moveBeats(t)); }
+      await pCut(val(C.intro, c.f, SA), C.at); if (MAIN !== M0) return;
+      if (C.finale) { const e = SAGA.endingOf(MAIN.camp.f, SA); await pCut(SAGA.ENDINGS[e].beats(MAIN.camp.f)); campEnd(e); return; }
+      const sc = await pPlay(val(C.play, MAIN.camp.f)); if (MAIN !== M0) return;
+      if (C.after) await pCut(C.after(sc, MAIN.camp.f, SA));
+      if (C.clue && C.clueAt) addClue(C.clue);
+      MAIN.camp.seen = true; MAIN.camp.b = SAGA.base(MAIN);
+      if (MAIN.camp.lock) for (const k of C.open || []) { MAIN.log.unshift({ h: MAIN.hour, text: `Now open: ${SAGA.AREA[k][0]}. ${SAGA.AREA[k][1]}.`, level: 'good' }); if (window.SFX) SFX.play('clue'); await pCard('NOW OPEN', SAGA.AREA[k][0], SAGA.AREA[k][1]); }
+    } finally { campBusy = false; if (window.SFX && SFX.mood) SFX.mood(null); if (MAIN === M0) { speed = sp; markSpeed(); save(); hud(); view(); } }
+  }
+  async function campFinish() { // every goal met: the closing scene, the evidence, a small reward, and the next chapter in the morning
+    const C = chap(); if (!C || campBusy) return; campBusy = true; const sp = speed, M0 = MAIN; speed = 0; markSpeed();
+    try {
+      const f = campF(); let sc = null;
+      if (C.preEnd) await pCut(C.preEnd(f, SA));
+      if (C.playEnd) sc = await pPlay(C.playEnd);
+      if (C.clue && !C.clueAt && (sc == null || sc >= (C.clueNeeds || 0))) addClue(C.clue);
+      const o = val(C.outro, f, SA, sc);
+      if (o && typeof o[0] === 'string') await pCall(o[0], o[1]); else if (o) await pCut(o);
+      if (MAIN !== M0) return; const c = MAIN.camp;
+      MAIN.money += C.cash || 0; gainXP(60 + c.act * 20); c.wait = Math.max(MAIN.hour + 6, Math.ceil((MAIN.hour + 1) / 24) * 24 + 8);
+      MAIN.log.unshift({ h: MAIN.hour, text: `Chapter ${c.ch + 1} complete: ${C.title}. +${money(C.cash || 0)}.`, level: 'good' }); toast(`Chapter complete: ${C.title} · +${money(C.cash || 0)}`, 'good');
+    } finally { campBusy = false; if (MAIN === M0) { speed = sp; markSpeed(); save(); hud(); view(); } }
   }
   function campEnd(e) {
     const D = SAGA.ENDINGS[e]; MAIN.camp = Object.assign({}, MAIN.camp, { act: ACTS.length, done: true, ending: e });
     try { D.reward(MAIN); } catch (x) { }
     MAIN.log.unshift({ h: MAIN.hour, text: `Ending: ${D.title}. ${D.sub}`, level: 'good' });
     if (!MAIN.devEver) try { const k = 'growroom.endings', s = JSON.parse(localStorage.getItem(k) || '[]'); if (!s.includes(e)) { s.push(e); localStorage.setItem(k, JSON.stringify(s)); } } catch (x) { }
-    if (window.CINE && !window.__noCel) CINE.card('THE END', D.title, D.sub + ' Free play continues.', null, { recap: `Endings found: ${endingsFound().length} of ${Object.keys(SAGA.ENDINGS).length}` });
+    if (cinematic()) CINE.card('THE END', D.title, D.sub + ' Your grow carries on.', null, { recap: `Endings found: ${endingsFound().length} of ${Object.keys(SAGA.ENDINGS).length}` });
     save(); hud(); view();
   }
   const endingsFound = () => { let s = []; try { s = JSON.parse(localStorage.getItem('growroom.endings') || '[]'); } catch (x) { } const c = MAIN.camp; if (c && c.done && c.ending && !MAIN.devEver && !s.includes(ENDN(c.ending))) s.push(ENDN(c.ending)); return s; };
-  function campObj() { const c = MAIN.camp; if (!c || c.done) return null; const A = ACTS[c.act]; if (!A) return null; const st = A.obj(SA).map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return [t, ok]; }); return { A, st, n: st.filter(x => x[1]).length, cur: st.find(x => !x[1]) }; }
+  function campObj() { // the chapter's goals with live progress
+    const c = MAIN.camp, C = chap(); if (!C || !c.seen) return null;
+    const st = val(C.goals, c.f || {}, SA).map(g => { let r = { ok: false, prog: '' }; try { r = SAGA.goal(g, c, MAIN, SA); } catch (e) { } if ((g.k === 'nine' || g.k === 'nineh') && c.nineW && !r.ok) r.prog = 'free a nursery cell'; return { g, t: g.t, ok: r.ok, prog: r.prog }; });
+    return { C, st, n: st.filter(x => x.ok).length, cur: st.find(x => !x.ok), wait: c.wait != null };
+  }
   let campBusy = false;
+  /* Halcyon Nine: the story's own plant. It starts in the nursery tray, keeps its name everywhere and never catches mildew. If it dies, there is another seed. */
+  function nineTick(c) {
+    const p = SAGA.nineOf(MAIN); if (p) { if (p.pm) p.pm = 0; c.nineW = 0; return; }
+    if (c.ch < 6 || c.ch > 9 || !c.seen || hvs().some(h => h.nine) || !window.NURSERY) return;
+    const cash = MAIN.money, spent = MAIN.spent; MAIN.money = 1e9; const q = NURSERY.sow(MAIN, 'tomato_cherry', 'reg'); MAIN.money = cash; MAIN.spent = spent;
+    if (typeof q === 'string') { c.nineW = 1; return; }
+    Object.assign(q, { nine: 1, nick: 'Halcyon Nine' }); c.nineW = 0; c.nineN = (c.nineN || 0) + 1; MAIN.log.unshift({ h: MAIN.hour, text: 'Halcyon Nine is sown in the nursery tray.', level: 'good' });
+    if (c.nineN > 1) msgPush('mara', c.nineN < 11 ? `We lost it. It happens. I sowed another, ${11 - c.nineN} left in the tin.` : 'That was the last one in the tin. Priya kept a few back. Don\'t ask how she got them.', [['I\'ll do better', 'You\'ll do it slower. That\'s better.', 1]]);
+  }
   function campTick() {
-    if (campBusy || (window.CINE && CINE.busy()) || !MAIN.story || MAIN.story.ch !== 'own' || !(MAIN.opt || {}).welcomed || sheetFn) return;
-    const c = MAIN.camp;
-    if (!c && !(MAIN.harvests || []).length && MAIN.hour < 24 * 3) { campStart(0); return; }
-    if (!c) { campBusy = true; hcall('mara', ['It\'s Mara. Halcyon is gone, Verdant bought it.', 'Your tent is all you need. I\'ll check in.'], () => { campBusy = false; }); MAIN.camp = { act: 0, done: false, seen: true, f: {} }; save(); return; }
-    if (c.done || !c.seen) { if (!c.done && !c.seen) campStart(c.act); return; }
-    const o = campObj(); if (!o || o.A.finale) return;
-    if (o.n === o.st.length) { campBusy = true; const A = o.A, ou = A.outro && A.outro(campF()); const nx = () => { campBusy = false; campStart(c.act + 1); };
-      if (ou) hcall(ou[0], ou[1], nx); else nx(); }
+    if (campBusy || (window.CINE && CINE.busy()) || (window.SETP && SETP.busy()) || !MAIN.story || MAIN.story.ch !== 'own' || !(MAIN.opt || {}).welcomed || sheetFn || titleOn || (window.COOP && COOP.guest())) return;
+    let c = MAIN.camp;
+    if (!c && !(MAIN.harvests || []).length && MAIN.hour < 24 * 3) { MAIN.camp = { lock: 1, f: {} }; campStart(0); return; }
+    if (!c) c = MAIN.camp = { act: 0, ch: 2, done: false, seen: false, f: {} };
+    if (c.done) return;
+    if (c.ch == null) { c.ch = SAGA.firstOf(Math.min(c.act || 0, 5)); c.seen = false; c.clues = CHAPS.slice(0, c.ch).map(C => C.clue).filter(Boolean); } // a save from before v1.52 picks up at the first chapter of its act, with every area open
+    if (!c.seen) { campStart(c.ch); return; }
+    nineTick(c); msgTick(c);
+    if (c.wait != null) { if (MAIN.hour >= c.wait) campStart(c.ch + 1); return; }
+    const o = campObj(); if (!o || o.C.finale) return;
+    const k = o.st.find(x => x.g.k === 'keep'); if (k) { const P = livePlants(), good = P.length >= (k.g.min || 1) && P.every(p => p.health >= k.g.hp); if (!good) c.ks = null; else if (c.ks == null) c.ks = MAIN.hour; }
+    if (o.n === o.st.length) campFinish();
   }
   function objLine() {
     const el = $('#obj'); if (!el) return; const o = campObj();
     const ev = MAIN.ev && !MAIN.ev.done ? evInfo() : null, fv = favInfo();
-    const h = (o && !o.A.finale ? `<b>${o.A.kick}</b><i>${esc(o.A.title)}</i><span>${o.cur ? esc(o.cur[0]) : 'Complete'}</span><em>${o.n}/${o.st.length}</em>` : '') + (fv ? `<u class="fvx" style="--ck:${CINE.CAST[fv.who].col}">♥ ${esc(fv.F.t)} · ${esc(fv.prog)}</u>` : '') + (ev ? `<u class="evx">${ev.D.icon} ${esc(ev.D.name)} · ${ev.D.need ? `${ev.v}/${ev.D.need} · ` : ''}${ev.left} d</u>` : '');
+    const h = (o && !o.C.finale ? `<b>CH ${MAIN.camp.ch + 1}</b><i>${esc(o.C.title)}</i><span>${o.wait ? 'Continues in the morning' : o.cur ? esc(o.cur.t) : 'Complete'}</span>${o.wait ? '' : `<em>${o.cur && o.cur.prog ? esc(o.cur.prog) : `${o.n}/${o.st.length}`}</em>`}` : '') + (fv ? `<u class="fvx" style="--ck:${CINE.CAST[fv.who].col}">♥ ${esc(fv.F.t)} · ${esc(fv.prog)}</u>` : '') + (ev ? `<u class="evx">${ev.D.icon} ${esc(ev.D.name)} · ${ev.D.need ? `${ev.v}/${ev.D.need} · ` : ''}${ev.left} d</u>` : '');
     if (el._h !== h) { el._h = h; el.innerHTML = h; el.hidden = !h; }
   }
+  function storyGo(go, k) {
+    closeSheet(); if (go === 'visits') { visitSheet(); return; } if (go === 'meet') { sttab = 'people'; campSheet(); return; }
+    if (k === 'plant') { homeGo('plantat', { i: 0 }); return; } homeGo(go);
+  }
+
+  /* ---------- text messages: people write between scenes, react to your grow, and remember a reply ---------- */
+  const unread = () => (MAIN.msgs || []).filter(m => !m.seen).length;
+  let phT = 0;
+  function msgPush(who, t, rs) {
+    MAIN.msgs = MAIN.msgs || []; const m = { h: MAIN.hour, who, t, rs: rs || null }; MAIN.msgs.push(m); if (MAIN.msgs.length > 60) MAIN.msgs.shift();
+    if (window.__noCel) return; let el = $('#phn'); if (!el) { el = document.createElement('button'); el.id = 'phn'; el.dataset.st = 'msgs'; document.body.appendChild(el); }
+    const C = CINE.CAST[who]; el.style.setProperty('--ck', C.col); el.innerHTML = `<span class="vpt">${CINE.portrait(who)}</span><span><b>${esc(C.name.split(' ')[0])}</b><i>${esc(t)}</i></span>`; el.classList.remove('off'); void el.offsetWidth; el.classList.add('on'); if (window.SFX) SFX.play('phone'); clearTimeout(phT); phT = setTimeout(() => el.classList.remove('on'), 7000);
+  }
+  function msgTick(c) {
+    const C = CHAPS[c.ch]; c.sent = c.sent || [];
+    if (C) (C.texts || []).forEach(([h, who, t, rs], i) => { if (!c.sent.includes(i) && MAIN.hour - c.h0 >= h) { c.sent.push(i); msgPush(who, t, rs); } });
+    if (MAIN.hour % 24 < 9 || MAIN.hour - (MAIN.reactH || 0) < 30) return; const R = MAIN.reacted = MAIN.reacted || {}, H = hvs();
+    const hit = { death: () => MAIN.plants.some(p => p.health <= 0), aplus: () => H.some(h => h.grade === 'A+'), bad: () => H.some(h => h.grade === 'D') && c.ch >= SAGA.MET.priya, ten: () => H.length >= 10 && c.ch >= SAGA.MET.ines };
+    for (const k in hit) if (!R[k] && hit[k]()) { R[k] = 1; MAIN.reactH = MAIN.hour; const [who, t, rs] = SAGA.REACT[k]; msgPush(who, t, rs); break; }
+  }
+  function msgReply(i, j) {
+    const m = (MAIN.msgs || [])[i], r = m && m.rs && m.rs[j]; if (!r || m.a != null) return; m.a = j; snd('tick');
+    if (r[2]) SA.friend(m.who, r[2]); save(); renderSheet(true);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-st],[data-streply],[data-stgo],[data-hlock]'); if (!b) return; const d = b.dataset;
+    if (d.hlock) { lockSay(d.hlock); return; }
+    if (d.streply) { const [i, j] = d.streply.split(':'); msgReply(+i, +j); return; }
+    if (d.stgo) { const [go, k] = d.stgo.split(':'); storyGo(go, k); return; }
+    if (b.id === 'phn') b.classList.remove('on'); sttab = d.st; if (b.id === 'phn') { if (homeOn) setHome(false); campSheet(); } else { $('#sheet') && ($('#sheet').scrollTop = 0); renderSheet(true); }
+  });
 
   /* ---------- favours: small side quests from friends, one per friendship level ---------- */
   const GR = { D: 0, C: 1, B: 2, A: 3, 'A+': 4 };
@@ -2865,24 +3019,42 @@
     const c = CINE.CAST[I.who], k = I.F.k;
     return `<div class="fvbox" style="--ck:${c.col}"><span class="vpt">${CINE.portrait(I.who)}</span><div><small>FAVOUR FOR ${esc(c.name.split(' ')[0].toUpperCase())} · ${I.left} DAYS LEFT</small><b>${esc(I.F.t)}</b><span>${esc(I.F.goal)} · ${esc(I.prog)}</span><em>Reward ${money(I.F.cash)} · friendship +3</em><div class="row">${k.kind === 'lend' && !I.V.paid ? `<button class="btn sm pri" data-act="favlend" ${MAIN.money < k.amt ? 'disabled' : ''}>Lend ${money(k.amt)}</button>` : ''}${k.kind === 'visit' ? `<button class="btn sm" data-act="visits">Visit</button>` : ''}<button class="btn sm ghost" data-act="favdrop">Drop</button></div></div></div>`;
   }
+  let sttab = 'now';
+  const CLIC = { crate: '<path d="M10 22l22-10 22 10v24L32 56 10 46z M10 22l22 10 22-10 M32 32v24"/><circle cx="20" cy="38" r="2.5"/><circle cx="25" cy="45" r="1.8"/>', spore: '<circle cx="32" cy="32" r="21"/><circle cx="26" cy="27" r="5"/><circle cx="38" cy="29" r="4"/><circle cx="31" cy="39" r="5.5"/>', leaf: '<path d="M14 50C10 24 28 12 52 12 52 38 38 54 14 50z M14 50L40 25"/>', phone: '<rect x="19" y="9" width="26" height="46" rx="3"/><path d="M25 20h14M25 27h9M25 34h12M29 49h6"/>', book: '<path d="M12 14h18a4 4 0 0 1 4 4v34a5 5 0 0 0-4-3H12z M34 18a4 4 0 0 1 4-4h14v35H38a5 5 0 0 0-4 3"/>' };
   function campSheet() {
-    openSheet(Object.assign(() => { const c = MAIN.camp || { act: 0 }, f = c.f || {}, cur = Math.min(c.act, ACTS.length - 1), A = ACTS[cur], o = campObj(), ht = MAIN.home || 0, found = endingsFound();
-      const track = `<div class="sgtrack">${ACTS.map((B, i) => { const s = c.done || i < c.act ? 'd' : i === c.act ? 'on' : ''; return `<span class="${s}"><i></i><small>${esc(B.kick.replace('ACT ', ''))}</small></span>`; }).join('')}</div>`;
-      const now = c.done ? `<div class="actr done"><div class="ak"><b>THE END</b><i>${esc((SAGA.ENDINGS[ENDN(c.ending)] || {}).title || '')}</i><em>FREE PLAY</em></div><p class="sub">${esc((SAGA.ENDINGS[ENDN(c.ending)] || {}).sub || '')}</p></div>`
-        : `<div class="actr on"><div class="ak"><b>${A.kick}</b><i>${esc(A.title)}</i><em>${o ? `${o.n}/${o.st.length}` : ''}</em></div><p class="sub">${esc(A.sub)}</p>${o && o.st.length ? `<ul>${o.st.map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}</div>`;
-      const home = `<h3>Home</h3><div class="sghome">${SAGA.HOME.map((H, i) => `<span class="${i < ht ? 'd' : i === ht ? 'on' : ''}"><b>${esc(H.name)}</b><small>${esc(H.sub)}</small></span>`).join('')}</div>`;
-      const ch = Object.keys(SAGA.CHOICE_TXT).filter(k => f[k]);
+    openSheet(Object.assign(() => {
+      const c = MAIN.camp || { act: 0, ch: 0 }, f = c.f || {}, C = CHAPS[Math.min(c.ch || 0, CHAPS.length - 1)], o = campObj(), ht = MAIN.home || 0, un = unread();
+      const head = `<div class="shd"><b>Story</b><small>${esc(SAGA.HOME[ht].name)} · ${c.done ? 'story complete' : `chapter ${(c.ch || 0) + 1} of ${CHAPS.length}`}</small></div><div class="sttabs">${[['now', 'Chapter'], ['msgs', 'Messages', un], ['case', 'Case file', SA.clues()], ['people', 'People']].map(([k, t, n]) => `<button class="${sttab === k ? 'on' : ''}" data-st="${k}">${t}${n ? `<em class="${k === 'msgs' ? 'hot' : ''}">${n}</em>` : ''}</button>`).join('')}</div>`;
+      if (sttab === 'msgs') {
+        const ms = MAIN.msgs || []; ms.forEach(m => { m.seen = 1; });
+        return head + (ms.length ? `<div class="stmsgs">${ms.map((m, i) => [m, i]).reverse().slice(0, 25).map(([m, i]) => { const K = CINE.CAST[m.who], r = m.rs && m.a != null ? m.rs[m.a] : null;
+          return `<div class="stm" style="--ck:${K.col}"><span class="vpt">${CINE.portrait(m.who)}</span><div><small>${esc(K.name.split(' ')[0])} · day ${day(m.h)}</small><p>${esc(m.t)}</p>${r ? `<p class="me">${esc(r[0])}</p><p>${esc(r[1])}</p>` : m.rs ? `<div class="strs">${m.rs.map((x, j) => `<button data-streply="${i}:${j}">${esc(x[0])}</button>`).join('')}</div>` : ''}</div></div>`; }).join('')}</div>` : '<p class="sub">Nobody has written yet. People text you as the story moves and your plants grow.</p>'); }
+      if (sttab === 'case') {
+        const has = k => SA.has(k);
+        return `${head}<p class="sub">Who is making the city's plants sick? What you prove here decides which endings you can reach.</p><div class="stcase">${Object.entries(SAGA.CLUES).map(([k, x]) => `<div class="${has(k) ? 'on' : ''}"><svg viewBox="0 0 64 64">${has(k) ? CLIC[x.ic] : '<text x="32" y="42" text-anchor="middle">?</text>'}</svg><span><b>${has(k) ? esc(x.t) : 'Not found yet'}</b><small>${has(k) ? esc(x.s) : ''}</small></span></div>`).join('')}</div>`; }
+      if (sttab === 'people') {
+        const ev = evInfo(), evb = ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : '';
+        const fr = `<div class="frl">${Object.keys(HOMES).map(k => { const K = CINE.CAST[k], ok = visitUnlocked(k), l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1]; return `<div class="frr" style="--ck:${K.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(K.name.split(' ')[0])}${hearts(k)}</b><small>${ok ? `${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}` : k === 'sam' && f.sam === 'cut' ? 'Gone' : 'You haven\'t met properly yet'}</small>${ok ? `<small class="ng">Favours ${favNext(k)}/3</small>` : ''}</span></div>`; }).join('')}</div>`;
+        const mw = MAIN.hour - (MAIN.meetH || -999) < 24 * 5, any = Object.keys(HOMES).some(visitUnlocked);
+        return `${head}${fr}${favBox()}${evb}<button class="btn pri wide" data-act="meetup" ${mw || !any || !storyPast(3) ? 'disabled' : ''}>Host a grow night${mw ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button><button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button>${expertOn() && storyPast(5) ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : ''}`; }
+      // the chapter: what to do now, how far along, what opens next
+      const track = `<div class="sgtrack">${ACTS.map((B, i) => { const cs = CHAPS.map((x, k) => [x, k]).filter(([x]) => x.act === i); return `<span class="${c.done || i < c.act ? 'd' : i === c.act ? 'on' : ''}" style="flex:${cs.length}"><i class="stp">${cs.map(([, k]) => `<u class="${c.done || k < c.ch || (k === c.ch && c.wait != null) ? 'd' : k === c.ch ? 'on' : ''}"></u>`).join('')}</i><small>${esc(B.kick.replace('ACT ', ''))}</small></span>`; }).join('')}</div>`;
+      const E = SAGA.ENDINGS[ENDN(c.ending)] || {};
+      const now = c.done ? `<div class="actr done"><div class="ak"><b>THE END</b><i>${esc(E.title || '')}</i></div><p class="sub">${esc(E.sub || '')} Your grow carries on for as long as you like.</p></div>`
+        : `<div class="actr on"><div class="ak"><b>CHAPTER ${(c.ch || 0) + 1}</b><i>${esc(C.title)}</i></div><p class="sub">${esc(o && o.wait ? 'Done. The story continues tomorrow morning.' : C.sub)}</p>${o && o.st.length && !o.wait ? `<div class="stgoals">${o.st.map(x => `<div class="${x.ok ? 'ok' : ''}"><span><b>${esc(x.t)}</b>${x.prog ? `<small>${esc(x.prog)}</small>` : ''}</span>${x.ok ? '' : `<button class="btn sm" data-stgo="${x.g.go}:${x.g.k}">Go</button>`}</div>`).join('')}</div>` : ''}</div>`;
+      const lk = Object.keys(SAGA.AREA).filter(areaLock).sort((a, b) => areaLock(a) - areaLock(b));
+      const later = lk.length ? `<h3>Still to open</h3><div class="stlock">${lk.map(k => `<span>${ic('lock')}<b>${SAGA.AREA[k][0]}</b><small>Chapter ${areaLock(k)}</small></span>`).join('')}</div>` : '';
+      const home = `<h3>Home</h3><div class="sghome">${SAGA.HOME.slice(0, Math.min(ht + 2, SAGA.HOME.length)).map((H, i) => `<span class="${i < ht ? 'd' : i === ht ? 'on' : ''}"><b>${i > ht ? 'Next' : esc(H.name)}</b><small>${i > ht ? 'The story moves you in' : esc(H.sub)}</small></span>`).join('')}</div>`;
+      const ch = Object.keys(SAGA.CHOICE_TXT).filter(k => f[k]), found = endingsFound();
       const choices = ch.length ? `<h3>Your choices</h3><div class="sgch">${ch.map(k => `<span>◆ ${esc(SAGA.CHOICE_TXT[k][f[k]])}</span>`).join('')}</div>` : '';
       const ends = `<h3>Endings · ${found.length} of ${Object.keys(SAGA.ENDINGS).length}</h3><div class="sgend">${Object.entries(SAGA.ENDINGS).map(([k, E]) => `<span class="${found.includes(k) ? 'on' : ''}">${found.includes(k) ? esc(E.title) : '? ? ?'}</span>`).join('')}</div>`;
-      const ev = evInfo(), evb = ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : '';
-      const fr = `<h3>Friends</h3><div class="frl">${Object.keys(HOMES).map(k => { const C = CINE.CAST[k], l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1]; return `<div class="frr" style="--ck:${C.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(C.name.split(' ')[0])}${hearts(k)}</b><small>${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}</small><small class="ng">Favours ${favNext(k)}/3${!visitUnlocked(k) ? ' · later in the story' : ''}</small></span></div>`; }).join('')}</div>`;
-      return `<div class="shd"><b>Story</b><small>${esc(SAGA.HOME[ht].name)} · ${c.done ? 'free play' : esc(A.kick.toLowerCase())}</small></div>${track}${now}${favBox()}${evb}${home}${choices}${ends}${fr}<button class="btn pri wide" data-act="meetup" ${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? 'disabled' : ''}>Invite friends over${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button>${expertOn() ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : `<p class="sub">Expert calls unlock at Known reputation (30).</p>`}<button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button><button class="btn wide" data-act="replayact">Replay the last cut scene</button>`; }, { live: true }));
+      return `${head}${track}${now}${later}${home}${choices}${ends}${C && !C.at && !c.done ? '<button class="btn wide" data-act="replayact">Watch this chapter\'s opening again</button>' : ''}`; }, { live: true }));
   }
 
   /* ---------- hired help: Kai first, then better growers (js/crew.js) ---------- */
   const crewOn = () => !!(MAIN.crew && !story());
   const crewP = () => MAIN.crew ? CREW.PEOPLE[MAIN.crew.who] : null;
-  const crewFeeds = () => crewOn() && !!MAIN.crew.on.feed && CREW.onDuty(MAIN) && !(MAIN.crew.unpaid >= 3);
+  const crewFeeds = () => !hard() && crewOn() && !!MAIN.crew.on.feed && CREW.onDuty(MAIN) && !(MAIN.crew.unpaid >= 3);
   const crewName = () => (crewP() || {}).name || 'Your helper';
   function crewClimate(M, s) {
     const P = (M.plants || []).filter(p => p.health > 0 && !SIM.sprouting(p)); if (!P.length || !M.set) return '';
@@ -2910,7 +3082,7 @@
     if (c.away && MAIN.hour >= c.away) { c.away = 0; if (!busy) { toast(`${crewName()} is back from the course: ${CREW.rank(c.sk).toLowerCase()} now.`, 'good'); hcall(c.who, ['Back from the course. My head is full of numbers.', 'I\'ll put it to work on tonight\'s round.']); } }
     const hh = MAIN.hour % 24; if (hh !== 6 && hh !== 18) return;
     const g0 = G, worlds = [[MAIN, 'tent']].concat(MAIN.garden ? [[MAIN.garden, 'garden']] : []);
-    try { CREW.round(MAIN, worlds, { recipe: (p, W) => { G = W; return recipeOf(p); }, water: (W, p, r) => { G = W; SIM.water(W, p, r, true); }, climate: crewClimate, spray: crewSpray }); }
+    try { CREW.round(MAIN, worlds, { recipe: (p, W) => { G = W; return recipeOf(p); }, water: (W, p, r) => { G = W; SIM.water(W, p, r, true); }, climate: hard() ? null : crewClimate, spray: hard() ? null : crewSpray }); }
     catch (e) { } finally { G = g0; }
     const rk = CREW.rank(c.sk); if (crewRank && rk !== crewRank && !busy) { toast(`${crewName()} is now ${rk.toLowerCase()}. Better recipes, fewer mistakes.`, 'good'); hcall(c.who, rankLine(rk)); } crewRank = rk;
   }
@@ -2918,6 +3090,7 @@
   function crewRescue(p) {
     const c = MAIN.crew; if (!crewOn()) return 'No helper hired.';
     if (!CREW.onDuty(MAIN)) return `${crewName()} is off today.`;
+    if (hard()) return 'In Hardcore the plants are yours to save.';
     const d = Math.floor(MAIN.hour / 24); if (c.rescueDay === d) return `${crewName()} already rescued a plant today. Tomorrow.`;
     const W = G, s = c.sk, done = [], dx = SIM.diagnose(W, p).filter(x => x.lvl === 'bad' || x.lvl === 'warn');
     if (!dx.length) return 'Nothing to fix: this plant is fine.';
@@ -2968,7 +3141,7 @@
     if (story() || !(MAIN.opt || {}).welcomed || window.__noCel || (window.CINE && CINE.busy()) || campBusy || sheetFn || mornBusy || liveBusy) return;
     if (!MAIN.crewMet && MAIN.hour % 24 === 10 && (hvs().length >= 1 || MAIN.hour >= 24 * 12)) { MAIN.crewMet = MAIN.hour; kaiIntro(); return; }
     // the occasional tip on a round: helpers notice things
-    const c = MAIN.crew; if (!c || !CREW.onDuty(MAIN) || MAIN.hour % 24 !== 12 || MAIN.hour - (c.tipH || 0) < 24 * 5 || c.sk < 0.45) return;
+    const c = MAIN.crew; if (hard() || !c || !CREW.onDuty(MAIN) || MAIN.hour % 24 !== 12 || MAIN.hour - (c.tipH || 0) < 24 * 5 || c.sk < 0.45) return;
     const p = MAIN.plants.find(q => q.health > 0); if (!p) return; const TP = trendOf(MAIN, p), v = (TP.vpd || []).slice(-48).filter(x => x > 0);
     if (v.length > 10 && Math.max(...v) - Math.min(...v) > 0.6) { c.tipH = MAIN.hour; hcall(c.who, ['Your VPD jumps around at lights on and off.', 'Ask me about it in Notebook › Helper and I\'ll show you the numbers.']); }
   }
@@ -2988,8 +3161,8 @@
     const sk = Math.round(c.sk * 100), cp = Math.round(c.cap * 100), away = c.away && MAIN.hour < c.away, duty = CREW.onDuty(MAIN);
     const st = c.unpaid >= 3 ? `<span class="pill bad">unpaid, not working</span>` : away ? `<span class="pill">on a course · back in ${Math.ceil((c.away - MAIN.hour) / 24)} d</span>` : duty ? `<span class="pill good">on duty</span>` : `<span class="pill">day off</span>`;
     const head = `<div class="crh" style="--ck:${P.col}"><span class="vpt">${CINE.portrait(c.who)}</span><div><b>${esc(P.name)} ${st}</b><small>${esc(P.role)} · ${money(CREW.wageOf(c))}/day · ${c.rounds} rounds · ${c.saves || 0} rescues</small><div class="crsk"><i style="width:${sk}%"></i><u style="left:${cp}%"></u></div><small>${CREW.rank(c.sk)} · skill ${sk}/100 · can reach ${cp} ${cp < 100 ? '(courses raise this)' : ''}</small></div></div>`;
-    const duties = `<h3>Duties</h3><div class="list">${CREW.DUTY.map(([k, n, icn, d]) => { const ok = CREW.can(c, k); return `<div class="lrow sw"><span class="lic">${ic(icn)}</span><span class="ltx"><b>${n}</b><small>${ok ? esc(d) : esc(k === 'pests' ? 'Needs the pest course or more experience.' : 'Needs the climate course or more experience.')}</small></span><button class="tog ${c.on[k] && ok ? 'on' : ''}" data-crew="duty:${k}" ${ok ? '' : 'disabled'} aria-label="Toggle"></button></div>`; }).join('')}</div>`;
-    const asks = `<h3>Ask ${esc(P.name.split(' ')[0])}</h3><div class="chips crask">${ASKS.map(([k, q]) => `<button class="chip" data-crew="ask:${k}">${esc(q)}</button>`).join('')}</div>`;
+    const duties = `<h3>Duties</h3><div class="list">${CREW.DUTY.filter(x => !hard() || !/feed|climate|pests/.test(x[0])).map(([k, n, icn, d]) => { const ok = CREW.can(c, k); return `<div class="lrow sw"><span class="lic">${ic(icn)}</span><span class="ltx"><b>${n}</b><small>${ok ? esc(d) : esc(k === 'pests' ? 'Needs the pest course or more experience.' : 'Needs the climate course or more experience.')}</small></span><button class="tog ${c.on[k] && ok ? 'on' : ''}" data-crew="duty:${k}" ${ok ? '' : 'disabled'} aria-label="Toggle"></button></div>`; }).join('')}</div>`;
+    const asks = hard() ? `<p class="sub">Hardcore: ${esc(P.name.split(' ')[0])} waters with the mix you wrote for each pot. Reading the plants stays your job.</p>` : `<h3>Ask ${esc(P.name.split(' ')[0])}</h3><div class="chips crask">${ASKS.map(([k, q]) => `<button class="chip" data-crew="ask:${k}">${esc(q)}</button>`).join('')}</div>`;
     const courses = `<h3>Courses</h3><div class="list">${CREW.COURSES.map(C0 => { const done = c.courses.includes(C0.id), lock = C0.need && c.courses.length < C0.need; return `<div class="lrow"><span class="lic ${done ? 'good' : ''}">${ic(done ? 'check' : 'book')}</span><span class="ltx"><b>${esc(C0.name)}</b><small>${esc(C0.txt)} ${C0.days} days away.</small></span>${done ? pill('done', 'good') : `<button class="btn sm ${lock ? 'ghost' : 'pri'}" data-crew="course:${C0.id}" ${lock || away || MAIN.money < C0.cost ? 'disabled' : ''}>${money(C0.cost)}</button>`}</div>`; }).join('')}</div>`;
     const log = c.log.length ? `<h3>Rounds</h3><div class="crlog">${c.log.slice(0, 8).map(l => `<p><em>day ${day(l.h)} ${String(l.h % 24).padStart(2, '0')}:00</em> ${esc(l.t)}</p>`).join('')}</div>` : '';
     const others = `<h3>Other growers for hire</h3><div class="crl">${Object.entries(CREW.PEOPLE).filter(([k]) => k !== c.who).map(([k, Q]) => card(k, Q, false)).join('')}</div><button class="btn ghost wide" data-crew="fire">Let ${esc(P.name.split(' ')[0])} go</button>`;
@@ -3010,7 +3183,7 @@
     save(); view(); if (sheetFn) renderSheet(true);
   }
   function crewBlock(p) {
-    if (!crewOn() || p.health <= 0) return '';
+    if (!crewOn() || p.health <= 0 || hard()) return '';
     const bad = SIM.diagnose(G, p).filter(x => x.lvl === 'bad' || x.lvl === 'warn'); if (!bad.length) return '';
     const c = MAIN.crew, used = c.rescueDay === Math.floor(MAIN.hour / 24), off = !CREW.onDuty(MAIN);
     return `<div class="lrow crres" style="--ck:${crewP().col}"><span class="vpt">${CINE.portrait(c.who)}</span><span class="ltx"><b>Ask ${esc(crewName())} to fix it</b><small>${off ? 'Off today.' : used ? 'Already rescued a plant today.' : `${bad.length} problem${bad.length > 1 ? 's' : ''}: ${esc(bad.map(x => x.title.toLowerCase()).slice(0, 2).join(', '))}. Once a day.`}</small></span><button class="btn sm pri" data-crew="rescue" ${off || used ? 'disabled' : ''}>Fix</button></div>`;
@@ -3213,9 +3386,9 @@
       if (mine) { const S = SIM.species(mine.sp), best = F.slice().sort((a, b) => b.p.height - a.p.height)[0], d = Math.round(mine.height - (best ? best.p.height : 0));
         const judge = F.find(f => f.who === 'mara') || F[0];
         beats.push({ who: 'you', scene: { bg: 'hangout', chars: [['you', 200, 'smile', { s: .88 }]], props }, line: `And here's mine: ${nm(S)}, day ${Math.floor(mine.ageH / 24)}.`, cam: { focus: mine.slot, zoom: 1.2, x: 0, y: -2 },
-          show: { who: 'you', img: myImg, kicker: 'YOUR GROW', title: S.name, rows: [['Height', `${fmt(mine.height)} cm`], ['Health', `${fmt(mine.health)}%`, mine.health > 70 ? 'ok' : 'warn'], ['Stage', stName(mine)]],
+          show: { who: 'you', img: myImg, kicker: 'YOUR GROW', title: S.name, rows: [['Height', `${fmt(mine.height)} cm`], ...(hard() ? [] : [['Health', `${fmt(mine.health)}%`, mine.health > 70 ? 'ok' : 'warn']]), ['Stage', stName(mine)]],
             vs: best ? { who: best.who, img: best.img, kicker: `${CINE.CAST[best.who].name.toUpperCase()}`, title: best.S.name, rows: [['Height', `${fmt(best.p.height)} cm`], ['Health', `${fmt(best.p.health)}%`, best.p.health > 70 ? 'ok' : 'warn'], ['Stage', stName(best.p)]] } : null } });
-        const crit = mine.health < 70 ? 'It looks stressed. Check the climate before anything else.' : mine.vpd > 1.5 ? 'The air is too dry for it. Raise the humidity a bit.' : (mine.ppfd || 0) < 250 && mine.lit ? 'It could take more light. Bring the lamp down.' : 'Healthy and even. Keep doing what you are doing.';
+        const crit = hard() ? 'You know this plant better than I do. What do the leaves tell you?' : mine.health < 70 ? 'It looks stressed. Check the climate before anything else.' : mine.vpd > 1.5 ? 'The air is too dry for it. Raise the humidity a bit.' : (mine.ppfd || 0) < 250 && mine.lit ? 'It could take more light. Bring the lamp down.' : 'Healthy and even. Keep doing what you are doing.';
         beats.push({ who: judge.who, scene: { bg: 'hangout', chars: [['you', 90, d > 0 ? 'smile' : 'neutral', { s: .66, dy: 6 }], [judge.who, 290, d > 0 ? 'surprised' : 'smirk', { s: .9 }]], props }, line: d > 0 ? `Yours is ${d} cm taller than anything here. Respect.` : `${Math.abs(d)} cm behind ${CINE.CAST[best.who].name}'s, but it's early.`, keepShow: true });
         beats.push({ who: judge.who, line: crit, scene: { bg: 'hangout', chars: [['you', 90, 'neutral', { s: .66, dy: 6 }], [judge.who, 290, 'serious', { s: .9 }]], props } });
       } else beats.push({ who: F[0].who, line: 'Empty tent? Next time, show us something.', scene: { bg: 'hangout', chars: [['you', 90, 'sad', { s: .66, dy: 6 }], [F[0].who, 290, 'smirk', { s: .9 }]], props } });
@@ -3316,7 +3489,7 @@
     ines: ['Come in. Tea is ready. The tree is the real guest.', 'South window, sheer curtains. They stop the leaves scorching in summer.', 'Turn the pot a quarter every week, or it all leans to the glass.'],
     dex: ['Look who came to learn something.', 'Unit seven. Rows of lights, one climate computer, zero excuses.', 'Scale is everything. Your tent is a hobby. This is a business.'],
   };
-  const visitUnlocked = who => who === 'dex' ? !!(MAIN.camp && (MAIN.camp.act >= 2 || MAIN.camp.done)) : who === 'ines' ? !!(MAIN.camp && (MAIN.camp.act >= 1 || MAIN.camp.done)) : true;
+  const visitUnlocked = who => campF().sam === 'cut' && who === 'sam' ? false : MAIN.camp && MAIN.camp.lock && !MAIN.camp.done ? MAIN.camp.ch > SAGA.MET[who] || (MAIN.camp.ch === SAGA.MET[who] && MAIN.camp.seen) : who === 'dex' ? !!(MAIN.camp && (MAIN.camp.act >= 2 || MAIN.camp.done)) : who === 'ines' ? !!(MAIN.camp && (MAIN.camp.act >= 1 || MAIN.camp.done)) : true;
   const visitWait = () => Math.max(0, Math.ceil((24 * 2 - (MAIN.hour - (MAIN.visH == null ? -999 : MAIN.visH))) / 24));
   // plays cut scenes inside the friend's 3D room; onEnd(res, more) can call more(beats, cb) to keep going in the same room
   function visitCut(who, f, beats, onEnd) {
@@ -3340,7 +3513,7 @@
   function visitSheet() {
     openSheet(Object.assign(() => { const w = visitWait();
       return `<div class="shd"><b>Visit a friend</b><small>${w ? `next visit in ${w} d` : 'see how they grow'}</small></div><div class="list">${Object.keys(HOMES).map(k => { const c = CINE.CAST[k], ok = visitUnlocked(k);
-        return `<button class="lrow vrow" style="--ck:${c.col}" data-visit="${k}" ${!ok || w ? 'disabled' : ''}><span class="vpt">${CINE.portrait(k)}</span><span class="ltx"><b>${esc(HOMES[k][1])}${hearts(k)}</b><small>${ok ? esc(c.role) : k === 'dex' ? 'Unlocks in Act IV' : 'Unlocks in Act III'}</small></span></button>`; }).join('')}</div><p class="sub">Give good advice for reputation and XP.</p>`; }, { live: true }));
+        return `<button class="lrow vrow" style="--ck:${c.col}" data-visit="${k}" ${!ok || w ? 'disabled' : ''}><span class="vpt">${CINE.portrait(k)}</span><span class="ltx"><b>${esc(HOMES[k][1])}${hearts(k)}</b><small>${ok ? esc(c.role) : 'You haven\'t met properly yet'}</small></span></button>`; }).join('')}</div><p class="sub">Give good advice for reputation and XP.</p>`; }, { live: true }));
   }
   function friendVisit(who) {
     MAIN.visH = MAIN.hour; MAIN.visN = (MAIN.visN || 0) + 1; MAIN.visBy = MAIN.visBy || {}; MAIN.visBy[who] = (MAIN.visBy[who] || 0) + 1;
@@ -3389,8 +3562,9 @@
     heat: ['Heat stress', (p, S) => { const e = SIM.stageEnv(p); p.leafT = e.temp[2] + 6; }, 'Leaves taco and point up. Cool the room or raise the lamp.'],
   };
   const expertOn = () => (MAIN.rep || 0) >= 30 || (MAIN.camp && (MAIN.camp.act >= 1 || MAIN.camp.done));
+  const consultWho = () => { const l = ['jun', 'priya', 'sam', 'ines'].filter(visitUnlocked); return l[Math.floor(Math.random() * l.length)] || 'jun'; };
   function consult(manual) {
-    const who = ['jun', 'priya', 'sam', 'ines'][Math.floor(Math.random() * 4)], seed = Math.random(), kind = Math.random() < 0.6 ? 'diag' : 'grade';
+    const who = consultWho(), seed = Math.random(), kind = Math.random() < 0.6 ? 'diag' : 'grade';
     MAIN.conH = MAIN.hour; toast(kind === 'diag' ? `${CINE.CAST[who].name} is bringing a plant over…` : `${CINE.CAST[who].name} wants your opinion on a harvest…`);
     setTimeout(() => {
       const nmw = CINE.CAST[who].name, fee = 40 + Math.round((MAIN.rep || 0) * 1.5);
@@ -3425,7 +3599,7 @@
   function consultTick() {
     if (!expertOn() || !MAIN.camp || !MAIN.camp.seen || (window.CINE && CINE.busy()) || campBusy || window.__noCel) return;
     if (MAIN.hour % 24 !== 14 || MAIN.hour - (MAIN.conH || 0) < 24 * 8) return;
-    MAIN.conH = MAIN.hour; const who = ['jun', 'priya', 'sam', 'ines'][Math.floor(Math.random() * 4)];
+    MAIN.conH = MAIN.hour; const who = consultWho();
     hcall(who, ['Hey, got a minute? I need an expert eye.', 'Can you come over? I\'ll send the address.'], () => consult(false));
   }
   function renderCoach(force) {
@@ -3641,6 +3815,7 @@
     if (t.id === 'sday') G.set.day = n;
     if (t.id === 'snight') G.set.night = n;
     if (t.id === 'srh') G.set.rh = n;
+    if (t.id === 'svpd') G.set.vpd = n;
     if (t.id === 'sco2') G.set.co2 = n;
     if (p && t.id === 'fph') p.lastFeed.ph = n;
     hud();
@@ -3665,7 +3840,7 @@
     if (t.id === 'presetsel' && p && t.value && t.value.startsWith('my:')) { const nm = loadMix(t.value, p); toast(`Loaded your mix: ${nm}.`); tankView(); t.value = ''; return; }
     if (t.id === 'presetsel' && p && t.value) {
       const f = ensureTank(p), env = SIM.stageEnv(p);
-      f.tank = presetTank(t.value, presetBrand); f.pre = t.value; f.why = null; scaleTank(f, (env.ec[0] + env.ec[1]) / 2);
+      f.tank = presetTank(t.value, presetBrand); f.pre = t.value; f.why = null; if (hard()) { toast(`Loaded ${PRESETS.find(x => x.id === t.value).name} at full label strength.`); tankView(); t.value = ''; return; } scaleTank(f, (env.ec[0] + env.ec[1]) / 2);
       toast(`Loaded ${PRESETS.find(x => x.id === t.value).name}, scaled to EC ${fmt((env.ec[0] + env.ec[1]) / 2, 1)}.`); tankView(); t.value = '';
     }
   }
@@ -3695,7 +3870,7 @@
         <div class="lrow"><span class="lic">${ic('leaf')}</span><span class="ltx"><b>Add compost</b><small>Feeds soil life, holds water${L.native ? ', and raises organic matter by 0.5%' : ''}. One barrow covers the whole ${L.short.toLowerCase()}.</small></span><button class="btn sm pri" data-act="gcompost" ${G.money >= 15 ? '' : 'disabled'}>$15</button></div>
         ${row({ icon: 'clock', title: 'Crop rotation', sub: rot.length ? `Last family in each spot: ${rot.join(' · ')}. Plant a different family next; beans and peas leave nitrogen behind.` : 'Nothing grown here yet. Rotate families between spots each crop to keep soil pests and disease down.' })}</div>`; })() : '';
     const pots = `<h3>Your ${NS} ${spotW.toLowerCase()}s <small>shade, mulch and slow feeds per ${spotW.toLowerCase()}</small></h3>${W.plants.some(q => q.health > 0) ? `<div class="row gwall"><button class="btn sm" data-act="gwaterall">${ic('drop')} Water all</button><button class="btn sm" data-act="gfeedall">${ic('flask')} Water and feed all</button></div>` : ''}<div class="gpots">${Array.from({ length: NS }, (_, i) => i).map(i => {
-      const p = W.plants.find(q => q.slot === i), c = W.cells[i], mu = c.mulch ? GARDEN.ITEM(c.mulch) : null, S = p ? SIM.species(p.sp) : null, pests = p ? GARDEN.pestText(p) : [];
+      const p = W.plants.find(q => q.slot === i), c = W.cells[i], mu = c.mulch ? GARDEN.ITEM(c.mulch) : null, S = p ? SIM.species(p.sp) : null, pests = p && !hard() ? GARDEN.pestText(p) : [];
       return `<div class="gpot"><div class="gph"><b>${spotW} ${i + 1}${p ? ' · ' + esc(pName(p, S)) : ''}</b><small>${p ? `${stName(p)} · ${fmt(p.rz.water / p.rz.cap * 100)}% moist · roots ${fmt(p.soilT || R.t)} °C · ${fmt(p.ppfd)} PPFD${p.shadeN > 0.05 ? ` · ${fmt(p.shadeN * 100)}% shaded by neighbours` : ''}` : 'empty'}</small></div>
         <label>Shade <select data-gshade="${i}"><option value="">None (full sun)</option>${shades.map(x => `<option value="${x.id}" ${c.shade === x.id ? 'selected' : ''}>${esc(x.name.replace(' shade cloth', ''))}</option>`).join('')}</select></label>
         <label>Mulch <select data-gmulch="${i}"><option value="">${mu ? esc(mu.name) : 'None'}</option>${mulches.map(x => `<option value="${x.id}">${esc(x.name)} (${W.items[x.id]} left)</option>`).join('')}</select></label>
@@ -3755,22 +3930,24 @@
   }
   function openSow() { sowQ = ''; goArea('nurs'); nursTab = 'sow'; view(); }
   function nursLive() { const el = $('#nursbody'); if (!el || sheetHold) return; const h = nursBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
+  // Hardcore: the tray never tells you a start is ready; you judge it by its size and age
+  const nStat = (N, p) => { const st = NURSERY.status(N, p); return hard() && st.txt === 'Ready to transplant' ? { txt: `${p.motherId ? 'Rooted clone' : 'Young plant'} · day ${Math.floor((p.ageH - (p.motherId ? 24 * 21 : 0)) / 24) + 1}`, lvl: 'info' } : st; };
   function nursBody() {
     const N = NW(), e = NURSERY.env(N, MAIN.hour), capN = NURSERY.cap(N);
     if (!N.plants.some(q => q.id === N.sel) && N.plants.length) N.sel = (N.plants.find(q => q.health > 0) || N.plants[0]).id;
     const sel = N.plants.find(q => q.id === N.sel);
     const L = N.light && NURSERY.GI(N.light), D = N.dome && NURSERY.GI(N.dome);
     const head = `<div class="gwx"><div class="gwxl">${ic('tray', 'huge')}<div><b>${fmt(e.t, 1)}°</b><small>${N.tent ? 'Seedling tent' : 'Windowsill shelf'} · ${esc((NURSERY.GI(N.tray) || {}).name || '')}</small></div></div><div class="gwxs"><span>${ic('drop')} ${fmt(e.rh)}% RH${e.dome !== 'off' ? ` · dome ${e.dome === 'vent' ? 'vented' : 'sealed'}` : ''}</span><span>${ic('sun')} ${fmt(e.ppfd)} PPFD${L ? ` · ${N.hours} h light` : ' · daylight'}</span><span>${ic('thermo')} roots ${fmt(e.t + (N.mat ? 1.5 : 0), 1)} °C${N.mat ? ' (heat mat)' : ''}</span><span>${ic('box')} ${N.plants.length} of ${capN} cells used</span></div></div>`;
-    const tips = NURSERY.advice(N).map(([l, t, b]) => `<div class="step ${l}"><b>${esc(t)}</b><p>${esc(b)}</p></div>`).join('');
+    const tips = (hard() ? [] : NURSERY.advice(N)).map(([l, t, b]) => `<div class="step ${l}"><b>${esc(t)}</b><p>${esc(b)}</p></div>`).join('');
     const cells = `<h3>Tray <small>tap a start to look after it</small></h3><div class="ncells">${Array.from({ length: capN }, (_, i) => {
       const p = N.plants.find(q => q.slot === i); if (!p) return `<button class="ncell empty" data-nsheet="sow">${ic('plus')}<small>Sow</small></button>`;
-      const S = SIM.species(p.sp), st = NURSERY.status(N, p);
-      return `<button class="ncell ${N.sel === p.id ? 'on' : ''} ${st.lvl}" data-nsel="${p.id}">${nThumb(p)}<b>${esc(pName(p, S))}</b><small>${esc(st.txt)}</small><i class="nbar"><i style="width:${p.cut ? Math.round((p.root || 0) * 100) : Math.round(p.health)}%"></i></i></button>`;
+      const S = SIM.species(p.sp), st = nStat(N, p);
+      return `<button class="ncell ${N.sel === p.id ? 'on' : ''} ${st.lvl}" data-nsel="${p.id}">${nThumb(p)}<b>${esc(pName(p, S))}</b><small>${esc(st.txt)}</small>${hard() && !p.cut ? '' : `<i class="nbar"><i style="width:${p.cut ? Math.round((p.root || 0) * 100) : Math.round(p.health)}%"></i></i>`}</button>`;
     }).join('')}</div>`;
     let detail = '';
     if (sel) {
-      const S = SIM.species(sel.sp), st = NURSERY.status(N, sel);
-      detail = `<div class="card ndet"><div class="gph"><b>${esc(sel.tag ? pName(sel, S) : S.name)}</b><small>${esc(st.txt)} · ${fmt(sel.height, 1)} cm · ${sel.nodes} node${sel.nodes > 1 ? 's' : ''} · health ${fmt(sel.health)}%${sel.motherId ? ' · clone' + (sel.gelled ? ', rooting gel' : '') : ''}</small></div>
+      const S = SIM.species(sel.sp), st = nStat(N, sel);
+      detail = `<div class="card ndet"><div class="gph"><b>${esc(sel.tag ? pName(sel, S) : S.name)}</b><small>${esc(st.txt)} · ${fmt(sel.height, 1)} cm · ${sel.nodes} node${sel.nodes > 1 ? 's' : ''}${hard() ? '' : ` · health ${fmt(sel.health)}%`}${sel.motherId ? ' · clone' + (sel.gelled ? ', rooting gel' : '') : ''}</small></div>
         ${sel.cut ? `<p class="sub">Roots ${fmt((sel.root || 0) * 100)}% formed. Cuttings drink through their leaves until roots grow, so keep the air humid and the light gentle.</p>` : `<p class="sub">${st.lvl === 'good' ? 'Roots are filling the plug. Pot it up now or it will stall.' : 'Pot it up when roots fill the plug, or earlier into a small pot.'}</p>`}
         ${sel.health > 0 && !sel.cut ? tpBtns(sel.id) : ''}
         <div class="row wrap">${window.PLANT3D && PLANT3D.ok && sel.health > 0 ? `<button class="btn ghost sm" data-ninsp="${sel.id}">${ic('search')} Inspect</button>` : ''}<button class="btn ghost sm" data-nrm="${sel.id}">${sel.health > 0 ? 'Discard' : 'Remove'}</button></div></div>`;
@@ -3906,7 +4083,7 @@
   const cWhy = c => esc(c.why.map(o => o.t).join(' · ') || 'Little effect on this plant');
   function compChip(c, kind) { const id = c.id.replace('comp_', ''); return `<button class="cchip ${kind}" data-info="gi:${c.id}" title="${cWhy(c)}"><i style="--cc:${CCOL[id] || '#9c9'}"></i>${esc(GARDEN.compShort(c.id))}<em>${kind === 'hurt' ? '▼' : kind === 'tip' ? '+' : '▲'}</em></button>`; }
   function compStrip(p, W) { // owned companions that help (best 3) or hurt this plant; if none help, two it would like
-    W = W || GW(); if (!window.GARDEN || !GARDEN.compFor) return '';
+    W = W || GW(); if (!window.GARDEN || !GARDEN.compFor || hard()) return '';
     const all = GARDEN.compFor(W, p, true), own = id => GARDEN.own(W, id), help = all.filter(c => own(c.id) && c.rel === 'help').slice(0, 3), hurt = all.filter(c => own(c.id) && c.rel === 'hurt');
     const tip = help.length ? [] : all.filter(c => !own(c.id) && c.rel === 'help').slice(0, 2);
     if (!help.length && !hurt.length && !tip.length) return '';
@@ -3952,15 +4129,15 @@
   function sunLive() { const el = $('#sunbox'), p = sel(); if (!el || !p || sheetHold) return; const h = sunBody(p); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
   function sunBody(p) {
     const W = G, S = SIM.species(p.sp), env = SIM.stageEnv(p), si = GARDEN.sunInfo(W), c = W.cells[p.slot], sh = c.shade ? GARDEN.ITEM(c.shade) : null, wx = W.wx || {};
-    const noon = W.wx ? Math.max(wx.clear, 1) : 1800, hard = 1.35 + 0.65 * Math.min(1, (p.sunH || 0) / 336), burn = env.ppfd[2] * hard;
+    const noon = W.wx ? Math.max(wx.clear, 1) : 1800, tough = 1.35 + 0.65 * Math.min(1, (p.sunH || 0) / 336), burn = env.ppfd[2] * tough;
     const clearNoon = GARDEN.sunInfo(W) && (() => { const C = GARDEN.climate(W); let m = 0; for (let h = 10; h <= 14; h++) m = Math.max(m, 2150 * Math.pow(Math.max(0, Math.sin(GARDEN.sunAt(C.lat, GARDEN.doy(W), h + 0.5).el)), 1.25)); return m; })();
     const rec = Math.max(0, Math.min(0.8, Math.ceil((1 - burn / clearNoon) * 10) / 10)), want = (env.ppfd[0] + env.ppfd[1]) / 2 * c.hours * 0.0036;
     const crit = S.photo && S.photo.critical, dayTxt = S.lifecycle === 'shortday' ? (c.hours <= crit ? `Days are ${fmt(c.hours, 1)} h, under its ${crit} h trigger: it will flower as soon as it is mature. To keep it in veg outdoors you would need longer days.` : `Days are ${fmt(c.hours, 1)} h, over its ${crit} h trigger: it stays in veg until the days shorten.`) : S.lifecycle === 'auto' ? 'Autoflowers ignore day length and flower on their own clock.' : S.lifecycle === 'head' ? 'Long, hot days push leafy crops to bolt.' : 'Day length matters little for this plant.';
     const shades = GARDEN.owned(W, 'shade');
     return `<div class="list">
-      ${row({ icon: 'sun', title: `Sun on the plant now: ${fmt(p.ppfd)} PPFD`, sub: `${sky(wx)[1]}${sh ? ` · under ${esc(sh.name)}` : ' · full sun'} · ${idealTxt(p, 'ppfd', `likes ${env.ppfd[0]}–${env.ppfd[1]}, scorches above about ${fmt(burn)} (hardened ${fmt(Math.min(100, (p.sunH || 0) / 3.36))}%)`)}`, tone: gTone(p.ppfd > burn ? 'bad' : p.lit && p.ppfd < env.ppfd[0] ? 'warn' : 'good'), data: { info: 'stat:ppfd' } })}
+      ${row({ icon: 'sun', title: `Sun on the plant now: ${fmt(p.ppfd)} PPFD`, sub: `${sky(wx)[1]}${sh ? ` · under ${esc(sh.name)}` : ' · full sun'}${hard() ? '' : ' · '}${idealTxt(p, 'ppfd', `likes ${env.ppfd[0]}–${env.ppfd[1]}, scorches above about ${fmt(burn)} (hardened ${fmt(Math.min(100, (p.sunH || 0) / 3.36))}%)`)}`, tone: gTone(p.ppfd > burn ? 'bad' : p.lit && p.ppfd < env.ppfd[0] ? 'warn' : 'good'), data: { info: 'stat:ppfd' } })}
       ${row({ icon: 'clock', title: `Yesterday's light: ${fmt(p.dli, 1)} mol/m²`, sub: guided() ? `About ${fmt(want)} suits this stage.` : 'Daily light integral', tone: gTone(p.dli < want * 0.6 ? 'warn' : ''), data: { info: 'stat:dli' } })}
-      ${row({ icon: 'sun', title: `Day length ${fmt(c.hours, 1)} h`, sub: dayTxt, data: { info: 'gclim' } })}
+      ${row({ icon: 'sun', title: `Day length ${fmt(c.hours, 1)} h`, sub: hard() ? 'Sunrise to sunset today' : dayTxt, data: { info: 'gclim' } })}
     </div>
     <h3>Shade for this pot</h3>
     ${guided() ? `<div class="step ${rec > (sh ? sh.eff.shade : 0) + 0.15 ? 'warn' : 'info'}"><b>${rec ? `About ${fmt(rec * 100)}% shade at midday` : 'No shade needed'}</b><p>A clear noon here gives about ${fmt(clearNoon)} PPFD. ${rec ? `This plant handles about ${fmt(burn)} once hardened off, so ${fmt(rec * 100)}% shade cloth keeps it out of the burn zone. Lower shade gives more growth if it copes.` : 'Full sun is within what it handles.'} Seedlings and new transplants need extra shade for a week or two while they harden off.</p></div>` : ''}
@@ -4006,7 +4183,7 @@
   function inspCos(p) {
     const box = $('#inspect .hx-cos'); if (!box) return;
     const S = SIM.species(p.sp), I = phInfo(p), W = inspSoil(p), n = p.health > 0 ? inspSigns(p).rows.length : 0, day = Math.floor(p.ageH / 24) + 1;
-    const ht = p.health > 70 ? (n ? 'warn' : 'good') : p.health > 40 ? 'warn' : 'bad';
+    const HC = hard() && p.health > 0, ht = HC ? '' : p.health > 70 ? (n ? 'warn' : 'good') : p.health > 40 ? 'warn' : 'bad'; if (hard()) W.tone = '';
     const fl = S.yield.part === 'flower' && p.stage === 'flower' && S.photo && S.photo.flowerDays ? p.stageH / (S.photo.flowerDays * 24) : null;
     const co = (k, attr, cls, ring, lab, b, em) => `<button class="hx-co ${k} ${cls}" ${attr}>${ring}<span class="hx-tx"><small>${lab}</small><b>${b}</b>${em ? `<em>${em}</em>` : ''}</span></button>`;
     let ph = '';
@@ -4016,7 +4193,7 @@
       ph = co('pheno', 'data-iphen="1" aria-label="Phenotype details"', cls, hxRing(tot ? n1 / tot : 1, ic(cls === 'rare' ? 'star' : 'dna')), esc(tier.split(' · ')[0].replace('★ ', '')) + (cls === 'rare' ? ' phenotype' : ''), esc(I.c.name), nose);
     }
     box.innerHTML = ph
-      + co('health', 'data-ihealth="1"', ht, hxRing(p.health / 100, `${fmt(Math.max(0, p.health))}`), 'Health', p.health <= 0 ? 'Dead' : n ? `${n} sign${n > 1 ? 's' : ''}` : 'Clean', '')
+      + co('health', 'data-ihealth="1"', ht, HC ? hxRing(0, ic('eye')) : hxRing(p.health / 100, `${fmt(Math.max(0, p.health))}`), HC ? 'Look' : 'Health', HC ? 'Tap a leaf' : p.health <= 0 ? 'Dead' : n ? `${n} sign${n > 1 ? 's' : ''}` : 'Clean', '')
       + co('soil', 'data-isoil="1"', W.tone, hxRing(W.wf, `${fmt(W.wf * 100)}`), p.mk === 'hydro' ? 'Reservoir' : 'Soil', W.word, '')
       + co('time', 'data-itime="1"', '', hxRing(fl == null ? p.stageH / 24 / (SIM.stageEnv(p).days || 1e9) : fl, `${day}`), 'Day', esc(stName(p)), '');
     if (insp) insp.cm = fmt(p.height);
@@ -4067,11 +4244,11 @@
     inspShift(); inspPorts();
   }
   function inspCard(on) { const el = $('#inspect'); el.querySelector('.icard').hidden = !on; el.classList.toggle('card', on); if (!on) PLANT3D.inspectPicked(false); inspShift(); inspPorts(); }
-  const inspTabs = m => `<div class="ihd"><nav>${[['pheno', 'Pheno', 'data-iphen'], ['health', 'Health', 'data-ihealth'], ['soil', 'Soil', 'data-isoil'], ['time', 'Timeline', 'data-itime']].map(([k, n, a]) => `<button class="${k === m ? 'on' : ''}" ${a}="1">${n}</button>`).join('')}</nav><button class="hx-x" data-ihealth="0" aria-label="Close">${HXX}</button></div>`;
+  const inspTabs = m => `<div class="ihd"><nav>${[['pheno', 'Pheno', 'data-iphen'], ['health', hard() ? 'Look' : 'Health', 'data-ihealth'], ['soil', 'Soil', 'data-isoil'], ['time', 'Timeline', 'data-itime']].map(([k, n, a]) => `<button class="${k === m ? 'on' : ''}" ${a}="1">${n}</button>`).join('')}</nav><button class="hx-x" data-ihealth="0" aria-label="Close">${HXX}</button></div>`;
   const HXX = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function inspSoilView(p) {
-    const W = inspSoil(p), sn = window.PHENO ? PHENO.senses(p, SIM.species(p.sp), G) : [], soil = (sn.find(q => q[0] === 'Soil and roots') || [])[1];
-    return inspTabs('soil') + `<div class="hx-big ${W.tone}">${hxRing(W.wf, fmt(W.wf * 100))}<div><b>${W.word}</b><small>${p.mk === 'hydro' ? 'Reservoir level' : 'Finger in the pot'}</small></div></div><p>${esc(soil || '')}</p>`;
+    const W = inspSoil(p); if (hard()) W.tone = ''; const sn = window.PHENO ? PHENO.senses(p, SIM.species(p.sp), G) : [], soil = (sn.find(q => q[0] === 'Soil and roots') || [])[1];
+    return inspTabs('soil') + `<div class="hx-big ${W.tone}">${hxRing(W.wf, fmt(W.wf * 100))}<div><b>${W.word}</b><small>${p.mk === 'hydro' ? 'Reservoir level' : 'Finger in the pot'}</small></div></div><p>${esc(hard() ? String(soil || '').replace(' Water soon.', '') : soil || '')}</p>`;
   }
   let airT = 0, inspTap = null;
   const IVIEWS = { whole: [0.5, 0.28, 1, 0.5, 'Whole plant', 'Whole'], canopy: [0.6, 0.95, 0.55, 0.95, 'Canopy', 'Canopy'], under: [1.8, -0.05, 0.45, 0.32, 'Under the canopy', 'Under'], stem: [2.6, 0.05, 0.38, 0.12, 'Stem & base', 'Stem'], buds: [0.9, 0.32, 0.3, 0.88, 'Flowers & fruit', 'Buds'] };
@@ -4229,19 +4406,19 @@
   // the plant's life so far: height and health by day, stage bands, and every event (training, stress, moves)
   const TL_COL = { seedling: '#7fa36b', veg: '#4f9a5a', stretch: '#b9a24a', flower: '#c07a3c', fruit: '#c0503c', bolt: '#9a6ab8' };
   function inspTimeline(p) {
-    const t = p.tl || [], ev = (p.tlE || []).slice().reverse(), head = inspTabs('time');
-    if (t.length < 2) return head + `<p class="sub">Day ${Math.floor(p.ageH / 24)}. The timeline fills in as the days pass: one point per day, plus every training step, stress and move.</p>`;
+    const HC = hard(), E = (p.tlE || []).filter(e => !HC || e[2] !== 'bad' || e[1] === 'Died'), t = p.tl || [], ev = E.slice().reverse(), head = inspTabs('time');
+    if (t.length < 2) return head + `<p class="sub">Day ${Math.floor(p.ageH / 24)}. The timeline fills in as the days pass: one point per day, plus every training step${HC ? '' : ', stress'} and move.</p>`;
     const W = 300, H = 96, d0 = t[0][0], d1 = Math.max(d0 + 1, t[t.length - 1][0]), maxH = Math.max(10, ...t.map(r => r[1])), maxY = Math.max(1, ...t.map(r => r[3]));
     const x = d => ((d - d0) / (d1 - d0) * (W - 4) + 2).toFixed(1), y = (v, m) => (H - 4 - v / m * (H - 12)).toFixed(1);
     let bands = '', i0 = 0;
     for (let i = 1; i <= t.length; i++) if (i === t.length || t[i][4] !== t[i0][4]) { bands += `<rect x="${x(t[i0][0])}" y="0" width="${Math.max(1, x(t[Math.min(i, t.length - 1)][0]) - x(t[i0][0]))}" height="${H}" fill="${TL_COL[t[i0][4]] || '#666'}" opacity=".16"/>`; i0 = i; }
     const line = (k, m) => t.map((r, i) => (i ? 'L' : 'M') + x(r[0]) + ' ' + y(r[k], m)).join('');
-    const marks = (p.tlE || []).filter(e => e[2] !== 'bad' && e[0] >= d0).map(e => `<line x1="${x(e[0])}" x2="${x(e[0])}" y1="${H - 6}" y2="${H}" stroke="#e8e2d0" stroke-width="1.4"/>`).join('') + (p.tlE || []).filter(e => e[2] === 'bad' && e[0] >= d0).map(e => `<circle cx="${x(e[0])}" cy="4" r="2.4" fill="#e0614a"/>`).join('');
+    const marks = E.filter(e => e[2] !== 'bad' && e[0] >= d0).map(e => `<line x1="${x(e[0])}" x2="${x(e[0])}" y1="${H - 6}" y2="${H}" stroke="#e8e2d0" stroke-width="1.4"/>`).join('') + E.filter(e => e[2] === 'bad' && e[0] >= d0).map(e => `<circle cx="${x(e[0])}" cy="4" r="2.4" fill="#e0614a"/>`).join('');
     const last = t[t.length - 1], stages = [...new Set(t.map(r => r[4]))];
-    const svg = `<svg class="tlsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bands}${maxY > 1 ? `<path d="${line(3, maxY)}" fill="none" stroke="#e7c35a" stroke-width="1.6" stroke-dasharray="3 2"/>` : ''}<path d="${line(1, maxH)}" fill="none" stroke="#7fd08a" stroke-width="2"/><path d="${line(2, 100)}" fill="none" stroke="#e0614a" stroke-width="1.6" opacity=".85"/>${marks}</svg>`;
-    const key = `<div class="tlkey"><span style="--c:#7fd08a">Height ${last[1]} cm</span><span style="--c:#e0614a">Health ${last[2]}%</span>${maxY > 1 ? `<span style="--c:#e7c35a">Yield ${last[3]} g</span>` : ''}</div><div class="tlkey">${stages.map(s => `<span class="st" style="--c:${TL_COL[s] || '#666'}">${esc(SIM.STAGE_NAME[s] || s)}</span>`).join('')}</div>`;
+    const svg = `<svg class="tlsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bands}${maxY > 1 ? `<path d="${line(3, maxY)}" fill="none" stroke="#e7c35a" stroke-width="1.6" stroke-dasharray="3 2"/>` : ''}<path d="${line(1, maxH)}" fill="none" stroke="#7fd08a" stroke-width="2"/>${HC ? '' : `<path d="${line(2, 100)}" fill="none" stroke="#e0614a" stroke-width="1.6" opacity=".85"/>`}${marks}</svg>`;
+    const key = `<div class="tlkey"><span style="--c:#7fd08a">Height ${last[1]} cm</span>${HC ? '' : `<span style="--c:#e0614a">Health ${last[2]}%</span>`}${maxY > 1 ? `<span style="--c:#e7c35a">Yield ${last[3]} g</span>` : ''}</div><div class="tlkey">${stages.map(s => `<span class="st" style="--c:${TL_COL[s] || '#666'}">${esc(SIM.STAGE_NAME[s] || s)}</span>`).join('')}</div>`;
     const ICON = { act: '✂', bad: '!', stage: '◆', move: '➜' };
-    const list = ev.length ? `<div class="tlev">${ev.slice(0, 60).map(e => `<div class="tle tl-${e[2]}"><small>Day ${e[0]}</small><i>${ICON[e[2]] || '•'}</i><span>${esc(e[1])}</span></div>`).join('')}</div>` : `<p class="sub">No training, stress or moves yet.</p>`;
+    const list = ev.length ? `<div class="tlev">${ev.slice(0, 60).map(e => `<div class="tle tl-${e[2]}"><small>Day ${e[0]}</small><i>${ICON[e[2]] || '•'}</i><span>${esc(e[1])}</span></div>`).join('')}</div>` : `<p class="sub">No training${HC ? '' : ', stress'} or moves yet.</p>`;
     return head + `<div class="tlrange"><small>Day ${d0}</small><small>Day ${d1}</small></div>` + svg + key + list;
   }
   function inspHealth(p) {
@@ -4250,7 +4427,8 @@
     if (imode === 'pheno') return inspPheno(p);
     const { Y, rows } = inspSigns(p);
     if (p.health <= 0) return inspTabs('health') + `<p class="sub">This plant has died: brown, brittle leaves that crumble. Remove it from the Harvest tab to free the site.</p>`;
-    return inspTabs('health') + `${rows.length ? rows.map(([k, seen, cause, ty]) => `<button class="isign" data-ilook="${ty}"><span class="ib ${(Y[k] || 0) > 0.5 ? 'bad' : 'warn'}"></span><span><b>${esc(seen)}</b><small>${guided() ? esc(cause) : 'Tap to look closer'}${(Y[k] || 0) < 0.3 ? ' · faint' : ''}</small></span></button>`).join('') : `<p class="sub">No visible problems. Leaves are even in colour, firm and flat.</p>`}<p class="sub" style="margin-top:8px">${guided() ? 'Signs show on the plant before any warning appears.' : 'Grower mode: you see the signs, not the cause. Your notebook learns what they mean.'}</p>`;
+    if (hard()) { const gd = growDay(p); return inspTabs('health') + `<p>Tap any leaf, stem or bud for a close look. Compare the oldest leaves at the bottom with the newest at the top.</p><p class="sub">${fmt(p.height)} cm tall, ${p.nodes} nodes${gd == null ? '' : `, ${fmt(gd, 1)} cm a day lately`}. What you find is written in your grow log next to the readings; what it means is yours to work out.</p>`; }
+    return inspTabs('health') + `${rows.length ? rows.map(([k, seen, cause, ty]) => `<button class="isign" data-ilook="${ty}"><span class="ib ${(Y[k] || 0) > 0.5 ? 'bad' : 'warn'}"></span><span><b>${esc(seen)}</b><small>${guided() ? esc(cause) : 'Tap to look closer'}${(Y[k] || 0) < 0.3 ? ' · faint' : ''}</small></span></button>`).join('') : `<p class="sub">No visible problems. Leaves are even in colour, firm and flat.</p>`}<p class="sub" style="margin-top:8px">${guided() ? 'Signs show on the plant before any warning appears.' : 'You see the signs, not the cause. Your notebook learns what they mean.'}</p>`;
   }
   function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); $('#inspect').classList.remove('open', 'card', 'disc'); clearInterval(airT); $('#inspect').hidden = true; insp = null; renderCoach(); }
   function inspLive() {
@@ -4293,18 +4471,21 @@
       add(Y.pm || 0, 'white powdery spots that wipe off.', 'powdery mildew');
       add(Y.cold || 0, 'a purple cast in the leaf.', 'too cold');
       const old = SIM.scarAt(p, f), OLD = { n: 'still a little pale from an earlier nitrogen shortage', mg: 'faded yellow between the veins from an earlier magnesium shortage', ca: 'old rust-brown spots from an earlier calcium shortage', k: 'dry, scorched edges from an earlier potassium shortage', p: 'dull, bronzed blotches from an earlier phosphorus shortage', salt: 'burnt tips from an earlier overfeed', light: 'pale bleached patches from earlier light stress', heat: 'crisped tips from an earlier heat spell' };
-      if (old) seen.push(`Old damage that has not healed: ${OLD[old.k]}.${top || f > 0.8 ? '' : ' New growth above is clean.'}`);
+      if (old) seen.push(`Old damage that has not healed: ${hard() ? OLD[old.k].replace(/ from (an )?earlier.*$/, '') : OLD[old.k]}.${top || f > 0.8 ? '' : ' New growth above is clean.'}`);
+      if (G.outdoor && window.GARDEN && GARDEN.PESTS) for (const k of GARDEN.PKEYS) if (((p.pests || {})[k] || 0) > 0.35) { seen.push(GARDEN.PESTS[k].seen); cause.push(GARDEN.PESTS[k].name.toLowerCase()); }
       if (!seen.length) seen.push('Firm, even green. No spots, curling or discoloured edges.');
     }
+    for (let i = 0; i < seen.length; i++) seen[i] = seen[i].charAt(0).toUpperCase() + seen[i].slice(1);
+    if (hard() && cause.length) noteSeen(p, `${title}: ${seen.slice(0, cause.length).join(' ')}`);
     // touch: what it feels like in your fingers, and its smell puffs up where you touched
     if (window.PHENO) { const sn = PHENO.senses(p, S, G), get = k => (sn.find(r => r[0] === k) || [])[1], A = PHENO.airNotes ? PHENO.airNotes(p, S) : null;
       const feel = info.kind === 'bud' ? get('Buds') || get('Fruit') || get('Growth') : info.kind === 'stem' ? get('Stem') : get('Leaves');
-      if (feel) seen.unshift(`${info.kind === 'bud' ? 'Squeeze' : info.kind === 'stem' ? 'Grip' : 'Feel'}: ${feel}`);
+      if (feel) seen.unshift(`${info.kind === 'bud' ? 'Squeeze' : info.kind === 'stem' ? 'Grip' : 'Feel'}: ${hard() ? feel.replace(/: check for grey mould|; staking would help|: well-watered and healthy|: healthy turgor/, '') : feel}`);
       if (A && A.rub && info.kind === 'bud') seen.splice(1, 0, `Rub it: ${A.rub}.`);
       if (inspTap && info.kind !== 'stem') aromaPuff(inspTap[0], inspTap[1]); }
     card.innerHTML = `<h4>${title}</h4><ul>${seen.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      ${cause.length ? guided() ? `<p class="icause">Likely: ${esc([...new Set(cause)].join('; '))}.</p>` : `<p class="icause">Grower mode: work out the cause from the leaves, the readings and your notebook.</p>` : ''}
-      <div class="iacts"><button data-info="leaves">Reading the leaves</button></div><button class="hx-x" data-icard="0" aria-label="Close">${HXX}</button>`;
+      ${cause.length ? guided() ? `<p class="icause">Likely: ${esc([...new Set(cause)].join('; '))}.</p>` : hard() ? '<p class="icause">Noted in your grow log.</p>' : `<p class="icause">Work out the cause from the leaves, the readings and your notebook.</p>` : ''}
+      ${hard() ? '' : '<div class="iacts"><button data-info="leaves">Reading the leaves</button></div>'}<button class="hx-x" data-icard="0" aria-label="Close">${HXX}</button>`;
     inspCard(true);
   }
 
@@ -4322,6 +4503,7 @@
     if (d.hvmode) { hvMode = d.hvmode; snd('tap'); harvestLive(); return; }
     if (d.hire) { if (hireExpert(d.hire)) { if (d.hire === 'light') expertTick(); else for (const q of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (q.lastFeed) Object.assign(q.lastFeed, recipeOf(q)); toast(`${XP_INFO[d.hire][0]} hired. ${d.hire === 'light' ? 'Every tent light is tuned.' : 'Every plant now feeds to its own recipe.'}`, 'good'); save(); view(); } return; }
     if (d.xptog) { const o = MAIN.experts.off = MAIN.experts.off || {}; o[d.xptog] = !o[d.xptog]; if (!o[d.xptog] && d.xptog === 'light') expertTick(); toast(`${XP_INFO[d.xptog][0]} ${o[d.xptog] ? 'paused' : 'back on'}.`); save(); view(); return; }
+    if (d.dilute && p) { const f = ensureTank(p); for (const t of f.tank) t.ml = Math.round(t.ml * +d.dilute * 100) / 100; f.pre = null; tankView(); return; }
     if (d.mwater) { const W = d.mwater === 'g' ? GW() : MAIN; let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; SIM.water(W, q, recipeOf(q), true); n++; } snd('water'); if (n) buzz(12); toast(n ? `Watered and fed ${n} plant${n > 1 ? 's' : ''}.` : 'Every plant is still moist.', n ? 'good' : ''); if (n) SIM.log(W, `${W.outdoor ? 'Garden' : 'Tent'}: watered and fed ${n} plant${n > 1 ? 's' : ''}.`); b.disabled = true; view(); return; }
     if (d.proctab) { procTab = d.proctab; if (tab !== 'proc') { tab = 'proc'; place = 'lab'; setDrawer(true); } if (sheetFn) closeSheet(); view(); return; }
     if (d.sdeal) { const r = STREET.deliver(MAIN, +d.sdeal); if (typeof r === 'string') { toast(r, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} in cash`, sub: `${r.d.amt} ${r.d.unit} of ${r.d.name} handed over.${r.msg}` })); gainXP(20 + r.d.stage * 10); save(); view(); return; }
@@ -4355,6 +4537,7 @@
     if (d.glayout) { const W = GW(), x = GARDEN.LAYOUTS[d.glayout];
       if (!G.opt.sandbox && x.lvl > level()) { toast(`${x.name} unlocks at grower level ${x.lvl}. You're level ${level()}: harvests, orders and goals earn XP.`, 'bad'); return; }
       if (W.plants.length) { toast(`Harvest or move your ${W.plants.length} garden plant${W.plants.length > 1 ? 's' : ''} first (move them indoors from their Plants panel), then switch layout.`, 'bad'); return; } const err = GARDEN.setLayout(W, d.glayout); if (err) toast(err, 'bad'); else { snd('buy'); toast(`Garden is now: ${x.name}.`, 'good'); SIM.log(W, `Garden: switched to ${x.name.toLowerCase()} (${x.slots} spots).`); focus = 0; } view(); return; }
+    if (d.setmode) { if (window.COOP && COOP.guest && COOP.guest()) { toast('The host sets the mode in a shared game.', 'bad'); return; } if ((MAIN.opt.mode || 'guided') !== d.setmode) { setMode(d.setmode); toast(d.setmode === 'grower' ? 'Hardcore: readings only from here on.' : 'Guided: tips and warnings are on.', 'good'); } renderSheet(true); return; }
     if (d.diff) { MAIN.opt.diff = d.diff; toast(`Difficulty: ${SIM.DIFF[d.diff].name}.`); renderSheet(true); return; }
     if (d.logf != null) { logF = d.logf; view(); return; }
     if (d.nsheet === 'sow') { openSow(); return; }
@@ -4523,7 +4706,7 @@
       case 'campsheet': campSheet(); break;
       case 'consult': closeSheet(); consult(true); break;
       case 'visits': visitSheet(); break;
-      case 'replayact': { const c = MAIN.camp; const A = c && ACTS[Math.min(c.act, ACTS.length - 1)]; if (A) { closeSheet(); const bs = introOf(A, campF()).map(b => b.choice ? Object.assign({}, b, { choice: null, branch: null, line: b.line }) : b); cut(A.finale ? bs.slice(0, -1) : bs); } break; }
+      case 'replayact': { const c = MAIN.camp, C = c && CHAPS[c.ch]; if (C) { closeSheet(); cut(settled(val(C.intro, campF(), SA), campF()).filter(b => !b.choice)); } break; }
       case 'favlend': { const I = favInfo(); if (I && I.F.k.kind === 'lend' && MAIN.money >= I.F.k.amt) { MAIN.money -= I.F.k.amt; I.V.paid = 1; toast(`Lent ${CINE.CAST[I.who].name} ${money(I.F.k.amt)}.`, 'good'); save(); renderSheet(true); } break; }
       case 'favdrop': { const I = favInfo(); if (I) { MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `You told ${CINE.CAST[I.who].name} you can't help this time.`, level: 'info' }); save(); renderSheet(true); objLine(); } break; }
       case 'startplay': closeSheet(); G.opt.welcomed = true; G.opt.mode = G.opt.mode || 'guided'; if (!G.plants.length) { plantingSlot = focus; tab = 'plant'; drawer = true; view(); } break;
@@ -4545,15 +4728,16 @@
       }
       case 'cancelplant': plantingSlot = null; pickSp = null; view(); break;
       case 'unpick': pickSp = null; view(); break;
+      case 'tissue': if (p && MAIN.money >= MODES.TISSUE.cost && !MODES.pending(p, MAIN.hour)) { MAIN.money -= MODES.TISSUE.cost; MAIN.spent = (MAIN.spent || 0) + MODES.TISSUE.cost; MODES.sample(p, MAIN.hour); snd('tick'); toast('Leaf posted to the lab. Numbers in 2 days.'); save(); view(); } break;
       case 'savemix': { if (!p) break; const f = ensureTank(p), M = MAIN.mixes = MAIN.mixes || []; if (!f.tank.length) { toast('The tank is empty. Add some products first.', 'bad'); break; }
         if (M.length >= 12) { toast('Your recipe book holds 12 mixes. Delete one in Notebook › Recipe book first.', 'bad'); break; }
         const S = SIM.species(p.sp), nm = `${shortName(S)} · ${stName(p).toLowerCase()} · EC ${fmt(tankCalc(f.tank, f.water).ec, 1)}`;
         M.push({ name: nm, tank: f.tank.map(t => ({ ...t })), water: f.water, ph: f.ph, forSp: shortName(S) }); view(); toast(`Saved "${nm}" to your recipe book. Load it from the recipe list on any plant.`, 'good'); break; }
       case 'shoplights': openShop('tent', 'lights'); break;
       case 'shopcat': closeSheet(); openShop(catPlace(d.cat), d.cat); break;
-      case 'lightrec': if (p && !G.outdoor) { const r = lightRec(p), c = r.c, S = SIM.species(p.sp); const fee = recFee(); if (fee) { ptab = 'light'; drawer = true; view(); toast(`Hire the light expert ($${fee}, once) and it sets every light for you. Setting it yourself is free.`); break; } if (c) { sflag('lightrec'); c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
+      case 'lightrec': if (p && !G.outdoor && !hard()) { const r = lightRec(p), c = r.c, S = SIM.species(p.sp); const fee = recFee(); if (fee) { ptab = 'light'; drawer = true; view(); toast(`Hire the light expert ($${fee}, once) and it sets every light for you. Setting it yourself is free.`); break; } if (c) { sflag('lightrec'); c.height = r.recHeight; c.dim = r.recDim; const flipping = S.lifecycle === 'shortday' && p.stage === 'veg' && c.hours <= (S.photo.critical || 12); if (!flipping) c.hours = r.hours; toast(`Site ${p.slot + 1}: ${c.hours}/${24 - c.hours}, light at ${c.height} cm, dimmer ${c.dim}%.`, 'good'); view(); } } break;
       case 'scale': if (p) { const env = SIM.stageEnv(p); scaleTank(ensureTank(p), (env.ec[0] + env.ec[1]) / 2); tankView(); } break;
-      case 'feed': if (p) { snd('water'); sflag('fed'); const u = story() ? null : snap([p]); const r = recipeOf(p); SIM.water(G, p, r); buzz(12); toast(`${p.mk === 'hydro' ? 'Reservoir topped up' : 'Watered to runoff'} at EC ${fmt(r.ec, 1)}, pH ${fmt(r.ph, 1)}.`, 'good', u); live(); } break;
+      case 'feed': if (p) { snd('water'); sflag('fed'); const wet = wasWet(p), u = story() ? null : snap([p]); const r = recipeOf(p); SIM.water(G, p, r); buzz(12); toast(`${p.mk === 'hydro' ? 'Reservoir topped up' : 'Watered to runoff'} at EC ${fmt(r.ec, 1)}, pH ${fmt(r.ph, 1)}.${wet}`, wet ? '' : 'good', u); live(); } break;
       case 'gcompost': { const err = GARDEN.compost(GW()); if (err) toast(err, 'bad'); else { snd('plant'); toast('Compost spread.', 'good'); } view(); break; }
       case 'waterall': case 'gwaterall': case 'gfeedall': { const W = d.act === 'waterall' ? G : GW(); const uAll = snap(W.plants.slice()); if (d.act === 'waterall') d.act = 'gfeedall'; let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; const r = d.act === 'gfeedall' ? recipeOf(q) : { ec: 0.05, ph: 6.6, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }; const keep = q.lastFeed; SIM.water(W, q, r, true); if (d.act !== 'gfeedall') q.lastFeed = keep; n++; } snd('water'); toast(n ? `${d.act === 'gfeedall' ? 'Watered and fed' : 'Watered'} ${n} ${W.outdoor ? 'garden ' : ''}plant${n > 1 ? 's' : ''}.` : 'Every plant is still moist.', n ? 'good' : '', n ? uAll : null); if (n) buzz(12); SIM.log(W, n ? `${W.outdoor ? 'Garden' : 'Tent'}: ${d.act === 'gfeedall' ? 'watered and fed' : 'watered'} ${n} plant${n > 1 ? 's' : ''}.` : 'All plants still moist, nothing watered.'); live(); view(); break; }
       case 'moveplant': if (p) { const fromW = G, toW = G.outdoor ? MAIN : GW(); const r = NURSERY.move(MAIN, p, fromW, toW); if (typeof r === 'string') { toast(r, 'bad'); break; } world = toW.outdoor ? 'garden' : 'room'; place = toW.outdoor ? 'garden' : 'grow'; syncWorld(); G.sel = r.id; focus = r.slot; toast(toW.outdoor ? 'Moved outside.' : 'Brought indoors.', 'good'); view(); } break;
@@ -4561,7 +4745,7 @@
             case 'moresteps': moreSteps = !moreSteps; live(); break;
       case 'harden': if (p) { p.harden = !p.harden; view(); } break;
       case 'takecut': if (p) { const r = NURSERY.cut(MAIN, G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('snip'); toast('Cutting set in the nursery tray. Open Nursery to watch it root.', 'good'); } view(); } break;
-      case 'plain': if (p) { snd('water'); const u = snap([p]); const keep = JSON.parse(JSON.stringify(p.lastFeed)); const w = WATER[keep.water || 'ro']; SIM.water(G, p, { ec: w.ec, ph: keep.ph, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }); p.lastFeed = keep; toast('Plain water given.', '', u); live(); } break;
+      case 'plain': if (p) { snd('water'); const wet = wasWet(p), u = snap([p]); const keep = JSON.parse(JSON.stringify(p.lastFeed)); const w = WATER[keep.water || 'ro']; SIM.water(G, p, { ec: w.ec, ph: keep.ph, mix: { n: 0.05, p: 0, k: 0.1, ca: 0.85 } }); p.lastFeed = keep; toast('Plain water given.' + wet, '', u); live(); } break;
       case 'flush': if (p) { snd('water'); const keep = JSON.parse(JSON.stringify(p.lastFeed)); SIM.water(G, p, { ec: 0, ph: keep.ph, formula: 'grow', flush: true }); p.lastFeed = keep; toast('Flushed with three pot volumes of plain water.'); live(); } break;
       case 'change': if (p) { snd('water'); SIM.water(G, p, recipeOf(p, { change: true })); toast('Fresh reservoir mixed.'); live(); } break;
       case 'mixall': if (p) { const f = ensureTank(p); G.plants.forEach(q => { if (q !== p) { ensureTank(q); q.lastFeed.tank = f.tank.map(t => ({ ...t })); q.lastFeed.water = f.water; } }); toast('Every plant now uses this mix. pH stays per plant.'); } break;
@@ -4600,6 +4784,7 @@
 
   /* ---------- auto-pause ---------- */
   function alertsNow() {
+    if (hard()) return []; // Hardcore: nothing calls you over
     const out = [], c = C();
     for (const p of G.plants) {
       const S = SIM.species(p.sp);
@@ -4615,7 +4800,7 @@
   const curArea = () => tab === 'nurs' ? 'nurs' : place === 'lab' ? 'kitchen' : world === 'garden' ? 'garden' : 'tent';
   function areaAlerts(k) {
     const W = k === 'tent' ? MAIN : k === 'garden' ? (MAIN.garden ? GW() : null) : MAIN.nursery ? NW() : null;
-    if (!W || !W.plants || !W.plants.length) return [];
+    if (!W || !W.plants || !W.plants.length || hard()) return [];
     if (k === 'nurs') return W.plants.filter(p => p.health > 0).flatMap(p => { const S = SIM.species(p.sp), st = NURSERY.status(W, p); return p.health < 60 ? [[`n:${p.id}:sick`, `${pName(p, S)} is struggling`, p.id, 'bad']] : st.txt === 'Ready to transplant' ? [[`n:${p.id}:tp`, `${pName(p, S)} is ready to transplant`, p.id, 'good']] : []; });
     const g0 = G; G = W; try { return alertsNow().map(a => [k[0] + ':' + a[0], a[1], a[2], /:harvest$/.test(a[0]) ? 'good' : 'bad']); } catch (e) { return []; } finally { G = g0; }
   }
@@ -4645,7 +4830,7 @@
     if (!fresh.length) return;
     const [n, a] = fresh[0];
     toast(`${n}: ${a[1]}.${fresh.length > 1 ? ` +${fresh.length - 1} more.` : ''} Tap the alert to go there.`, a[3] === 'bad' ? 'bad' : '');
-    if (a[3] === 'bad' && G.opt.autopause && speed > 0) { speed = 0; markSpeed(); }
+    if (a[3] === 'bad' && autoP() && speed > 0) { speed = 0; markSpeed(); }
     areaBadges();
   }
   /* ---------- v0.99 Home: one place to reach every part of the game. Big tiles with live badges, a "do this next"
@@ -4670,7 +4855,7 @@
     if (k === 'market') { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
       return [['home', 'Overview', 'layers'], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers'], window.ESHOP ? ['web', 'Web shop', 'star'] : null, backOn() ? ['back', 'Back room', 'lock'] : null]; }
     if (k === 'shop') return SHOP_PLACES.map(([id, nm, icn]) => [id, nm, icn]);
-    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], ['crew', 'Helper', 'user'], ['shows', 'Shows', 'cup']];
+    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], areaLock('crew') ? null : ['crew', 'Helper', 'user'], areaLock('shows') ? null : ['shows', 'Shows', 'cup']];
     return [];
   }
   const qaList = k => qaItems(k).filter(Boolean).map(([id, nm, icn, s]) => `<button class="qa-i" data-qa="${k}:${id}">${ic(icn)}<b>${nm}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('');
@@ -4690,7 +4875,7 @@
         const wp = p.mk === 'hydro' || !p.rz ? null : Math.round(100 * p.rz.water / Math.max(1e-6, p.rz.cap)), id = String(p.id);
         const flag = need.has(id) ? 'bad' : ready.has(id) ? 'good' : '';
         const stats = [`${ic('drop')} ${wp == null ? 'hydro' : wp + '%'}`, `${ic('sprout')} ${Math.round(p.height || 0)} cm`, `site ${i + 1}`].map(x => `<span>${x}</span>`).join('');
-        return `<button class="potc pov-c ${flag ? 'pov-' + flag : ''} ${W.sel === p.id ? 'on' : ''}" data-goarea="${k}:${id}:pov">${ring(p.health, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · ${Math.floor(p.ageH / 24) + 1} d old</small></span><span class="pov-s">${stats}</span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
+        return `<button class="potc pov-c ${flag ? 'pov-' + flag : ''} ${W.sel === p.id ? 'on' : ''}" data-goarea="${k}:${id}:pov">${pRing(p, ht)}<span class="pctx"><b>${esc(pName(p, S))}</b><small>${loudBadge(p, S)}${stName(p)} · ${Math.floor(p.ageH / 24) + 1} d old</small></span><span class="pov-s">${stats}</span><em class="job ${j[0]}">${esc(j[1])}</em></button>`;
       }).join('');
       const empty = !W.plants.length ? `<p class="sub">Nothing planted here yet. Tap a site to choose a plant.</p>` : '';
       return `${sheetHead(k === 'garden' ? 'leaf' : 'sprout', `${nm} plants`, sub)}${empty}<div class="pov-g">${cards}</div>`;
@@ -4744,10 +4929,10 @@
   function qaMenu(cur) {
     const v = qaView || cur, A = areaScan(), D = homeData();
     const tiles = [['home', 'Home', 'home', '#3ff3ff']].concat(HTILES).map(([k, nm, icn, hue]) => {
-      const t = D[k], al = A[k] || [], n = (t && t.badge) || al.length, bad = al.some(a => a[3] === 'bad') || (t && t.tone === 'bad');
+      const t = D[k], al = A[k] || [], lk = areaLock(k); if (lk) return `<button class="dk-a lk" data-hlock="${k}" style="--h:${hue}">${ic('lock')}<span>${nm}</span></button>`; const n = (t && t.badge) || al.length, bad = al.some(a => a[3] === 'bad') || (t && t.tone === 'bad');
       return `<button class="dk-a ${k === v ? 'on' : ''} ${k === cur ? 'here' : ''}" data-qav="${k}" style="--h:${hue}">${ic(icn)}<span>${nm}</span>${n ? `<em class="${bad ? '' : 'good'}">${n}</em>` : ''}</button>`; }).join('');
     const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
-    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
+    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', unread() ? `Story · ${unread()} new` : 'Story'] : null, areaLock('crew') ? null : ['crew', 'user', 'Helper'], areaLock('shows') ? null : ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
       .map(([k, icn, nm]) => `<button class="dk-x2" data-hgo="${k}">${ic(icn)}<span>${nm}</span></button>`).join('');
     const hv = v === 'home', N = hv ? homeNext() : null;
     const list = hv ? `<button class="qa-i dk-next ${N.tone}" ${N.data}>${ic(N.ic)}<b>${esc(N.t)}</b><small>${esc(N.s)}</small></button><button class="qa-i" data-qahome="1">${ic('layers')}<b>Open Home overview</b></button>` : qaList(v);
@@ -4785,6 +4970,7 @@
   function homeShow(k) {
     if (MAIN.devEver || MAIN.tileSeen && MAIN.tileSeen[k]) return true;
     const lv = level(), stock = (MAIN.stock || []).length;
+    if (areaLock(k)) return true;
     if (k === 'breed') return lv >= 3 || (window.BREED && BREED.bank(MAIN).length > 0) || !!(MAIN.nursery && MAIN.nursery.plants && MAIN.nursery.plants.length) || !!(window.HUNT && (HUNT.get(MAIN).cur || HUNT.shelf(MAIN).length));
     if (k === 'kitchen') return lv >= 2 || stock > 0 || (MAIN.batches || []).length > 0;
     return true;
@@ -4821,18 +5007,19 @@
     const d = window.ORDERS ? (MAIN.orders || []).filter(o => ORDERS.canDeliver(MAIN, o)) : [];
     if (d.length) return { tone: 'go', ic: 'coin', t: `Deliver ${d.length} order${d.length > 1 ? 's' : ''}`, s: money(d.reduce((s, o) => s + o.pay, 0)) + ' waiting', data: 'data-hgo="market"' };
     a = pick('good'); if (a) return { tone: 'go', ic: 'check', t: a[1], s: nm[a[4]], data: `data-goarea="${a[4]}:${a[2]}:${a[0].split(':').pop()}"` };
+    { const o = !story() && campObj(); if (o && !o.wait && o.cur) return { tone: 'go', ic: 'star', t: o.cur.t, s: `Chapter ${MAIN.camp.ch + 1} · ${o.C.title}${o.cur.prog ? ' · ' + o.cur.prog : ''}`, data: `data-stgo="${o.cur.g.go}:${o.cur.g.k}"` }; }
     if (window.HUNT && HUNT.shelf(MAIN).length && HUNT.get(MAIN).unseen) return { tone: 'go', ic: 'star', t: `Plant out your pheno finds (${HUNT.shelf(MAIN).length})`, s: 'Finds shelf', data: 'data-hgo="finds"' };
     if (window.HUNT && HUNT.get(MAIN).cur && HUNT.ready(MAIN)) return { tone: 'go', ic: 'dna', t: 'Pick your pheno keepers', s: 'Hunt bench', data: 'data-hgo="breed"' };
     if (SIM.slots(MAIN) > MAIN.plants.length) { let i = 0; while (MAIN.plants.some(p => p.slot === i)) i++; return { tone: '', ic: 'sprout', t: `Plant site ${i + 1}`, s: 'Grow room', data: `data-hgo="plantat" data-i="${i}"` }; }
     const dd = dailyOn() && DAILY.today(MAIN), g = dd && dd.list.find(x => !x.done);
     if (g) return { tone: '', ic: 'star', t: g.t, s: "Today's goal", data: `data-dgo="${g.k}"` };
-    return { tone: '', ic: 'sun', t: 'All calm', s: 'Skip to next morning', data: 'data-next="1"' };
+    return { tone: '', ic: 'sun', t: hard() ? 'Walk the rooms' : 'All calm', s: 'Skip to next morning', data: 'data-next="1"' };
   }
   function homeHTML() {
     const D = homeData(), N = homeNext(), L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((MAIN.xp || 0) - lo) / (hi - lo) * 100);
     const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
-    const tiles = HTILES.filter(h => homeShow(h[0])).map(([k, name, icn, hue]) => { const t = D[k], on = homeMenu === k; return `<button class="hm-t ${t.tone}${on ? ' open' : ''}" data-hmenu="${k}" aria-expanded="${on}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : homeNew(k) ? '<i class="hm-b new">New</i>' : ''}<i class="hm-car">${on ? '▴' : '▾'}</i></button>${on ? `<div class="hm-dd" style="--h:${hue}">${qaList(k)}</div>` : ''}`; }).join('');
-    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['guide', 'book', 'Guide'], ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
+    const tiles = HTILES.filter(h => homeShow(h[0])).map(([k, name, icn, hue]) => { const t = D[k], on = homeMenu === k, lk = areaLock(k); if (lk) return `<button class="hm-t lk" data-hlock="${k}" style="--h:${hue}"><span class="hm-ti">${ic('lock')}</span><b>${name}</b><small>Chapter ${lk}</small></button>`; return `<button class="hm-t ${t.tone}${on ? ' open' : ''}" data-hmenu="${k}" aria-expanded="${on}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : homeNew(k) ? '<i class="hm-b new">New</i>' : ''}<i class="hm-car">${on ? '▴' : '▾'}</i></button>${on ? `<div class="hm-dd" style="--h:${hue}">${qaList(k)}</div>` : ''}`; }).join('');
+    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', unread() ? `Story · ${unread()} new` : 'Story'] : null, ['guide', 'book', 'Guide'], areaLock('crew') ? null : ['crew', 'user', 'Helper'], areaLock('shows') ? null : ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
       .map(([k, icn, n]) => `<button class="hm-x" data-hgo="${k}">${ic(icn)}<span>${n}</span></button>`).join('');
     return `<div class="hm-card"><div class="hm-hd"><span class="hm-k">HOME · DAY ${day(MAIN.hour)}</span><button class="hm-lv" data-hgo="notes"><b>${L}</b><span><i style="width:${pct.toFixed(0)}%"></i></span></button><button class="hm-cl" data-hgo="close" aria-label="Close home">✕</button></div>
       <button class="hm-next ${N.tone}" ${N.data}><span class="hm-ni">${ic(N.ic)}</span><span class="hm-nt"><small>DO THIS NEXT</small><b>${esc(N.t)}</b><em>${esc(N.s)}</em></span><span class="hm-go">›</span></button>
@@ -4898,7 +5085,7 @@
   // guided games look ahead: if a new problem is coming within the next 12 game hours, pause before the plant is hurt
   let earlyT = 0, earlyH = -99; const earlySeen = new Set();
   function earlyWarn() {
-    if (!guided() || !G.opt.autopause || speed <= 0 || G !== MAIN || (window.CINE && CINE.busy())) return false;
+    if (!guided() || !autoP() || speed <= 0 || G !== MAIN || (window.CINE && CINE.busy())) return false;
     const now = performance.now(); if (now - earlyT < 1500 || MAIN.hour - earlyH < 3) return false;
     earlyT = now; earlyH = MAIN.hour;
     const f = forecastCare(12, true); if (!f) return false;
@@ -4915,7 +5102,7 @@
     const now = alertsNow(), keys = new Set(now.map(a => a[0]));
     const fresh = now.filter(a => !knownAlerts.has(a[0]));
     knownAlerts = keys;
-    if (fresh.length && G.opt.autopause && speed > 0) {
+    if (fresh.length && autoP() && speed > 0) {
       speed = 0; markSpeed();
       G.sel = fresh[0][2];
       if (tab === 'plant' && plantingSlot == null) { ptab = fresh[0][0].endsWith('harvest') ? 'harvest' : fresh[0][0].endsWith('water') ? 'feed' : 'care'; view(); }
@@ -4942,7 +5129,7 @@
       while (MAIN.hour < target && n < 48) {
         for (const p of MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : [])) if (p.lastFeed && p.lastFeed.tank) Object.assign(p.lastFeed, recipeOf(p));
         SIM.step(MAIN); n++; if (G.hour % 6 === 0) { observe(); expertTick(); helperTick(); } trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
-        if (n % 2 === 0 || MAIN.hour >= target) { const now = alertsNow(), fresh = now.filter(a => !known.has(a[0]) && !a[0].endsWith(':harvest') && !a[0].endsWith(':water')); known = new Set(now.map(a => a[0]));
+        if (n % 2 === 0 || MAIN.hour >= target) { if (hard()) continue; const now = alertsNow(), fresh = now.filter(a => !known.has(a[0]) && !a[0].endsWith(':harvest') && !a[0].endsWith(':water')); known = new Set(now.map(a => a[0]));
           // a pot at 30% can wait for the morning; only a pot that is nearly bone dry wakes you
           const dry = MAIN.plants.concat(MAIN.garden ? MAIN.garden.plants : []).find(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.12 && !dry0.has(p.id));
           if (dry && !fresh.length) fresh.push([dry.id + ':dry', `${pName(dry, SIM.species(dry.sp))} is drying out`, dry.id]);
@@ -4956,10 +5143,10 @@
     const hh = MAIN.hour % 24, hrs = `${String(hh).padStart(2, '0')}:00`;
     const logs = []; [MAIN].concat(MAIN.garden ? [MAIN.garden] : []).forEach((w, i) => { for (const e of w.log || []) { if (e === s0.logs[i]) break; if (e.level === 'bad' || e.level === 'warn' || e.level === 'good') logs.push(e); } });
     const rows = s0.plants.map(o => { const p = o.w.plants.find(q => q.id === o.id); if (!p) return ''; const S = SIM.species(p.sp), wf = p.mk === 'hydro' ? 1 : p.rz.water / p.rz.cap, dh = p.height - o.h, dhp = p.health - o.hp;
-      const issues = SIM.diagnose(o.w, p).filter(x => x.lvl === 'bad' || x.lvl === 'warn').map(x => x.title).slice(0, 2);
-      const bits = [dh >= 0.05 ? `+${fmt(dh, dh < 3 ? 1 : 0)} cm` : 'no growth', p.stage !== o.st ? `now ${stName(p).toLowerCase()}` : '', Math.abs(dhp) >= 1 ? `health ${dhp > 0 ? '+' : ''}${fmt(dhp)}` : ''].filter(Boolean).join(' · ');
-      return `<div class="mrow ${p.health <= 0 ? 'dead' : issues.length ? 'warn' : ''}"><span class="mw"><i style="height:${Math.round(wf * 100)}%" class="${wf < 0.3 ? 'low' : ''}"></i></span><span class="ltx"><b>${esc(pName(p, S))} <em>${o.where}</em></b><small>${esc(bits)}</small>${issues.length ? `<small class="miss">${esc(issues.join(' · '))}</small>` : ''}</span><span class="mhp ${p.health < 70 ? 'bad' : ''}">${fmt(p.health)}%</span></div>`; }).join('');
-    const thirsty = MAIN.plants.some(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.5), gthirsty = MAIN.garden && MAIN.garden.plants.some(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.5);
+      const issues = diag(o.w, p).filter(x => x.lvl === 'bad' || x.lvl === 'warn').map(x => x.title).slice(0, 2);
+      const bits = [dh >= 0.05 ? `+${fmt(dh, dh < 3 ? 1 : 0)} cm` : 'no growth', p.stage !== o.st ? `now ${stName(p).toLowerCase()}` : '', Math.abs(dhp) >= 1 && !hard() ? `health ${dhp > 0 ? '+' : ''}${fmt(dhp)}` : ''].filter(Boolean).join(' · ');
+      return `<div class="mrow ${p.health <= 0 ? 'dead' : issues.length ? 'warn' : ''}"><span class="mw"><i style="height:${Math.round(wf * 100)}%" class="${wf < 0.3 && !hard() ? 'low' : ''}"></i></span><span class="ltx"><b>${esc(pName(p, S))} <em>${o.where}</em></b><small>${esc(bits)}</small>${issues.length ? `<small class="miss">${esc(issues.join(' · '))}</small>` : ''}</span>${hard() ? `<span class="mhp" style="color:inherit">${p.mk === 'hydro' ? '' : fmt(wf * 100) + '%'}</span>` : `<span class="mhp ${p.health < 70 ? 'bad' : ''}">${fmt(p.health)}%</span>`}</div>`; }).join('');
+    const thLim = hard() ? 0.85 : 0.5, thirsty = MAIN.plants.some(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < thLim), gthirsty = MAIN.garden && MAIN.garden.plants.some(p => p.health > 0 && p.mk !== 'hydro' && p.rz.water / p.rz.cap < thLim); // in Hardcore the button is simply there, it is not a hint
     const dm = Math.round(MAIN.money - s0.money);
     openSheet(Object.assign(() => `<div class="shd"><b>${away ? 'While you were away' : stop ? 'Woken early' : 'Good morning'}</b><small>${away ? (away >= 48 ? Math.round(away / 24) + ' days' : away + ' h') + ' · ' : ''}Day ${day(MAIN.hour)} · ${hrs}${dm ? ` · ${dm > 0 ? '+' : ''}${money(dm)}` : ''}</small></div>
       ${stop ? `<div class="mstop">${ic('info')}<span>${esc(stop[1])}</span></div>` : ''}<div class="mlist">${rows}</div>
@@ -5015,7 +5202,7 @@
   async function scheduleCare() {
     clearTimeout(remindT);
     if (!MAIN || !MAIN.opt.remind || !('Notification' in window) || Notification.permission !== 'granted' || !liveOn()) return;
-    const f = forecastCare(), rem = f ? { at: Date.now() + Math.max(0.25, f.h - 1) * 3.6e6, title: f.title, body: f.body } : null;
+    const f = hard() ? { h: 25, title: 'Time to walk your rooms', body: 'It has been a while since you looked at your plants.' } : forecastCare(), rem = f ? { at: Date.now() + Math.max(0.25, f.h - 1) * 3.6e6, title: f.title, body: f.body } : null;
     try { const c = await caches.open('growroom-remind'); if (rem) await c.put('remind.json', new Response(JSON.stringify(rem))); else await c.delete('remind.json'); } catch (e) { }
     if (rem) remindT = setTimeout(() => showCare(rem), rem.at - Date.now()); // fires if the browser keeps the app alive in the background
   }
@@ -5034,7 +5221,7 @@
   /* ---------- title menu: continue, new game, three save slots ---------- */
   function slotInfo(i) {
     try { const raw = localStorage.getItem(slotKey(i)); if (!raw) return null; const g = JSON.parse(raw); if (!g || g.v !== 3) return null;
-      const st = g.story && g.story.ch === 'lab' ? 'Prologue · Halcyon lab' : g.camp ? (g.camp.done ? 'Story complete' : ['Act II · Going solo', 'Act III · Reputation', 'Act IV · Expansion', 'Finale'][g.camp.act] || 'Story') : g.story ? 'Story' : 'Free play';
+      const st = g.story && g.story.ch === 'lab' ? 'Prologue · Halcyon lab' : g.camp && g.play !== 'free' ? SAGA.label(g) : g.play !== 'free' && g.story ? 'Story' : `Free play · ${g.opt && g.opt.mode === 'grower' ? 'Hardcore' : 'Guided'}`;
       const live = (g.plants || []).filter(p => p.health > 0).length + ((g.garden && g.garden.plants) || []).filter(p => p.health > 0).length;
       const ago = g.savedAt ? Math.max(0, Date.now() - g.savedAt) : 0, agoT = !g.savedAt ? '' : ago < 3.6e6 ? 'just now' : ago < 864e5 ? Math.round(ago / 3.6e6) + ' h ago' : Math.round(ago / 864e5) + ' d ago';
       return { day: day(g.hour), st, live, money: g.money, agoT, dev: !!g.devEver };
@@ -5055,8 +5242,8 @@
         <button class="tb ${cur ? 'sec' : 'pri'}" data-t="new"><b>New game</b><small>Story campaign or free play</small><i class="tgo"></i></button>
         <div class="tlinks">${any ? `<button class="tli" data-t="loadp"><b>Load game</b><small>3 save slots</small></button>` : ''}${window.COOP ? `<button class="tli" data-t="coop"><b>Play together</b><small>Up to 4 players</small></button>` : ''}</div>
         <div class="trow"><button class="tlk" data-t="import">Import save</button><span></span><button class="tlk" data-t="set">Settings</button></div>`,
-      new: `<h3>New game</h3><div class="tpick">${[['story', 'Story', 'Start as an apprentice at Halcyon Lab. Mara teaches you step by step, then you go solo.'], ['free', 'Free play', 'Your own tent and $1,500. No story, no deadlines.']].concat(devUnlocked() ? [['dev', 'Developer sandbox', 'Free play with developer tools on: unlimited money, every level, time skip. Marked as a test save.']] : []).map(([k, t, d]) => `<button class="tk ${tNew.kind === k ? 'on' : ''}" data-t="kind" data-k="${k}"><b>${t}</b><small>${d}</small>${k === 'story' ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>
-        <h4>Help</h4><div class="tseg">${[['guided', 'Guided', 'Ideal ranges shown'], ['grower', 'Grower', 'Learn by trial and error']].map(([k, t, d]) => `<button class="${tNew.mode === k ? 'on' : ''}" data-t="mode" data-k="${k}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>
+      new: `<h3>New game</h3><div class="tpick">${[['story', 'Story', 'Sixteen chapters. Learn at Halcyon, go solo, and find out who is spreading the blight.'], ['free', 'Free play', 'Your own tent and $1,500. Guided or Hardcore, no deadlines.']].concat(devUnlocked() ? [['dev', 'Developer sandbox', 'Free play with developer tools on: unlimited money, every level, time skip. Marked as a test save.']] : []).map(([k, t, d]) => `<button class="tk ${tNew.kind === k ? 'on' : ''}" data-t="kind" data-k="${k}"><b>${t}</b><small>${d}</small>${k === 'story' ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>
+        ${tNew.kind === 'story' ? '' : `<h4>Free play mode</h4><div class="tseg tmode">${[['guided', 'Guided', 'Ideal ranges, tips, and a warning before things go wrong.'], ['grower', 'Hardcore', 'Readings only. It never says what is wrong. You find it.']].map(([k, t, d]) => `<button class="${tNew.mode === k ? 'on' : ''}" data-t="mode" data-k="${k}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>`}
         <h4>Save slot</h4>${[1, 2, 3].map(i => slotRow(i, 'new')).join('')}
         ${slotInfo(tNew.slot) ? `<p class="twarn">Slot ${tNew.slot} will be replaced.</p>` : ''}
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
@@ -5076,7 +5263,7 @@
     else if (t === 'askdel') tDel = i;
     else if (t === 'del') { try { localStorage.removeItem(slotKey(i)); } catch (er) { } tDel = 0; if (i === curSlot) { holdSave = true; try { sessionStorage.setItem('growroom.title', '1'); } catch (er) { } location.reload(); return; } }
     else if (t === 'load') { if (!slotInfo(i)) { tNew.slot = i; tPane = 'new'; } else if (i === curSlot && titleFrom === 'game') { hideTitle(); return; } else { save(); switchSlot(i, null); return; } }
-    else if (t === 'go') { save(); try { localStorage.removeItem(slotKey(tNew.slot)); } catch (er) { } switchSlot(tNew.slot, { kind: tNew.kind, mode: tNew.mode }); return; }
+    else if (t === 'go') { save(); try { localStorage.removeItem(slotKey(tNew.slot)); } catch (er) { } switchSlot(tNew.slot, { kind: tNew.kind, mode: tNew.kind === 'story' ? 'guided' : tNew.mode }); return; }
     else if (t === 'import') { hideTitle(); importSave(); return; }
     else if (t === 'set') { hideTitle(); openSettings(); return; }
     else if (t === 'coop') { hideTitle(); if (titleFrom === 'boot') enterGame(); openSheet(coopView); return; }
@@ -5092,12 +5279,13 @@
   // after the title (or straight after a slot switch): rewards, catch-up, and the opening of a new game
   function enterGame(fresh) {
     if (fresh && fresh.kind) {
-      G.opt.mode = fresh.mode || 'guided';
-      if (fresh.kind === 'story') { startStory(); return; }
+      G.opt.mode = fresh.kind === 'story' ? 'guided' : fresh.mode || 'guided'; MAIN.play = fresh.kind === 'story' ? 'story' : 'free';
+      if (fresh.kind === 'story') { startStory(); MAIN.play = 'story'; save(); return; }
       G.opt.welcomed = true; G.opt.live = true; MAIN.liveAt = Date.now();
       if (fresh.kind === 'dev') { G.opt.live = false; MAIN.dev = { on: 1, inf: 1, care: 1, at: Date.now() }; MAIN.devEver = 1; MAIN.xp = Math.max(MAIN.xp || 0, LEVELS[LEVELS.length - 1]); devApply(); }
       save(); plantingSlot = focus; tab = 'plant'; drawer = true; view();
       if (fresh.kind === 'dev') { toast('Developer sandbox: tools are under Dev in the menu.', 'good'); return; }
+      if (hard()) { hcall('mara', ['Hardcore. I won\'t call to say something is wrong.', 'Read the meters. Look at the leaves. Trust yourself.']); return; }
       hcall('mara', ['Mara here. Free play: no story, no deadlines.', 'Pick a plant for site 1. Tap the sun icon to skip to the next morning.']);
       return;
     }
@@ -5354,7 +5542,7 @@
         const before = G.log.length ? G.log[0] : null;
         SIM.step(MAIN); acc -= 1; n++; if (G.hour % 6 === 0) { observe(); expertTick(); helperTick(); } trendRec(MAIN); trendRec(MAIN.garden); trendRec(MAIN.nursery);
         const top = G.log[0];
-        if (top && top !== before && top.level === 'bad') { toast(top.text, 'bad'); if (G.opt.autopause) { speed = 0; markSpeed(); acc = 0; break; } }
+        if (top && top !== before && top.level === 'bad') { toast(top.text, 'bad'); if (autoP()) { speed = 0; markSpeed(); acc = 0; break; } }
         else if (top && top !== before && /flowering|stretch|bolting|bolted|re-vegged|set fruit|flowers set/i.test(top.text)) toast(top.text);
         if (n % 6 === 0) { checkAlerts(); if (speed === 0) { acc = 0; break; } }
       }
@@ -5443,7 +5631,7 @@
       <div class="ssec"><h4>Market and story</h4></div>
       ${btns([['order', 'New order now'], ['noorders', 'Clear orders'], ['visit', 'Friend visit'], ['consult', 'Expert call'], ['comp', 'Show invite'], ['kai', 'Helper intro'], story() ? ['tutend', 'Finish the tutorial'] : null].filter(Boolean))}
       <div class="list">${tog('nocel', 'Skip cut scenes and celebrations', 'Story scenes, level-ups and harvest reveals are skipped')}</div>
-      ${camp ? `<p class="sub">Play a story act:</p>${btns(ACTS.map((A, i) => [`act:${i}`, `${A.kick}: ${A.title}`]))}` : ''}
+      ${camp ? `<p class="sub">Play a story chapter:</p>${btns(CHAPS.map((A, i) => [`act:${i}`, `${i + 1}: ${A.title}`]).concat([['sfin', 'Finish this chapter']]))}<p class="sub">Playable scenes:</p>${btns(Object.keys(SETP.GAMES).map(k => [`setp:${k}`, SETP.GAMES[k].t]))}` : ''}
       <div class="ssec"><h4>Save</h4></div>
       <div class="list">${row({ icon: 'box', title: 'Back up this game', sub: 'Download the save file', data: { act: 'exportsave' } })}${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces this game', data: { act: 'importsave' } })}</div>
       <p class="sub">Console: <code>GAME.get()</code> is the live game state.</p>
@@ -5465,9 +5653,9 @@
     else if (a === 'flip') { const p = sel(), c = p && SIM.cellOf(G, p.slot); if (c) { c.hours = 12; toast(`Site ${p.slot + 1}: lights 12 h on, 12 h off.`, 'good'); } }
     else if (a === 'order') { let o = null; for (let i = 0; i < 6 && !o; i++) o = ORDERS.make(MAIN); if (o && !MAIN.orders.includes(o)) MAIN.orders.push(o); toast(o ? `New order: ${o.buyer} wants ${o.name}.` : 'No buyer right now. Try again.', o ? 'good' : 'warn'); }
     else if (a === 'noorders') { MAIN.orders = []; toast('Orders cleared.'); }
-    else if (a === 'visit' || a === 'consult' || a === 'comp' || a === 'kai' || a === 'act' || a === 'tutend') {
+    else if (a === 'visit' || a === 'consult' || a === 'comp' || a === 'kai' || a === 'act' || a === 'sfin' || a === 'setp' || a === 'tutend') {
       closeSheet(); if (D.nocel && a !== 'tutend') { D.nocel = 0; devApply(); toast('Cut scenes are back on so you can watch this.'); } // these are scenes
-      if (a === 'visit') meetup(true); else if (a === 'consult') consult(true); else if (a === 'kai') kaiIntro(); else if (a === 'act') campStart(+v);
+      if (a === 'visit') meetup(true); else if (a === 'consult') consult(true); else if (a === 'kai') kaiIntro(); else if (a === 'act') { if (MAIN.camp) { delete MAIN.camp.wait; MAIN.camp.done = false; } campStart(+v); } else if (a === 'sfin') campFinish(); else if (a === 'setp') SETP.play(v, sc => toast(`Score ${Math.round(sc * 100)}%`));
       else if (a === 'comp') { const c = COMPS.offer(MAIN, { level: level(), under: true }); if (c) compInvite(c); else toast('No new show to offer right now.', 'warn'); }
       else if (a === 'tutend') { const keep = MAIN.dev; storyEnd(); MAIN.dev = keep; MAIN.devEver = 1; devApply(); save(); }
       return;
@@ -5487,7 +5675,7 @@
     SIM.syncCells(G);
     G.opt = G.opt || { autopause: true };
     G.C = SIM.cap(G); applySound();
-    knownAlerts = new Set(alertsNow().map(a => a[0]));
+    hardInit(); knownAlerts = new Set(alertsNow().map(a => a[0]));
     speed = 0; markSpeed(); view(); requestAnimationFrame(frame);
     { const sp = document.getElementById('splash'); if (sp) { setTimeout(() => sp.classList.add('off'), 350); setTimeout(() => sp.remove(), 900); } }
     let ent = null; try { ent = sessionStorage.getItem('growroom.enter'); sessionStorage.removeItem('growroom.enter'); } catch (e) { }
@@ -5507,5 +5695,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, dev: () => openSheet(devView), info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), under: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet, huntSheet: () => openSheet(huntSheet), openSow: (cat) => { if (cat) pickCat = cat; openSow(); } };
+  window.GAME = { get: () => MAIN, storyEnd, campTick, campObj, areaLock, pName: p => pName(p, SIM.species(p.sp)), msgPush, campFinish: () => campFinish(), campTab: t => { sttab = t; campSheet(); }, dev: () => openSheet(devView), info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), under: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet, huntSheet: () => openSheet(huntSheet), openSow: (cat) => { if (cat) pickCat = cat; openSow(); } };
 }

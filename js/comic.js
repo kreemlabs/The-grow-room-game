@@ -40,7 +40,7 @@
       s += `<path d="M120 240L160 0h90l40 240z" fill="url(#${P}gl)" stroke="${INK}" stroke-width="2"/>`;
       for (let i = 1; i < 9; i++) { const t = i / 9; s += `<path d="M${120 + t * 170 - (t - .5) * 10} 240L${160 + t * 90} 0" stroke="#3ff3ff" stroke-width=".5" opacity=".35"/>`; }
       for (let j = 0; j < 22; j++) { const y = 240 - j * 11.5, k = j / 22, x0 = 120 + 40 * (1 - y / 240), x1 = 290 - 40 * (1 - y / 240); s += `<path d="M${x0.toFixed(1)} ${y}H${x1.toFixed(1)}" stroke="#7fe8ff" stroke-width=".4" opacity=".3"/>`; for (let q = 0; q < 6; q++) if (rnd() < .3) { const xx = x0 + (x1 - x0) * rnd(); s += `<rect x="${xx.toFixed(1)}" y="${y - 9}" width="${(R(6, 14)).toFixed(1)}" height="8" fill="#a6f6ff" opacity="${R(.3, .8).toFixed(2)}"/>`; } }
-      s += `<g filter="url(#${P}glow)"><text x="205" y="44" font-family="Chakra Petch,sans-serif" font-weight="700" font-size="17" letter-spacing="4" fill="#bffcff" text-anchor="middle">HALCYON</text><path d="M205 14c-7 3-10 9-8 16 7-1 10-7 8-16zM205 14c7 3 10 9 8 16-7-1-10-7-8-16z" fill="#3ff3ff"/></g>`;
+      s += `<g filter="url(#${P}glow)"><text x="205" y="44" font-family="Chakra Petch,sans-serif" font-weight="700" font-size="17" letter-spacing="4" fill="#bffcff" text-anchor="middle">${o.name || 'HALCYON'}</text><path d="M205 14c-7 3-10 9-8 16 7-1 10-7 8-16zM205 14c7 3 10 9 8 16-7-1-10-7-8-16z" fill="#3ff3ff"/></g>`;
       s += `<path d="M0 200h400v40H0z" fill="#03070e"/><path d="M0 200h400" stroke="#3ff3ff" stroke-width=".8" opacity=".4"/>`;
       s += `<rect x="150" y="204" width="110" height="36" fill="#3ff3ff" opacity=".12" filter="url(#${P}blur)"/>`; // reflection
       s += `<rect width="400" height="240" fill="url(#${P}rain)"/>`;

@@ -129,6 +129,27 @@
     open: () => { const t = ac.currentTime; burst(t, 0.35, 'bandpass', 1200, 0.6, 0.04); },
     light: () => { const t = ac.currentTime; burst(t, 0.03, 'lowpass', 1200, 1, 0.25); ping(t + 0.02, 120, 0.05, 0.3); },
   };
+  /* ---------- v1.52 story sound: scene ambience, a quiet voice per character, and cues ---------- */
+  Object.assign(SOUNDS, {
+    step: () => { const t = ac.currentTime; burst(t, 0.05, 'lowpass', rnd(260, 380), 0.8, 0.2); },
+    alarm: () => { const t = ac.currentTime; for (let i = 0; i < 3; i++) { ping(t + i * 0.22, 740, 0.05, 0.2); ping(t + 0.11 + i * 0.22, 554, 0.05, 0.2); } },
+    knock: () => { const t = ac.currentTime; [0, 0.2, 0.4, 1.1, 1.26, 1.42].forEach((d, i) => { burst(t + d, 0.07, 'lowpass', 420, 1.2, i < 3 ? 0.3 : 0.7); ping(t + d, 130, i < 3 ? 0.05 : 0.11, 0.09); }); },
+    thunder: () => thunder(),
+    drop: () => { blip(rnd(420, 760), 0.045, 0.07); },
+    clue: () => { const t = ac.currentTime; [659.3, 784, 987.8, 1480].forEach((f, i) => ping(t + i * 0.13, f, 0.05, 1.3)); },
+    phone: () => { const t = ac.currentTime; ping(t, 1174.7, 0.05, 0.25); ping(t + 0.12, 1568, 0.05, 0.5); },
+  });
+  const VOICE = { mara: 172, dex: 108, ines: 205, verdant: 92, you: 140, jun: 236, priya: 246, sam: 158, lim: 190, sys: 520 };
+  function voice(who) { // one soft syllable, pitched for the speaker
+    if (!ac || !opt.fx || ac.state !== 'running') return; const base = (VOICE[who] || 160) * rnd(0.92, 1.12), s = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), f = filt('bandpass', who === 'sys' ? 1800 : rnd(520, 1150), 2.2);
+    o.type = who === 'sys' ? 'square' : 'sawtooth'; o.frequency.setValueAtTime(base, s); o.frequency.linearRampToValueAtTime(base * rnd(0.9, 1.08), s + 0.07); g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(who === 'sys' ? 0.006 : 0.028, s + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.085); o.connect(f); f.connect(g); g.connect(fxBus); o.start(s); o.stop(s + 0.1);
+  }
+  let sceneOn = null, sceneN = null;
+  function scene(k) { // rain, crowd or a quiet room under a cut scene; null hands the ambience back to the game
+    if (!ac || k === sceneOn) return; sceneOn = k; const t = ac.currentTime;
+    if (sceneN) { const q = sceneN; q.g.gain.cancelScheduledValues(t); q.g.gain.setTargetAtTime(0, t, 0.35); q.s.stop(t + 2); sceneN = null; }
+    if (!k) return; const f = k === 'rain' ? filt('bandpass', 2600, 0.35) : k === 'crowd' ? filt('bandpass', 480, 0.8) : filt('lowpass', 220, 0.5), g = gainN(ambBus, 0), s = loopNoise(f); f.connect(g); g.gain.setTargetAtTime(k === 'rain' ? 0.11 : k === 'crowd' ? 0.07 : 0.04, t, 0.6); sceneN = { s, g: g };
+  }
   function play(kind) { if (!started) start(); if (!ac || !opt.fx || ac.state !== 'running') return; const f = SOUNDS[kind]; if (f) try { f(); } catch (e) { } }
 
   /* ---------- music: slow, quiet ambient chords with the odd plucked note ---------- */
@@ -136,6 +157,15 @@
   const PENTA = [72, 74, 76, 79, 81, 84, 86, 88];
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   let nextChord = 0, ci = 0, nextPluck = 0;
+  // v1.52: the story sets a mood; the score moves to its chords and pace, then back to the usual calm
+  const MOODS = {
+    hope: { ch: [[48, 55, 64, 67, 72], [43, 50, 59, 62, 67], [45, 52, 60, 64, 69], [41, 48, 57, 60, 65]], pl: [72, 74, 76, 79, 84], ev: [0.9, 2.2] },
+    sad: { ch: [[45, 52, 60, 64], [41, 48, 57, 60], [38, 45, 53, 57], [40, 47, 55, 59]], pl: [69, 72, 76, 77], ev: [2.2, 5] },
+    mystery: { ch: [[40, 47, 55, 61, 66], [38, 45, 53, 59, 64], [41, 47, 56, 62]], pl: [73, 76, 78, 82], ev: [1.4, 3.4] },
+    tense: { ch: [[36, 43, 51, 54], [35, 42, 50, 53], [38, 44, 51, 56]], pl: [63, 66, 68], ev: [2, 4], pulse: 1 },
+  };
+  let moodNow = null, nextPulse = 0;
+  function mood(m) { m = MOODS[m] ? m : null; if (m === moodNow) return; moodNow = m; ci = 0; if (ac) { nextChord = Math.min(nextChord, ac.currentTime + 0.6); nextPluck = ac.currentTime + 0.8; nextPulse = 0; } }
   function pad(notes, at, len) {
     const f = filt('lowpass', 900, 0.5), g = ac.createGain(); f.connect(g); g.connect(musBus); g.connect(revIn);
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.028, at + 3.5); g.gain.setValueAtTime(0.028, at + len - 3); g.gain.linearRampToValueAtTime(0, at + len + 2);
@@ -145,6 +175,11 @@
   function tickMusic() {
     if (!ac || !opt.mus || ac.state !== 'running') return;
     const t = ac.currentTime;
+    if (moodNow) { const M = MOODS[moodNow];
+      if (t > nextChord - 0.5) { pad(M.ch[ci++ % M.ch.length], Math.max(t, nextChord), 8); nextChord = Math.max(t, nextChord) + 6.5; }
+      if (t > nextPluck) { nextPluck = t + rnd(M.ev[0], M.ev[1]); pluck(t + 0.05, M.pl[Math.floor(Math.random() * M.pl.length)]); }
+      if (M.pulse) for (nextPulse = Math.max(nextPulse, t); nextPulse < t + 0.6; nextPulse += 0.9) for (const d of [0, 0.2]) { const o = ac.createOscillator(), g = ac.createGain(), s = nextPulse + d; o.frequency.setValueAtTime(74, s); o.frequency.exponentialRampToValueAtTime(42, s + 0.13); g.gain.setValueAtTime(d ? 0.05 : 0.085, s); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.17); o.connect(g); g.connect(musBus); o.start(s); o.stop(s + 0.2); }
+      return; }
     if (t > nextChord - 0.5) { const len = 10; pad(CHORDS[ci % CHORDS.length], Math.max(t, nextChord), len); ci += Math.random() < 0.7 ? 1 : 2; nextChord = Math.max(t, nextChord) + len - 1.5; }
     if (t > nextPluck) { nextPluck = t + rnd(2.5, 7); const ch = CHORDS[(ci - 1 + CHORDS.length) % CHORDS.length]; const pool = PENTA.filter(m => ch.some(c => (m - c) % 12 === 0) || Math.random() < 0.35); pluck(t + 0.05, pool[Math.floor(Math.random() * pool.length)] || 76); if (Math.random() < 0.3) pluck(t + rnd(0.3, 0.6), PENTA[Math.floor(Math.random() * PENTA.length)]); }
   }
@@ -153,5 +188,5 @@
   function update(s) { const before = JSON.stringify(st); Object.assign(st, s); if (JSON.stringify(st) !== before) apply(); }
   document.addEventListener('pointerdown', () => start(), { once: false, passive: true });
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
-  window.SFX = { start, play, set, update, opt, _s: SOUNDS, _ac: () => ac };
+  window.SFX = { start, play, voice, mood, scene, set, update, opt, _s: SOUNDS, _ac: () => ac };
 })();

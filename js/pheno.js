@@ -315,11 +315,12 @@
     if (S.category === 'Roots & tubers') return /garlic|onion/.test(S.id) ? 'Sulfurous allium sting when a leaf is crushed.' : /ginger|turmeric/.test(S.id) ? 'Leaves smell faintly of ginger; the rhizome is where the aroma is.' : 'Earthy, green tops.';
     return 'A faint green, earthy smell.';
   }
+  const HC = () => !!(window.MODES && MODES.hard()); // Hardcore: what your hands feel, no advice
   function moisture(p) {
     const wf = p.rz.water / p.rz.cap;
     if (p.mk === 'hydro') return wf < 0.3 ? 'The reservoir is low; roots near the top are exposed.' : `Roots are ${p.rootRot > 1 ? 'brown and slimy' : 'white and fuzzy'} in the water.`;
     const m = p.mk === 'coco' ? 'coco' : 'soil';
-    return wf < 0.15 ? `Bone dry: the ${m} has pulled away from the pot edge and the pot feels feather-light.` : wf < 0.3 ? `Dry two knuckles down; the pot is light. Water soon.` : wf < 0.6 ? `Moist below the surface, like a wrung-out sponge. Pot has some weight.` : wf < 0.85 ? `Wet and cool to the touch; the pot is heavy.` : `Soggy: water beads up when squeezed${p.wetH > 40 ? ', and it smells sour' : ''}.`;
+    return wf < 0.15 ? `Bone dry: the ${m} has pulled away from the pot edge and the pot feels feather-light.` : wf < 0.3 ? `Dry two knuckles down; the pot is light.${HC() ? '' : ' Water soon.'}` : wf < 0.6 ? `Moist below the surface, like a wrung-out sponge. Pot has some weight.` : wf < 0.85 ? `Wet and cool to the touch; the pot is heavy.` : `Soggy: water beads up when squeezed${p.wetH > 40 ? ', and it smells sour' : ''}.`;
   }
   function leafFeel(p, S) {
     const s = p.stress || {}, sym = window.RENDER && RENDER.computeSym ? RENDER.computeSym(p, S) : {};
@@ -330,7 +331,7 @@
     if (sym.salt > 0.3) return 'Leaf tips are crispy and the leaves feel stiff and dark.';
     if (sym.n > 0.3) return 'Lower leaves are thin and soft, yellowing.';
     if (sym.pm > 0.2) return 'A chalky film rubs off on your fingers.';
-    return S.morph && S.morph.leaf === 'ovate' ? 'Glossy, firm and cool: well-watered and healthy.' : 'Firm, upright and springy: healthy turgor.';
+    return S.morph && S.morph.leaf === 'ovate' ? `Glossy, firm and cool${HC() ? '' : ': well-watered and healthy'}.` : `Firm, upright and springy${HC() ? '' : ': healthy turgor'}.`;
   }
   function density(p, S) {
     const ph = ensure(p, S);
@@ -340,16 +341,16 @@
       const firm = d === 'dense' ? 'rock-hard and tight' : d === 'airy' ? 'loose, with foxtails stacking on the tips' : 'firm with a little give';
       const sticky = t > 0.6 ? ' Sticky resin coats your fingers.' : '';
       const purple = t > 0.6 ? ({ purple: ' Sugar leaves and calyxes are turning purple.', black: ' Calyxes are going a deep purple-black.', red: ' Calyxes are blushing red.', ghost: ' The buds are pale, almost white.' }[ph.colour] || '') : '';
-      return `Buds feel ${firm}.${sticky}${purple}${p.mold > 1 ? ' Some inner buds feel damp: check for grey mould.' : ''}`;
+      return `Buds feel ${firm}.${sticky}${purple}${p.mold > 1 ? ` Some inner buds feel damp${HC() ? '' : ': check for grey mould'}.` : ''}`;
     }
     if (p.stage === 'fruit') { const r = p.ripe || 0; return r < 0.5 ? 'Fruit is hard and unripe.' : r < 0.9 ? 'Fruit is starting to colour and soften.' : r <= 1.1 ? 'Fruit is ripe: full colour, gives slightly when pressed.' : 'Overripe: soft, some splitting.'; }
-    if (S.yield.part === 'leaf' || S.lifecycle === 'head') return p.tipburn > 0.2 ? 'Inner leaves have brown, papery edges (tipburn).' : 'Leaves are crisp and full.';
+    if (S.yield.part === 'leaf' || S.lifecycle === 'head') return p.tipburn > 0.2 ? 'Inner leaves have brown, papery edges' + (HC() ? '.' : ' (tipburn).') : 'Leaves are crisp and full.';
     return 'Stems are firm.';
   }
   function stem(p) {
     const t = p.train || {};
     if (t.supercrop) return 'A hard knuckle has formed where you bent the stem; it is thicker and stronger than before.';
-    if (p.stage === 'flower' && p.yieldMass > 60 && !t.staked) return 'Branches bow under the weight; staking would help.';
+    if (p.stage === 'flower' && p.yieldMass > 60 && !t.staked) return `Branches bow under the weight${HC() ? '' : '; staking would help'}.`;
     return p.biomass > 30 ? 'Thick, woody main stem.' : 'Green, flexible stem.';
   }
   function senses(p, S, G) {
