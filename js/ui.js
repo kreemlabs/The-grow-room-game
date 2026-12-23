@@ -1065,17 +1065,18 @@
       if (k === 'supercrop' && !c.ties && !Object.keys(K.tie).length) return ['Needs ties', 'warn'];
       if (k === 'stake' && !c.stake && !Object.keys(K.sup).length) return ['Needs stakes', 'warn'];
       if (k === 'trellis' && !c.net && !K.sup.trellis && !K.sup.frame && !K.tie.clips) return ['Needs a trellis', 'warn'];
-      if (SIM.handShaped(p) && ['top', 'fim', 'mainline', 'lst', 'scrog', 'supercrop'].includes(k)) return ['Shaped by hand', 'info'];
+      if (SIM.handShaped(p) && ['top', 'fim', 'mainline', 'lst', 'scrog', 'supercrop', 'pinch'].includes(k)) return ['Shaped by hand', 'info'];
       return ['Not now', ''];
     };
     const done = []; const tr = p.train;
     if (tr.trellis) done.push('On a trellis');
     if (tr.topped) done.push(tr.mainline ? 'Mainlined: 8 colas' : `Topped ×${tr.topped}`); if (tr.fim) done.push('FIM'); if (tr.lst) done.push('LST'); if (tr.byHand) done.push('Shaped by hand'); if (tr.supercrop) done.push('Supercropped'); if (tr.scrog) done.push('SCROG'); if (tr.lollipop) done.push('Lollipopped'); if (tr.staked || C().stake) done.push('Supported');
-    return `${S.lifecycle !== 'micro' ? `<h3>Pruning level <button class="qi" data-info="prune:${cp}" aria-label="Explain">${ic('info')}</button></h3>
+    const hw = SIM.handKind(p) && window.PLANT3D && PLANT3D.ok ? handWhy(p) || [] : null;
+    return `${hw ? `<h3>Trim and train by hand</h3><button class="btn pri wide" data-hand="start">${ic('scissors')} Cut and bend it yourself</button><p class="sub">${hw[0] ? esc(`${hw[0]} ${hw[1]}`) : 'Top, pinch, prune, pick leaves and bend stems on the plant itself.'}</p>` : ''}
+      ${S.lifecycle !== 'micro' ? `<h3>Pruning level <button class="qi" data-info="prune:${cp}" aria-label="Explain">${ic('info')}</button></h3>
       <div class="seg" id="prune">${SIM.PRUNE.map((n, i) => `<button data-prune="${i}" class="${cp === i ? 'on' : ''}">${n}</button>`).join('')}</div>
       <p class="sub">${esc(GD.prune[cp])}</p>` : ''}
       ${done.length ? `<h3>Done so far</h3><div class="chips">${done.map(x => `<span>${x}</span>`).join('')}</div>` : ''}
-      ${SIM.handOk(p) && window.PLANT3D && PLANT3D.ok ? `<h3>Shape it yourself</h3><div class="list">${row({ icon: 'scissors', title: 'Train by hand', sub: 'Cut, pinch and bend the stems on the plant itself', right: pill('Open', 'good'), data: { hand: 'start' } })}</div>` : ''}
       ${tlist.length ? `<h3>Techniques <small>tap to learn, then do it</small></h3><div class="list">${tlist.map(k => { const [st, t] = status(k), tl = SIM.toolFor(G, p, k); return row({ icon: ['top', 'fim', 'mainline', 'defoliate', 'lollipop', 'sucker', 'pinch', 'deflower', 'runners'].includes(k) ? 'scissors' : k === 'pollinate' ? 'star' : 'leaf', title: esc(SIM.TRAIN[k].label), sub: esc(GD.train[k] ? GD.train[k].effect.split('.')[0] + '.' : '') + (tl ? ` <em class="wtag">${esc(tl.name)}</em>` : ''), right: pill(st, t), data: { info: 'train:' + k } }); }).join('')}</div>${kitView(p, tlist)}` : '<p class="sub">This plant needs no training.</p>'}`;
   }
 
@@ -1895,11 +1896,13 @@
   }
   function sheetTrain(k) {
     const p = sel(), T = SIM.TRAIN[k], g = GD.train[k] || {};
+    const ht = handFor(k), byH = ht && p && SIM.handOk(p) && SIM.handTools(p).includes(ht) && handCan(p, ht) && window.PLANT3D && PLANT3D.ok;
     const ok = p && T.ok(p, G), fx = p ? SIM.trainFx(G, p, k) : null;
     return `${sheetHead(k === 'pollinate' ? 'star' : ['lst', 'scrog', 'supercrop', 'stake'].includes(k) ? 'leaf' : 'scissors', esc(T.label))}
       ${g.what ? sec('What you do', esc(g.what)) : ''}${g.when ? sec('When', esc(g.when)) : ''}${g.effect ? sec('What it does', esc(g.effect)) : ''}${g.risk ? sec('Cost and risk', esc(g.risk)) : ''}
       ${fx && fx.tool ? `<div class="step ${fx.tool.id === 'none' ? 'warn' : 'info'}"><b>With your ${esc(fx.tool.name.toLowerCase())}</b><ul>${fx.lines.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${Object.keys(fx.tool.own).length > 1 ? `<label class="lrow"><span class="ltx"><small>Use a different ${fx.tool.slot === 'cut' ? 'cutter' : fx.tool.slot === 'tie' ? 'tie' : 'support'}</small></span><select data-kitpick="${fx.tool.slot}">${Object.keys(fx.tool.own).map(i => `<option value="${i}" ${fx.tool.id === i ? 'selected' : ''}>${esc(fx.tool.own[i])}</option>`).join('')}</select></label>` : fx.tool.id === 'none' ? `<button class="btn ghost wide" data-kitshop="${fx.tool.slot}">${ic('box')} Shop for better tools</button>` : ''}</div>` : ''}
-      ${p ? `<button class="btn pri wide" data-train="${k}" ${ok ? '' : 'disabled'}>${ok ? `${esc(T.label)} now` : 'Not available right now'}</button>${ok ? '' : `<p class="sub">${esc(T.desc)}</p>`}` : ''}`;
+      ${byH ? `<button class="btn pri wide" data-hand="start" data-htool="${ht}">${ic('scissors')} Do it by hand</button>` : ''}
+      ${p ? `<button class="btn ${byH ? '' : 'pri '}wide" data-train="${k}" ${ok ? '' : 'disabled'}>${ok ? (byH ? 'Do it for me' : `${esc(T.label)} now`) : 'Not available right now'}</button>${ok ? '' : `<p class="sub">${esc(T.desc)}</p>`}` : ''}`;
   }
   function itemSpecs(kind, x) {
     if (kind === 'l') return [['Power', x.watts + ' W'], ['Efficacy', x.eff + ' µmol/J'], ['Light output', fmt(x.watts * x.eff) + ' µmol/s'], ['PPFD over one pot at 45 cm', '≈' + fmt(ppfdIn(x))], ['Radiant heat', x.radiant > 1 ? 'high' : x.radiant > 0.5 ? 'moderate' : 'low'], ['Power, 18 h a day', money(x.watts * 18 * 30 / 1000 * 0.15) + '/month']];
@@ -4491,20 +4494,36 @@
     bend: ['Bend', 'Drag a stem to where you want it.', '<path d="M5 21c0-9 3-13 14-13M15 4l4 4-4 4"/>', 'The stems are too set to bend now.'],
   };
   const handCan = (p, t) => !!SIM.HAND[t](p);
+  // why this plant can't be cut or bent yet: [short, longer, tools greyed out below]. null when it can
+  function handWhy(p) {
+    if (SIM.handOk(p)) return null;
+    if (p.health <= 0) return ['This plant is dead.', 'There is nothing left to train.'];
+    if (!SIM.handKind(p)) return ['Nothing to train here.', 'Microgreens are cut once, all together, at harvest.'];
+    if (SIM.handKind(p) !== 'stem') return ['Too young to trim.', 'It can be trimmed once it leaves the seedling stage.', 1];
+    return ['Too young to train.', `Top, pinch, prune and bend open once it leaves the seedling stage with at least 4 nodes. It has ${p.nodes || 0} now.`, 1];
+  }
+  const handFirst = p => SIM.handTools(p).find(t => handCan(p, t)) || SIM.handTools(p)[0]; // the tool that comes up first
+  const handFor = k => ({ top: 'top', mainline: 'top', fim: 'pinch', lst: 'bend', supercrop: 'bend', scrog: 'bend', lollipop: 'prune', sucker: 'prune', pinch: 'pinch', defoliate: 'leaf' })[k]; // the hand tool that does the same job as a one-tap technique
+  function handMenu(p) { closeInspect(); plantingSlot = null; G.sel = p.id; focus = p.slot; tab = 'plant'; if (G.outdoor) gardenSub = 'plant'; else tentSub = 'plant'; ptab = 'train'; drawer = true; view(); }
   function handBar() { // the tool row, and one line above it that says what a tap will do
     const el = $('#inspect'), p = inspP(), on = !!(insp && insp.hand && p); let bar = el.querySelector('.hx-hand'); el.classList.toggle('hand', on);
-    const tb = el.querySelector('[data-hand="open"]'); if (tb) { tb.hidden = !p || !SIM.handOk(p); tb.classList.toggle('on', on); }
+    const tb = el.querySelector('[data-hand="open"]'); if (tb) { tb.hidden = !p; tb.classList.toggle('dim', !!p && !SIM.handOk(p)); tb.classList.toggle('on', on); }
     if (!bar) { bar = document.createElement('div'); bar.className = 'hx-hand'; el.appendChild(bar); } if (!on) { bar.innerHTML = ''; return; }
+    const why = handWhy(p); if (insp.hand === 'why' && !why) { handTool(handFirst(p)); return; }
+    const tools = na => `<div class="hx-ht" role="toolbar" aria-label="Training tools">${Object.entries(HTOOLS).filter(([k]) => SIM.handTools(p).includes(k)).map(([k, t]) => `<button class="hx-nd${k === insp.hand ? ' on' : ''}${na || !handCan(p, k) ? ' na' : ''}" data-hand="${k}" aria-pressed="${k === insp.hand}"><i><svg viewBox="0 0 24 24" aria-hidden="true">${t[2]}</svg></i><span>${t[0]}</span></button>`).join('')}</div>`;
+    if (why) { const menu = !why[2] && p.health > 0 && G.plants.includes(p) && (SIM.species(p.sp).training || []).some(k => SIM.TRAIN[k]);
+      bar.innerHTML = `<div class="hx-hm" aria-live="polite"><b>${esc(why[0])}</b><small>${esc(why[1])}</small><div class="hx-ha">${menu ? '<button class="go" data-hand="menu">Training menu</button>' : ''}<button data-hand="open">Close</button></div></div>${why[2] ? tools(1) : ''}`; return; }
     const m = insp.hmsg || {}, T = HTOOLS[insp.hand], can = handCan(p, insp.hand);
     bar.innerHTML = `<div class="hx-hm ${m.tone || ''}" aria-live="polite"><b>${esc(m.b || (can ? T[1] : T[3]))}</b>${m.s ? `<small>${esc(m.s)}</small>` : ''}${m.bar != null ? `<span class="hx-str"><i style="width:${Math.min(100, m.bar * 80).toFixed(0)}%"></i></span>` : ''}<div class="hx-ha">${m.go ? `<button class="go" data-hand="go">${esc(m.go)}</button><button data-hand="no">${esc(m.no || 'Cancel')}</button>` : m.bar == null && insp.undo && insp.undo.length ? '<button data-hand="undo">Undo</button>' : ''}</div></div>
-      <div class="hx-ht" role="toolbar" aria-label="Training tools">${Object.entries(HTOOLS).map(([k, t]) => `<button class="hx-nd${k === insp.hand ? ' on' : ''}${handCan(p, k) ? '' : ' na'}" data-hand="${k}" aria-pressed="${k === insp.hand}"><i><svg viewBox="0 0 24 24" aria-hidden="true">${t[2]}</svg></i><span>${t[0]}</span></button>`).join('')}</div>`;
+      ${tools()}`;
   }
   function handTool(t) { // null: put the tools away
     const p = inspP(); if (!insp || !p) return; if (insp.leafy) { insp.leafy = false; PLANT3D.inspectUpdate(p); }
+    if (t && handWhy(p)) t = 'why';
     insp.hand = t; insp.hmsg = insp.hop = null; if (t) { inspPanel(null); inspCard(false); $('#inspect .idisc').innerHTML = ''; }
-    PLANT3D.inspectHand(t && handCan(p, t) ? t : null, handEv); handBar(); if (!t) { inspDial(p); inspCos(p); inspPorts(); }
+    PLANT3D.inspectHand(t && t !== 'why' && handCan(p, t) ? t : null, handEv); handBar(); if (!t) { inspDial(p); inspCos(p); inspPorts(); }
   }
-  function handOpen(p, t) { openInspect(p); if (insp) handTool(t || (handCan(p, 'top') ? 'top' : handCan(p, 'bend') ? 'bend' : 'leaf')); }
+  function handOpen(p, t) { openInspect(p); if (insp) handTool(t || handFirst(p)); }
   function handEv(e) {
     const p = inspP(); if (!insp || !p) return; const op = e.op;
     if (e.type === 'none') { insp.hmsg = insp.hop = null; handBar(); return; }
@@ -4515,11 +4534,12 @@
     if (e.type === 'held') { const st = e.strain || 0; insp.hmsg = { b: st > 1 ? 'Tie it here? The stem will crease.' : 'Tie it here?', s: 'Drag again to adjust.', bar: st, tone: st > 1 ? 'bad' : st > 0.8 ? 'warn' : 'good', go: 'Tie it', no: 'Let go' }; }
     else if (e.tie) insp.hmsg = { b: 'Take this tie off?', s: e.set ? 'The stem has set and keeps its shape.' : 'The stem springs back up.', go: 'Untie' };
     else { const pc = Math.max(1, Math.round((e.loss || 0) * 100)), off = `Takes off about ${pc}% of the plant.`;
-      insp.hmsg = op.t === 'top' ? { b: `Cut above node ${e.left}?`, s: `${off} Two shoots take over.`, go: 'Cut' } : op.t === 'pinch' ? { b: 'Pinch this tip?', s: 'Two to four uneven shoots, quicker to heal.', go: 'Pinch' } : { b: 'Remove this branch?', s: off, go: 'Remove' }; }
+      insp.hmsg = op.t === 'top' ? { b: e.free ? 'Cut the stem here?' : `Cut above node ${e.left}?`, s: `${off} Two shoots take over.`, go: 'Cut' } : op.t === 'pinch' ? { b: 'Pinch this tip?', s: 'Two to four uneven shoots, quicker to heal.', go: 'Pinch' } : { b: 'Remove this branch?', s: off, go: 'Remove' }; }
     handBar();
   }
   function handDo(op) {
     const p = inspP(); if (!insp || !p || !op) return; const leaf = op.t === 'leaf', u = hard() || story() ? null : snap([p]);
+    if (op.t === 'pinch' || op.t === 'top') sflag('pinched');
     const run = () => {
       if (!insp) return; insp.busy = false; const r = SIM.hand(G, p, op); insp.hop = null;
       if (!r) { insp.hmsg = { b: 'That can’t be done right now.' }; PLANT3D.inspectHandCancel(); handBar(); return; }
@@ -4536,7 +4556,8 @@
   }
   function handClick(k) {
     const p = inspP(); if (!p || insp.busy) return; snd('tap');
-    if (k === 'open') handTool(insp.hand ? null : handCan(p, 'top') ? 'top' : handCan(p, 'bend') ? 'bend' : 'leaf');
+    if (k === 'open') handTool(insp.hand ? null : handFirst(p) || 'why');
+    else if (k === 'menu') handMenu(p);
     else if (k === 'go') handDo(insp.hop);
     else if (k === 'no') { insp.hop = insp.hmsg = null; PLANT3D.inspectHandCancel(); handBar(); }
     else if (k === 'undo') { const u = insp.undo && insp.undo.pop(); if (u) { if (insp.hand === 'leaf') insp.leaves = Math.max(0, (insp.leaves || 1) - 1); u(); insp.key = inspKey(p); insp.leafy = false; PLANT3D.inspectUpdate(p); inspHead(p, SIM.species(p.sp)); insp.cm = fmt(p.height); insp.hmsg = { b: 'Undone' }; handBar(); } }
@@ -4698,7 +4719,7 @@
     if (d.ptry) { const u = +d.ptry, T = PROC.taste(G, u); if (typeof T === 'string') { toast(T, 'bad'); return; } snd(T.overall >= 7 ? 'buy' : 'tick'); save(); openSheet(() => tasteCard(T, u)); procLive(); return; }
     if (d.inspect) { const q = G.plants.find(x => x.id === +d.inspect); if (q) { snd('open'); openInspect(q); } return; }
     if (d.act === 'inspclose') { if (insp && insp.hand) handTool(null); else closeInspect(); return; }
-    if (d.hand) { if (d.hand === 'start') { if (p) handOpen(p); } else if (insp) handClick(d.hand); return; }
+    if (d.hand) { if (d.hand === 'start') { if (p) { sheetBack = null; closeSheet(); handOpen(p, d.htool); } } else if (insp) handClick(d.hand); return; }
     if (d.act === 'inspmood') { const ks = Object.keys(LOOKM), k = ks[(ks.indexOf(looksNow().mood) + 1) % ks.length]; looksSet({ mood: k }); snd('tap'); toast(`Light: ${LOOKM[k]}`); return; }
     if (d.iview) { const v = IVIEWS[d.iview]; insp.view = d.iview; snd('tap'); inspCard(false); if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .hx-nd').forEach(c => c.classList.toggle('on', c === b)); return; }
     if (d.iphen || d.itime || d.isoil || d.ihealth) { const m = d.iphen ? 'pheno' : d.itime ? 'time' : d.isoil ? 'soil' : d.ihealth === '1' ? 'health' : null; if (m) snd('tap'); inspPanel(m); return; }
