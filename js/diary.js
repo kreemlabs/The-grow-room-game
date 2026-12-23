@@ -26,7 +26,7 @@
     if (p.sex) out.sex = p.sex === 'f' ? (p.seedType === 'fem' ? 'Female (feminized seed)' : 'Female') : p.sex === 'h' ? 'Hermaphrodite' : 'Male';
     const t = p.train || {}, tr = [];
     if (t.topped) tr.push(t.topped > 1 ? `topped ×${t.topped}` : 'topped'); if (t.pinched) tr.push(`pinched ×${t.pinched}`);
-    if (t.lst) tr.push('low-stress trained'); if (t.scrog) tr.push('SCROG net'); if (t.lollipop) tr.push('lollipopped'); if (t.mainline) tr.push('mainlined');
+    if (t.byHand) tr.push('shaped by hand'); if (t.lst) tr.push('low-stress trained'); if (t.scrog) tr.push('SCROG net'); if (t.lollipop) tr.push('lollipopped'); if (t.mainline) tr.push('mainlined');
     out.train = tr;
     if (window.PHENO && p.ph) {
       try {
