@@ -62,7 +62,7 @@
 
   const isOn = (c, h) => { const hod = ((h % 24) + 24) % 24; const end = c.on + c.hours; return c.hours >= 24 || (hod >= c.on && hod < end) || (end > 24 && hod < end - 24); };
 
-  function log(G, text, level) { G.log.unshift({ h: G.hour, text, level: level || 'info', w: G.outdoor ? 'g' : G.nurs ? 'n' : 't' }); if (G.log.length > 120) G.log.length = 120; }
+  function log(G, text, level) { if (window.MODES && MODES.hard()) { const q = MODES.plain(text, level); if (!q) return; [text, level] = q; } G.log.unshift({ h: G.hour, text, level: level || 'info', w: G.outdoor ? 'g' : G.nurs ? 'n' : 't' }); if (G.log.length > 120) G.log.length = 120; }
 
   function stageEnvKey(p) { return p.stage === 'bolt' ? 'flower' : p.stage; }
   function stageEnv(p) { const S = species(p.sp); return S.stages[stageEnvKey(p)] || S.stages.veg; }
@@ -185,6 +185,7 @@
   function rhTarget(G, on) {
     if (!G.C || G.C.ctrl < 2) return G.set.rh;
     const R = G.room; on = on == null ? !!R.on : on;
+    if (window.MODES && MODES.hard()) return Math.round(clamp((svp(R.t - 1) - (G.set.vpd || 1)) / svp(R.t) * 100, 25, 92)); // Hardcore: the controller holds the VPD you dial in, it does not pick one
     let P = R.vplan;
     if (!P || P.hour !== G.hour || P.on !== on || P.focus !== (G.set.vpdFocus === 'sel' ? G.sel : null) || P.np !== G.plants.length) { P = vpdPlan(G, on); if (P) P.np = G.plants.length; R.vplan = P; }
     return P ? P.rh : G.set.rh;
@@ -256,7 +257,7 @@
 
   // degrees below zero a species survives without damage
   // difficulty: how hard damage hits, how fast plants bounce back, how many pests turn up
-  const DIFF = { relaxed: { name: 'Relaxed', harm: 0.45, rec: 1.6, ceil: 0.6, pest: 0.6, desc: 'Plants forgive mistakes and recover fast. Good for learning.' }, real: { name: 'Real', harm: 1, rec: 1, ceil: 1, pest: 1, desc: 'Plants respond the way real ones do.' }, hard: { name: 'Hardcore', harm: 1.5, rec: 0.7, ceil: 1.25, pest: 1.35, desc: 'Damage bites harder, recovery is slow and pests are bolder.' } };
+  const DIFF = { relaxed: { name: 'Relaxed', harm: 0.45, rec: 1.6, ceil: 0.6, pest: 0.6, desc: 'Plants forgive mistakes and recover fast. Good for learning.' }, real: { name: 'Real', harm: 1, rec: 1, ceil: 1, pest: 1, desc: 'Plants respond the way real ones do.' }, hard: { name: 'Harsh', harm: 1.5, rec: 0.7, ceil: 1.25, pest: 1.35, desc: 'Damage bites harder, recovery is slow and pests are bolder.' } };
   function frostHardy(S) {
     const id = S.id;
     if (/garlic|chive|kale|spinach|parsley|pea_|carrot|leek|onion|brassica|cabbage/.test(id)) return 5;
