@@ -113,11 +113,11 @@ for k in range(K):
         # far tier: 25-tri calyx, only the ones you can really see
         qf=q&(A[m].max(1)>0.25)
         if qf.any():
-            v,_=geos['hi',vi];f=orient(v,grid(rows(vi),W,[0,4,8,10] if vi<9 else [0,2,5,8],[0,3,6,9,12,15]));L.append(inst(v,f,tangents(v,geos['hi',vi][1]),C[qf],np.stack([an[qf]*.5,an[qf]*.85,an[qf]],1)))
+            v,_=geos['hi',vi];f=orient(v,grid(rows(vi),W,[0,5,10],[0,3,6,9,12,15]));L.append(inst(v,f,tangents(v,geos['hi',vi][1]),C[qf],np.stack([an[qf]*.5,an[qf]*.85,an[qf]],1)))
     if L:
         o=cat(L);rec('calyx_far',add_mesh(f'calfar_{k}','calyx_m','far',*o[:6],o[6],center=(cen[k]*.01).tolist()))
 # ---------- stigmas ----------
-b=[b for b in r['batches'] if b.get('pist')][0];p=batch(b);n=p[:,0].astype(int);C=p[:,4:].reshape(-1,8,3);pa=ao['pist'];keep=pa.max(1)>.14;p,n,C,pa=p[keep],n[keep],C[keep],pa[keep];print('stigmas',len(p))
+b=[b for b in r['batches'] if b.get('pist')][0];p=batch(b);n=p[:,0].astype(int);C=p[:,4:].reshape(-1,8,3);pa=ao['pist'];keep=pa.max(1)>.28;p,n,C,pa=p[keep],n[keep],C[keep],pa[keep];print('stigmas',len(p))
 pl=((C[:,1][:,None]-cen[None])**2).sum(2).argmin(1)
 def strands(sel,rs,sides,r0,r1):
     c0=C[sel];nn=n[sel];nr=len(rs)
@@ -137,8 +137,8 @@ def strands(sel,rs,sides,r0,r1):
 for k in range(K):
     s=np.where(pl==k)[0]
     if not len(s):continue
-    o=strands(s,[.12,.35,.6,.82,1],3,.0155,.005);rec('pist_near',add_mesh(f'pn_{k}','pistil','near',*o[:6],o[6],center=(cen[k]*.01).tolist()))
-    s2=s[pa[s].max(1)>.3];s2=s2[::1]
+    o=strands(s,[.12,.42,.74,1],3,.0155,.005);rec('pist_near',add_mesh(f'pn_{k}','pistil','near',*o[:6],o[6],center=(cen[k]*.01).tolist()))
+    s2=s[pa[s].max(1)>.42];s2=s2[::1]
     if len(s2):o=strands(s2,[.14,.5,1],2,.034,.012);rec('pist_far',add_mesh(f'pf_{k}','pistil','far',*o[:6],o[6],center=(cen[k]*.01).tolist()))
 # ---------- leaves ----------
 lk=[b for b in r['batches'] if '|lance|' in b['key'] or '|sugar|' in b['key']];allp=np.concatenate([batch(b)[:,12:15] for b in lk]);lc,_=kmeans2(allp.astype(float),12,seed=1,minit='++')
@@ -150,7 +150,7 @@ for bi,b in enumerate(lk):
         v,f0=geo(i);v=v.astype(float);v[:,9]=v[:,7];tg=tangents(v,f0)
         w=7 if sug else 19;h=len(v)//w;assert h*w==len(v)
         fl=lambda ri,ci:(lambda f:f[:,::-1] if (np.cross(v[f0[:,1],:3]-v[f0[:,0],:3],v[f0[:,2],:3]-v[f0[:,0],:3])*v[f0[:,0],3:6]).sum()<0 else f)(orient(v,grid(h,w,ri,ci)))
-        fn=fl(range(0,h,1),range(0,7,1) if not sug else range(0,7,2)) if sug else fl(range(0,33,2),range(0,19,3))
+        fn=fl(range(0,h,1),range(0,7,1) if not sug else range(0,7,2)) if sug else fl([0,2,4,7,10,13,16,19,22,25,28,30,32],range(0,19,3))
         ff=fl(range(0,h,4),(0,3,6)) if sug else fl(range(0,33,4),(0,5,9,13,18))
         q=ids==i;far.append(inst(v,ff,tg,a[q],AA[q]))
         for z in range(12):
@@ -176,8 +176,8 @@ for i in np.unique(a[:,22].astype(int)):
 o=cat(L);rec('body',add_mesh('body','body','all',*o[:6],o[6],center=[0,.4,0]))
 bodymesh=o
 # ---------- shadow stand-in (no wind, so the shadow is drawn once) ----------
-v,f=geos['hi',0];q=rng.random(len(c))<.27
-ff=orient(v,grid(11,W,[0,4,8],[0,5,10,15]));sc=c[q].copy();sc[:,:3]*=1.5;sc[:,8:11]*=1.5;s1=inst(v,ff,tangents(v,f),sc,np.ones((q.sum(),3)))
+v,f=geos['hi',0];q=rng.random(len(c))<.11
+ff=orient(v,grid(11,W,[0,4,8],[0,5,10,15]));sc=c[q].copy();sc[:,:3]*=2.2;sc[:,8:11]*=2.2;s1=inst(v,ff,tangents(v,f),sc,np.ones((q.sum(),3)))
 o=cat([s1,tuple(stemmesh),tuple(bodymesh)]);rec('shadow',add_mesh('shadow_solid','shadow','shadow',*o[:6],o[6],center=[0,.4,0]))
 # ---------- pot, tent, lamp ----------
 import load as _l
@@ -267,6 +267,14 @@ for mt in wroom:
     if M.get('emap'):d['emap']=tex(M['emap']['f'],f'wh{mt}e.png')
     if M.get('bump'):nmap(M['bump']['f'],f'wh{mt}n.png',.3);d['nrm']=f'wh{mt}n.png'
     mats[f'wh_{mt}']=d
+import hashlib
+seen={}  # identical textures are shipped once
+for m in mats.values():
+    for k in('map','nrm','emap'):
+        if m.get(k):h=hashlib.md5(open(P+'tex/'+m[k],'rb').read()).hexdigest()+k;m[k]=seen.setdefault(h,m[k])
+use={m[k] for m in mats.values() for k in('map','nrm','emap') if m.get(k)}
+for f in os.listdir(P+'tex'):
+    if f.replace('.import','') not in use:os.remove(P+'tex/'+f)
 json.dump(dict(slots=r3['lay']['pos'],benchy=r3['lay']['y']*.01,surf=surf,mats=mats,K=K,lights=r2['lights'],cam=r2['cam'],y0=r['y0']*.01),open(P+'data/plant.json','w'))
 for k,v in stat.items():print(k,v)
 print('bytes',off/1e6,time.time()-t0)
