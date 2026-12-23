@@ -49,7 +49,7 @@
   const safe = (f, m) => { try { return !!f(m); } catch (e) { return false; } };
 
   function pick(m, day, skip) {
-    const seed = (m.seedO || 7) + ':' + day, el = POOL.filter(x => !(skip || []).includes(x.k) && safe(x.ok, m));
+    const seed = (m.seedO || 7) + ':' + day, el = POOL.filter(x => !(window.MODES && MODES.hard() && /^(water|harvest|transplant|pollinate|garden|train)$/.test(x.k)) && !(skip || []).includes(x.k) && safe(x.ok, m));
     // the useful jobs first (harvest, deliver, transplant...), then a mix; at most one of the easy ones
     const sc = x => hash(seed, x.k.length * 31 + x.k.charCodeAt(0)) + (x.easy ? 0 : 0.35) + ({ harvest: 0.6, deliver: 0.6, transplant: 0.4, pollinate: 0.3 }[x.k] || 0);
     const out = []; let easy = 0;
