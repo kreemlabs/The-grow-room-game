@@ -47,7 +47,7 @@
     // the whole line is laid out from the start (the untyped rest is invisible), so the box never jumps or reflows while typing
     const vis = document.createElement('span'), rest = document.createElement('span'); rest.className = 'tw'; p.textContent = ''; p.append(vis, rest); rest.textContent = txt;
     const put = k => { vis.textContent = txt.slice(0, k); rest.textContent = txt.slice(k); };
-    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { put(txt.length); el.classList.remove('talk'); arm(); return; } n += 2; put(n); if (n < txt.length) setTimeout(tick, 22); else { st.typing = false; arm(); setTimeout(() => { if (st === me && !st.typing) el.classList.remove('talk'); }, 260); } };
+    const tick = () => { if (!st || st !== me || st.tok !== tok) return; if (!st.typing) { put(txt.length); el.classList.remove('talk'); arm(); return; } n += 2; put(n); if (n % 6 === 0 && me.beats[me.i] && me.beats[me.i].who && window.SFX && SFX.voice) SFX.voice(me.beats[me.i].who); if (n < txt.length) setTimeout(tick, 22); else { st.typing = false; arm(); setTimeout(() => { if (st === me && !st.typing) el.classList.remove('talk'); }, 260); } };
     tick();
   }
   // illustrated scene behind the subtitles: crossfades when the set changes; when only the people change,
@@ -101,6 +101,8 @@
     art(b);
     if (b.cam && st.opts.cam) st.opts.cam(b.cam);
     if (b.do) try { b.do(); } catch (e) { }
+    // v1.52: the score follows the scene, and the place can be heard (rain, a crowd, a cafe)
+    if (window.SFX && SFX.mood) { if (b.mood) SFX.mood(b.mood); const sc = st.scene || {}; SFX.scene(/rain/.test((b.fx || '') + (sc.fx || '') + (sc.bg || '')) ? 'rain' : /cafe|market|hall|lobby|warehouse/.test(sc.bg || '') ? 'crowd' : sc.bg ? 'room' : null); if (b.sfx) SFX.play(b.sfx); }
     el.style.setProperty('--ck', c.col);
     const ex = ((st.scene && st.scene.chars) || []).find(q => q[0] === b.who);
     const pk = b.who ? b.who + '|' + (ex ? ex[2] : b.expr || '') : '', pt = el.querySelector('.cpt'); if (pt.dataset.k !== pk) { pt.dataset.k = pk; pt.innerHTML = b.who ? portrait(b.who, ex ? ex[2] : b.expr) : ''; }
@@ -119,7 +121,7 @@
   }
   const row = ([k, v, t]) => { const m = /^(\d+(?:\.\d+)?)%$/.exec(String(v)); return `<span class="${t || ''}"><em>${esc(k)}</em>${esc(v)}${m ? `<i class="shm" style="--v:${Math.min(100, +m[1])}%"></i>` : ''}</span>`; };
   function showCard(o) {
-    const one = (q, cls) => `<div class="shc ${cls || ''}" style="--sk:${(CAST[q.who] || CAST.sys).col}">${q.img ? `<div class="shimg"><img src="${q.img}" alt=""><i class="shscan"></i><i class="shbase"></i></div>` : ''}<div class="shtx"><small>${esc(q.kicker || '')}</small><b>${esc(q.title || '')}</b>${(q.rows || []).map(row).join('')}</div></div>`;
+    const one = (q, cls) => `<div class="shc ${cls || ''}" style="--sk:${(CAST[q.who] || CAST.sys).col}">${q.img ? `<div class="shimg"><img src="${q.img}" alt=""><i class="shscan"></i><i class="shbase"></i></div>` : ''}<div class="shtx"><small>${esc(q.kicker || '')}</small><b>${esc(q.title || '')}</b>${(q.rows || []).map(row).join('')}${q.note ? `<p class="shnote">${esc(q.note)}</p>` : ''}</div></div>`;
     return o.vs ? `<div class="shvs">${one(o, 'a')}<em class="vsx">VS</em>${one(o.vs, 'b')}</div>` : one(o);
   }
   // auto mode: once a line has finished typing, move on after a pause that scales with its length
@@ -132,7 +134,7 @@
   function end(skipped) {
     if (!st) return; const s = st; clearTimeout(s.at); st = null; el.classList.remove('on', 'choosing');
     setTimeout(() => { if (!st) el.hidden = true; }, 450);
-    document.body.classList.remove('cine-on');
+    document.body.classList.remove('cine-on'); if (window.SFX && SFX.mood) { SFX.mood(null); SFX.scene(null); }
     if (s.opts.cam) s.opts.cam(null);
     if (s.opts.onEnd) s.opts.onEnd({ skipped, choice: s.choice, choices: s.choices });
   }

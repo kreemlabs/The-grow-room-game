@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.50';
+  const APP_VERSION = 'v1.52';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -492,6 +492,7 @@
     return `<div class="seg placeseg">${opts.map(([k, n, icn]) => `<button data-pview="${k}" class="${cur === k ? 'on' : ''}">${ic(icn)}<span>${n}</span></button>`).join('')}</div>`;
   }
   function view() {
+    lockGuard();
     setDrawer(drawer); document.body.dataset.tab = tab; document.body.classList.toggle('nsow', tab === 'nurs' && nursTab === 'sow');
     { const M = { plant: world === 'garden' ? ['02', 'Field site'] : ['01', 'Cultivation'], room: ['01', 'Environment'], garden: ['02', 'Field site'], nurs: ['03', 'Propagation'], proc: procKit() ? ['04', 'Kitchen'] : ['04', 'Market'], shop: ['05', 'Procurement'], notes: ['06', 'Records'] }[tab] || ['00', ''], pm = $('#pmod');
       if (pm) pm.textContent = `MOD ${M[0]} · ${M[1].toUpperCase()}`; }
@@ -513,7 +514,7 @@
   }
   function live() {
     inspLive();
-    storyTick(); campTick(); objLine(); meetTick(); consultTick(); streetTick(); reqTick(); evTick(); favTick(); crewTick(); compTick();
+    storyTick(); campTick(); objLine(); if (!campBusy) { if (storyPast(4)) meetTick(); if (storyPast(5)) { consultTick(); if (!(campF().sam === 'cut' && MAIN.street && !MAIN.street.stage)) streetTick(); evTick(); } if (storyPast(3)) { reqTick(); favTick(); } if (!areaLock('crew')) crewTick(); if (!areaLock('shows')) compTick(); }
     hud();
     if (tab === 'plant' && plantingSlot == null && sel()) { const sp = $('#stagepill'), p = sel(); if (sp) { if (sp.dataset.info !== 'stage:' + p.stage || (ptab === 'train' && +sp.dataset.nodes !== p.nodes)) { view(); return; } sp.textContent = `${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}`; } }
     if (tab === 'plant' && plantingSlot == null && sel()) { const qb = $('#qbar'); if (qb) { const h = qbarHTML(sel()); if (qb._h !== h) { qb.innerHTML = h; qb._h = h; } } }
@@ -816,7 +817,7 @@
   }
   const locked = (kind, x) => (G.opt.sandbox ? 0 : reqLevel(kind, x) > level()) ? reqLevel(kind, x) : 0;
   /* ---------- daily goals (js/daily.js): three jobs a day, a chip in the top bar, a sheet with Go buttons ---------- */
-  const dailyOn = () => !!(window.DAILY && MAIN && MAIN.opt && MAIN.opt.welcomed && !(MAIN.story && MAIN.story.ch === 'lab') && !MAIN.opt.nodaily);
+  const dailyOn = () => !!(window.DAILY && MAIN && MAIN.opt && MAIN.opt.welcomed && !(MAIN.story && MAIN.story.ch === 'lab') && !(MAIN.camp && MAIN.camp.lock && !MAIN.camp.done) && !MAIN.opt.nodaily); // the story has its own goals
   function dailyTick() {
     if (MAIN && MAIN.mkt && MAIN.mkt.fresh && MAIN.mkt.fresh !== MAIN.mkt.seen && !story()) { const e = MAIN.mkt.ev.find(x => x.id === MAIN.mkt.fresh); MAIN.mkt.seen = MAIN.mkt.fresh; if (e) toast(`Market news: ${e.txt}. ${e.mul > 1 ? '▲' : '▼'} ${Math.round(Math.abs(e.mul - 1) * 100)}% from tomorrow.`, e.mul > 1 ? 'good' : 'warn'); }
     if (!dailyOn()) return; const got = DAILY.check(MAIN); if (!got) return;
@@ -1139,7 +1140,7 @@
   }
 
   /* ----- genetics, the lab and the pheno hunt bench (genes.js, hunt.js) ----- */
-  const pName = (p, S) => ((p && p.ph && p.ph.cross && (p.ph.cross.line || p.ph.cross.name)) || shortName(S)) + (p && p.tag ? ' ' + p.tag : ''); // pheno finds carry their bench number; a sown cross keeps its cross name everywhere
+  const pName = (p, S) => p && p.nick ? p.nick : ((p && p.ph && p.ph.cross && (p.ph.cross.line || p.ph.cross.name)) || shortName(S)) + (p && p.tag ? ' ' + p.tag : ''); // pheno finds carry their bench number; a sown cross keeps its cross name everywhere
   const pShort = (p, S) => pName(p && p.tag ? Object.assign({}, p, { tag: null }) : p, S).split(' (')[0].split(' × ').map(x => x.trim().split(' ').pop()).join(' × ') + (p && p.tag ? ' ' + p.tag : ''); // narrow screens: last word of each parent
   const gxBtn = (act, label, why, cls, note, extra) => `<button class="btn ${why ? 'ghost' : cls || 'pri'} wide" data-gx="${act}" ${extra || ''} ${why ? 'disabled' : ''}>${label}</button>${why ? `<p class="sub">${esc(why)}</p>` : note ? `<p class="sub">${esc(note)}</p>` : ''}`;
   function gxChips(x) {
@@ -2700,8 +2701,8 @@
   function storyAdvance() { const s = story(); if (!s) return; s.step++; const st = STEPS[s.step]; if (st && st.pause && speed > 0) { speed = 0; markSpeed(); } if (st && st.end) { closeSheet(); setDrawer(false); } renderCoach(true); }
   function storyEnd() {
     const xp = G.xp || 0, goals = G.goals || {}, mode = (G.story && G.story.mode) || G.opt.mode;
-    setMain(newRoom()); G.xp = xp + 60; G.goals = goals; G.money += 500; G.opt.welcomed = true; G.opt.mode = (G.story && G.story.mode) || mode; G.story = { ch: 'own', done: 1 };
-    G.log.unshift({ h: G.hour, text: 'You left Halcyon Grow Lab with Mara\'s blessing, a $500 bonus and your own 4 × 4 tent. Welcome to your own grow.', level: 'good' });
+    setMain(newRoom()); G.xp = xp + 60; G.goals = goals; G.money += 500; G.opt.welcomed = true; G.opt.mode = (G.story && G.story.mode) || mode; G.story = { ch: 'own', done: 1 }; MAIN.play = 'story'; MAIN.camp = { lock: 1, f: {} };
+    G.log.unshift({ h: G.hour, text: 'Your apprenticeship at Halcyon is over. Mara set you up with a 4 × 4 tent and $500.', level: 'good' });
     speed = 0; markSpeed(); tab = 'plant'; plantingSlot = null; drawer = false; knownAlerts = new Set(); view(); save();
     campStart(0);
   }
@@ -2710,7 +2711,7 @@
   /* ---------- campaign: acts with cut scenes, objectives and a finale (after the tutorial) ---------- */
   const hvs = () => MAIN.harvests || [];
   function startStory() {
-    closeSheet(); const m = G.opt.mode || 'guided'; setMain(tutorialRoom()); G.story.mode = m;
+    closeSheet(); const m = 'guided'; setMain(tutorialRoom()); G.story.mode = m; MAIN.play = 'story';
     speed = 0; markSpeed(); knownAlerts = new Set(); tab = 'plant'; drawer = false; plantingSlot = null; cam = 'pot'; focus = 0; view(); save();
     const go = () => cut(PROLOGUE, () => renderCoach(true));
     if (window.CINE && !window.__noCel) CINE.card('PROLOGUE', 'Night shift', 'Halcyon Grow Lab · Kuala Lumpur', go); else { renderCoach(true); go(); }
@@ -2739,13 +2740,33 @@
     CINE.play(beats, { cam: camCine, onEnd: r => { speed = sp; markSpeed(); if (dr) setDrawer(true); if (onEnd) onEnd(r); } });
   }
   function hcall(who, lines, onEnd) { if (!window.CINE || window.__noCel) { if (onEnd) onEnd(); return; } const go = (n) => { if ((sheetFn || titleOn || CINE.busy()) && n < 400) { setTimeout(() => go(n + 1), 700); return; } CINE.call(who, lines, onEnd); }; go(0); }
-  /* acts, choices, endings, home upgrades and favours live in js/saga.js; this part plays them */
-  const ACTS = SAGA.ACTS;
+  /* chapters, choices, endings, home upgrades and favours live in js/saga.js; this part plays them */
+  /* v1.52: the story is a chain of chapters (SAGA.CHAPS). MAIN.camp = { ch: chapter, act, seen: opening scene played,
+     b: counters when it began, h0, wait: hour the next chapter starts, f: choices, clues, sc: set piece scores,
+     lock: areas open one by one (only games that began the new story) } */
+  const ACTS = SAGA.ACTS, CHAPS = SAGA.CHAPS;
   const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.63 used sell/stay
-  const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA) };
+  const legalHv = () => hvs().find(h => { const S = SIM.species(h.id); return S && !(window.ORDERS && ORDERS.backOnly(S)); });
+  const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friends: () => Object.keys(HOMES).filter(k => flv(k) >= 1).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA),
+    clues: () => ((MAIN.camp || {}).clues || []).length, has: k => ((MAIN.camp || {}).clues || []).includes(k), legal: h => { const S = SIM.species(h.id); return !!S && !(window.ORDERS && ORDERS.backOnly(S)); },
+    // the player's own plants and harvests, so people can talk about them
+    plant: d => { const p = MAIN.plants.filter(q => q.health > 0).sort((a, b) => b.ageH - a.ageH)[0]; return p ? pName(p, SIM.species(p.sp)).toLowerCase() : d; }, crop: d => { const h = legalHv(); return h ? shortName(SIM.species(h.id)) : d; },
+    grade: () => { const h = legalHv(); return h ? GR[h.grade] || 0 : 0; }, gradeT: () => (legalHv() || { grade: 'C' }).grade };
   const campF = () => { const c = MAIN.camp || {}; return c.f || {}; };
-  const introOf = (A, f) => typeof A.intro === 'function' ? A.intro(f, SA) : A.intro;
-  const lastChoice = () => { const f = campF(), k = ['stand', 'mara', 'dex', 'ally'].find(q => f[q]); return k ? 'Last time: ' + SAGA.CHOICE_TXT[k][f[k]] + '.' : ''; };
+  const chap = () => { const c = MAIN.camp; return c && !c.done ? CHAPS[c.ch] : null; };
+  const val = (x, ...a) => typeof x === 'function' ? x(...a) : x;
+  // a decision that was already made (older saves, replays) plays as its outcome
+  const settled = (bs, f) => (bs || []).flatMap(b => b.choice && b.key && f[b.key] && b.key !== 'end' ? (b.branch && b.branch[f[b.key]]) || [] : [b]);
+  const lastChoice = () => { const f = campF(), k = ['stand', 'sam', 'mara', 'dex', 'open', 'ally', 'jun'].find(q => f[q]); return k ? 'Last time: ' + SAGA.CHOICE_TXT[k][f[k]] + '.' : ''; };
+  // areas that a new story opens one at a time: the chapter number while closed, else 0
+  function areaLock(k) { const c = MAIN && MAIN.camp, n = SAGA.opens(k); return c && c.lock && !c.done && n >= 0 && (c.ch < n || (c.ch === n && !c.seen)) ? n + 1 : 0; }
+  const lockSay = k => { snd('tick'); toast(`${SAGA.AREA[k][0]} opens in chapter ${areaLock(k)} of the story.`); };
+  const storyPast = n => { const c = MAIN.camp; return !c || !c.lock || c.done || c.ch >= n; }; // friends' visits, events and calls start once the story has introduced them
+  function lockGuard() { // whatever route led here, a closed area sends you back to the grow room
+    const k = world === 'garden' && /^(plant|room|garden)$/.test(tab) || tab === 'garden' ? 'garden' : tab === 'nurs' ? 'nurs' : tab === 'proc' ? (procKit() ? 'kitchen' : 'market') : tab === 'notes' && /^(crew|shows)$/.test(notesTab) ? notesTab : null;
+    if (!k || !areaLock(k)) return; lockSay(k); if (tab === 'notes') { notesTab = 'journal'; return; }
+    tab = 'plant'; world = 'room'; place = 'grow'; tentSub = 'plant'; gardenSub = 'garden'; plantingSlot = null; syncWorld();
+  }
   function homeUp(t) { // the story moves you into a bigger space; it's yours, the lights are up to you
     const H = SAGA.HOME[t]; if (!H) return; MAIN.home = Math.max(MAIN.home || 0, t); if (!H.space) return;
     const item = EQUIPMENT.tents.find(x => x.id === H.space); if (!item) return;
@@ -2756,47 +2777,124 @@
   }
   function applyChoices(beats, r) { // what you picked: remembered for later scenes and the ending, plus an effect right away
     const f = MAIN.camp.f = MAIN.camp.f || {}, got = (r && r.choices) || {}, msgs = [];
-    beats.forEach(b => { if (!b.choice || !b.key || f[b.key]) return; const v = got[b.key] || (b.key === 'end' ? 'stay' : b.choice[0][1]); f[b.key] = v;
+    (beats || []).forEach(b => { if (!b.choice || !b.key || f[b.key]) return; const v = got[b.key] || (b.key === 'end' ? 'stay' : b.choice[0][1]); f[b.key] = v;
       const E = SAGA.EFFECTS[b.key] && SAGA.EFFECTS[b.key][v]; if (E) { try { E.fn(MAIN, SA); } catch (e) { console.error(e); } msgs.push(E.txt); MAIN.log.unshift({ h: MAIN.hour, text: 'Story choice: ' + E.txt, level: 'info' }); } });
     if (msgs.length) toast(msgs.join(' '), 'good');
   }
-  function campStart(i) {
-    const A = ACTS[i]; if (!A) return; const f = campF();
-    MAIN.camp = Object.assign({}, MAIN.camp, { act: i, done: false, seen: false, f }); save(); campBusy = true;
-    const t = A.home || 0, moving = t > (MAIN.home || 0); let beats = introOf(A, f);
-    if (moving) { homeUp(t); beats = SAGA.moveBeats(t).concat(beats); }
-    const go = () => cut(beats, r => { MAIN.camp.seen = true; campBusy = false; applyChoices(beats, r);
-      if (A.finale) { const e = SAGA.endingOf(MAIN.camp.f, SA); cut(SAGA.ENDINGS[e].beats(MAIN.camp.f), () => campEnd(e)); return; }
-      save(); hud(); view(); });
-    if (window.CINE && !window.__noCel) CINE.card(A.kick, A.title, A.sub, go, { n: ACTS.length, i, place: moving ? 'Moving to: ' + SAGA.HOME[t].name : '', recap: lastChoice() }); else go();
+  const cinematic = () => !!window.CINE && !window.__noCel;
+  const pCard = (k, t, s, x) => new Promise(ok => { if (cinematic()) CINE.card(k, t, s, ok, x); else ok(); });
+  const pCut = (beats, who) => new Promise(ok => { const bs = settled(beats, campF()); if (!bs.length) { ok({}); return; } const fin = r => { applyChoices(bs, r); ok(r || {}); };
+    if (who && cinematic()) { let f = null; try { f = friendPlant(who, 0.42); } catch (e) { } if (f) { f.p.health = Math.max(f.p.health, 90); visitCut(who, f, bs, fin); return; } }
+    cut(bs, fin); });
+  const pPlay = id => new Promise(ok => { if (!id || !window.SETP) { ok(null); return; } SETP.play(id, sc => { const s = MAIN.camp.sc = MAIN.camp.sc || {}; s[id] = Math.max(s[id] || 0, sc); ok(sc); }); });
+  const pCall = (who, lines) => new Promise(ok => hcall(who, lines, ok));
+  function addClue(k) { const c = MAIN.camp, l = c.clues = c.clues || []; if (l.includes(k)) return; l.push(k); MAIN.log.unshift({ h: MAIN.hour, text: `Evidence: ${SAGA.CLUES[k].t}.`, level: 'good' }); }
+  async function campStart(n) {
+    const C = CHAPS[n]; if (!C || campBusy) return; campBusy = true; const sp = speed, M0 = MAIN; speed = 0; markSpeed();
+    try {
+      const c = MAIN.camp = Object.assign({}, MAIN.camp, { ch: n, act: C.act, done: false, seen: false, f: campF(), h0: MAIN.hour, sent: [] }); delete c.wait; delete c.ks; delete c.late; c.b = SAGA.base(MAIN); save();
+      const A = ACTS[C.act], t = C.home || 0, moving = t > (MAIN.home || 0), first = A.ch === n;
+      if (window.SFX && SFX.mood) SFX.mood(C.mood || 'mystery');
+      await pCard(C.finale ? 'FINALE' : `${first ? A.kick + ' · ' : ''}CHAPTER ${n + 1}`, C.title, C.sub, { n: CHAPS.length, i: n, place: moving ? 'Moving to: ' + SAGA.HOME[t].name : '', recap: lastChoice() });
+      if (moving) { homeUp(t); await pCut(SAGA.moveBeats(t)); }
+      await pCut(val(C.intro, c.f, SA), C.at); if (MAIN !== M0) return;
+      if (C.finale) { const e = SAGA.endingOf(MAIN.camp.f, SA); await pCut(SAGA.ENDINGS[e].beats(MAIN.camp.f)); campEnd(e); return; }
+      const sc = await pPlay(val(C.play, MAIN.camp.f)); if (MAIN !== M0) return;
+      if (C.after) await pCut(C.after(sc, MAIN.camp.f, SA));
+      if (C.clue && C.clueAt) addClue(C.clue);
+      MAIN.camp.seen = true; MAIN.camp.b = SAGA.base(MAIN);
+      if (MAIN.camp.lock) for (const k of C.open || []) { MAIN.log.unshift({ h: MAIN.hour, text: `Now open: ${SAGA.AREA[k][0]}. ${SAGA.AREA[k][1]}.`, level: 'good' }); if (window.SFX) SFX.play('clue'); await pCard('NOW OPEN', SAGA.AREA[k][0], SAGA.AREA[k][1]); }
+    } finally { campBusy = false; if (window.SFX && SFX.mood) SFX.mood(null); if (MAIN === M0) { speed = sp; markSpeed(); save(); hud(); view(); } }
+  }
+  async function campFinish() { // every goal met: the closing scene, the evidence, a small reward, and the next chapter in the morning
+    const C = chap(); if (!C || campBusy) return; campBusy = true; const sp = speed, M0 = MAIN; speed = 0; markSpeed();
+    try {
+      const f = campF(); let sc = null;
+      if (C.preEnd) await pCut(C.preEnd(f, SA));
+      if (C.playEnd) sc = await pPlay(C.playEnd);
+      if (C.clue && !C.clueAt && (sc == null || sc >= (C.clueNeeds || 0))) addClue(C.clue);
+      const o = val(C.outro, f, SA, sc);
+      if (o && typeof o[0] === 'string') await pCall(o[0], o[1]); else if (o) await pCut(o);
+      if (MAIN !== M0) return; const c = MAIN.camp;
+      MAIN.money += C.cash || 0; gainXP(60 + c.act * 20); c.wait = Math.max(MAIN.hour + 6, Math.ceil((MAIN.hour + 1) / 24) * 24 + 8);
+      MAIN.log.unshift({ h: MAIN.hour, text: `Chapter ${c.ch + 1} complete: ${C.title}. +${money(C.cash || 0)}.`, level: 'good' }); toast(`Chapter complete: ${C.title} · +${money(C.cash || 0)}`, 'good');
+    } finally { campBusy = false; if (MAIN === M0) { speed = sp; markSpeed(); save(); hud(); view(); } }
   }
   function campEnd(e) {
     const D = SAGA.ENDINGS[e]; MAIN.camp = Object.assign({}, MAIN.camp, { act: ACTS.length, done: true, ending: e });
     try { D.reward(MAIN); } catch (x) { }
     MAIN.log.unshift({ h: MAIN.hour, text: `Ending: ${D.title}. ${D.sub}`, level: 'good' });
     if (!MAIN.devEver) try { const k = 'growroom.endings', s = JSON.parse(localStorage.getItem(k) || '[]'); if (!s.includes(e)) { s.push(e); localStorage.setItem(k, JSON.stringify(s)); } } catch (x) { }
-    if (window.CINE && !window.__noCel) CINE.card('THE END', D.title, D.sub + ' Free play continues.', null, { recap: `Endings found: ${endingsFound().length} of ${Object.keys(SAGA.ENDINGS).length}` });
+    if (cinematic()) CINE.card('THE END', D.title, D.sub + ' Your grow carries on.', null, { recap: `Endings found: ${endingsFound().length} of ${Object.keys(SAGA.ENDINGS).length}` });
     save(); hud(); view();
   }
   const endingsFound = () => { let s = []; try { s = JSON.parse(localStorage.getItem('growroom.endings') || '[]'); } catch (x) { } const c = MAIN.camp; if (c && c.done && c.ending && !MAIN.devEver && !s.includes(ENDN(c.ending))) s.push(ENDN(c.ending)); return s; };
-  function campObj() { const c = MAIN.camp; if (!c || c.done) return null; const A = ACTS[c.act]; if (!A) return null; const st = A.obj(SA).map(([t, f]) => { let ok = false; try { ok = f(); } catch (e) { } return [t, ok]; }); return { A, st, n: st.filter(x => x[1]).length, cur: st.find(x => !x[1]) }; }
+  function campObj() { // the chapter's goals with live progress
+    const c = MAIN.camp, C = chap(); if (!C || !c.seen) return null;
+    const st = val(C.goals, c.f || {}, SA).map(g => { let r = { ok: false, prog: '' }; try { r = SAGA.goal(g, c, MAIN, SA); } catch (e) { } if ((g.k === 'nine' || g.k === 'nineh') && c.nineW && !r.ok) r.prog = 'free a nursery cell'; return { g, t: g.t, ok: r.ok, prog: r.prog }; });
+    return { C, st, n: st.filter(x => x.ok).length, cur: st.find(x => !x.ok), wait: c.wait != null };
+  }
   let campBusy = false;
+  /* Halcyon Nine: the story's own plant. It starts in the nursery tray, keeps its name everywhere and never catches mildew. If it dies, there is another seed. */
+  function nineTick(c) {
+    const p = SAGA.nineOf(MAIN); if (p) { if (p.pm) p.pm = 0; c.nineW = 0; return; }
+    if (c.ch < 6 || c.ch > 9 || !c.seen || hvs().some(h => h.nine) || !window.NURSERY) return;
+    const cash = MAIN.money, spent = MAIN.spent; MAIN.money = 1e9; const q = NURSERY.sow(MAIN, 'tomato_cherry', 'reg'); MAIN.money = cash; MAIN.spent = spent;
+    if (typeof q === 'string') { c.nineW = 1; return; }
+    Object.assign(q, { nine: 1, nick: 'Halcyon Nine' }); c.nineW = 0; c.nineN = (c.nineN || 0) + 1; MAIN.log.unshift({ h: MAIN.hour, text: 'Halcyon Nine is sown in the nursery tray.', level: 'good' });
+    if (c.nineN > 1) msgPush('mara', c.nineN < 11 ? `We lost it. It happens. I sowed another, ${11 - c.nineN} left in the tin.` : 'That was the last one in the tin. Priya kept a few back. Don\'t ask how she got them.', [['I\'ll do better', 'You\'ll do it slower. That\'s better.', 1]]);
+  }
   function campTick() {
-    if (campBusy || (window.CINE && CINE.busy()) || !MAIN.story || MAIN.story.ch !== 'own' || !(MAIN.opt || {}).welcomed || sheetFn) return;
-    const c = MAIN.camp;
-    if (!c && !(MAIN.harvests || []).length && MAIN.hour < 24 * 3) { campStart(0); return; }
-    if (!c) { campBusy = true; hcall('mara', ['It\'s Mara. Halcyon is gone, Verdant bought it.', 'Your tent is all you need. I\'ll check in.'], () => { campBusy = false; }); MAIN.camp = { act: 0, done: false, seen: true, f: {} }; save(); return; }
-    if (c.done || !c.seen) { if (!c.done && !c.seen) campStart(c.act); return; }
-    const o = campObj(); if (!o || o.A.finale) return;
-    if (o.n === o.st.length) { campBusy = true; const A = o.A, ou = A.outro && A.outro(campF()); const nx = () => { campBusy = false; campStart(c.act + 1); };
-      if (ou) hcall(ou[0], ou[1], nx); else nx(); }
+    if (campBusy || (window.CINE && CINE.busy()) || (window.SETP && SETP.busy()) || !MAIN.story || MAIN.story.ch !== 'own' || !(MAIN.opt || {}).welcomed || sheetFn || titleOn || (window.COOP && COOP.guest())) return;
+    let c = MAIN.camp;
+    if (!c && !(MAIN.harvests || []).length && MAIN.hour < 24 * 3) { MAIN.camp = { lock: 1, f: {} }; campStart(0); return; }
+    if (!c) c = MAIN.camp = { act: 0, ch: 2, done: false, seen: false, f: {} };
+    if (c.done) return;
+    if (c.ch == null) { c.ch = SAGA.firstOf(Math.min(c.act || 0, 5)); c.seen = false; c.clues = CHAPS.slice(0, c.ch).map(C => C.clue).filter(Boolean); } // a save from before v1.52 picks up at the first chapter of its act, with every area open
+    if (!c.seen) { campStart(c.ch); return; }
+    nineTick(c); msgTick(c);
+    if (c.wait != null) { if (MAIN.hour >= c.wait) campStart(c.ch + 1); return; }
+    const o = campObj(); if (!o || o.C.finale) return;
+    const k = o.st.find(x => x.g.k === 'keep'); if (k) { const P = livePlants(), good = P.length >= (k.g.min || 1) && P.every(p => p.health >= k.g.hp); if (!good) c.ks = null; else if (c.ks == null) c.ks = MAIN.hour; }
+    if (o.n === o.st.length) campFinish();
   }
   function objLine() {
     const el = $('#obj'); if (!el) return; const o = campObj();
     const ev = MAIN.ev && !MAIN.ev.done ? evInfo() : null, fv = favInfo();
-    const h = (o && !o.A.finale ? `<b>${o.A.kick}</b><i>${esc(o.A.title)}</i><span>${o.cur ? esc(o.cur[0]) : 'Complete'}</span><em>${o.n}/${o.st.length}</em>` : '') + (fv ? `<u class="fvx" style="--ck:${CINE.CAST[fv.who].col}">♥ ${esc(fv.F.t)} · ${esc(fv.prog)}</u>` : '') + (ev ? `<u class="evx">${ev.D.icon} ${esc(ev.D.name)} · ${ev.D.need ? `${ev.v}/${ev.D.need} · ` : ''}${ev.left} d</u>` : '');
+    const h = (o && !o.C.finale ? `<b>CH ${MAIN.camp.ch + 1}</b><i>${esc(o.C.title)}</i><span>${o.wait ? 'Continues in the morning' : o.cur ? esc(o.cur.t) : 'Complete'}</span>${o.wait ? '' : `<em>${o.cur && o.cur.prog ? esc(o.cur.prog) : `${o.n}/${o.st.length}`}</em>`}` : '') + (fv ? `<u class="fvx" style="--ck:${CINE.CAST[fv.who].col}">♥ ${esc(fv.F.t)} · ${esc(fv.prog)}</u>` : '') + (ev ? `<u class="evx">${ev.D.icon} ${esc(ev.D.name)} · ${ev.D.need ? `${ev.v}/${ev.D.need} · ` : ''}${ev.left} d</u>` : '');
     if (el._h !== h) { el._h = h; el.innerHTML = h; el.hidden = !h; }
   }
+  function storyGo(go, k) {
+    closeSheet(); if (go === 'visits') { visitSheet(); return; } if (go === 'meet') { sttab = 'people'; campSheet(); return; }
+    if (k === 'plant') { homeGo('plantat', { i: 0 }); return; } homeGo(go);
+  }
+
+  /* ---------- text messages: people write between scenes, react to your grow, and remember a reply ---------- */
+  const unread = () => (MAIN.msgs || []).filter(m => !m.seen).length;
+  let phT = 0;
+  function msgPush(who, t, rs) {
+    MAIN.msgs = MAIN.msgs || []; const m = { h: MAIN.hour, who, t, rs: rs || null }; MAIN.msgs.push(m); if (MAIN.msgs.length > 60) MAIN.msgs.shift();
+    if (window.__noCel) return; let el = $('#phn'); if (!el) { el = document.createElement('button'); el.id = 'phn'; el.dataset.st = 'msgs'; document.body.appendChild(el); }
+    const C = CINE.CAST[who]; el.style.setProperty('--ck', C.col); el.innerHTML = `<span class="vpt">${CINE.portrait(who)}</span><span><b>${esc(C.name.split(' ')[0])}</b><i>${esc(t)}</i></span>`; el.classList.remove('off'); void el.offsetWidth; el.classList.add('on'); if (window.SFX) SFX.play('phone'); clearTimeout(phT); phT = setTimeout(() => el.classList.remove('on'), 7000);
+  }
+  function msgTick(c) {
+    const C = CHAPS[c.ch]; c.sent = c.sent || [];
+    if (C) (C.texts || []).forEach(([h, who, t, rs], i) => { if (!c.sent.includes(i) && MAIN.hour - c.h0 >= h) { c.sent.push(i); msgPush(who, t, rs); } });
+    if (MAIN.hour % 24 < 9 || MAIN.hour - (MAIN.reactH || 0) < 30) return; const R = MAIN.reacted = MAIN.reacted || {}, H = hvs();
+    const hit = { death: () => MAIN.plants.some(p => p.health <= 0), aplus: () => H.some(h => h.grade === 'A+'), bad: () => H.some(h => h.grade === 'D') && c.ch >= SAGA.MET.priya, ten: () => H.length >= 10 && c.ch >= SAGA.MET.ines };
+    for (const k in hit) if (!R[k] && hit[k]()) { R[k] = 1; MAIN.reactH = MAIN.hour; const [who, t, rs] = SAGA.REACT[k]; msgPush(who, t, rs); break; }
+  }
+  function msgReply(i, j) {
+    const m = (MAIN.msgs || [])[i], r = m && m.rs && m.rs[j]; if (!r || m.a != null) return; m.a = j; snd('tick');
+    if (r[2]) SA.friend(m.who, r[2]); save(); renderSheet(true);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-st],[data-streply],[data-stgo],[data-hlock]'); if (!b) return; const d = b.dataset;
+    if (d.hlock) { lockSay(d.hlock); return; }
+    if (d.streply) { const [i, j] = d.streply.split(':'); msgReply(+i, +j); return; }
+    if (d.stgo) { const [go, k] = d.stgo.split(':'); storyGo(go, k); return; }
+    if (b.id === 'phn') b.classList.remove('on'); sttab = d.st; if (b.id === 'phn') { if (homeOn) setHome(false); campSheet(); } else { $('#sheet') && ($('#sheet').scrollTop = 0); renderSheet(true); }
+  });
 
   /* ---------- favours: small side quests from friends, one per friendship level ---------- */
   const GR = { D: 0, C: 1, B: 2, A: 3, 'A+': 4 };
@@ -2865,18 +2963,36 @@
     const c = CINE.CAST[I.who], k = I.F.k;
     return `<div class="fvbox" style="--ck:${c.col}"><span class="vpt">${CINE.portrait(I.who)}</span><div><small>FAVOUR FOR ${esc(c.name.split(' ')[0].toUpperCase())} · ${I.left} DAYS LEFT</small><b>${esc(I.F.t)}</b><span>${esc(I.F.goal)} · ${esc(I.prog)}</span><em>Reward ${money(I.F.cash)} · friendship +3</em><div class="row">${k.kind === 'lend' && !I.V.paid ? `<button class="btn sm pri" data-act="favlend" ${MAIN.money < k.amt ? 'disabled' : ''}>Lend ${money(k.amt)}</button>` : ''}${k.kind === 'visit' ? `<button class="btn sm" data-act="visits">Visit</button>` : ''}<button class="btn sm ghost" data-act="favdrop">Drop</button></div></div></div>`;
   }
+  let sttab = 'now';
+  const CLIC = { crate: '<path d="M10 22l22-10 22 10v24L32 56 10 46z M10 22l22 10 22-10 M32 32v24"/><circle cx="20" cy="38" r="2.5"/><circle cx="25" cy="45" r="1.8"/>', spore: '<circle cx="32" cy="32" r="21"/><circle cx="26" cy="27" r="5"/><circle cx="38" cy="29" r="4"/><circle cx="31" cy="39" r="5.5"/>', leaf: '<path d="M14 50C10 24 28 12 52 12 52 38 38 54 14 50z M14 50L40 25"/>', phone: '<rect x="19" y="9" width="26" height="46" rx="3"/><path d="M25 20h14M25 27h9M25 34h12M29 49h6"/>', book: '<path d="M12 14h18a4 4 0 0 1 4 4v34a5 5 0 0 0-4-3H12z M34 18a4 4 0 0 1 4-4h14v35H38a5 5 0 0 0-4 3"/>' };
   function campSheet() {
-    openSheet(Object.assign(() => { const c = MAIN.camp || { act: 0 }, f = c.f || {}, cur = Math.min(c.act, ACTS.length - 1), A = ACTS[cur], o = campObj(), ht = MAIN.home || 0, found = endingsFound();
-      const track = `<div class="sgtrack">${ACTS.map((B, i) => { const s = c.done || i < c.act ? 'd' : i === c.act ? 'on' : ''; return `<span class="${s}"><i></i><small>${esc(B.kick.replace('ACT ', ''))}</small></span>`; }).join('')}</div>`;
-      const now = c.done ? `<div class="actr done"><div class="ak"><b>THE END</b><i>${esc((SAGA.ENDINGS[ENDN(c.ending)] || {}).title || '')}</i><em>FREE PLAY</em></div><p class="sub">${esc((SAGA.ENDINGS[ENDN(c.ending)] || {}).sub || '')}</p></div>`
-        : `<div class="actr on"><div class="ak"><b>${A.kick}</b><i>${esc(A.title)}</i><em>${o ? `${o.n}/${o.st.length}` : ''}</em></div><p class="sub">${esc(A.sub)}</p>${o && o.st.length ? `<ul>${o.st.map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}</div>`;
-      const home = `<h3>Home</h3><div class="sghome">${SAGA.HOME.map((H, i) => `<span class="${i < ht ? 'd' : i === ht ? 'on' : ''}"><b>${esc(H.name)}</b><small>${esc(H.sub)}</small></span>`).join('')}</div>`;
-      const ch = Object.keys(SAGA.CHOICE_TXT).filter(k => f[k]);
+    openSheet(Object.assign(() => {
+      const c = MAIN.camp || { act: 0, ch: 0 }, f = c.f || {}, C = CHAPS[Math.min(c.ch || 0, CHAPS.length - 1)], o = campObj(), ht = MAIN.home || 0, un = unread();
+      const head = `<div class="shd"><b>Story</b><small>${esc(SAGA.HOME[ht].name)} · ${c.done ? 'story complete' : `chapter ${(c.ch || 0) + 1} of ${CHAPS.length}`}</small></div><div class="sttabs">${[['now', 'Chapter'], ['msgs', 'Messages', un], ['case', 'Case file', SA.clues()], ['people', 'People']].map(([k, t, n]) => `<button class="${sttab === k ? 'on' : ''}" data-st="${k}">${t}${n ? `<em class="${k === 'msgs' ? 'hot' : ''}">${n}</em>` : ''}</button>`).join('')}</div>`;
+      if (sttab === 'msgs') {
+        const ms = MAIN.msgs || []; ms.forEach(m => { m.seen = 1; });
+        return head + (ms.length ? `<div class="stmsgs">${ms.map((m, i) => [m, i]).reverse().slice(0, 25).map(([m, i]) => { const K = CINE.CAST[m.who], r = m.rs && m.a != null ? m.rs[m.a] : null;
+          return `<div class="stm" style="--ck:${K.col}"><span class="vpt">${CINE.portrait(m.who)}</span><div><small>${esc(K.name.split(' ')[0])} · day ${day(m.h)}</small><p>${esc(m.t)}</p>${r ? `<p class="me">${esc(r[0])}</p><p>${esc(r[1])}</p>` : m.rs ? `<div class="strs">${m.rs.map((x, j) => `<button data-streply="${i}:${j}">${esc(x[0])}</button>`).join('')}</div>` : ''}</div></div>`; }).join('')}</div>` : '<p class="sub">Nobody has written yet. People text you as the story moves and your plants grow.</p>'); }
+      if (sttab === 'case') {
+        const has = k => SA.has(k);
+        return `${head}<p class="sub">Who is making the city's plants sick? What you prove here decides which endings you can reach.</p><div class="stcase">${Object.entries(SAGA.CLUES).map(([k, x]) => `<div class="${has(k) ? 'on' : ''}"><svg viewBox="0 0 64 64">${has(k) ? CLIC[x.ic] : '<text x="32" y="42" text-anchor="middle">?</text>'}</svg><span><b>${has(k) ? esc(x.t) : 'Not found yet'}</b><small>${has(k) ? esc(x.s) : ''}</small></span></div>`).join('')}</div>`; }
+      if (sttab === 'people') {
+        const ev = evInfo(), evb = ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : '';
+        const fr = `<div class="frl">${Object.keys(HOMES).map(k => { const K = CINE.CAST[k], ok = visitUnlocked(k), l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1]; return `<div class="frr" style="--ck:${K.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(K.name.split(' ')[0])}${hearts(k)}</b><small>${ok ? `${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}` : k === 'sam' && f.sam === 'cut' ? 'Gone' : 'You haven\'t met properly yet'}</small>${ok ? `<small class="ng">Favours ${favNext(k)}/3</small>` : ''}</span></div>`; }).join('')}</div>`;
+        const mw = MAIN.hour - (MAIN.meetH || -999) < 24 * 5, any = Object.keys(HOMES).some(visitUnlocked);
+        return `${head}${fr}${favBox()}${evb}<button class="btn pri wide" data-act="meetup" ${mw || !any || !storyPast(3) ? 'disabled' : ''}>Host a grow night${mw ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button><button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button>${expertOn() && storyPast(5) ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : ''}`; }
+      // the chapter: what to do now, how far along, what opens next
+      const track = `<div class="sgtrack">${ACTS.map((B, i) => { const cs = CHAPS.map((x, k) => [x, k]).filter(([x]) => x.act === i); return `<span class="${c.done || i < c.act ? 'd' : i === c.act ? 'on' : ''}" style="flex:${cs.length}"><i class="stp">${cs.map(([, k]) => `<u class="${c.done || k < c.ch || (k === c.ch && c.wait != null) ? 'd' : k === c.ch ? 'on' : ''}"></u>`).join('')}</i><small>${esc(B.kick.replace('ACT ', ''))}</small></span>`; }).join('')}</div>`;
+      const E = SAGA.ENDINGS[ENDN(c.ending)] || {};
+      const now = c.done ? `<div class="actr done"><div class="ak"><b>THE END</b><i>${esc(E.title || '')}</i></div><p class="sub">${esc(E.sub || '')} Your grow carries on for as long as you like.</p></div>`
+        : `<div class="actr on"><div class="ak"><b>CHAPTER ${(c.ch || 0) + 1}</b><i>${esc(C.title)}</i></div><p class="sub">${esc(o && o.wait ? 'Done. The story continues tomorrow morning.' : C.sub)}</p>${o && o.st.length && !o.wait ? `<div class="stgoals">${o.st.map(x => `<div class="${x.ok ? 'ok' : ''}"><span><b>${esc(x.t)}</b>${x.prog ? `<small>${esc(x.prog)}</small>` : ''}</span>${x.ok ? '' : `<button class="btn sm" data-stgo="${x.g.go}:${x.g.k}">Go</button>`}</div>`).join('')}</div>` : ''}</div>`;
+      const lk = Object.keys(SAGA.AREA).filter(areaLock).sort((a, b) => areaLock(a) - areaLock(b));
+      const later = lk.length ? `<h3>Still to open</h3><div class="stlock">${lk.map(k => `<span>${ic('lock')}<b>${SAGA.AREA[k][0]}</b><small>Chapter ${areaLock(k)}</small></span>`).join('')}</div>` : '';
+      const home = `<h3>Home</h3><div class="sghome">${SAGA.HOME.slice(0, Math.min(ht + 2, SAGA.HOME.length)).map((H, i) => `<span class="${i < ht ? 'd' : i === ht ? 'on' : ''}"><b>${i > ht ? 'Next' : esc(H.name)}</b><small>${i > ht ? 'The story moves you in' : esc(H.sub)}</small></span>`).join('')}</div>`;
+      const ch = Object.keys(SAGA.CHOICE_TXT).filter(k => f[k]), found = endingsFound();
       const choices = ch.length ? `<h3>Your choices</h3><div class="sgch">${ch.map(k => `<span>◆ ${esc(SAGA.CHOICE_TXT[k][f[k]])}</span>`).join('')}</div>` : '';
       const ends = `<h3>Endings · ${found.length} of ${Object.keys(SAGA.ENDINGS).length}</h3><div class="sgend">${Object.entries(SAGA.ENDINGS).map(([k, E]) => `<span class="${found.includes(k) ? 'on' : ''}">${found.includes(k) ? esc(E.title) : '? ? ?'}</span>`).join('')}</div>`;
-      const ev = evInfo(), evb = ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : '';
-      const fr = `<h3>Friends</h3><div class="frl">${Object.keys(HOMES).map(k => { const C = CINE.CAST[k], l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1]; return `<div class="frr" style="--ck:${C.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(C.name.split(' ')[0])}${hearts(k)}</b><small>${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}</small><small class="ng">Favours ${favNext(k)}/3${!visitUnlocked(k) ? ' · later in the story' : ''}</small></span></div>`; }).join('')}</div>`;
-      return `<div class="shd"><b>Story</b><small>${esc(SAGA.HOME[ht].name)} · ${c.done ? 'free play' : esc(A.kick.toLowerCase())}</small></div>${track}${now}${favBox()}${evb}${home}${choices}${ends}${fr}<button class="btn pri wide" data-act="meetup" ${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? 'disabled' : ''}>Invite friends over${MAIN.hour - (MAIN.meetH || -999) < 24 * 5 ? ' · in ' + Math.ceil((24 * 5 - (MAIN.hour - MAIN.meetH)) / 24) + ' d' : ''}</button>${expertOn() ? `<button class="btn wide" data-act="consult">Take an expert call</button>` : `<p class="sub">Expert calls unlock at Known reputation (30).</p>`}<button class="btn wide" data-act="visits">Visit a friend${visitWait() ? ' · in ' + visitWait() + ' d' : ''}</button><button class="btn wide" data-act="replayact">Replay the last cut scene</button>`; }, { live: true }));
+      return `${head}${track}${now}${later}${home}${choices}${ends}${C && !C.at && !c.done ? '<button class="btn wide" data-act="replayact">Watch this chapter\'s opening again</button>' : ''}`; }, { live: true }));
   }
 
   /* ---------- hired help: Kai first, then better growers (js/crew.js) ---------- */
@@ -3316,7 +3432,7 @@
     ines: ['Come in. Tea is ready. The tree is the real guest.', 'South window, sheer curtains. They stop the leaves scorching in summer.', 'Turn the pot a quarter every week, or it all leans to the glass.'],
     dex: ['Look who came to learn something.', 'Unit seven. Rows of lights, one climate computer, zero excuses.', 'Scale is everything. Your tent is a hobby. This is a business.'],
   };
-  const visitUnlocked = who => who === 'dex' ? !!(MAIN.camp && (MAIN.camp.act >= 2 || MAIN.camp.done)) : who === 'ines' ? !!(MAIN.camp && (MAIN.camp.act >= 1 || MAIN.camp.done)) : true;
+  const visitUnlocked = who => campF().sam === 'cut' && who === 'sam' ? false : MAIN.camp && MAIN.camp.lock && !MAIN.camp.done ? MAIN.camp.ch > SAGA.MET[who] || (MAIN.camp.ch === SAGA.MET[who] && MAIN.camp.seen) : who === 'dex' ? !!(MAIN.camp && (MAIN.camp.act >= 2 || MAIN.camp.done)) : who === 'ines' ? !!(MAIN.camp && (MAIN.camp.act >= 1 || MAIN.camp.done)) : true;
   const visitWait = () => Math.max(0, Math.ceil((24 * 2 - (MAIN.hour - (MAIN.visH == null ? -999 : MAIN.visH))) / 24));
   // plays cut scenes inside the friend's 3D room; onEnd(res, more) can call more(beats, cb) to keep going in the same room
   function visitCut(who, f, beats, onEnd) {
@@ -3340,7 +3456,7 @@
   function visitSheet() {
     openSheet(Object.assign(() => { const w = visitWait();
       return `<div class="shd"><b>Visit a friend</b><small>${w ? `next visit in ${w} d` : 'see how they grow'}</small></div><div class="list">${Object.keys(HOMES).map(k => { const c = CINE.CAST[k], ok = visitUnlocked(k);
-        return `<button class="lrow vrow" style="--ck:${c.col}" data-visit="${k}" ${!ok || w ? 'disabled' : ''}><span class="vpt">${CINE.portrait(k)}</span><span class="ltx"><b>${esc(HOMES[k][1])}${hearts(k)}</b><small>${ok ? esc(c.role) : k === 'dex' ? 'Unlocks in Act IV' : 'Unlocks in Act III'}</small></span></button>`; }).join('')}</div><p class="sub">Give good advice for reputation and XP.</p>`; }, { live: true }));
+        return `<button class="lrow vrow" style="--ck:${c.col}" data-visit="${k}" ${!ok || w ? 'disabled' : ''}><span class="vpt">${CINE.portrait(k)}</span><span class="ltx"><b>${esc(HOMES[k][1])}${hearts(k)}</b><small>${ok ? esc(c.role) : 'You haven\'t met properly yet'}</small></span></button>`; }).join('')}</div><p class="sub">Give good advice for reputation and XP.</p>`; }, { live: true }));
   }
   function friendVisit(who) {
     MAIN.visH = MAIN.hour; MAIN.visN = (MAIN.visN || 0) + 1; MAIN.visBy = MAIN.visBy || {}; MAIN.visBy[who] = (MAIN.visBy[who] || 0) + 1;
@@ -3389,8 +3505,9 @@
     heat: ['Heat stress', (p, S) => { const e = SIM.stageEnv(p); p.leafT = e.temp[2] + 6; }, 'Leaves taco and point up. Cool the room or raise the lamp.'],
   };
   const expertOn = () => (MAIN.rep || 0) >= 30 || (MAIN.camp && (MAIN.camp.act >= 1 || MAIN.camp.done));
+  const consultWho = () => { const l = ['jun', 'priya', 'sam', 'ines'].filter(visitUnlocked); return l[Math.floor(Math.random() * l.length)] || 'jun'; };
   function consult(manual) {
-    const who = ['jun', 'priya', 'sam', 'ines'][Math.floor(Math.random() * 4)], seed = Math.random(), kind = Math.random() < 0.6 ? 'diag' : 'grade';
+    const who = consultWho(), seed = Math.random(), kind = Math.random() < 0.6 ? 'diag' : 'grade';
     MAIN.conH = MAIN.hour; toast(kind === 'diag' ? `${CINE.CAST[who].name} is bringing a plant over…` : `${CINE.CAST[who].name} wants your opinion on a harvest…`);
     setTimeout(() => {
       const nmw = CINE.CAST[who].name, fee = 40 + Math.round((MAIN.rep || 0) * 1.5);
@@ -3425,7 +3542,7 @@
   function consultTick() {
     if (!expertOn() || !MAIN.camp || !MAIN.camp.seen || (window.CINE && CINE.busy()) || campBusy || window.__noCel) return;
     if (MAIN.hour % 24 !== 14 || MAIN.hour - (MAIN.conH || 0) < 24 * 8) return;
-    MAIN.conH = MAIN.hour; const who = ['jun', 'priya', 'sam', 'ines'][Math.floor(Math.random() * 4)];
+    MAIN.conH = MAIN.hour; const who = consultWho();
     hcall(who, ['Hey, got a minute? I need an expert eye.', 'Can you come over? I\'ll send the address.'], () => consult(false));
   }
   function renderCoach(force) {
@@ -4523,7 +4640,7 @@
       case 'campsheet': campSheet(); break;
       case 'consult': closeSheet(); consult(true); break;
       case 'visits': visitSheet(); break;
-      case 'replayact': { const c = MAIN.camp; const A = c && ACTS[Math.min(c.act, ACTS.length - 1)]; if (A) { closeSheet(); const bs = introOf(A, campF()).map(b => b.choice ? Object.assign({}, b, { choice: null, branch: null, line: b.line }) : b); cut(A.finale ? bs.slice(0, -1) : bs); } break; }
+      case 'replayact': { const c = MAIN.camp, C = c && CHAPS[c.ch]; if (C) { closeSheet(); cut(settled(val(C.intro, campF(), SA), campF()).filter(b => !b.choice)); } break; }
       case 'favlend': { const I = favInfo(); if (I && I.F.k.kind === 'lend' && MAIN.money >= I.F.k.amt) { MAIN.money -= I.F.k.amt; I.V.paid = 1; toast(`Lent ${CINE.CAST[I.who].name} ${money(I.F.k.amt)}.`, 'good'); save(); renderSheet(true); } break; }
       case 'favdrop': { const I = favInfo(); if (I) { MAIN.fav = null; MAIN.favH = MAIN.hour; MAIN.log.unshift({ h: MAIN.hour, text: `You told ${CINE.CAST[I.who].name} you can't help this time.`, level: 'info' }); save(); renderSheet(true); objLine(); } break; }
       case 'startplay': closeSheet(); G.opt.welcomed = true; G.opt.mode = G.opt.mode || 'guided'; if (!G.plants.length) { plantingSlot = focus; tab = 'plant'; drawer = true; view(); } break;
@@ -4670,7 +4787,7 @@
     if (k === 'market') { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
       return [['home', 'Overview', 'layers'], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers'], window.ESHOP ? ['web', 'Web shop', 'star'] : null, backOn() ? ['back', 'Back room', 'lock'] : null]; }
     if (k === 'shop') return SHOP_PLACES.map(([id, nm, icn]) => [id, nm, icn]);
-    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], ['crew', 'Helper', 'user'], ['shows', 'Shows', 'cup']];
+    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], areaLock('crew') ? null : ['crew', 'Helper', 'user'], areaLock('shows') ? null : ['shows', 'Shows', 'cup']];
     return [];
   }
   const qaList = k => qaItems(k).filter(Boolean).map(([id, nm, icn, s]) => `<button class="qa-i" data-qa="${k}:${id}">${ic(icn)}<b>${nm}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('');
@@ -4744,10 +4861,10 @@
   function qaMenu(cur) {
     const v = qaView || cur, A = areaScan(), D = homeData();
     const tiles = [['home', 'Home', 'home', '#3ff3ff']].concat(HTILES).map(([k, nm, icn, hue]) => {
-      const t = D[k], al = A[k] || [], n = (t && t.badge) || al.length, bad = al.some(a => a[3] === 'bad') || (t && t.tone === 'bad');
+      const t = D[k], al = A[k] || [], lk = areaLock(k); if (lk) return `<button class="dk-a lk" data-hlock="${k}" style="--h:${hue}">${ic('lock')}<span>${nm}</span></button>`; const n = (t && t.badge) || al.length, bad = al.some(a => a[3] === 'bad') || (t && t.tone === 'bad');
       return `<button class="dk-a ${k === v ? 'on' : ''} ${k === cur ? 'here' : ''}" data-qav="${k}" style="--h:${hue}">${ic(icn)}<span>${nm}</span>${n ? `<em class="${bad ? '' : 'good'}">${n}</em>` : ''}</button>`; }).join('');
     const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
-    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
+    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', unread() ? `Story · ${unread()} new` : 'Story'] : null, areaLock('crew') ? null : ['crew', 'user', 'Helper'], areaLock('shows') ? null : ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
       .map(([k, icn, nm]) => `<button class="dk-x2" data-hgo="${k}">${ic(icn)}<span>${nm}</span></button>`).join('');
     const hv = v === 'home', N = hv ? homeNext() : null;
     const list = hv ? `<button class="qa-i dk-next ${N.tone}" ${N.data}>${ic(N.ic)}<b>${esc(N.t)}</b><small>${esc(N.s)}</small></button><button class="qa-i" data-qahome="1">${ic('layers')}<b>Open Home overview</b></button>` : qaList(v);
@@ -4785,6 +4902,7 @@
   function homeShow(k) {
     if (MAIN.devEver || MAIN.tileSeen && MAIN.tileSeen[k]) return true;
     const lv = level(), stock = (MAIN.stock || []).length;
+    if (areaLock(k)) return true;
     if (k === 'breed') return lv >= 3 || (window.BREED && BREED.bank(MAIN).length > 0) || !!(MAIN.nursery && MAIN.nursery.plants && MAIN.nursery.plants.length) || !!(window.HUNT && (HUNT.get(MAIN).cur || HUNT.shelf(MAIN).length));
     if (k === 'kitchen') return lv >= 2 || stock > 0 || (MAIN.batches || []).length > 0;
     return true;
@@ -4821,6 +4939,7 @@
     const d = window.ORDERS ? (MAIN.orders || []).filter(o => ORDERS.canDeliver(MAIN, o)) : [];
     if (d.length) return { tone: 'go', ic: 'coin', t: `Deliver ${d.length} order${d.length > 1 ? 's' : ''}`, s: money(d.reduce((s, o) => s + o.pay, 0)) + ' waiting', data: 'data-hgo="market"' };
     a = pick('good'); if (a) return { tone: 'go', ic: 'check', t: a[1], s: nm[a[4]], data: `data-goarea="${a[4]}:${a[2]}:${a[0].split(':').pop()}"` };
+    { const o = !story() && campObj(); if (o && !o.wait && o.cur) return { tone: 'go', ic: 'star', t: o.cur.t, s: `Chapter ${MAIN.camp.ch + 1} · ${o.C.title}${o.cur.prog ? ' · ' + o.cur.prog : ''}`, data: `data-stgo="${o.cur.g.go}:${o.cur.g.k}"` }; }
     if (window.HUNT && HUNT.shelf(MAIN).length && HUNT.get(MAIN).unseen) return { tone: 'go', ic: 'star', t: `Plant out your pheno finds (${HUNT.shelf(MAIN).length})`, s: 'Finds shelf', data: 'data-hgo="finds"' };
     if (window.HUNT && HUNT.get(MAIN).cur && HUNT.ready(MAIN)) return { tone: 'go', ic: 'dna', t: 'Pick your pheno keepers', s: 'Hunt bench', data: 'data-hgo="breed"' };
     if (SIM.slots(MAIN) > MAIN.plants.length) { let i = 0; while (MAIN.plants.some(p => p.slot === i)) i++; return { tone: '', ic: 'sprout', t: `Plant site ${i + 1}`, s: 'Grow room', data: `data-hgo="plantat" data-i="${i}"` }; }
@@ -4831,8 +4950,8 @@
   function homeHTML() {
     const D = homeData(), N = homeNext(), L = level(), lo = LEVELS[L - 1] || 0, hi = LEVELS[L] || lo + 1, pct = Math.min(100, ((MAIN.xp || 0) - lo) / (hi - lo) * 100);
     const dd = dailyOn() && DAILY.today(MAIN), dn = dd ? dd.list.filter(g => g.done).length : 0, camp = MAIN.story && MAIN.story.ch === 'own';
-    const tiles = HTILES.filter(h => homeShow(h[0])).map(([k, name, icn, hue]) => { const t = D[k], on = homeMenu === k; return `<button class="hm-t ${t.tone}${on ? ' open' : ''}" data-hmenu="${k}" aria-expanded="${on}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : homeNew(k) ? '<i class="hm-b new">New</i>' : ''}<i class="hm-car">${on ? '▴' : '▾'}</i></button>${on ? `<div class="hm-dd" style="--h:${hue}">${qaList(k)}</div>` : ''}`; }).join('');
-    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', 'Story'] : null, ['guide', 'book', 'Guide'], ['crew', 'user', 'Helper'], ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
+    const tiles = HTILES.filter(h => homeShow(h[0])).map(([k, name, icn, hue]) => { const t = D[k], on = homeMenu === k, lk = areaLock(k); if (lk) return `<button class="hm-t lk" data-hlock="${k}" style="--h:${hue}"><span class="hm-ti">${ic('lock')}</span><b>${name}</b><small>Chapter ${lk}</small></button>`; return `<button class="hm-t ${t.tone}${on ? ' open' : ''}" data-hmenu="${k}" aria-expanded="${on}" style="--h:${hue}"><span class="hm-ti">${ic(icn)}</span><b>${name}</b><small>${esc(t.sub)}</small>${t.badge ? `<i class="hm-b">${t.badge}</i>` : homeNew(k) ? '<i class="hm-b new">New</i>' : ''}<i class="hm-car">${on ? '▴' : '▾'}</i></button>${on ? `<div class="hm-dd" style="--h:${hue}">${qaList(k)}</div>` : ''}`; }).join('');
+    const ex = [dd && dd.list.length ? ['goals', 'star', `Today ${dn}/${dd.list.length}`] : null, camp ? ['story', 'heart', unread() ? `Story · ${unread()} new` : 'Story'] : null, ['guide', 'book', 'Guide'], areaLock('crew') ? null : ['crew', 'user', 'Helper'], areaLock('shows') ? null : ['shows', 'cup', 'Shows'], ['photo', 'cam', 'Photo'], ['set', 'gear', 'Settings'], devOn() ? ['dev', 'bolt', 'Dev'] : null].filter(Boolean)
       .map(([k, icn, n]) => `<button class="hm-x" data-hgo="${k}">${ic(icn)}<span>${n}</span></button>`).join('');
     return `<div class="hm-card"><div class="hm-hd"><span class="hm-k">HOME · DAY ${day(MAIN.hour)}</span><button class="hm-lv" data-hgo="notes"><b>${L}</b><span><i style="width:${pct.toFixed(0)}%"></i></span></button><button class="hm-cl" data-hgo="close" aria-label="Close home">✕</button></div>
       <button class="hm-next ${N.tone}" ${N.data}><span class="hm-ni">${ic(N.ic)}</span><span class="hm-nt"><small>DO THIS NEXT</small><b>${esc(N.t)}</b><em>${esc(N.s)}</em></span><span class="hm-go">›</span></button>
@@ -5034,7 +5153,7 @@
   /* ---------- title menu: continue, new game, three save slots ---------- */
   function slotInfo(i) {
     try { const raw = localStorage.getItem(slotKey(i)); if (!raw) return null; const g = JSON.parse(raw); if (!g || g.v !== 3) return null;
-      const st = g.story && g.story.ch === 'lab' ? 'Prologue · Halcyon lab' : g.camp ? (g.camp.done ? 'Story complete' : ['Act II · Going solo', 'Act III · Reputation', 'Act IV · Expansion', 'Finale'][g.camp.act] || 'Story') : g.story ? 'Story' : 'Free play';
+      const st = g.story && g.story.ch === 'lab' ? 'Prologue · Halcyon lab' : g.camp ? SAGA.label(g) : g.story ? 'Story' : 'Free play';
       const live = (g.plants || []).filter(p => p.health > 0).length + ((g.garden && g.garden.plants) || []).filter(p => p.health > 0).length;
       const ago = g.savedAt ? Math.max(0, Date.now() - g.savedAt) : 0, agoT = !g.savedAt ? '' : ago < 3.6e6 ? 'just now' : ago < 864e5 ? Math.round(ago / 3.6e6) + ' h ago' : Math.round(ago / 864e5) + ' d ago';
       return { day: day(g.hour), st, live, money: g.money, agoT, dev: !!g.devEver };
@@ -5443,7 +5562,7 @@
       <div class="ssec"><h4>Market and story</h4></div>
       ${btns([['order', 'New order now'], ['noorders', 'Clear orders'], ['visit', 'Friend visit'], ['consult', 'Expert call'], ['comp', 'Show invite'], ['kai', 'Helper intro'], story() ? ['tutend', 'Finish the tutorial'] : null].filter(Boolean))}
       <div class="list">${tog('nocel', 'Skip cut scenes and celebrations', 'Story scenes, level-ups and harvest reveals are skipped')}</div>
-      ${camp ? `<p class="sub">Play a story act:</p>${btns(ACTS.map((A, i) => [`act:${i}`, `${A.kick}: ${A.title}`]))}` : ''}
+      ${camp ? `<p class="sub">Play a story chapter:</p>${btns(CHAPS.map((A, i) => [`act:${i}`, `${i + 1}: ${A.title}`]).concat([['sfin', 'Finish this chapter']]))}<p class="sub">Playable scenes:</p>${btns(Object.keys(SETP.GAMES).map(k => [`setp:${k}`, SETP.GAMES[k].t]))}` : ''}
       <div class="ssec"><h4>Save</h4></div>
       <div class="list">${row({ icon: 'box', title: 'Back up this game', sub: 'Download the save file', data: { act: 'exportsave' } })}${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces this game', data: { act: 'importsave' } })}</div>
       <p class="sub">Console: <code>GAME.get()</code> is the live game state.</p>
@@ -5465,9 +5584,9 @@
     else if (a === 'flip') { const p = sel(), c = p && SIM.cellOf(G, p.slot); if (c) { c.hours = 12; toast(`Site ${p.slot + 1}: lights 12 h on, 12 h off.`, 'good'); } }
     else if (a === 'order') { let o = null; for (let i = 0; i < 6 && !o; i++) o = ORDERS.make(MAIN); if (o && !MAIN.orders.includes(o)) MAIN.orders.push(o); toast(o ? `New order: ${o.buyer} wants ${o.name}.` : 'No buyer right now. Try again.', o ? 'good' : 'warn'); }
     else if (a === 'noorders') { MAIN.orders = []; toast('Orders cleared.'); }
-    else if (a === 'visit' || a === 'consult' || a === 'comp' || a === 'kai' || a === 'act' || a === 'tutend') {
+    else if (a === 'visit' || a === 'consult' || a === 'comp' || a === 'kai' || a === 'act' || a === 'sfin' || a === 'setp' || a === 'tutend') {
       closeSheet(); if (D.nocel && a !== 'tutend') { D.nocel = 0; devApply(); toast('Cut scenes are back on so you can watch this.'); } // these are scenes
-      if (a === 'visit') meetup(true); else if (a === 'consult') consult(true); else if (a === 'kai') kaiIntro(); else if (a === 'act') campStart(+v);
+      if (a === 'visit') meetup(true); else if (a === 'consult') consult(true); else if (a === 'kai') kaiIntro(); else if (a === 'act') { if (MAIN.camp) { delete MAIN.camp.wait; MAIN.camp.done = false; } campStart(+v); } else if (a === 'sfin') campFinish(); else if (a === 'setp') SETP.play(v, sc => toast(`Score ${Math.round(sc * 100)}%`));
       else if (a === 'comp') { const c = COMPS.offer(MAIN, { level: level(), under: true }); if (c) compInvite(c); else toast('No new show to offer right now.', 'warn'); }
       else if (a === 'tutend') { const keep = MAIN.dev; storyEnd(); MAIN.dev = keep; MAIN.devEver = 1; devApply(); save(); }
       return;
@@ -5507,5 +5626,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, dev: () => openSheet(devView), info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), under: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet, huntSheet: () => openSheet(huntSheet), openSow: (cat) => { if (cat) pickCat = cat; openSow(); } };
+  window.GAME = { get: () => MAIN, storyEnd, campTick, campObj, areaLock, pName: p => pName(p, SIM.species(p.sp)), msgPush, campFinish: () => campFinish(), campTab: t => { sttab = t; campSheet(); }, dev: () => openSheet(devView), info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), under: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet, huntSheet: () => openSheet(huntSheet), openSow: (cat) => { if (cat) pickCat = cat; openSow(); } };
 }

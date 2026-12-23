@@ -687,3 +687,30 @@ html body.devmode #money{color:var(--warnc)!important;box-shadow:inset 0 0 0 1px
 
 /* v1.50 wide screens: a roomier side panel so lists and details breathe next to the scene */
 @media (min-width:1300px){html body{--drawerW:clamp(440px,30vw,560px)}}
+
+/* ---------- v1.52 story: tabs, goals, messages, case file, locked areas ---------- */
+.sttabs{display:grid;grid-template-columns:repeat(4,auto);gap:4px;margin:8px 0 12px}
+.sttabs button{min-height:42px;padding:0 6px;font:600 13.5px 'Chakra Petch',sans-serif!important;color:#a8c4ce;background:rgba(63,243,255,.04);border:1px solid rgba(63,243,255,.16);cursor:pointer}
+.sttabs button.on{color:#eaffff;border-color:#3ff3ff;background:rgba(63,243,255,.14)}
+.sttabs em{margin-left:5px;font-style:normal;color:#3ff3ff}.sttabs em.hot{padding:1px 6px;background:#38ffb0;color:#02140d}
+.sgtrack .stp{display:flex;gap:2px;height:5px;background:none!important;box-shadow:none!important}
+.sgtrack .stp u{flex:1;background:rgba(63,243,255,.15)}.sgtrack .stp u.d{background:#38ffb0}.sgtrack .stp u.on{background:#3ff3ff;box-shadow:0 0 8px #3ff3ff}
+.stgoals{margin-top:10px;display:grid;gap:8px}.stgoals>div{display:flex;align-items:center;gap:10px}.stgoals span{flex:1;min-width:0}
+.stgoals b{display:block;font-size:15px;color:#eaffff}.stgoals small{font-size:13px;color:#ffc23d}.stgoals .ok b{color:#38ffb0}.stgoals .ok small{color:#7fa3b3}
+.stlock{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:6px 0 12px}
+.stlock span{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px dashed rgba(127,163,179,.35);color:#a8c4ce}.stlock svg{width:16px;height:16px;flex:none}.stlock b{flex:1;font-size:13.5px}.stlock small{font-size:12px;color:#7fa3b3}
+.stmsgs{display:grid;gap:16px;margin:4px 0 12px}.stm{display:flex;gap:10px;align-items:flex-start}.stm .vpt{flex:0 0 40px;height:40px;overflow:hidden;border:1px solid var(--ck)}.stm .vpt svg{width:100%;height:100%}
+.stm>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}.stm small{font-size:12px;color:var(--ck)}
+.stm p{margin:0;max-width:88%;padding:9px 12px;font-size:14.5px;line-height:1.4;color:#eaffff;background:color-mix(in srgb,var(--ck) 12%,#07141a)}.stm p.me{align-self:flex-end;background:#12313b}
+.strs{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-end;justify-content:flex-end}.strs button{min-height:40px;padding:0 14px;font:600 13.5px 'Chakra Petch',sans-serif!important;color:#eaffff;background:transparent;border:1px solid #3ff3ff;cursor:pointer}
+.stcase{display:grid;gap:8px;margin:8px 0 14px}.stcase>div{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px dashed rgba(127,163,179,.3);color:#6d8b97}
+.stcase>div.on{border:1px solid rgba(255,194,61,.5);background:rgba(255,194,61,.05);color:#ffc23d}.stcase svg{flex:0 0 46px;height:46px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round}.stcase text{fill:currentColor;stroke:none;font:700 28px 'Chakra Petch',sans-serif}
+.stcase b{display:block;font-size:15px}.stcase .on b{color:#fff}.stcase small{font-size:13px;line-height:1.4;color:#b9d6e0}
+#cine .shnote{margin:2px 0 0;font:500 15px/1.4 'Chakra Petch',sans-serif!important;color:#eaffff}
+#phn{position:fixed;z-index:118;top:calc(max(10px,env(safe-area-inset-top,0px)) + 108px);right:14px;width:min(340px,calc(100vw - 28px));display:flex;gap:10px;align-items:center;padding:9px 12px 9px 9px;text-align:left;background:rgba(3,16,22,.96);border:1px solid var(--ck);color:#eaffff;cursor:pointer;opacity:0;transform:translateX(24px);pointer-events:none;transition:opacity .3s,transform .3s}
+#phn.on{opacity:1;transform:none;pointer-events:auto}#phn .vpt{flex:0 0 42px;height:42px;overflow:hidden}#phn .vpt svg{width:100%;height:100%}
+#phn b{display:block;font:700 13px 'Chakra Petch',sans-serif!important;color:var(--ck)}#phn i{display:block;margin-top:2px;font:500 14px/1.35 'Chakra Petch',sans-serif!important;color:#eaffff}
+body.cine-on #phn,body.title-on #phn{display:none}
+.hm-t.lk,.dk-a.lk{opacity:.5;border-style:dashed}
+/* phones: the story line shows what to do, not the chapter name */
+@media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){html body .obj{max-width:calc(100% - 118px)}html body .obj span{display:block}html body .obj i{display:none}}
