@@ -764,7 +764,7 @@
        bend: { stem: [{ s cm from its base, q where that spot is tied (from the base of the stem), f share that stays stiff, H, h, cr creased, u tie taken off }] };
        off: [leaves taken off]; k: extra yield from tops brought into the light; r: share of new growth that still adds height }
      plant3d.js build() draws the plant from this and measures k and r (PLANT3D.handInfo). */
-  const handOk = p => { const S = species(p.sp); return !!(S && S.morph && S.morph.flower === 'cola' && S.morph.leaf === 'palmate' && p.health > 0 && p.stage !== 'seedling' && p.nodes >= 4 && !sprouting(p) && p.sex !== 'm'); };
+  const handOk = p => { const S = species(p.sp); return !!(S && S.morph && S.morph.flower === 'cola' && S.morph.leaf === 'palmate' && p.health > 0 && p.stage !== 'seedling' && p.nodes >= 4 && !sprouting(p)); };
   const handH = p => { const h = p.train.hand; return h.H + Math.max(0, (p.natH || h.N) - h.N) * h.keep; };
   const handShaped = p => { const h = p.train.hand; return !!h && (Object.keys(h.cut).length > 0 || Object.keys(h.bend).length > 0); };
   const HAND = { // tool: when it can be used
