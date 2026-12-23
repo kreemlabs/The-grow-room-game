@@ -317,14 +317,19 @@
       }
       g.restore();
     }
-    if (k === 'bleaf') { // bud leaves: margins a shade darker, and small resin heads standing apart over dark green (Inspect adds the tall stalked ones in 3D)
+    const fz = /^f([\d.]+)/.exec(sig);
+    if (k === 'bleaf') { // bud leaves: margins a shade darker, then resin
       outline(g, k, L, Wd); g.save(); g.clip();
       g.filter = 'blur(' + (3 * sc).toFixed(1) + 'px)'; g.strokeStyle = css(mix(col, [46, 26, 34], 0.6), 0.35); g.lineWidth = Wd * 0.1; outline(g, k, L, Wd); g.stroke(); g.filter = 'none';
-      const nr = Math.round(Math.sqrt((LEAF_HD ? 1500 : 2600) * L / Math.max(1, Wd * 2)) ), nc = Math.max(4, Math.round(nr * Wd * 2 / L)), cl = L / nr;
-      for (let a = 0; a < nr; a++) for (let c = 0; c < nc; c++) { const i = a * nc + c, x = (c + 0.5 + (hash(i, 43) - 0.5) * 0.9) * cl - Wd, y = -(a + 0.5 + (hash(i, 41) - 0.5) * 0.9) * cl; if (hash(i, 45) < 0.12) continue; const r = (0.75 + hash(i, 47) * 0.7) * sc, w = 206 + hash(i, 49) * 49; g.fillStyle = 'rgba(12,24,12,0.35)'; g.beginPath(); g.arc(x + r * 0.4, y + r * 0.5, r * 1.3, 0, TAU); g.fill(); g.fillStyle = `rgba(${w},${w},${w - 8},${(LEAF_HD ? 0.35 : 0.6) + hash(i, 51) * 0.3})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+// resin lies thick where the leaf leaves the cola and thins out toward its tip. Inspect stands real heads on it, so there it is only a fine dust between them
+      const fa = Math.min(1.5, fz ? +fz[1] || 0 : 0), pale = mix([222, 226, 214], col.map(v => v / Math.max(1, ...col) * 255), 0.22), n = LEAF_HD ? 5200 : 3400;
+      if (fa) { const gr = g.createLinearGradient(0, 0, 0, -L); gr.addColorStop(0, css(pale, (LEAF_HD ? 0.2 : 0.4) * fa)); gr.addColorStop(0.3, css(pale, (LEAF_HD ? 0.11 : 0.24) * fa)); gr.addColorStop(0.7, css(pale, 0.03 * fa)); gr.addColorStop(1, css(pale, 0)); g.fillStyle = gr; g.fillRect(-Ww, -Hh, Ww * 2, Hh * 2); }
+      for (let i = 0; i < n * fa; i++) {
+        const t = hash(i, 41), q = hash(i, 43) * 2 - 1; if (hash(i, 45) > 1 - 0.85 * sm01((t - 0.15) / 0.7) + 0.25 * q * q) continue;
+        const r = (LEAF_HD ? 0.3 + hash(i, 47) * 0.3 : 0.5 + hash(i, 47) * 0.5) * sc, k1 = 0.88 + hash(i, 49) * 0.24; g.fillStyle = css(pale.map(v => Math.min(255, v * k1)), 0.35 + hash(i, 51) * 0.35); g.beginPath(); g.arc(q * Wd, -t * L, r, 0, TAU); g.fill();
+      }
       g.restore();
     }
-    const fz = /^f([\d.]+)/.exec(sig);
     if (fz && k !== 'bleaf') { // late bloom: resin dusts the upper fan leaves, thickest along the midrib and near the stem
       const fa = Math.min(1.5, +fz[1] || 0); outline(g, k, L, Wd); g.save(); g.clip(); // capped: a frost level of 1 once ran into the symptom digits and froze the game
       for (let i = 0; i < 3000 * sc * fa; i++) { const t = Math.pow(hash(i, 61), 1.3), x = (hash(i, 63) - 0.5) * Wd * 2 * Math.pow(hash(i, 65), 0.7), y = -t * L; if (hash(i, 67) > 1.1 - t * 0.7) continue; const r = (0.2 + hash(i, 69) * 0.3) * sc, w = 200 + hash(i, 71) * 40; g.fillStyle = `rgba(${w},${w},${w - 16},${0.4 + hash(i, 73) * 0.4})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
@@ -937,21 +942,34 @@
     g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ao', new T.Float32BufferAttribute(ao, 1)); g.setIndex(idx); g.computeVertexNormals();
     g.userData.sx = sx; g.userData.sy = sy; bleafC.set(key, g); return g;
   }
-  function leafPoints(g, lv) { // resin on both faces, and a bristle of it standing out all along the margin
-    lv = lv || 0; const S = g.userData.smp || (g.userData.smp = []); if (S[lv]) return S[lv];
-    const eN = [19, 15, 11][lv]; // of every 25 heads, how many stand on the face: the rest fringe the margin
-    const { sx, sy } = g.userData, W = sx + 1, P = g.attributes.position.array, N = g.attributes.normal.array;
-    const get = (q, y, o, A) => { const fx = (q + 1) / 2 * sx, fy = y * sy, i = Math.min(sy - 1, Math.floor(fy)), j = Math.min(sx - 1, Math.floor(fx)), u = fx - j, w = fy - i, a = i * W + j; return [0, 1, 2].map(k => { const p = n => A[n * 3 + k]; return (p(a) * (1 - u) + p(a + 1) * u) * (1 - w) + (p(a + W) * (1 - u) + p(a + W + 1) * u) * w; }); };
-    const M = 3800, cand = new Float32Array(M * SMP), prof = SHAPES.bleaf.prof; let m = 0;
-    for (let k = 0; m < M; k++) { const y = 0.02 + hash(k, 11) * 0.96; if (hash(k, 13) > prof(y)) continue; const q = (hash(k, 15) * 2 - 1) * 0.88, dn = hash(k, 17) < 0.3 ? -1 : 1, p = get(q, y, 0, P), n = get(q, y, 0, N); cand.set([p[0], p[1], p[2], n[0] * dn, n[1] * dn, n[2] * dn, 1], m++ * SMP); }
-    const nF = Math.round(FROST_L * eN / 25), nE = FROST_L - nF, face = evenPoints(cand, nF), out = new Float32Array(FROST_L * SMP); let f = 0, e = 0;
-    for (let i = 0; i < FROST_L; i++) {
+  // On a leaf the resin is as thick as on the bracts where the leaf comes out of the cola, and thins toward the tip. It covers both faces, and a
+  // bristle of it stands out all along the margin. A long leaf needs more heads than a short one, a fan leaflet fewer: only its foot is frosted.
+  const LEAF_N = { s: FROST_L, l: Math.round(FROST_L * 3.2), f: Math.round(FROST_L * 0.6) };
+  function leafSet(g, lv, kind) {
+    lv = lv || 0; const S = g.userData['smp' + kind] || (g.userData['smp' + kind] = []); if (S[lv]) return S[lv];
+    const fan = kind === 'f', n = LEAF_N[kind], eN = [19, 15, 12][lv]; // of every 25 heads, how many stand on the face: the rest fringe the margin
+    const P = g.attributes.position.array, N = g.attributes.normal.array, sh = fan ? SHAPES.lance : SHAPES.bleaf, { sx, sy } = fan ? g.parameters && { sx: g.parameters.widthSegments, sy: g.parameters.heightSegments } : g.userData, W = sx + 1;
+    // q -1..1 across the leaf, y 0..1 along it. A bud leaf's mesh follows its outline; a fan leaflet's is a sheet with the outline cut out of it
+    const get = (q, y, A) => { const fx = (fan ? 0.5 + q * sh.prof(clamp(y, 0.001, 0.999)) / 2.25 : (q + 1) / 2) * sx, fy = (fan ? 1 - y : y) * sy, i = Math.min(sy - 1, Math.floor(fy)), j = Math.min(sx - 1, Math.floor(fx)), u = fx - j, w = fy - i, a = i * W + j; return [0, 1, 2].map(k => { const p = n => A[n * 3 + k]; return (p(a) * (1 - u) + p(a + 1) * u) * (1 - w) + (p(a + W) * (1 - u) + p(a + W + 1) * u) * w; }); };
+    const M = fan ? 2000 : kind === 'l' ? 8000 : 3800, cand = new Float32Array(M * SMP), wt = []; let m = 0;
+    for (let k = 0; m < M; k++) {
+      const y = 0.02 + hash(k, 11) * (fan ? 0.7 : 0.96); if (hash(k, 13) > sh.prof(y)) continue; const q = (hash(k, 15) * 2 - 1) * 0.88, dn = hash(k, 17) < 0.45 ? -1 : 1, p = get(q, y, P), n = get(q, y, N); cand.set([p[0], p[1], p[2], n[0] * dn, n[1] * dn, n[2] * dn, 1], m++ * SMP);
+      const far = fan ? 1 - sm01(y / 0.62) : 1 - 0.9 * sm01((y - 0.15) / 0.65), rib = Math.max(sm01((Math.abs(q) - 0.5) / 0.35), Math.exp(-q * q * 40)); // on the frostiest plants it gathers along the midrib and margins, like the ridges on the bracts
+      wt.push(Math.max(0.02, far) * lerp(1, 0.14 + 0.86 * rib, lv / 2));
+    }
+    const nF = Math.round(n * eN / 25), nE = n - nF, face = new Float32Array(nF * SMP), parts = kind === 'l' ? 5 : 2, out = new Float32Array(n * SMP); let f = 0, e = 0;
+    for (let k = 0; k < parts; k++) { // dealt into a few smaller coats laid over each other: far quicker to work out than one big one
+      const c = new Float32Array(Math.floor(M / parts) * SMP), w = [], m1 = Math.ceil(nF / parts); for (let i = 0; i < c.length / SMP; i++) { const o = (i * parts + k) * SMP; c.set(cand.subarray(o, o + SMP), i * SMP); w.push(wt[i * parts + k]); }
+      const q = evenPoints(c, m1, w); for (let i = 0; i < m1 && i * parts + k < nF; i++) face.set(q.subarray(i * SMP, i * SMP + SMP), (i * parts + k) * SMP);
+    }
+    for (let i = 0; i < n; i++) {
       if (i % 25 < eN && f < nF || e >= nE) { out.set(face.subarray(f * SMP, ++f * SMP), i * SMP); continue; }
-      const y = 0.03 + ((e * 0.618034) % 1) * 0.96, sd = e++ % 2 ? 1 : -1, p = get(sd * 0.9, y, 0, P), p0 = get(sd * 0.7, y, 0, P), n = get(sd * 0.9, y, 0, N), ou = V(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]).normalize();
+      const y = 0.03 + Math.pow((e * 0.618034) % 1, 1.45) * (fan ? 0.55 : 0.96), sd = e++ % 2 ? 1 : -1, p = get(sd * 0.9, y, P), p0 = get(sd * 0.7, y, P), n = get(sd * 0.9, y, N), ou = V(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]).normalize();
       out.set([p[0], p[1], p[2], ou.x + n[0] * (hash(e, 21) - 0.4), ou.y + n[1] * (hash(e, 21) - 0.4), ou.z + n[2] * (hash(e, 21) - 0.4), 1], i * SMP);
     }
     return S[lv] = out;
   }
+  const leafPoints = (g, lv) => leafSet(g, lv, 's'), leafLong = (g, lv) => leafSet(g, lv, 'l'), leafFan = (g, lv) => leafSet(g, lv, 'f'); leafPoints.n = LEAF_N.s; leafLong.n = LEAF_N.l; leafFan.n = LEAF_N.f;
   // ---------- Inspect frost: glassy resin heads on hair-thin stalks ----------
   // A big plant carries tens of millions of heads, far too many to store. So each bract and leaf shape keeps one even set of places where heads
   // stand (skinPoints, leafPoints), and the graphics card plants that set on every bract of that shape. Close up a bract gets the full set; further
@@ -995,9 +1013,9 @@
   function Frost(gsz, amber, share, band, tint) { this.band = band || 0; this.tint = tint || [1, 1, 1]; // band 0..1: how far the coat has built up into ridges; tint: glassy heads pick up a little of the bud's own colour
     this.gsz = gsz; this.amber = amber; this.share = share; // share: how much of a full coat this plant wears, from a dusting in early flower to all of it
     this.k = new Map(); }
-  Frost.prototype.add = function (key, geo, pts, m, len, area, shade, id) { // area: skin in square cm, times how frosty this plant is
+  Frost.prototype.add = function (key, geo, pts, m, len, area, shade, id, part) { // part: how much of the plant's full coat this piece wears; area: skin in square cm, times how frosty this plant is
     let s = this.k.get(key); if (!s) this.k.set(key, s = { geo, pts, a: [] });
-    const E = m.elements, want = area * FROST_D; s.a.push(E[0], E[4], E[8], E[12], E[1], E[5], E[9], E[13], E[2], E[6], E[10], E[14], shade, hash(id, 77), clamp(Math.sqrt(want / (pts === leafPoints ? FROST_L : FROST_N)), 0.7, 1.15), this.share, 1, 1, 1, 1, len); // a set has a fixed number of heads: on a small bract they are smaller, on a big one bigger
+    const E = m.elements, want = area * FROST_D; s.a.push(E[0], E[4], E[8], E[12], E[1], E[5], E[9], E[13], E[2], E[6], E[10], E[14], shade, hash(id, 77), clamp(Math.sqrt(want / (pts.n || FROST_N)), 0.7, 1.15), this.share * (part == null ? 1 : part), 1, 1, 1, 1, len); // a set has a fixed number of heads: on a small bract they are smaller, on a big one bigger
   };
   // the fine fuzz that makes a stigma look like chenille: each stretch of it is a short tube with hairs standing out all round
   const FUZZ_N = COARSE_DEVICE ? 26 : 44;
@@ -1554,13 +1572,14 @@
       let c = colOver || (window.RENDER ? RENDER.leafColor(S, p, fb, top) : M.leafColor);
       if (!colOver && PD0 && PD0.pf && k !== 'cotyl') c = mix(c, [38, 20, 44], 0.74).map(v => Math.round(v / 6) * 6);
       if (!colOver && M.flower === 'cola') { c = mix(c, [30, 50, 18], 0.68); c = mix(c, [54, 64, 46], 0.08); if (k !== 'cotyl') c = leafTone(c); } // real fan leaves are a deep, matte green
-      const fr = !colOver && leafFrost > 0 && (top || frac > 0.55) ? Math.round(Math.min(1.5, leafFrost * 1.5 * clamp((frac - 0.45) * 2.2, 0, 1)) * 4) / 4 : 0; // leaves up among the colas carry real resin
+      const fr = k === 'bleaf' ? Math.round(clamp(leafFrost * 1.1, 0, 1.5) * 4) / 4 : !colOver && leafFrost > 0 && (top || frac > 0.55) ? Math.round(Math.min(1.5, leafFrost * 1.5 * clamp((frac - 0.45) * 2.2, 0, 1)) * 4) / 4 : 0; // leaves up among the colas carry real resin
       const sc = k === 'cotyl' || !window.SIM || !SIM.scarAt ? null : SIM.scarAt(p, frac); // old damage that has not healed: only leaves that were there at the time
       if (sc && sc.k === 'n') c = mix(c, [190, 184, 84], 0.16 * sc.l).map(v => Math.round(v / 6) * 6); // nitrogen yellowing greens back only part-way
       const mutMark = CN && !young ? [...MU].sort().join(',') : '';
       return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join('') + (sc ? '|s' + sc.k + sc.l : '') + (mutMark ? '|mut:' + mutMark : ''), burn * (top ? 0.6 : 1), gloss, k === 'cotyl' ? null : CN ? LKC : LKT);
     };
     let leafN = 0, leafKey = null; // leafKey: the name of the fan leaf being drawn, so one leaf can be taken off by hand
+    const fanLf = []; // Inspect: the fan leaflets, so the ones that come out of a cola can be frosted at the foot once the colas stand (flowerColas)
     // one blade
     const blade = (k, O, d, up, L, frac, top, fold, bend, ruffle, info, own) => {
       if (L < 0.25) return;
@@ -1579,7 +1598,9 @@
         tc = b0.concat([b0[0] * tip * (1 + hv * 0.5), b0[1] * tip, b0[2] * tip * (1 - hv * 0.4)]);
       }
       const at = basis(O, d, up, L * (own ? 1 : PH.leaf), M.leaf === 'palmate' ? (own ? Math.sqrt(PH.wide) : PH.wide * 0.86) : 1);
-      B.add(t.key, t.mat, t.depth, g, at, tc, info || { frac, kind: top ? 'top' : 'fan' }); return at;
+      info = info || { frac, kind: top ? 'top' : 'fan' };
+      if (INSP && CN && k === 'lance' && !morph && leafFrost > 0) { info = Object.assign({}, info); fanLf.push({ g, at, L: L * PH.leaf, O, info, id: ln }); }
+      B.add(t.key, t.mat, t.depth, g, at, tc, info); return at;
     };
     let tubeN = 0; const irrOf = () => { const k = tubeN++; return { a: 0.07 + R(410, k) * 0.07, s: SD + k * 13, ov: (CN ? 0.07 : 0.045) + R(411, k) * 0.05 }; };
     const stemTube = (curve, r0, r1, segs, sides, tint, woody, info) => { if (SKEL) return; const pts = curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? Math.max(56, segs > 39 ? Math.min(150, curve.getLength() / 1.8) : 0) : 28)));
@@ -2842,6 +2863,11 @@
             }
           });
         });
+        if (frost) for (const f of fanLf) { // the nearer the foot of a leaflet sits to the flower, the thicker its resin; a leaf out on its own stalk stays green
+          let gap = 1e9; for (const cl of colas) { if (cl.nugs[0] && cl.nugs[0].c.distanceTo(f.O) > cl.len + cl.wid + 12) continue; for (const n of cl.nugs) gap = Math.min(gap, n.c.distanceTo(f.O) - n.r); }
+          const near = clamp(1 - gap / 4.5, 0, 1); if (near < 0.12) continue;
+          f.info.still = true; frost.add('F' + f.g.uuid, f.g, leafFan, f.at, f.L, 0.1 * f.L * f.L * 2 * headN, 1.05, f.id, near); // it moves only with the plant, so the frost stays on it
+        }
         function cluster({ P, brush, ax, out, bl, id, key, airy, top, spire, dir }) {
           let nB = Math.round((5.5 + R(120, id) * 4 - airy * 1.5) * Math.max(0.55, thin) * (rip < 0.25 ? 0.7 : 1)); if (FAR > 2) nB = Math.min(nB, 5); if (nB < 3) nB = 3; if (spire) nB += Math.round(3 + fox * 5);
           const s0 = new T.Vector3().crossVectors(ax, out); if (s0.lengthSq() < 1e-4) s0.crossVectors(ax, V(0, 0, 1)); if (s0.lengthSq() < 1e-4) s0.set(1, 0, 0); s0.normalize();
@@ -2903,7 +2929,7 @@
           const d = out.clone().multiplyScalar(wrap ? 0.7 : 0.95).addScaledVector(dir, wrap ? 0.75 : 0.1 + R(163, id) * 0.75).addScaledVector(tw, (R(164, id) - 0.5) * (wrap ? 1.2 : 0.8)).normalize(), upv = dir.clone().addScaledVector(tw, (R(165, id) - 0.5) * 0.9); // the upper face looks up the stem
           colOver = R(166, id) < 0.7 ? sugarCol : mix(sugarCol, sugarTip, 0.4);
           const g = budLeafGeo(v, FAR > 1 ? 2 : FAR || !HI || wrap ? 4 : INSP ? (COARSE_DEVICE ? 6 : 8) : 4, FAR > 2 ? 4 : FAR || !HI ? 7 : INSP ? (wrap ? 10 : COARSE_DEVICE ? 14 : 20) : 9), m = blade('bleaf', P.clone().addScaledVector(out, -bl * 0.5), d, upv, L, 1, true, 0, 0, 0, { frac: 1, kind: 'bud', still: true }, g); colOver = null;
-          if (m && frost) frost.add('l' + v, g, leafPoints, m, L, 0.17 * L * L * 1.6 * headN, 0.62, id);
+          if (m && frost) { const lg = L > 2.6; frost.add((lg ? 'L' : 'l') + v + g.userData.sx, g, lg ? leafLong : leafPoints, m, L, 0.17 * L * L * 3.2 * headN, 1.08, id); }
         }
       }
     }
