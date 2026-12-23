@@ -564,6 +564,32 @@
   }
   const bez = (a, b, c, d) => new T.CubicBezierCurve3(a, b, c, d);
   const ID = new T.Matrix4();
+  const keyN = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 99991; return h; };
+
+  /* ---------- hand training: bending a stem ---------- */
+  // A stem can't stretch. From the point where it still gives (woody bases stay put, b.f) it arches so that the tied spot, b.s cm up
+  // the stem, sits at b.q (measured from the base of this stem). handArc finds the arch with exactly the right length.
+  function handArc(P, t, Q, l) {
+    const D = Q.clone().sub(P); if (D.length() > l * 0.97) { D.setLength(l * 0.97); Q = P.clone().add(D); }
+    const at = (h, k) => { const u = k / 14, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; return V(P.x * a + (P.x + t.x * h) * b + Q.x * c, P.y * a + (P.y + t.y * h) * b + Q.y * c, P.z * a + (P.z + t.z * h) * b + Q.z * c); };
+    let lo = 0, hi = l * 1.4, pts = null;
+    for (let n = 0; n < 14; n++) { const h = (lo + hi) / 2; pts = []; let L = 0; for (let k = 0; k <= 14; k++) { pts.push(at(h, k)); if (k) L += pts[k].distanceTo(pts[k - 1]); } if (L > l) hi = h; else lo = h; }
+    const e = pts[14].clone().sub(pts[13]).normalize(); return { pts, t: e, Q };
+  }
+  // how hard a bend is on the stem: 1 is where it creases. Young stems fold right over, woody ones hardly
+  function handStrain(P, t, Q, l, r, wood) { const A = handArc(P, t, Q, l), th = Math.acos(clamp(t.dot(A.t), -1, 1)); return Math.max(th / lerp(2.35, 1.2, wood), th * (1.5 + r * 5) / Math.max(0.5, l)); }
+  function handCurve(c0, L, bd, hr) {
+    const pts = [], B0 = c0.getPoint(0); let s0 = 0, P = B0.clone(), t = c0.getTangent(0), last = null;
+    bd.forEach((b, j) => {
+      const s = Math.min(b.s, L * 0.98); if (s <= s0 + 0.5) return;
+      if (!j) { const sF = s * b.f, n = Math.max(1, Math.round(sF / 1.5)); for (let i = 0; i < n; i++) pts.push(c0.getPointAt(sF * i / n / L)); P = c0.getPointAt(sF / L); t = c0.getTangentAt(sF / L); s0 = sF; }
+      const A = handArc(P, t, B0.clone().add(V(b.q[0], b.q[1], b.q[2])), s - s0); pts.push(...A.pts.slice(j ? 1 : 0)); P = A.pts[14]; t = A.t; s0 = s; last = b;
+    });
+    if (!last) return c0;
+    const r = L - s0, w = clamp((hr - last.h) / 24 / 3, 0, 1), n = Math.max(3, Math.min(24, Math.round(r / 1.2))), dir = t.clone(), goal = V(t.x * 0.12, 1, t.z * 0.12).normalize(); // past the tie the soft tip turns back up to the light over about three days
+    if (r > 0.4) for (let i = 1; i <= n; i++) { const d = i / n * r, k = w * (1 - Math.exp(-d / Math.max(2.5, Math.min(9, r * 0.3)))); dir.copy(t).lerp(goal, k).normalize(); P = P.clone().addScaledVector(dir, r / n); if (P.y < 0.8) P.y = 0.8; pts.push(P); }
+    const c = new T.CatmullRomCurve3(pts, false, 'centripetal'); c.arcLengthDivisions = clamp(pts.length * 5, 60, 160); return c;
+  }
 
   // stem bark/skin texture: fine vertical striations
   let stemTexCache = null;
@@ -1253,7 +1279,9 @@
       swing: HX.n > 24 ? clamp(HX.swing / (HX.n / 24) * 1.4, 0, 1.5) : 0,
       pray: clamp((HX.ema - 0.85) * 1.4, -0.3, 0.45),
     };
-    const H = Math.max(1.2, p.height), nodes = Math.max(1, p.nodes);
+    const HD = p.train && p.train.hand && window.SIM && SIM.handH ? p.train.hand : null, PJ = opt.proj || { dH: 0, days: 0 }; // hand training (cuts, ties and leaves taken off one by one in Inspect); PJ: the same plant a while from now
+    const H = Math.max(1.2, (HD ? SIM.handH(p) : p.height) + PJ.dH), nodes = Math.max(1, p.nodes); // a hand-shaped plant is drawn at the size it would have reached untrained, then cut and bent
+    const shoots = [], SKEL = !!opt.skel; // every stem by name, so a cut or a tie finds the same stem again as the plant grows. skel: only work out the stems, draw nothing
     // Defoliation is remembered by which part of the plant existed when it was done (f = share of today's nodes
     // and height grown by then). Leaves on that old growth stay stripped for good, whatever training reshapes later;
     // only growth made since then is leafy. Small axillary leaves push back over about two weeks, as real side shoots do.
@@ -1290,7 +1318,7 @@
     if (!M.tree) stemCol = mix(stemCol, [124, 56, 98], clamp((sym.p || 0) * 0.6 + (sym.cold || 0) * 0.5, 0, 0.7));
     if (dead) stemCol = [112, 96, 66];
     const gloss = M.leaf === 'ovate' || M.leaf === 'trifoliate';
-    const B = new Batches();
+    const B = SKEL ? { add() { } } : new Batches();
     const kindOf = LK.leaf || LEAF_KIND[M.leaf] || 'ovate';
     // phenotype: each seed grows a little differently (leaf size and width, colour, posture, branch angle)
     const ty = (S.traits && S.traits.type) || '';
@@ -1359,7 +1387,7 @@
       const mutMark = CN && !young ? [...MU].sort().join(',') : '';
       return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join('') + (sc ? '|s' + sc.k + sc.l : '') + (mutMark ? '|mut:' + mutMark : ''), burn * (top ? 0.6 : 1), gloss, k === 'cotyl' ? null : CN ? LKC : LKT);
     };
-    let leafN = 0;
+    let leafN = 0, leafKey = null; // leafKey: the name of the fan leaf being drawn, so one leaf can be taken off by hand
     // one blade
     const blade = (k, O, d, up, L, frac, top, fold, bend, ruffle, info, own) => {
       if (L < 0.25) return;
@@ -1381,9 +1409,9 @@
       B.add(t.key, t.mat, t.depth, g, at, tc, info || { frac, kind: top ? 'top' : 'fan' }); return at;
     };
     let tubeN = 0; const irrOf = () => { const k = tubeN++; return { a: 0.07 + R(410, k) * 0.07, s: SD + k * 13, ov: (CN ? 0.07 : 0.045) + R(411, k) * 0.05 }; };
-    const stemTube = (curve, r0, r1, segs, sides, tint, woody) => { const pts = curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? 56 : 28)));
+    const stemTube = (curve, r0, r1, segs, sides, tint, woody, info) => { if (SKEL) return; const pts = curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? 56 : 28)));
       if (!CST) return B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 0, irrOf()), ID, tint || [1, 1, 1]);
-      B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 9, irrOf()), ID, stemGrad(tint || [1, 1, 1], woody || 0, stemN++)); };
+      B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 9, irrOf()), ID, stemGrad(tint || [1, 1, 1], woody || 0, stemN++), info); };
     // gnarl: real stems and branches are never one smooth, even arc. Each run between nodes is nearly straight and the
     // stem changes direction a little at a node (a zig-zag), it bows and wanders a little on the way, and no two plants or
     // branches do it alike. The kinks are laid out by distance from the base, so a growing stem keeps the kinks it has
@@ -1418,17 +1446,18 @@
 
     // compound / simple leaves at a point O heading d
     const leafAt = (O, d, size, idx, frac, top) => {
+      if (SKEL) return;
       d = d.clone().normalize();
       const side = new T.Vector3().crossVectors(d, UP); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize();
       const up = new T.Vector3().crossVectors(side, d).normalize(); // perpendicular to d, mostly upward
-      const info = { frac, kind: top ? 'top' : 'fan' };
+      const info = { frac, kind: top ? 'top' : 'fan' }; if (leafKey) { info.lk = leafKey; leafN = keyN(leafKey) * 40; } // each leaf keeps its own shade whatever happens to its neighbours
       if (M.leaf === 'palmate') {
         let count = idx < 1 ? 1 : idx < 2 ? 3 : idx < 4 ? 5 : idx < 6 ? 7 : idx < 8 ? 9 : idx < 10 ? 11 : 13;
         count = Math.min(count, FM.leafMax || 9);
         if (!young && MU.has('mono')) count = 1; else if (!young && MU.has('webbed')) count = Math.min(count, 3); else if (!young && MU.has('freak') && R(65, idx * 31 + leafN) < 0.5) count = Math.max(1, count + Math.round((R(66, leafN) - 0.5) * 4)) | 1;
         const pet = size * (M.flower === 'cola' ? 0.4 : 0.55) * FM.pet, pd = rotAround(d, side, -0.12 - droop * 0.25);
         const Q = O.clone().addScaledVector(pd, pet);
-        stemTube(bez(O, O.clone().addScaledVector(d, pet * 0.4), Q.clone().addScaledVector(pd, -pet * 0.3).addScaledVector(UP, pet * 0.05), Q), Math.max(0.06, size * 0.022), Math.max(0.04, size * 0.012), 5, 5);
+        stemTube(bez(O, O.clone().addScaledVector(d, pet * 0.4), Q.clone().addScaledVector(pd, -pet * 0.3).addScaledVector(UP, pet * 0.05), Q), Math.max(0.06, size * 0.022), Math.max(0.04, size * 0.012), 5, 5, null, 0, leafKey ? { kind: 'stem', lk: leafKey } : undefined);
         const spread = count === 1 ? 0 : Math.min(2.9, 0.56 * (count - 1) * FM.spread * (count > 9 ? 0.82 : 1)) * (1 - heat * 0.4 * clamp((frac - 0.55) * 3, 0, 1));
         for (let i = 0; i < count; i++) {
           const off = count === 1 ? 0 : i / (count - 1) - 0.5;
@@ -2149,19 +2178,20 @@
         const q = new T.Quaternion().setFromUnitVectors(UP, (dir || UP).clone().normalize()), m = new T.Matrix4().compose(P, q, V(r * 1.04, r * (el || 2.4), r * 1.04));
         B.add('stem', stemMat, null, HI && !lo ? hiSphere : lowSphere, m, [0.98, 0.99, 0.96]); };
 
-      function axis(curve, n, r0, r1, sizeMul, isMain, depth, az0, cut, b0, b1) {
+      function axis(curve, n, r0, r1, sizeMul, isMain, depth, az0, cut, b0, b1, hs) {
         const cy0 = curve.getPoint(0).y, cy1 = curve.getPoint(1).y;
         if (b0 == null) { b0 = 0; b1 = 1; } // b: when along the plant's life this stretch of stem grew (0 first node, 1 today's tip)
         stemTube(curve, r0, r1, 12, isMain ? 10 : 7, depth === 0 && isMain && p.ageH > 24 * 40 ? [1.06, 0.95, 0.78] : [1, 1, 1], clamp(p.ageH / 24 / 70, 0, 1) * (isMain ? (depth ? 0.6 : 1) : 0.35));
         for (let i = 0; i < n; i++) {
-          const u = Math.min(0.97, Math.max(0.02, Math.pow((i + 1) / (n + 0.7), (isMain ? 0.9 : 1) / Math.sqrt(FM.inter)) + (R(300, depth * 131 + i) - 0.5) * 0.05 * FM.inter));
-          const P = curve.getPointAt(u), tan = curve.getTangentAt(u), fy = clamp(P.y / H, 0, 1), rHere = lerp(r0, r1, u), bN = b0 + (b1 - b0) * (isMain && depth ? Math.min(u, clamp((P.y - cy0) / Math.max(0.5, cy1 - cy0), 0, 1)) : u); // trained leaders: the old part is what was bent down low, new growth rises
+          const u = hs.ct ? nodeU(i, hs.ct.n, isMain, depth) * hs.ct.L / hs.ct.s : nodeU(i, n, isMain, depth);
+          if (u > 0.985) break; // this node was above the cut
+          const P = curve.getPointAt(u), tan = curve.getTangentAt(u), fy = clamp((hs.c0 ? hs.c0.getPointAt(u).y + hs.lift : P.y) / H, 0, 1), rHere = lerp(r0, r1, u), bN = b0 + (b1 - b0) * (isMain && depth ? Math.min(u, clamp((P.y - cy0) / Math.max(0.5, cy1 - cy0), 0, 1)) : u); // trained leaders: the old part is what was bent down low, new growth rises
           if (isMain && fy < bareBelow) continue; // lollipopped / stripped: bare lower stems
           if (isMain) knot(P, rHere * (CST ? 1.1 : 1), tan, CST ? 2 : null);
           else if (CST && HI && i < n - 1) knot(P, rHere * 1.12, tan, 1.7, true); // side branches swell at their nodes too
           // opposite pairs rotate roughly a quarter turn per node, but never exactly: the stem twists, each pair is
           // a little off true opposite, and cannabis drifts to alternate (spiral) nodes higher up, as real plants do
-          const jz = (R(303, depth * 131 + i) - 0.5) * 0.7 + i * (FM.twist || 0) * 0.3, alt = palm && opp && (isMain ? fy > 0.45 : i > 1) && R(304, depth * 17 + i) < 0.75;
+          const jz = (R(303, depth * 131 + i) - 0.5) * 0.7 + i * (FM.twist || 0) * 0.3, alt = palm && opp && (HD && isMain ? depth ? i > 2 : Math.pow((i + 1) / (HD.n0 * NK + 0.7), 0.9) > 0.45 : isMain ? fy > 0.45 : i > 1) && R(304, depth * 17 + i) < 0.75;
           const az1 = az0 + i * (Math.PI / 2 + (R(305, depth) - 0.5) * 0.35) + jz;
           const azs = opp ? (alt ? [az0 + i * 2.39996 + jz] : [az1, az1 + Math.PI + (R(306, depth * 131 + i) - 0.5) * 0.6]) : [az0 + i * 2.39996 + jz * 0.5];
           azs.forEach((az, k) => {
@@ -2169,8 +2199,9 @@
             const out = V(Math.cos(az), 0, Math.sin(az)); out.addScaledVector(tan, -out.dot(tan)).normalize();
             nodeSites.push({ P: P.clone().addScaledVector(out, rHere * 0.9).addScaledVector(UP, rHere * 0.6), out: out.clone(), tan: tan.clone(), fy, u, isMain, depth, r: rHere });
             // the leaf
+            leafKey = CN ? hs.id + '.' + i + '.' + k : null; const lost = OFF && OFF.has(leafKey);
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
-            if (!dropped && !fanSkip(id) && !(DEFOLS.length && defolGone(bN, id, fy > 0.85, 'fan')) && !picked(id, u > 0.82)) {
+            if (!dropped && !lost && !fanSkip(id) && !(DEFOLS.length && defolGone(bN, id, fy > 0.85, 'fan')) && !picked(id, u > 0.82)) {
               const budZone = palm && flowering && S.yield.part === 'flower' && tFlower > 0.12 && (isMain ? fy > 0.8 : u > 0.58);
               const sag = palm && flowering && S.yield.part === 'flower' ? clamp(tFlower * 2, 0, 1) * (Tr.lollipop ? 0.16 : 0.1) : 0;
               const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25 - sag - (budZone ? 0.3 : 0);
@@ -2178,18 +2209,21 @@
               const age = 1 - u;
               const sz = leafSz * sizeMul * (isMain ? 0.55 + 0.6 * Math.sin(Math.PI * clamp(0.2 + age * 0.8, 0, 1)) : 0.58 + age * 0.5) * (0.9 + R(11, id) * 0.2) * (flowering && fy > 0.75 ? 0.75 : 1) * (budZone ? 0.62 : 1);
               const idx = Math.round((isMain ? (depth === 0 ? i : i + 3) : i + 2) / (isMain ? NK : 1)); // leaflet count rises with node number
-              leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, budZone ? Math.min(idx, 2 + (R(12, id) < 0.5 ? 1 : 0)) : palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8 || budZone);
+              leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, budZone ? Math.min(idx, 2 + (R(12, id) < 0.5 ? 1 : 0)) : palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8 || budZone); leafKey = CN ? leafKey + 'x' : null;
               // real peppers, eggplants, basils and mints carry a smaller leaf (an axillary shoot) beside the main one at most nodes: it is what makes them look full
-              if (((!palm && (M.leaf === 'ovate' || M.leaf === 'lobed' || M.leaf === 'fern')) || (palm && !budZone && !(flowering && fy > 0.78))) && !(isMain && fy < 0.12) && R(36, id) < (palm ? 0.9 : 0.85) * (LOWMEM && !INSP ? 0.6 : 1) && !(DEFOLS.length && defolGone(bN, id + 5, false, 'axil'))) { // fewer on weak phones in the room view
+              if (((!palm && (M.leaf === 'ovate' || M.leaf === 'lobed' || M.leaf === 'fern')) || (palm && !budZone && !(flowering && fy > 0.78))) && !(isMain && fy < 0.12) && R(36, id) < (palm ? 0.9 : 0.85) * (LOWMEM && !INSP ? 0.6 : 1) && !(DEFOLS.length && defolGone(bN, id + 5, false, 'axil')) && !(OFF && OFF.has(leafKey))) { // fewer on weak phones in the room view
                 const d2 = out.clone().multiplyScalar(0.7).addScaledVector(tan, 0.55).addScaledVector(UP, 0.15).normalize();
                 leafAt(P.clone().addScaledVector(out, rHere * 0.8).addScaledVector(tan, Math.max(0.3, sz * 0.12)), d2, sz * (palm ? 0.42 + R(37, id) * 0.16 : 0.38 + R(37, id) * 0.14), palm ? 3 : 1, fy, false); // cannabis: the small fan leaves that sprout from each node's axil
               }
             }
+            leafKey = null;
             // the side branch in the leaf's axil
             if (isMain && depth < 2 && !m8 && !scrog && i < n - 1 && brScale > 0.05 && !(R(301, id) < FM.skip * (palm && single ? 0.75 : 1) + (FM.shape === 'lanky' ? 0.15 : 0))) {
               const prof = FM.shape === 'candle' ? 1.2 * Math.pow(1 - fy, 0.45) : FM.shape === 'bush' ? 0.95 * Math.pow(1 - fy, 0.4) : FM.shape === 'lanky' ? 0.8 * Math.pow(1 - fy, 0.9) : FM.shape === 'spread' ? 1.12 * Math.pow(1 - fy, 0.7) : Math.pow(1 - fy, 0.85);
               const side1 = 1 + FM.asym * Math.cos(az - FM.asymAz);
-              const bl = H * (palm ? 0.47 : 0.55) * brScale * prof * side1 * FM.brLen * (0.72 + R(302, id) * 0.5) * clamp(fy * 5, 0.12, 1) * (depth && fy < 0.6 ? 0.55 + fy * 0.75 : 1) * (!depth && fy < 0.3 ? 0.62 + fy * 1.25 : 1) * (depth ? 0.55 : 1) * (lst ? 1.1 * Math.min(1.6, NH / H) : 1) * (pruneL === 0 ? 1.1 : 1);
+              let bl = H * (palm ? 0.47 : 0.55) * brScale * prof * side1 * FM.brLen * (0.72 + R(302, id) * 0.5) * clamp(fy * 5, 0.12, 1) * (depth && fy < 0.6 ? 0.55 + fy * 0.75 : 1) * (!depth && fy < 0.3 ? 0.62 + fy * 1.25 : 1) * (depth ? 0.55 : 1) * (lst ? 1.1 * Math.min(1.6, NH / H) : 1) * (pruneL === 0 ? 1.1 : 1);
+              if (hs.bd) bl = Math.min(bl + clamp(1 - tan.y, 0, 1) * Math.min(H * 0.35, Math.max(0, H - hs.bd[0].H) * 0.45), Math.max(H * 0.12, (H * 0.76 * (0.92 + R(312, id) * 0.16) - P.y) * 1.15)); // tied over, the tip no longer holds its side shoots back: they climb
+              const cid = hs.id + '.' + i + '.' + k, cc0 = HD && HD.cut[cid]; if (cc0 && !cc0.off) bl = Math.max(bl, cc0.L);
               if (bl > 1.5 && fy >= bareBelow) {
                 const o2 = V(Math.cos(az + 0.3), 0, Math.sin(az + 0.3));
                 const S0 = P.clone().addScaledVector(o2, rHere * 0.4).addScaledVector(UP, rHere * 0.8);
@@ -2207,8 +2241,7 @@
                 }
                 if (CST) knot(S0, Math.max(0.07, rHere * 0.62), c.getTangent(0), 1.6, !HI); // the branch collar: a swollen joint where it leaves the stem
                 const bn = Math.max(1, Math.round(bl / (palm ? 3.1 * sizeK + 1.5 : 3.8 * sizeK + 1.9)));
-                axis(c, bn, Math.max(0.07, rHere * (palm ? 0.6 : 0.5)), palm && flowering ? Math.max(0.09, stemR * 0.22) : 0.05, 0.62, false, depth + 1, az + Math.PI / 2, false, bN, 1); // bud-laden branches thicken
-                tips.push({ c, main: false, frac: fy });
+                shoot(cid, c, bn, Math.max(0.07, rHere * (palm ? 0.6 : 0.5)), palm && flowering ? Math.max(0.09, stemR * 0.22) : 0.05, 0.62, false, depth + 1, az + Math.PI / 2, false, bN, 1, { main: false, frac: fy }, hs.lift + (hs.c0 ? hs.c0.getPointAt(u).y - P.y : 0), [hs.id, u * hs.L]); // bud-laden branches thicken
               }
             }
           });
@@ -2217,7 +2250,7 @@
         const tip = curve.getPoint(1), tt = curve.getTangent(1);
         if (cut) {
           knot(tip, r1 * 1.1, tt, 0.9);
-          const stub = tip.clone().addScaledVector(tt, r1 * 1.6);
+          const stub = tip.clone().addScaledVector(tt, r1 * 1.6); if (SKEL) return;
           B.add('stem', stemMat, null, tube([tip, stub], r1 * 0.85, r1 * 0.7, 7), ID, [0.82, 0.72, 0.52]);
           const cap = new T.Matrix4().makeScale(r1 * 0.72, r1 * 0.25, r1 * 0.72); cap.setPosition(stub); B.add('stem', stemMat, null, lowSphere, cap, [0.7, 0.58, 0.4]);
           return;
@@ -2230,6 +2263,43 @@
         }
       }
 
+      const OFF = HD && HD.off.length ? new Set(HD.off) : null;
+      const nodeU = (i, n, isMain, depth) => Math.min(0.97, Math.max(0.02, Math.pow((i + 1) / (n + 0.7), (isMain ? 0.9 : 1) / Math.sqrt(FM.inter)) + (R(300, depth * 131 + i) - 0.5) * 0.05 * FM.inter));
+      // One stem, with whatever the player did to it by hand: cut short at ct.s cm from its base, tied down at one or more points (bd).
+      // Below a cut nothing moves: ct keeps the length and node count of that day, and the new shoots grow from the cut node.
+      function shoot(id, c, n, r0, r1, sizeMul, isMain, depth, az0, stub, b0, b1, tip, lift, from) {
+        const ct = HD && HD.cut[id], bd = HD && HD.bend[id];
+        const L0 = c.getLength();
+        if (ct && ct.off) { if (!SKEL) { const Q = c.getPointAt(Math.min(1, Math.max(0.4, r0 * 1.5) / L0)); B.add('stem', stemMat, null, tube([c.getPoint(0), Q], r0 * 0.9, r0 * 0.8, 7), ID, [0.8, 0.7, 0.5]); } return; } // pruned off at the base: a small healed stump
+        let L = L0;
+        if (ct) { L = Math.min(ct.s, L0 * 0.99); r1 = lerp(r0, r1, Math.pow(L / L0, 0.8)); const pts = []; for (let i = 0; i <= 24; i++) pts.push(c.getPointAt(i / 24 * L / L0)); c = new T.CatmullRomCurve3(pts, false, 'centripetal'); c.arcLengthDivisions = 72; }
+        const c0 = bd || lift ? c : null;
+        const whole = c; if (bd) c = handCurve(c, L, bd, G_hour + PJ.days * 24);
+        const nn = ct ? ct.n : n; shoots.push({ id, c, L, L0: ct ? ct.L : L0, n: nn, r0, r1, main: isMain, depth, cut: !!ct, fixed: !!stub, from, bd, at: Array.from({ length: nn }, (_, i) => nodeU(i, nn, isMain, depth) * (ct ? ct.L : L0)).filter(s => s < L * 0.985), c0: whole });
+        axis(c, nn, r0, r1, sizeMul, isMain, depth, az0, stub || !!ct, b0, b1, { id, ct, c0, lift, bd, L });
+        if (bd && !SKEL) bd.forEach(b => { if (!b.u) tieAt(c, Math.min(b.s, L * 0.98) / L, lerp(r0, r1, b.s / L)); if (b.cr) { const u = Math.min(0.95, Math.max(0.03, b.f * b.s / L + 0.06)), kr = lerp(r0, r1, u) * 1.5, m = new T.Matrix4().compose(c.getPointAt(u), new T.Quaternion().setFromUnitVectors(UP, c.getTangentAt(u)), V(kr, kr * 1.9, kr)); B.add('stem', stemMat, null, HI ? hiSphere : lowSphere, m, [0.92, 0.84, 0.66]); } }); // a creased stem heals into a thick knuckle
+        if (!ct) { if (tip) tips.push(Object.assign({ c }, tip)); return; }
+        // the shoots that take over below the cut: a short burst from the buds already waiting there, then as fast as the plant grows
+        const P = c.getPoint(1), tt = c.getTangent(1), kd = clamp((G_hour + PJ.days * 24 - ct.h) / 24 / 9, 0, 1), grew = Math.max(0, H - ct.H), lf = lift + (c0 ? c0.getPoint(1).y - P.y : 0), up = tt.clone().lerp(UP, 0.65).normalize(), az1 = az0 + (keyN(id) % 7) / 7 * TAU, hk = keyN(id) % 991;
+        for (let m = 0; m < ct.k; m++) {
+          const az = az1 + (m + (R(330, hk + m) - 0.5) * 0.35) * TAU / ct.k, ev = ct.p ? 0.62 + R(331, hk + m) * 0.38 : 0.9 + R(331, hk + m) * 0.1; // a pinched tip grows back less evenly than a clean cut
+          const len = (grew * (isMain ? 0.95 : 0.6) + Math.min(6, ct.H * 0.09) * kd * (2 - kd)) * ev * (ct.k > 2 ? 0.88 : 1), oo = V(Math.cos(az), 0, Math.sin(az)), kid = id + 'abcd'[m], kc = HD.cut[kid], LL = Math.max(len, kc && !kc.off ? kc.L : 0);
+          if (LL < 1.4) { leafKey = null; for (const g of [0, 1]) leafAt(P.clone(), oo.clone().multiplyScalar(0.7).addScaledVector(up, 0.6 + g * 0.5), leafSz * (0.24 - g * 0.06), 1, 1, true); if (tip && !flowering) tips.push(Object.assign({}, tip, { c: bez(P, P.clone().addScaledVector(up, 0.3), P.clone().addScaledVector(up, 0.6), P.clone().addScaledVector(up, 1)), main: isMain, trunk: false })); continue; }
+          const out = Math.min(LL * 0.42, 5 + LL * 0.2 + stemR * 4), E = P.clone().addScaledVector(oo, out).addScaledVector(up, LL * 0.9);
+          const k0 = gnarl(bez(P.clone().addScaledVector(tt, -r1 * 0.5), P.clone().addScaledVector(oo, out * 0.62).addScaledVector(up, LL * 0.2), E.clone().addScaledVector(up, -LL * 0.42).addScaledVector(oo, -out * 0.05), E), 700 + keyN(kid) % 997, 0.9);
+          const nk = Math.max(1, Math.round(LL / (isMain ? Math.max(1.6, ct.L / Math.max(2, ct.n)) : 3.1 * sizeK + 1.5))), thick = clamp(LL / Math.max(6, H * 0.35), 0.25, 1), rk = r1 * (0.62 + 0.3 * thick);
+          shoot(kid, k0, nk, rk, Math.max(0.05, Math.min(rk * 0.6, stemR * 0.2)), sizeMul * (0.6 + 0.4 * thick), isMain, isMain ? 1 : depth, az + Math.PI / 2, false, b1, 1, isMain ? { main: true, frac: 0 } : Object.assign({}, tip, { trunk: false }), lf, [id, L]);
+        }
+      }
+      // a soft tie round the stem and a line down to the pot rim (a peg in the soil for a plant in the ground)
+      function tieAt(c, u, r) {
+        const Q = c.getPointAt(u), tm = solid('tie', () => new T.MeshStandardMaterial({ color: col3([60, 140, 70]), roughness: 0.6 }));
+        const lp = new T.TorusGeometry(r + 0.16, 0.13, 6, 16), m = new T.Matrix4().compose(Q, new T.Quaternion().setFromUnitVectors(V(0, 0, 1), c.getTangentAt(u)), V(1, 1, 1)); B.add('post', tm, null, lp, m, [1, 1, 1]);
+        const rad = p.ground ? Math.max(6, Math.hypot(Q.x, Q.z) * 0.9) : Math.max(8, (SIM.potH ? SIM.potH(p) : 25) * 0.62) * 1.02, a = Math.atan2(Q.z, Q.x), A = V(Math.cos(a) * rad, p.ground ? 0 : 1.5, Math.sin(a) * rad);
+        const D = A.clone().sub(Q); if (D.length() > 1.2) B.add('post', tm, null, tube([Q.clone().addScaledVector(D.clone().normalize(), r), Q.clone().addScaledVector(D, 0.5).add(V(0, -Math.min(0.6, D.length() * 0.03), 0)), A], 0.09, 0.09, 5), ID, [1, 1, 1]);
+        B.add('post', tm, null, lowSphere, new T.Matrix4().makeScale(0.42, 0.3, 0.42).setPosition(A), [1, 1, 1]);
+      }
+
       const trunkTop = single ? H : splitH;
       const wob = (k) => (R(70, k) - 0.5) * H * (0.02 + FM.tilt * 0.25);
       const lx = Math.cos(FM.tiltAz) * FM.tilt * H, lz = Math.sin(FM.tiltAz) * FM.tilt * H; // a gentle lean or bow, different on every plant
@@ -2238,10 +2308,10 @@
       if (single) {
         let tc = trunk;
         if (Tr.supercrop) { const k0 = trunk.getPoint(0.62), kd = V(Math.cos(az0), 0, Math.sin(az0)), k1 = k0.clone().addScaledVector(kd, H * 0.14).add(V(0, H * 0.02, 0)); tc = new T.CatmullRomCurve3([trunk.getPoint(0), trunk.getPoint(0.35), k0, k1, k1.clone().add(V(0, H * 0.24, 0)).addScaledVector(kd, H * 0.03)]); knot(k0, stemR * 0.6, kd, 1.8); }
-        axis(tc, Math.round(nodes * NK), stemR, stemR * 0.2, 1, true, 0, az0, false, 0, 1); tips.push({ c: tc, main: true, frac: 0, trunk: true });
+        shoot('T', tc, Math.round(nodes * NK), stemR, stemR * 0.2, 1, true, 0, az0, false, 0, 1, { main: true, frac: 0, trunk: true }, 0);
       }
       else {
-        axis(trunk, Math.max(1, Math.round(nodes * NK * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true, 0, splitH / H);
+        shoot('T', trunk, Math.max(1, Math.round(nodes * NK * splitH / H)), stemR, stemR * 0.75, 1, true, 0, az0, true, 0, splitH / H, null, 0);
         const sp = trunk.getPoint(1).addScaledVector(trunk.getTangent(1), -stemR * 0.6), mn = Math.max(2, Math.round(nodes * NK * (1 - splitH / H) * 0.8));
         knot(sp, stemR * 0.82, UP, 2);
         const gl = scrog || !(m8 || Tr.topped || Tr.fim || Tr.pinched) ? 1 : ((Tr.topped || 0) > 1 || (Tr.fim && Tr.topped) ? 0.55 : 0.06) + ((Tr.topped || 0) > 1 || (Tr.fim && Tr.topped) ? 0.45 : 0.94) * TRG.cut; // a re-cut plant keeps most of its old leaders
@@ -2277,8 +2347,7 @@
             cc = new T.CatmullRomCurve3([c.getPoint(0), c.getPoint(0.3), k0, k1, k1.clone().add(V(0, H * 0.18, 0)).addScaledVector(kd, H * 0.03)]);
             knot(k0, stemR * 0.5, c.getTangent(0.55), 1.8);
           }
-          axis(cc, mnG, stemR * (0.6 - 0.25 * (1 - gl)), stemR * 0.16, 0.92 * (0.55 + 0.45 * gl), true, 1, az + Math.PI / 2, false, splitH / H, 1);
-          tips.push({ c: cc, main: true, frac: 0 });
+          shoot('M' + m, cc, mnG, stemR * (0.6 - 0.25 * (1 - gl)), stemR * 0.16, 0.92 * (0.55 + 0.45 * gl), true, 1, az + Math.PI / 2, false, splitH / H, 1, { main: true, frac: 0 }, 0, ['T', splitH]);
         }
       }
     }
@@ -2302,6 +2371,7 @@
       const lg = new T.BoxGeometry(1.6, 7, 0.12); lg.translate(0, 2.2, 0); lg.rotateZ(-0.12); lg.rotateY(0.5); lg.translate(5.2, 0, 3.2);
       B.add('post', lm, null, lg, ID, [1, 1, 1]);
     }
+    if (SKEL) return { shoots, tips, H, stemR: Math.max(0.14, Math.pow(p.biomass, 0.33) * 0.2) };
     /* ---------- flowers and fruit ---------- */
     const BR = window.BREED && BREED.dio(S) && p.sex && BREED.shows(p) ? { kind: BREED.kind(S), ph: BREED.phase(p, S), male: p.sex === 'm', mp: BREED.maleProg(p, S), rev: !!p.reversed, sd: clamp(p.seeded || 0, 0, 1) } : null;
     const seedAge = p.seeded ? (((window.GAME && GAME.get && GAME.get().hour) || p.ageH) - (p.pollH || 0)) / 24 : 0;
@@ -2388,10 +2458,11 @@
       };
       const elongOf = type === 'spear' || type === 'fox' ? 1.35 : type === 'tower' ? 0.85 : type === 'hop' ? 1.5 : type === 'chunky' ? 1.15 : 1;
       // pass 1: lay out every cola's nugs
-      const mainsN = p.train && p.train.scrog ? tips.filter(t => t.main).length : 0; // SCROG tops share the screen: shorter colas
+      const topY = HD ? Math.max(1, ...tips.map(t => t.c.getPoint(1).y)) : H; // a hand-shaped canopy is measured against its own top: a side shoot brought up level with it gets the same light
+      const mainsN = p.train && (p.train.scrog || HD) ? tips.filter(t => t.main).length : 0; // SCROG tops share the screen: shorter colas
       const colas = tips.map((tp, j) => {
-        const w = tp.main ? 1 : clamp(1 - tp.frac * 1.1, 0.25, 0.75);
-        const tip = tp.c.getPoint(1), low = clamp(tip.y / H, 0, 1);
+        const tip = tp.c.getPoint(1), low = clamp(tip.y / topY, 0, 1);
+        const w = tp.main ? HD ? 0.6 + 0.4 * low : 1 : HD ? clamp(0.2 + low * low * 0.7, 0.25, 0.92) : clamp(1 - tp.frac * 1.1, 0.25, 0.75);
         const larf = tp.main || hop ? 0 : clamp((0.62 - low) * 1.8, 0, 1) * (tr.lollipop ? 0.25 : 1) * (CARE.light < 0.85 ? 1.3 : 0.85);
         const dens = clamp(dens0 * (1 - larf * 0.5), 0.25, 1.2);
         const len = clamp(Math.pow(share / tips.length, 0.42) * 7.5 * w * (tp.main ? (mainsN >= 6 ? 1.0 : 1.5) : 1) * (p.stage === 'stretch' ? 0.4 : 1), 1.5, H * (mainsN >= 6 ? 0.26 : 0.45)) * (hop ? 0.5 : BF.len * (1 + fox * 0.12));
@@ -3015,7 +3086,7 @@
     }
     const grp = B.toGroup();
     if (p.health <= 0) grp.traverse(o => { if (o.isPoints || o.isLineSegments) o.visible = false; }); // dead resin is dull, no glints
-    grp.userData.H = H; grp.userData.tint = B.tint || LK.col || null; // the colour Inspect's backdrop picks up
+    grp.userData.shoots = shoots; grp.userData.H = H; grp.userData.tint = B.tint || LK.col || null; // the colour Inspect's backdrop picks up
     return grp;
   }
 
@@ -3320,7 +3391,7 @@
     if (igrp) { iscene.remove(igrp); disposeGroup(igrp); }
     if (ipot) { iscene.remove(ipot); }
     igrp = build(p, S, { hi: true, inspect: true }); igrp.position.y = -1.7; iscene.add(igrp); lookApply(); // stem base sits just under the soil surface
-    ipot = potMesh(p); iscene.add(ipot); state.trk = inspectMarks(p); state.tk = '';
+    ipot = potMesh(p); iscene.add(ipot); handSync(); state.trk = inspectMarks(p); state.tk = '';
     { const M = state.trk, R0 = Math.max(M.rad * 1.6, Math.min(M.hr * 1.05, M.rad * 2.4)), U = iplat.userData; iplat.position.y = -M.potH + 0.35; U.disc.scale.set(R0, R0, 1); U.R = Math.max(M.hr * 1.1, M.rad * 1.15); U.y1 = M.crown + M.potH + 4; }
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(p.height < 3 ? 4 : 10, bb.getSize(new T.Vector3()).length() * 0.5);
     ilights.aim(c, r * 1.2); IR.shadowMap.needsUpdate = true;
@@ -3345,6 +3416,7 @@
     { const U = iplat.userData; if (!s.still) U.disc.rotation.z = performance.now() / 26000; if (U.scan >= 0) { U.scan += 0.013; const k = Math.min(1, U.scan); U.ring.visible = k < 1; U.ring.position.y = U.y1 * k; U.ring.scale.set(U.R, U.R, 1); U.ring.material.opacity = Math.sin(k * Math.PI) * 0.8; if (k >= 1) U.scan = -1; } }
     icam.updateMatrixWorld(); trackStep(w, h);
     WIND.t.value = performance.now() / 1000; WIND.amp.value = clamp(s.dist / ((s.home && s.home.d) || s.dist || 1), 0.2, 1) * 0.8; // close up, the camera rides with the plant: far less sway in the frame
+    if (s.hand) handLight();
     lookLights(s);
     if (igrp.userData.frostG) frostStep(igrp.userData.frostG, icam, el.height);
     lookRender(s, el, dt);
@@ -3352,43 +3424,142 @@
   function flyTo(t1, d1) { state.anim = { k: 0, t0: state.target.clone(), t1, d0: state.dist, d1 }; }
   function bindInput(el) {
     if (el._bound) return; el._bound = true;
-    el.addEventListener('pointerdown', e => { if (!state) return; el.setPointerCapture(e.pointerId); state.pointers.set(e.pointerId, [e.clientX, e.clientY]); state.moved = 0; state.down = [e.clientX, e.clientY, performance.now()]; if (state.pointers.size === 2) { const [a, b] = [...state.pointers.values()]; state.ptsDist = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    el.addEventListener('pointerdown', e => { if (!state) return; el.setPointerCapture(e.pointerId); state.pointers.set(e.pointerId, [e.clientX, e.clientY]); state.moved = 0; if (state.hand) { if (state.pointers.size > 1) handDrop(); else if (state.hand.tool === 'bend') handGrab(e); } state.down = [e.clientX, e.clientY, performance.now()]; if (state.pointers.size === 2) { const [a, b] = [...state.pointers.values()]; state.ptsDist = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
     el.addEventListener('pointermove', e => {
       if (!state || !state.pointers.has(e.pointerId)) return;
       const prev = state.pointers.get(e.pointerId), dx = e.clientX - prev[0], dy = e.clientY - prev[1];
       state.pointers.set(e.pointerId, [e.clientX, e.clientY]); state.moved += Math.abs(dx) + Math.abs(dy);
+      if (state.hand && state.hand.grab) { const h = state.hand; handMove(e); if (h.grab.moved) h.cb({ type: 'bend', strain: h.grab.strain }); return; }
       if (state.pointers.size === 1) { state.yaw -= dx * 0.008; state.pitch += dy * 0.006; state.anim = null; }
       else if (state.pointers.size === 2) { const [a, b] = [...state.pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (state.ptsDist) state.dist = clamp(state.dist * state.ptsDist / d, state.minD, state.maxD); state.ptsDist = d; state.anim = null; }
     });
     const up = e => {
       if (!state) return;
       const was = state.pointers.size; state.pointers.delete(e.pointerId);
-      if (was === 1 && state.moved < 8 && state.down && performance.now() - state.down[2] < 400) pick(e);
+      if (state.hand && state.hand.grab) { const mv = state.hand.grab.moved; handDrop(); if (mv) return; }
+      if (was === 1 && state.moved < 8 && state.down && performance.now() - state.down[2] < 400) { if (state.hand) handTap(e); else pick(e); }
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     el.addEventListener('wheel', e => { if (!state) return; e.preventDefault(); state.dist = clamp(state.dist * Math.exp(e.deltaY * 0.0012), state.minD, state.maxD); state.anim = null; }, { passive: false });
     el.addEventListener('dblclick', () => { if (state && state.home) flyTo(state.home.t.clone(), state.home.d); });
   }
   const ray = new T.Raycaster();
-  function pick(e) {
+  function hitAt(x, y, fn) { // the part of the plant at this spot on the screen
     const el = IR.domElement, r = el.getBoundingClientRect();
-    ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, icam); ray.near = icam.near;
+    ray.setFromCamera({ x: (x - r.left) / r.width * 2 - 1, y: -((y - r.top) / r.height) * 2 + 1 }, icam); ray.near = icam.near;
     const hits = ray.intersectObjects(igrp.children, false);
     for (const h of hits) {
       // respect the alpha cut-out of leaf textures
       const m = h.object.material;
       if (m.map && h.uv && m.map.image) { const img = m.map.image, px = Math.floor(h.uv.x * img.width), py = Math.floor((1 - h.uv.y) * img.height); try { if (img.getContext('2d').getImageData(px, py, 1, 1).data[3] < 110) continue; } catch (err) { /* ignore */ } }
       const it = (h.object.userData.items || []).find(q => h.faceIndex >= q.t0 && h.faceIndex < q.t1);
-      flyTo(h.point.clone(), Math.max(state.minD * 2, Math.min(state.dist, 28)));
-      state.pick = h.point.clone(); state.tk = '';
-      if (state.onPick) state.onPick(it ? it.info : { kind: 'stem' }, h.point);
-      return;
+      if (fn) fn(it, h.point); return it || { info: { kind: 'stem' } };
     }
+    return null;
+  }
+  function pick(e) {
+    if (hitAt(e.clientX, e.clientY, (it, P) => { flyTo(P.clone(), Math.max(state.minD * 2, Math.min(state.dist, 28))); state.pick = P.clone(); state.tk = ''; if (state.onPick) state.onPick(it ? it.info : { kind: 'stem' }, P); })) return;
     state.pick = null; state.tk = '';
     if (state.onPick) state.onPick(null);
   }
+  /* ---------- hand training in Inspect (v1.56) ----------
+     inspectHand(tool, cb) turns it on: 'top', 'pinch' and 'prune' light up the places that can be cut, 'leaf' takes off the leaf that is tapped,
+     'bend' lets the player drag a stem. While a stem is being dragged a light version of the plant stands in, bending live; the full plant is
+     built again once the stem is tied (ui.js calls SIM.hand with the op, then inspectUpdate). cb gets { type: 'sel' | 'bend' | 'held' | 'leaf' | 'none', op, ... } */
+  let hgrp = null, markTex = null; const lineMat = {};
+  const HY = -1.7; // the plant stands this far down in its pot
+  const topOf = sh => { let y = 1; sh.forEach(q => { for (let i = 0; i <= 8; i++) y = Math.max(y, q.c.getPoint(i / 8).y); }); return y; };
+  // what a hand-shaped plant gains: main tops and side shoots near the top of the canopy, two weeks on, against the same plant never touched
+  function handInfo(p, S) {
+    const H = SIM.handH(p), pj = { dH: Math.max(15, H * 0.35), days: 14 }, now = build(p, S, { skel: true }), then = build(p, S, { skel: true, proj: pj });
+    const p0 = Object.assign({}, p, { height: H, train: Object.assign({}, p.train, { hand: null }) }), bare = build(p0, S, { skel: true, proj: pj }), bare0 = build(p0, S, { skel: true });
+    const lit = b => { const t = b.tips.map(x => [x.c.getPoint(1).y, x.main ? 1 : 0.65]), y = Math.max(1, ...t.map(x => x[0])); return t.reduce((a, x) => a + x[1] * clamp((x[0] / y - 0.65) / 0.3, 0, 1), 0); };
+    const wide = b => { const t = b.tips.map(x => x.c.getPoint(1)), y = Math.max(1, ...t.map(q => q.y)), u = t.filter(q => q.y > y * 0.65); let a = 0, n = 0; u.forEach((q, i) => u.forEach((o, j) => { if (j > i) { a += Math.hypot(q.x - o.x, q.z - o.z); n++; } })); return n ? a / n / (H + pj.dH) : 0; }; // how far apart those tops stand: crowded ones shade each other
+    const a = Math.max(0.5, lit(then)), b = Math.max(0.5, lit(bare)), t0 = H * topOf(now.shoots) / topOf(bare0.shoots), t1 = (H + pj.dH) * topOf(then.shoots) / topOf(bare.shoots); // heights on the same scale as the untouched plant's
+    return { top: t0, r: clamp((t1 - t0) / pj.dH, 0.05, 1.1), k: Math.round(clamp(0.05 * Math.log2(Math.max(1, now.tips.filter(x => x.main).length)) + 0.09 * Math.log2(a / b) + Math.max(-0.05, 0.6 * (wide(then) - wide(bare))), 0, 0.3) * 1000) / 1000, lit: Math.round(a * 10) / 10, lit0: Math.round(b * 10) / 10, mains: now.tips.filter(x => x.main).length };
+  }
+  const hourNow = p => (window.GAME && GAME.get && GAME.get().hour) || p.ageH;
+  function handClear(all) { if (!hgrp) return; for (const c of [...hgrp.children]) if (all || !c.userData.light) { hgrp.remove(c); disposeGroup(c); } }
+  function handSync() { // after every rebuild and tool change: the stems as they are now, and the places this tool can work on
+    const s = state, h = s && s.hand; if (!hgrp) { hgrp = new T.Group(); hgrp.position.y = HY; } if (iscene && hgrp.parent !== iscene) iscene.add(hgrp);
+    handClear(true); if (igrp) igrp.visible = true; if (!h) return;
+    h.sel = h.pend = h.grab = null; const sh = h.sh = (igrp.userData.shoots || []), M = h.marks = [], add = (q, s1) => M.push({ q, s: s1, P: q.c.getPointAt(clamp(s1 / q.L, 0, 1)) });
+    const lv = new Set(); igrp.children.forEach(m => (m.userData.items || []).forEach(it => { if (it.info && it.info.lk) lv.add(it.info.lk); })); h.leaves = lv.size;
+    for (const q of sh) {
+      if (q.fixed) continue;
+      if (h.tool === 'top' && q.main) q.at.forEach((a, i) => { const nx = i + 1 < q.at.length ? q.at[i + 1] : q.L, c = a + Math.min(1.2, (nx - a) * 0.4); if (i >= (q.id === 'T' ? 2 : 1) && c < q.L - (q.cut ? 2 : 0.4)) add(q, c); });
+      if (h.tool === 'pinch' && !q.cut && q.L > 3.5) { const a = q.at[q.at.length - 1] || 0; add(q, a > q.L * 0.6 && a < q.L - 0.5 ? a + (q.L - a) * 0.35 : q.L * 0.95); }
+      if (h.tool === 'prune' && q.from && sh.some(o => !o.cut && !o.fixed && !handOver(sh, q.id, 0).some(x => x[0] === o))) add(q, Math.min(2, q.L * 0.25));
+      if (h.tool === 'bend' && q.L > 6) { if (q.bd) q.bd.forEach(b => { if (!b.u) M.push({ q, s: b.s, P: q.c.getPointAt(Math.min(1, b.s / q.L)), tie: 1 }); }); else add(q, q.L * 0.8); }
+    }
+    handDots();
+  }
+  // everything that comes off with a cut at s on stem id: [stem, from where]
+  function handOver(sh, id, s) { const out = [], q = sh.find(x => x.id === id); if (!q) return out; out.push([q, s]); sh.forEach(x => { if (x.from && x.from[0] === id && x.from[1] >= s - 0.01) out.push(...handOver(sh, x.id, 0)); }); return out; }
+  function handDots() {
+    handClear(); const h = state.hand; if (!h || !h.marks.length) return;
+    if (!markTex) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); g.fillStyle = 'rgba(2,12,16,0.55)'; g.beginPath(); g.arc(32, 32, 24, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 22, 0, TAU); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 8, 0, TAU); g.fill(); markTex = new T.CanvasTexture(cv); }
+    for (const kind of [0, 1, 2]) { // plain, tie, chosen
+      const L = h.marks.filter(m => (m === h.sel ? 2 : m.tie ? 1 : 0) === kind); if (!L.length) continue;
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(L.flatMap(m => [m.P.x, m.P.y, m.P.z]), 3));
+      const pt = new T.Points(g, new T.PointsMaterial({ size: (kind === 2 ? 30 : 20) * IR.getPixelRatio(), sizeAttenuation: false, map: markTex, color: [0x3ff3ff, 0x7dff9a, 0xffffff][kind], transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); pt.renderOrder = 20; hgrp.add(pt);
+    }
+    if (h.sel && !h.sel.tie) for (const [q, s] of handOver(h.sh, h.sel.q.id, h.sel.s)) handLine(q, s, 0xff5a4d);
+  }
+  function handLine(q, s0, col) { const pts = []; for (let i = 0; i <= 16; i++) pts.push(q.c.getPointAt(clamp(lerp(s0 / q.L, 1, i / 16), 0, 1))); const m = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, q.r0 + 0.22, 6), lineMat[col] || (lineMat[col] = new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, depthTest: false, fog: false, toneMapped: false }))); m.renderOrder = 19; hgrp.add(m); return m; }
+  const scr = v => { const el = IR.domElement, q = v.clone().setY(v.y + HY).project(icam); return q.z < 1 ? [(q.x + 1) / 2 * el.clientWidth, (1 - q.y) / 2 * el.clientHeight] : [-1e4, -1e4]; };
+  function inspectHand(tool, cb) { if (!state) return; state.hand = tool ? { tool, cb } : null; state.pick = null; state.tk = ''; if (tool) state.rv = 1; handSync(); } // no slow reveal while working
+  function handTap(e) {
+    const h = state.hand, b = IR.domElement.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; if (h.pend) return;
+    if (h.tool === 'leaf') {
+      for (const [dx, dy] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) { const it = hitAt(e.clientX + dx, e.clientY + dy), k = it && it.info && it.info.lk; if (!k) continue;
+        igrp.children.forEach(m => { let ch = false; (m.userData.items || []).forEach(q => { if (q.info && q.info.lk === k) { m.geometry.index.array.fill(0, q.t0 * 3, q.t1 * 3); ch = true; } }); if (ch) m.geometry.index.needsUpdate = true; }); IR.shadowMap.needsUpdate = true; // gone at once, without building the plant again
+        h.cb({ type: 'leaf', op: { t: 'leaf', key: k, share: 0.9 / Math.max(6, h.leaves--) } }); return; }
+      h.cb({ type: 'none' }); return;
+    }
+    let best = null, bd = 34; for (const m of h.marks) { const q = scr(m.P), d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = m; } }
+    if (h.tool === 'bend' && best && !best.tie) best = null;
+    h.sel = best; handDots(); if (!best) { h.cb({ type: 'none' }); return; }
+    const q = best.q, len = L => L.reduce((a, [o, s]) => a + Math.max(0, o.L - s) * (o.main ? 1 : 0.6), 0);
+    if (best.tie) { h.cb({ type: 'sel', tie: 1, op: { t: 'untie', id: q.id }, set: hourNow(state.p) - q.bd[0].h >= 120 }); return; }
+    const loss = clamp(len(handOver(h.sh, q.id, best.s)) / Math.max(1, len(h.sh.map(o => [o, 0]))), 0, 1);
+    h.cb({ type: 'sel', left: Math.max(1, Math.round(q.at.filter(a => a < best.s).length * (q.id === 'T' ? Math.min(1, state.p.nodes / q.n) : 1))), loss, main: q.main, op: { t: h.tool, id: q.id, s: Math.round(best.s * 100) / 100, L: Math.round(q.L0 * 100) / 100, n: q.n, main: q.main ? 1 : 0, loss: Math.round(loss * 1000) / 1000 } });
+  }
+  function handGrab(e) { // the stem under the finger, if any
+    const h = state.hand, b = IR.domElement.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let hit = null, bd = e.pointerType === 'mouse' ? 18 : 32;
+    if (h.pend) { const q = scr(h.pend.Q), d = Math.hypot(q[0] - x, q[1] - y); if (d > 60) return false; h.pend.pl.setFromNormalAndCoplanarPoint(icam.getWorldDirection(V(0, 0, 0)), h.pend.Q.clone().setY(h.pend.Q.y + HY)); h.grab = h.pend; return true; } // not tied yet: take hold of it again
+    for (const q of h.sh) { if (q.fixed || q.L < 6) continue; const n = Math.ceil(q.L / 1.5); for (let i = 0; i <= n; i++) { const s = q.L * i / n; if (s < Math.max(3.5, q.L * 0.25)) continue; const P = q.c.getPointAt(Math.min(1, s / q.L)), w = scr(P), d = Math.hypot(w[0] - x, w[1] - y) - (q.main ? 3 : 0); if (d < bd) { bd = d; hit = { q, s: Math.min(s, q.L * 0.96), Q: P }; } } }
+    if (!hit) return false;
+    const { q, s } = hit, p = state.p, age = p.ageH / 24, ct = q.from && /[a-d]$/.test(q.id) && p.train.hand && p.train.hand.cut[q.from[0]], wood = ct ? clamp(((hourNow(p) - ct.h) / 24 - 14) / 60, 0, 0.7) : clamp((age - 22) / 60, 0, 0.8) * (q.main ? 1 : 0.6), f = wood * 0.55;
+    const lo = (q.bd || []).filter(b => b.s < s - q.L * 0.12).pop(), sF = lo ? lo.s : s * f, src = lo ? q.c : q.c0;
+    h.sel = null; h.grab = h.pend = Object.assign(hit, { wood, f, sF, l: s - sF, P: src.getPointAt(clamp(sF / q.L, 0, 1)), t: src.getTangentAt(clamp(sF / q.L, 0, 1)), B: q.c.getPoint(0), Q0: hit.Q.clone(), r: lerp(q.r0, q.r1, s / q.L), pl: new T.Plane().setFromNormalAndCoplanarPoint(icam.getWorldDirection(V(0, 0, 0)), hit.Q.clone().setY(hit.Q.y + HY)), moved: false });
+    return true;
+  }
+  function handMove(e) {
+    const g = state.hand.grab, b = IR.domElement.getBoundingClientRect(), X = V(0, 0, 0); ray.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: -((e.clientY - b.top) / b.height) * 2 + 1 }, icam); if (!ray.ray.intersectPlane(g.pl, X)) return; X.y -= HY;
+    if (!g.moved && X.distanceTo(g.Q0) < g.l * 0.04) return; g.moved = true;
+    const cd = V(Math.sin(state.yaw), 0, Math.cos(state.yaw)), v = X.sub(g.P), d = v.length(), mn = g.l * 0.72; if (v.y + g.P.y < 1) v.y = 1 - g.P.y;
+    if (d < mn) { const bq = v.dot(cd), cq = v.lengthSq() - mn * mn; v.addScaledVector(cd, -bq + Math.sqrt(Math.max(0, bq * bq - cq))); } // pushed down toward its own base, a stem swings out to the side: toward the player
+    if (v.length() > g.l * 0.96) v.setLength(g.l * 0.96); if (v.y + g.P.y < 1) v.y = 1 - g.P.y;
+    let Q = g.P.clone().add(v), st = handStrain(g.P, g.t, Q, g.l, g.r, g.wood); const LIM = 1.25;
+    if (st > LIM) { const A = g.t.clone().multiplyScalar(g.l * 0.96), W = v.clone(), n0 = W.length(); let lo = 0, hi = 1; for (let i = 0; i < 9; i++) { const k = (lo + hi) / 2, u = A.clone().lerp(W, k).setLength(lerp(g.l * 0.96, n0, k)); if (handStrain(g.P, g.t, g.P.clone().add(u), g.l, g.r, g.wood) > LIM) hi = k; else lo = k; } Q = g.P.clone().add(A.lerp(W, lo).setLength(lerp(g.l * 0.96, n0, lo))); st = LIM; } // the stem will not give any further
+    g.Q = Q; g.strain = st; g.dirty = true;
+  }
+  let lightMs = 0;
+  function handLight() { // the stand-in: the whole plant, light, with the stem where the finger holds it
+    const h = state.hand, g = h && h.pend; if (!g || !g.dirty) return; g.skip = (g.skip || 0) + 1; if (g.skip < lightMs / 22) return; g.skip = 0; g.dirty = false; // slow phones: every second or third frame
+    const p = state.p, t0 = performance.now(), hd = p.train.hand ? JSON.parse(JSON.stringify(p.train.hand)) : SIM.handNew(p), op = handOp(g);
+    hd.bend[g.q.id] = (hd.bend[g.q.id] || []).filter(b => Math.abs(b.s - g.s) > op.L * 0.12).concat([{ s: g.s, q: op.q, f: g.f, H: SIM.handH({ train: { hand: hd }, natH: p.natH }), h: hourNow(p) }]).sort((a, b) => a.s - b.s).slice(-3);
+    const m = build(Object.assign({}, p, { train: Object.assign({}, p.train, { hand: hd }) }), state.S, { far: 3 }); m.userData.light = true;
+    handClear(true); hgrp.add(m); igrp.visible = false; const q = m.userData.shoots.find(x => x.id === g.q.id); if (q) handLine(q, 0, g.strain > 1 ? 0xff5a4d : g.strain > 0.8 ? 0xffb547 : 0x7dff9a);
+    lightMs = lerp(lightMs || 20, performance.now() - t0, 0.4); IR.shadowMap.needsUpdate = true;
+  }
+  const handOp = g => ({ t: 'bend', id: g.q.id, s: Math.round(g.s * 100) / 100, L: g.q.L, q: [g.Q.x - g.B.x, g.Q.y - g.B.y, g.Q.z - g.B.z].map(v => Math.round(v * 100) / 100), f: Math.round(g.f * 100) / 100, strain: Math.round((g.strain || 0) * 100) / 100 });
+  function handDrop() { const h = state.hand, g = h.grab; h.grab = null; if (!g) return; if (!g.moved) { h.pend = null; return; } h.cb({ type: 'held', op: handOp(g), strain: g.strain }); }
+  const inspectHandBusy = () => !!(state && state.hand && state.hand.pend);
+  function inspectHandCancel() { if (state && state.hand) handSync(); }
   function inspectUpdate(p) { if (!state) return; state.p = p; rebuildInspect(false); }
-  function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } dofFree(); if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
+  function inspectClose() { cancelAnimationFrame(raf); state = null; handClear(true); if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } dofFree(); if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
   // where the plant sits on screen (CSS px inside the Inspect canvas), so Inspect can float its aroma round it; zoomed in, it is the visible part
   const _bb = new T.Box3(), _pv = new T.Vector3();
   function inspectBox() {
@@ -5222,5 +5393,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, handInfo, inspectHand, inspectHandBusy, inspectHandCancel, _hand: () => state && state.hand && { marks: state.hand.marks.map(m => ({ id: m.q.id, s: m.s, tie: m.tie, at: scr(m.P) })), stem: (id, u) => { const q = state.hand.sh.find(x => x.id === id); return q && scr(q.c.getPointAt(u)); }, ids: state.hand.sh.map(q => q.id), ms: lightMs }, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
