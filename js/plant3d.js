@@ -3007,9 +3007,9 @@
         if (PD) { // pods hang from short stalks, or stand up above the leaves; clustered types carry two or three per node
           const n = PD.cluster ? 2 + (R(289, i) < 0.5 ? 1 : 0) : 1;
           for (let k = 0; k < n && made < count + 2; k++) {
-            const off = st.out.clone().applyAxisAngle(UP, (k - (n - 1) / 2) * 0.7), reach = 0.6 + size * 0.15 + k * 0.3;
+            const off = st.out.clone().applyAxisAngle(UP, (k - (n - 1) / 2) * 0.7), reach = 0.6 + size * (0.15 + Math.min(1, PD.W) * 0.22) + k * 0.3;
             const ped = st.P.clone().addScaledVector(off, reach).add(V(0, PD.erect ? 0.9 + size * 0.1 : -1.0 - size * 0.12, 0));
-            B.add('stem', stemMat, null, tube([st.P, st.P.clone().addScaledVector(off, reach * 0.75).add(V(0, PD.erect ? 0.2 : 0.35, 0)), ped], Math.max(0.07, size * clamp(PD.W * 0.1, 0.03, 0.075)), Math.max(0.08, size * clamp(PD.W * 0.125, 0.04, 0.095)), 5), ID, [1, 1, 1]); // a stalk as stout as its pod, thickening into the calyx
+            B.add('pstalk', solid('pstalk', () => new T.MeshStandardMaterial({ color: col3([78, 116, 48]), roughness: 0.6, vertexColors: true })), null, tube(bez(st.P, st.P.clone().addScaledVector(off, reach * 0.55).add(V(0, PD.erect ? 0.1 : 0.4 + size * 0.1, 0)), ped.clone().add(V(0, (PD.erect ? -1 : 1) * (0.5 + size * 0.2), 0)), ped).getPoints(FAR > 1 ? 3 : HI ? 9 : 5), Math.max(0.07, size * clamp(PD.W * 0.1, 0.03, 0.075)), Math.max(0.08, size * clamp(PD.W * 0.125, 0.04, 0.095)), HI ? 7 : 5), ID, [1, 1, 1]); // a stalk as stout as its pod, thickening into the calyx
             podAt(ped, i * 5 + k, size * (1 - k * 0.08), clamp(rip + (k ? (R(290, i + k) - 0.5) * 0.2 : 0), 0, 1.2), PD.erect);
           }
           made += n; continue;

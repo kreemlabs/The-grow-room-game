@@ -1157,7 +1157,7 @@
         ${row({ icon: 'leaf', title: 'Flesh and smell', sub: `${P.cname} skin${ripe ? '' : ' (when ripe)'} · ${esc(p.ph.smell || '')}` })}
       </div>
       <button class="btn ${bk.seed === cutV ? 'pri' : 'ghost'} wide" data-act="cappick" aria-pressed="${bk.seed === cutV}" ${p.capX ? 'disabled' : ''}>${bk.seed === cutV ? 'Seeds will come from this pod' : 'Choose this pod for seeds'}</button>
-      <p class="sub">${p.capX ? 'This plant carries a hand cross, so its seeds come from the tagged pod.' : 'Seeds from a chosen pod can carry part of its size, pith and heat, for better or worse. Save them from the Harvest tab.'}</p>`;
+      <p class="sub">${p.capX ? 'This plant carries a hand cross, so its seeds come from the tagged pod.' : 'Breeding for heat? Test first. Breeding for looks? Pick the shape you like. Some seedlings take after the pod: shape, size, pith and heat. Save seeds from the Harvest tab.'}</p>`;
   }
   function mountPodCut() { // put the 3D pod in once the panel is up; the drawing is what you get if 3D can't run
     const el = document.querySelector('#sheetbody [data-podcut]'); if (!el) { if (window.PODCUT) PODCUT.close(); return; } if (!window.PODCUT) return;

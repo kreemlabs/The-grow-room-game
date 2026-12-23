@@ -490,15 +490,18 @@
   /* ---------- one plant's pods ----------
      Pods on a plant are siblings: same type, small differences. Six of them can be picked to cut and test. How big or
      gnarled a pod grew says nothing about its heat; the pith inside is a hint, and only a test tells. */
-  const NPICK = 6, POD_TEST = 5;
+  const NPICK = 6, POD_TEST = 5, LOOKS = ['W', 'WR', 'LOB', 'BU', 'CU', 'PL', 'CR'];
   const podSeed = p => (Math.floor((p.seed || 0.5) * 4294967295) | 0) ^ Math.imul((p.harvests || 0) + 1, 7919);
   function podPick(p, j) {
     const P = p.ph.pod, sd = podSeed(p), h = k => hashN(sd + j * 131, 7100 + k), z = k => (h(k) + h(k + 40) + h(k + 80)) * 2 - 3; // z: roughly -2 to 2, mostly near 0
     const odd = Math.floor(hashN(sd, 7050) * NPICK) === j ? 1 : 0; // one pod in six strays further than its siblings, in any direction
     const size = clamp(1 + z(1) * (0.09 + odd * 0.12), 0.68, 1.5), zp = z(2) * (1 + odd * 0.6), gn = z(3);
     const pt = clamp((P.PT == null ? 0.5 : P.PT) + zp * 0.13, 0.1, 1.3), mul = clamp(Math.exp(zp * 0.13 + z(4) * (0.17 + odd * 0.12)), 0.45, 2.1);
-    const Q = Object.assign({}, P, { L: P.L * size, IR: clamp((P.IR == null ? 0.5 : P.IR) + gn * 0.1 + odd * 0.1, 0, 1.2), PT: pt, SD: P.SD * (0.75 + h(5) * 0.5), shu: Math.round(P.shu * mul / 100) * 100 });
-    return { j, P: Q, size, mul, dPT: pt - (P.PT == null ? 0.5 : P.PT), v: 20 * Math.floor(hashN(sd, 7090) * 6) + Math.floor(h(6) * 12) };
+    // looks vary on their own too, and only in what this type already shows: a smooth bell doesn't sprout pimples
+    const look = { IR: gn * 0.1 + odd * 0.12 }; LOOKS.forEach((k, i) => { if ((P[k] || 0) > 0.06) look[k] = z(10 + i) * (QRANGE[k][1] - QRANGE[k][0]) * (0.05 + odd * 0.04); });
+    const Q = Object.assign({}, P); for (const k in look) Q[k] = clamp((P[k] == null ? 0.5 : P[k]) + look[k], QRANGE[k][0], QRANGE[k][1]);
+    Object.assign(Q, { L: P.L * size, PT: pt, SD: P.SD * (0.75 + h(5) * 0.5), shu: Math.round(P.shu * mul / 100) * 100 });
+    return { j, P: Q, size, mul, look, dPT: pt - (P.PT == null ? 0.5 : P.PT), v: 20 * Math.floor(hashN(sd, 7090) * 6) + Math.floor(h(6) * 12) };
   }
   const podBook = p => { const f = p.harvests || 0; if (!p.podB || p.podB.f !== f) p.podB = { f, cut: [], t: [] }; return p.podB; };
   function testPod(G, p, j) {
@@ -607,7 +610,7 @@
       const bagged = !!p.capBag;
       const op = bagged || !nbrs.length ? [] : nbrs.slice(0, 4).map(q => ({ src: snap(q, sp(q.sp)), w: openRate(W) / Math.min(4, nbrs.length) }));
       const gen = mom.gen + 1;
-      if (star) { const q = fill(mom.cap).q, up = (k, f) => { q[k][1] = +clamp(f(q[k][1]), QRANGE[k][0], QRANGE[k][1]).toFixed(3); }; up('L', x => x * (1 + (star.size - 1) * 0.6)); up('PT', x => x + star.dPT * 0.7); if (dom(mom.cap.g.PUN)) up('HT', x => x + Math.log10(star.mul) * 0.6); } // part of what set this pod apart sits on one copy, so seedlings vary: some carry it, some don't
+      if (star) { const q = fill(mom.cap).q, up = (k, f) => { q[k][1] = +clamp(f(q[k][1]), QRANGE[k][0], QRANGE[k][1]).toFixed(3); }; up('L', x => x * (1 + (star.size - 1) * 0.6)); up('PT', x => x + star.dPT * 0.7); for (const k in star.look) up(k, x => x + star.look[k] * 0.9); if (dom(mom.cap.g.PUN)) up('HT', x => x + Math.log10(star.mul) * 0.6); } // part of what set this pod apart sits on one copy, so seedlings vary: some carry it, some don't
       put({ sp: p.sp, name: `${mom.strain}${star ? ' · picked pod' : ''}${bagged ? ' · bagged' : ' · open-pollinated'}`, mom, dad: mom, op, n, gen, kind: bagged ? 'self' : 'op' });
     }
     const e = out[0];
