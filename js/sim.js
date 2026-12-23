@@ -778,7 +778,7 @@
     bend: p => anyTime(p) || p.stage === 'veg' || p.stage === 'stretch' || (p.stage === 'flower' && p.stageH < 24 * 14),
     leaf: () => true
   };
-  const handNew = p => { const t = p.train; return { H: p.height, N: p.natH || p.height, keep: (t.lst ? 0.85 : 1) * (t.scrog ? 0.8 : 1), n0: p.nodes, c0: p.colas, cut: {}, bend: {}, off: [], k: 0, r: 1 }; };
+  const handNew = p => { const t = p.train, S = species(p.sp); return { H: p.height, N: p.natH || p.height, keep: (t.lst ? 0.85 : 1) * (t.scrog ? 0.8 : 1), n0: p.nodes, c0: p.colas, cut: {}, bend: {}, off: [], k: 0, r: 1, alt: S && S.morph.leaf === 'palmate' && window.PLANT3D && PLANT3D.altOf ? PLANT3D.altOf(p) : null }; };
   // op: { t: top | pinch | prune | bend | untie | leaf, id: stem, ... } straight from PLANT3D. Returns what happened, or null if it can't be done now
   function hand(G, p, op) {
     if (!handOk(p) || !handTools(p).includes(op.t === 'untie' ? 'bend' : op.t) || !HAND[op.t === 'untie' ? 'bend' : op.t] || !HAND[op.t === 'untie' ? 'bend' : op.t](p)) return null;

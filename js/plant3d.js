@@ -2289,7 +2289,7 @@
           }
           if (LK.axil && t > 0.2 && t < 0.88 && R(44, j * 131 + i) < LK.axil * (lowQ ? 0.5 : 1)) { // a tuft of small leaves from the axil (rosemary, thyme)
             const o3 = rotAround(side, tan, az + Math.PI / 4), d = tan.clone().multiplyScalar(0.75).addScaledVector(o3, 0.6).normalize();
-            leafKey = key + '.x' + i; if (!(OFF && OFF.has(leafKey))) for (let q = 0; q < 2; q++) leafAt(P.clone().addScaledVector(o3, rs), d.clone().addScaledVector(o3, q ? 0.3 : -0.1).normalize(), leafSz * mul * 0.5, 1, P.y / Math.max(1, H), false); leafKey = null;
+            for (let q = 0; q < 2; q++) { leafKey = key + '.x' + i + (q ? 'b' : ''); if (!(OFF && OFF.has(leafKey))) leafAt(P.clone().addScaledVector(o3, rs), d.clone().addScaledVector(o3, q ? 0.3 : -0.1).normalize(), leafSz * mul * 0.5, 1, P.y / Math.max(1, H), false); } leafKey = null;
           }
         }
       };
@@ -2432,7 +2432,8 @@
           else if (CST && HI && i < n - 1) knot(P, rHere * 1.12, tan, 1.7, true); // side branches swell at their nodes too
           // opposite pairs rotate roughly a quarter turn per node, but never exactly: the stem twists, each pair is
           // a little off true opposite, and cannabis drifts to alternate (spiral) nodes higher up, as real plants do
-          const jz = (R(303, depth * 131 + i) - 0.5) * 0.7 + i * (FM.twist || 0) * 0.3, alt = palm && opp && (HD && isMain ? depth ? i > 2 : Math.pow((i + 1) / (HD.n0 * NK + 0.7), 0.9) > 0.45 : isMain ? fy > 0.45 : i > 1) && R(304, depth * 17 + i) < 0.75;
+          const jz = (R(303, depth * 131 + i) - 0.5) * 0.7 + i * (FM.twist || 0) * 0.3, up = HD && HD.alt && HD.alt[hs.id], alt = palm && opp && (up != null && isMain ? i >= up : HD && isMain ? depth ? i > 2 : Math.pow((i + 1) / (HD.n0 * NK + 0.7), 0.9) > 0.45 : isMain ? fy > 0.45 : i > 1) && R(304, depth * 17 + i) < 0.75;
+          if (opt.alt && isMain && fy > 0.45 && opt.alt[hs.id] == null) opt.alt[hs.id] = i;
           const az1 = az0 + i * (Math.PI / 2 + (R(305, depth) - 0.5) * 0.35) + jz;
           const azs = opp ? (alt ? [az0 + i * 2.39996 + jz] : [az1, az1 + Math.PI + (R(306, depth * 131 + i) - 0.5) * 0.6]) : [az0 + i * 2.39996 + jz * 0.5];
           azs.forEach((az, k) => {
@@ -2442,7 +2443,7 @@
             // the leaf
             leafKey = hs.id + '.' + i + '.' + k; const lost = OFF && OFF.has(leafKey);
             const dropped = flowering && S.yield.part === 'flower' && fy < 0.3 && tFlower > 0.6 && R(34, id) < 0.6;
-            if (!dropped && !lost && !fanSkip(id) && !(DEFOLS.length && defolGone(bN, id, fy > 0.85, 'fan')) && !picked(id, u > 0.82)) {
+            if (!dropped && !fanSkip(id) && !(DEFOLS.length && defolGone(bN, id, fy > 0.85, 'fan')) && !picked(id, u > 0.82)) {
               const budZone = palm && flowering && S.yield.part === 'flower' && tFlower > 0.12 && (isMain ? fy > 0.8 : u > 0.58);
               const sag = palm && flowering && S.yield.part === 'flower' ? clamp(tFlower * 2, 0, 1) * (Tr.lollipop ? 0.16 : 0.1) : 0;
               const el = (isMain ? 0.02 + fy * 0.55 : 0.25 + u * 0.35) - droop * 0.6 + (R(10, id) - 0.5) * 0.25 - sag - (budZone ? 0.3 : 0);
@@ -2450,7 +2451,7 @@
               const age = 1 - u;
               const sz = leafSz * sizeMul * (isMain ? 0.55 + 0.6 * Math.sin(Math.PI * clamp(0.2 + age * 0.8, 0, 1)) : 0.58 + age * 0.5) * (0.9 + R(11, id) * 0.2) * (flowering && fy > 0.75 ? 0.75 : 1) * (budZone ? 0.62 : 1);
               const idx = Math.round((isMain ? (depth === 0 ? i : i + 3) : i + 2) / (isMain ? NK : 1)); // leaflet count rises with node number
-              leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, budZone ? Math.min(idx, 2 + (R(12, id) < 0.5 ? 1 : 0)) : palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8 || budZone); leafKey += 'x';
+              if (!lost) leafAt(P.clone().addScaledVector(out, rHere * 0.8), d, sz, budZone ? Math.min(idx, 2 + (R(12, id) < 0.5 ? 1 : 0)) : palm && flowering && fy > 0.8 ? Math.min(idx, 3) : idx, fy, fy > 0.8 || budZone); leafKey += 'x'; // the small leaf beside it has its own name and stays when the big one is taken
               // real peppers, eggplants, basils and mints carry a smaller leaf (an axillary shoot) beside the main one at most nodes: it is what makes them look full
               if (((!palm && (M.leaf === 'ovate' || M.leaf === 'lobed' || M.leaf === 'fern')) || (palm && !budZone && !(flowering && fy > 0.78))) && !(isMain && fy < 0.12) && R(36, id) < (palm ? 0.9 : 0.85) * (LOWMEM && !INSP ? 0.6 : 1) && !(DEFOLS.length && defolGone(bN, id + 5, false, 'axil')) && !(OFF && OFF.has(leafKey))) { // fewer on weak phones in the room view
                 const d2 = out.clone().multiplyScalar(0.7).addScaledVector(tan, 0.55).addScaledVector(UP, 0.15).normalize();
@@ -5692,5 +5693,7 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { shape: podShape, calA: () => 40, renderTo: podRender, podSpec, podGeo, podCol, podLoose, podPreview: podLoose, skinTex, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose, handInfo, inspectHand, inspectHandBusy, inspectHandCancel, _hand: () => state && state.hand && { job: !!state.job, marks: state.hand.marks.map(m => ({ id: m.q.id, s: m.s, tie: m.tie, at: scr(m.P) })), stem: (id, u) => { const q = state.hand.sh.find(x => x.id === id); return q && scr(q.c.getPointAt(u)); }, ids: state.hand.sh.map(q => q.id), ms: lightMs } };
+  // where each main stem of an untouched plant goes from paired to single branches: kept when hand training starts, so the first leaf or cut never rearranges the plant
+  function altOf(p) { const alt = {}; try { build(Object.assign({}, p, { train: Object.assign({}, p.train, { hand: null }) }), SIM.species(p.sp), { skel: true, alt }); } catch (e) { return null; } return alt; }
+  window.PLANT3D = { ok: true, altOf, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { shape: podShape, calA: () => 40, renderTo: podRender, podSpec, podGeo, podCol, podLoose, podPreview: podLoose, skinTex, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose, handInfo, inspectHand, inspectHandBusy, inspectHandCancel, _hand: () => state && state.hand && { job: !!state.job, marks: state.hand.marks.map(m => ({ id: m.q.id, s: m.s, tie: m.tie, at: scr(m.P) })), stem: (id, u) => { const q = state.hand.sh.find(x => x.id === id); return q && scr(q.c.getPointAt(u)); }, ids: state.hand.sh.map(q => q.id), ms: lightMs } };
 })();
