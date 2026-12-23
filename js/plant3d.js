@@ -617,12 +617,12 @@
     }
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) {
       const a = i * (sides + 1) + k, b = a + sides + 1;
-      I.push(a, b, a + 1, b, b + 1, a + 1);
+      I.push(a, a + 1, b, b, a + 1, b + 1); // facing out
     }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
     if (vLen) g.setAttribute('tf', new T.Float32BufferAttribute(TF, 1));
-    g.setIndex(I); return g;
+    g.setIndex(I); g.userData.r0 = r0; return g;
   }
   const bez = (a, b, c, d) => new T.CubicBezierCurve3(a, b, c, d);
   const ID = new T.Matrix4();
@@ -1531,7 +1531,7 @@
       B.add(t.key, t.mat, t.depth, g, at, tc, info || { frac, kind: top ? 'top' : 'fan' }); return at;
     };
     let tubeN = 0; const irrOf = () => { const k = tubeN++; return { a: 0.07 + R(410, k) * 0.07, s: SD + k * 13, ov: (CN ? 0.07 : 0.045) + R(411, k) * 0.05 }; };
-    const stemTube = (curve, r0, r1, segs, sides, tint, woody, info) => { if (SKEL) return; const pts = curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? 56 : 28)));
+    const stemTube = (curve, r0, r1, segs, sides, tint, woody, info) => { if (SKEL) return; const pts = curve.getPoints(Math.round(clamp(Math.max(segs || 10, curve.getLength() / (HI ? 0.6 : 1.2)), 4, HI ? Math.max(56, segs > 39 ? Math.min(150, curve.getLength() / 1.8) : 0) : 28)));
       if (!CST) return B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 0, irrOf()), ID, tint || [1, 1, 1], info);
       B.add('stem', stemMat, null, tube(pts, r0, r1, sides, 9, irrOf()), ID, stemGrad(tint || [1, 1, 1], woody || 0, stemN++), info); };
     // gnarl: real stems and branches are never one smooth, even arc. Each run between nodes is nearly straight and the
@@ -3043,6 +3043,8 @@
         const fmat = solid(key, () => { const t = skinTex(sk); if (stc) { const st = stripeTex(c, stc, i % 2); return new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: st, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }); } return new T.MeshPhysicalMaterial({ color: col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: t.t, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }); });
         const g = podGeo(PD, v), fat = 1 + (R(268, i) - 0.5) * 0.3 * (0.5 + (PD.IR == null ? 0.5 : PD.IR)); // some pods fill out, some stay slim
         const rot = new T.Matrix4().makeRotationFromEuler(new T.Euler((up ? Math.PI : 0) + (R(20, i) - 0.5) * (up ? 0.5 : 0.45), R(21, i) * TAU, (R(22, i) - 0.5) * 0.45));
+        const bod = FR3 && FAR < 3 ? FR3.prof(g) : null, w = bod ? Math.max(...bod.r) * fat : PD.W, box = { P: Ctop, d: V(0, -1, 0).applyMatrix4(rot).normalize(), s: size, w, l: bod ? bod.h * bod.n : 2.1 };
+        box.go = () => { // drawn once the pods have pushed each other aside
         const lift = MU.has('fasciated') && i < 2 ? 1.5 : 1, m = rot.clone().scale(V(size * lift * fat, size, size * lift * fat)); m.setPosition(Ctop);
         const br = 1, tb = [br * (0.96 + R(264, i) * 0.08), br * (0.96 + R(265, i) * 0.08), br * (0.96 + R(266, i) * 0.06)];
         B.add(key, fmat, null, g, m, stc ? tb : podTint(c, podCol2(PD, rp, c, rbw >= 0), tb));
@@ -3056,6 +3058,8 @@
           for (let k = 0; k < 5 + Math.floor(R(282, i) * 8); k++) B.add('cork', ckm, null, podPatch(PD, v, 0.2 + R(283, i * 7 + k) * 0.6, R(284, i * 7 + k) * TAU, 0.05 + R(285, i * 7 + k) * 0.07, 0.03, 0.008), m, [1, 1, 1]);
         }
         if (CARE.burn > 0.45 && R(272, i) < (CARE.burn - 0.4) * 0.6) B.add('scald', scarMat('pscald', [214, 196, 150]), null, podPatch(PD, v, 0.4 + R(274, i) * 0.2, R(273, i) * TAU, 0.13, 0.42, 0.008), m, [1, 1, 1]);
+        };
+        return box;
       };
       const fruitAt = (Ctop, i, size, rip) => {
         size *= 1 + (R(260, i) - 0.5) * 2 * FF.spread; // no two fruits the same size
@@ -3129,7 +3133,7 @@
         }
       };
       const by3 = FR3 && !PD && FR3.has(S) && (dead || (BR && BR.male) || FR3.grow(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, F, R, H, FF, FM, CARE, MU, GP, tips, shoots, pool, site, count, fruiting, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), stemMat, LK }));
-      let made = 0;
+      let made = 0; const podsUp = [];
       for (let i = 0; !by3 && made < count && pool.length && i < 60; i++) {
         const rip = clamp(p.ripe * (1 + (R(16, i) - 0.5) * 0.5 * ((FM.fruit && FM.fruit.ripen) || 1)), 0, 1.2);
         if (daisyLike) { // flower heads ride on stalks at the shoot ends, the highest tips first, never down by the soil
@@ -3185,8 +3189,9 @@
           for (let k = 0; k < n && made < count + 2; k++) {
             const off = st.out.clone().applyAxisAngle(UP, (k - (n - 1) / 2) * 0.7), reach = 0.6 + size * (0.15 + Math.min(1, PD.W) * 0.22) + k * 0.3;
             const ped = st.P.clone().addScaledVector(off, reach).add(V(0, PD.erect ? 0.9 + size * 0.1 : -1.0 - size * 0.12, 0));
-            B.add('pstalk', solid('pstalk', () => new T.MeshStandardMaterial({ color: col3([78, 116, 48]), roughness: 0.6, vertexColors: true })), null, tube(bez(st.P, st.P.clone().addScaledVector(off, reach * 0.55).add(V(0, PD.erect ? 0.1 : 0.4 + size * 0.1, 0)), ped.clone().add(V(0, (PD.erect ? -1 : 1) * (0.5 + size * 0.2), 0)), ped).getPoints(FAR > 1 ? 3 : HI ? 9 : 5), Math.max(0.07, size * clamp(PD.W * 0.1, 0.03, 0.075)), Math.max(0.08, size * clamp(PD.W * 0.125, 0.04, 0.095)), HI ? 7 : 5), ID, [1, 1, 1]); // a stalk as stout as its pod, thickening into the calyx
-            podAt(ped, i * 5 + k, size * (1 - k * 0.08), clamp(rip + (k ? (R(290, i + k) - 0.5) * 0.2 : 0), 0, 1.2), PD.erect);
+            const pod = podAt(ped, i * 5 + k, size * (1 - k * 0.08), clamp(rip + (k ? (R(290, i + k) - 0.5) * 0.2 : 0), 0, 1.2), PD.erect), body = pod.go;
+            pod.go = () => { B.add('pstalk', solid('pstalk', () => new T.MeshStandardMaterial({ color: col3([78, 116, 48]), roughness: 0.6, vertexColors: true })), null, tube(bez(st.P, st.P.clone().addScaledVector(off, reach * 0.55).add(V(0, PD.erect ? 0.1 : 0.4 + size * 0.1, 0)), ped.clone().add(V(0, (PD.erect ? -1 : 1) * (0.5 + size * 0.2), 0)), ped).getPoints(FAR > 1 ? 3 : HI ? 9 : 5), Math.max(0.07, size * clamp(PD.W * 0.1, 0.03, 0.075)), Math.max(0.08, size * clamp(PD.W * 0.125, 0.04, 0.095)), HI ? 7 : 5), ID, [1, 1, 1]); // a stalk as stout as its pod, thickening into the calyx
+            body(); }; podsUp.push(pod);
           }
           made += n; continue;
         }
@@ -3198,8 +3203,9 @@
         } else fruitAt(st.tp.c.getPoint(1).add(V(0, size * 1.6, 0)), i, size, rip);
         made++;
       }
+      if (podsUp.length) { if (FR3 && FAR < 3) FR3.settle(podsUp, 0, { p, H, shoots, LK }); for (const q of podsUp) q.go(); }
     }
-    if (blooming && M.flower === 'spike' && !dead) {
+    const spk = blooming && M.flower === 'spike' && !dead; if (spk && !(FR3 && FR3.spikes(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, R, H, MU, CARE, GP, tips, LK }))) {
       // herb flower spikes on real stalks: basil whorls, cilantro and dill umbels, tobacco trumpets. Each grows out of a shoot tip over a few weeks.
       const prog = clamp((p.stage === 'stretch' ? 0.3 : 1) * (p.stageH / 24 + 3) / 22, 0.15, 1), lin2 = c => c.map(x => Math.pow(x / 255, 2.2));
       const umbel = /cilantro|dill|coriander|fennel/.test(S.id), tob = /tobacco/.test(S.id);
@@ -3267,6 +3273,7 @@
       }
     }
     if (DRY && DRY.length) return null; // textures still to paint: softBuild comes back when they are ready
+    if (FR3 && !SKEL) FR3.declip(B, FAR ? FAR + 1 : INSP ? 0 : 1, { p, H, shoots, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), LK });
     const grp = B.toGroup();
     if (p.health <= 0) grp.traverse(o => { if (o.isPoints || o.isLineSegments) o.visible = false; }); // dead resin is dull, no glints
     grp.userData.shoots = shoots; grp.userData.H = H; grp.userData.tint = B.tint || LK.col || null; // the colour Inspect's backdrop picks up
