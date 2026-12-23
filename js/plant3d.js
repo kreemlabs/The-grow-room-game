@@ -208,12 +208,30 @@
     freeCanvas(blot, mid, fine);
     return true;
   }
+  /* Painting a plant's leaf textures (often 25 of them) and handing them to the graphics chip is most of the wait when a plant is built, and
+     it used to happen in one go, right as the plant slid into view. softBuild spreads it out: the first try only notes which textures are
+     missing (DRY), then each call paints and uploads one or two, and the plant is built once they are all there. Returns null until then. */
+  let DRY = null; const warm = new Map();
+  const stubTex = (key, aspect) => ({ key, aspect, mat: stubTex.m || (stubTex.m = new T.MeshBasicMaterial()), depth: null });
+  function softBuild(id, sig, p, S, opt, rend) {
+    let w = warm.get(id); if (!w || w.sig !== sig) warm.set(id, w = { sig, jobs: [], tries: 0 });
+    if (w.jobs.length) {
+      const t0 = performance.now();
+      do { const t = w.jobs.shift()(); if (t && rend && rend.initTexture) w.jobs.unshift(() => { rend.initTexture(t.mat.map); }, () => { rend.initTexture(t.mat.bumpMap); }); } while (w.jobs.length && performance.now() - t0 < 5);
+      return null;
+    }
+    if (w.tries++ > 2) { warm.delete(id); return build(p, S, opt); } // more textures than the cache holds: build it the old way
+    let g, jobs; DRY = []; try { g = build(p, S, opt); } catch (e) { warm.delete(id); throw e; } finally { jobs = DRY; DRY = null; }
+    if (g) { warm.delete(id); return g; }
+    const seen = new Set(); w.jobs = jobs.filter(j => !seen.has(j.key) && seen.add(j.key)); return null;
+  }
   function leafTex(k, col, frac, sig, burn, gloss, lk) {
     lk = lk || {};
     // coarse key: tiny colour shifts from day to day reuse the same texture instead of making a new one (each is several MB of GPU memory)
     const key = [HI ? 'H' : 'L', k, col.map(v => Math.round(v / 14) * 14).join(','), (Math.round(frac * 10) / 10).toFixed(1), sig, Math.round(burn * 4), lk.id || '', lk.cn ? (LEAF_HD ? 'cni' : 'cn') : ''].join('|');
     let t = texCache.get(key);
     if (t) { t.used = performance.now(); return t; }
+    if (DRY) { const hi = HI, hd = LEAF_HD, far = FAR; DRY.push(() => { const o = [HI, LEAF_HD, FAR]; HI = hi; LEAF_HD = hd; FAR = far; try { return leafTex(k, col, frac, sig, burn, gloss, lk); } finally { [HI, LEAF_HD, FAR] = o; } }); DRY[DRY.length - 1].key = key; return stubTex(key, SHAPES[k].a * 2.25); }
     const S = SHAPES[k], Hh = HI ? (LOWMEM ? 512 : COARSE_DEVICE ? 768 : 1024) : (LOWMEM ? 256 : COARSE_DEVICE ? 384 : 512), Ww = Math.max(48, Math.round(Hh * S.a * 2.25 / 8) * 8), sc = Hh / 512;
     const cv = document.createElement('canvas'); cv.width = Ww; cv.height = Hh;
     const bv = document.createElement('canvas'); bv.width = Ww; bv.height = Hh;
@@ -371,6 +389,11 @@
       P.setXYZ(i, x, y * (1 - bend * 0.12), z);
     }
     g.computeVertexNormals();
+    if (HI && !FAR) { // the same leaf with fewer triangles over the same points, for Inspect while the whole plant is in view (merge, drawInspect)
+      const h = sx / 2, st = h >= 9 && h % 3 === 0 ? 3 : h >= 6 ? 2 : 1, cl = []; for (let c = 0; c < h; c += st) cl.push(c); const cols = cl.concat(h, cl.map(c => sx - c).reverse()), ix = []; // always a column on the midrib, where the leaf folds
+      for (let y = 0; y < sy; y += 2) for (let c = 0; c < cols.length - 1; c++) { const a = y * (sx + 1) + cols[c], b = (y + 2) * (sx + 1) + cols[c], d = (y + 2) * (sx + 1) + cols[c + 1], e = y * (sx + 1) + cols[c + 1]; ix.push(a, b, e, b, d, e); }
+      g.userData.lo = ix;
+    }
     geoCache.set(key, g); return g;
   }
 
@@ -474,6 +497,12 @@
     out.setAttribute('position', new T.BufferAttribute(P, 3)); out.setAttribute('normal', new T.BufferAttribute(N, 3));
     out.setAttribute('uv', new T.BufferAttribute(U, 2)); out.setAttribute('color', new T.BufferAttribute(C, 3)); out.setAttribute('wph', new T.BufferAttribute(WP, 1));
     out.setIndex(new T.BufferAttribute(I, 1));
+    if (LEAF_HD && items.some(it => it.geo.userData.lo)) {
+      let n = 0; for (const it of items) n += it.geo.userData.lo ? it.geo.userData.lo.length : it.geo.index ? it.geo.index.count : it.geo.attributes.position.count;
+      const J = new Uint32Array(n); let q = 0, v0 = 0;
+      for (const it of items) { const g = it.geo, a = g.userData.lo || (g.index ? g.index.array : null), c = g.attributes.position.count; if (a) for (let k = 0; k < a.length; k++) J[q++] = a[k] + v0; else for (let k = 0; k < c; k++) J[q++] = v0 + k; v0 += c; }
+      out.userData.lo = new T.BufferAttribute(J, 1);
+    }
     out.computeBoundingSphere(); out.computeBoundingBox();
     return out;
   }
@@ -3013,6 +3042,7 @@
         const pg = new T.BoxGeometry(1.1, 1.6, 0.05); pg.translate(T0.x, T0.y - 0.8, T0.z); B.add('ptag', tm, null, pg, ID, [1, 1, 1]);
       }
     }
+    if (DRY && DRY.length) return null; // textures still to paint: softBuild comes back when they are ready
     const grp = B.toGroup();
     if (p.health <= 0) grp.traverse(o => { if (o.isPoints || o.isLineSegments) o.visible = false; }); // dead resin is dull, no glints
     grp.userData.H = H; grp.userData.tint = B.tint || LK.col || null; // the colour Inspect's backdrop picks up
@@ -3095,7 +3125,12 @@
 				if ( dot( directLight.direction, geometry.viewDir ) < 0.0 ) directLight.color *= 0.15;
 			#endif
 		#endif`);
-  function drawInspect() { T.ShaderChunk.lights_fragment_begin = LOOP1; try { IR.render(iscene, icam); } finally { T.ShaderChunk.lights_fragment_begin = LOOP0; } }
+  function drawInspect() {
+    const lo = []; // whole plant in view: lighter leaf triangles, swapped back straight after so taps and marks always read the full mesh
+    if (igrp && state && state.home && icam.position.distanceTo(state.target) > state.home.d * 0.6) for (const m of igrp.children) if (m.isMesh && m.geometry.userData.lo) { lo.push([m.geometry, m.geometry.index]); m.geometry.setIndex(m.geometry.userData.lo); }
+    try { drawInspect0(); } finally { for (const [g, i] of lo) g.setIndex(i); }
+  }
+  function drawInspect0() { T.ShaderChunk.lights_fragment_begin = LOOP1; try { IR.render(iscene, icam); } finally { T.ShaderChunk.lights_fragment_begin = LOOP0; } }
   let backKey = '';
   function lookApply() {
     if (!iscene) return;
@@ -3258,7 +3293,7 @@
     const ring = new T.Mesh(new T.RingGeometry(0.9, 0.935, 96), new T.MeshBasicMaterial({ color: 0x3ff3ff, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false, toneMapped: false, side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.visible = false;
     grp.add(disc, ring); grp.userData = { disc, ring, scan: -1 }; return grp;
   }
-  function inspectScan() { if (iplat && state && !state.still) iplat.userData.scan = 0; }
+  function inspectScan() { if (state && state.wait) { state.scan = true; return; } if (iplat && state && !state.still) iplat.userData.scan = 0; }
   // points on the plant the HUD pins its readouts to: the top flower or leaf, a ring of outer leaves to choose from as it turns, the crown and the soil line
   function inspectMarks(p) {
     const leaves = []; let top = null, ty = -1e9;
@@ -3309,17 +3344,23 @@
     host.appendChild(IR.domElement);
     IR.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
     state = { p, S, host, onPick, yaw: 0.5, pitch: 0.28, dist: 0, target: V(0, 0, 0), key: '', pointers: new Map(), moved: 0, ptsDist: 0, anim: null, sx: 0, sy: 0, sx1: 0, sy1: 0, pick: null, trk: null, still: !!(opt && opt.still), rv: look.reveal && !(opt && opt.still) ? 0 : 1, now: 0, dof: 0, held: 0 };
-    rebuildInspect(true);
+    if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } if (ipot) { iscene.remove(ipot); ipot = null; }
+    iplat.visible = false; state.wait = true; state.job = { sig: 'open' + Math.random(), reset: true }; lookApply(); // the stage opens at once; the plant steps in, whole, when it is ready (inspectPrep)
     bindInput(IR.domElement);
     const loop = () => { raf = requestAnimationFrame(loop); if (!state) return; stepInspect(); };
     cancelAnimationFrame(raf); loop();
     return true;
   }
-  function rebuildInspect(reset) {
-    const { p, S } = state;
+  function inspectPrep() { // called every frame while a plant is on its way in, or its next look is being prepared behind the current one
+    const s = state, j = s.job, g = softBuild('inspect', j.sig, s.p, s.S, { hi: true, inspect: true }, IR); if (!g) return;
+    s.job = null; rebuildInspect(j.reset, g); if (!s.wait) return;
+    s.wait = false; iplat.visible = true; s.now = 0; if (s.scan) inspectScan(); const f = s.then; s.then = null; if (f) f();
+  }
+  function rebuildInspect(reset, g) {
+    const { p } = state;
     if (igrp) { iscene.remove(igrp); disposeGroup(igrp); }
     if (ipot) { iscene.remove(ipot); }
-    igrp = build(p, S, { hi: true, inspect: true }); igrp.position.y = -1.7; iscene.add(igrp); lookApply(); // stem base sits just under the soil surface
+    igrp = g; igrp.position.y = -1.7; iscene.add(igrp); lookApply(); // stem base sits just under the soil surface
     ipot = potMesh(p); iscene.add(ipot); state.trk = inspectMarks(p); state.tk = '';
     { const M = state.trk, R0 = Math.max(M.rad * 1.6, Math.min(M.hr * 1.05, M.rad * 2.4)), U = iplat.userData; iplat.position.y = -M.potH + 0.35; U.disc.scale.set(R0, R0, 1); U.R = Math.max(M.hr * 1.1, M.rad * 1.15); U.y1 = M.crown + M.potH + 4; }
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(p.height < 3 ? 4 : 10, bb.getSize(new T.Vector3()).length() * 0.5);
@@ -3333,6 +3374,8 @@
     const s = state, el = IR.domElement, w = el.clientWidth || 300, h = el.clientHeight || 300;
     if (el.width !== Math.round(w * Math.min(2, devicePixelRatio)) || el.height !== Math.round(h * Math.min(2, devicePixelRatio))) { IR.setPixelRatio(Math.min(2, devicePixelRatio)); IR.setSize(w, h, false); icam.aspect = w / h; icam.updateProjectionMatrix(); }
     if (s.anim) { s.anim.k += 0.06; const k = Math.min(1, s.anim.k), e = 1 - Math.pow(1 - k, 3); s.target.lerpVectors(s.anim.t0, s.anim.t1, e); s.dist = lerp(s.anim.d0, s.anim.d1, e); if (s.anim.y1 != null) { s.yaw = lerp(s.anim.y0, s.anim.y1, e); s.pitch = lerp(s.anim.p0, s.anim.p1, e); } if (k >= 1) s.anim = null; }
+    if (s.job) { try { inspectPrep(); } catch (e) { console.warn('Inspect build failed, trying again shortly', e); s.job.sig += '.'; if ((s.job.bad = (s.job.bad || 0) + 1) > 3) s.job = null; } }
+    if (s.wait) { icam.updateMatrixWorld(); drawInspect(); return; }
     s.pitch = clamp(s.pitch, -0.1, 1.35);
     const now = performance.now(), dt = s.now ? Math.min(50, now - s.now) : 0; s.now = now;
     if (s.rv < 1) s.rv = Math.min(1, s.rv + dt / 2600);
@@ -3371,6 +3414,7 @@
   }
   const ray = new T.Raycaster();
   function pick(e) {
+    if (!igrp) return;
     const el = IR.domElement, r = el.getBoundingClientRect();
     ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, icam); ray.near = icam.near;
     const hits = ray.intersectObjects(igrp.children, false);
@@ -3387,7 +3431,7 @@
     state.pick = null; state.tk = '';
     if (state.onPick) state.onPick(null);
   }
-  function inspectUpdate(p) { if (!state) return; state.p = p; rebuildInspect(false); }
+  function inspectUpdate(p) { if (!state) return; state.p = p; state.job = { sig: 'up' + Math.random(), reset: state.wait }; }
   function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } dofFree(); if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
   // where the plant sits on screen (CSS px inside the Inspect canvas), so Inspect can float its aroma round it; zoomed in, it is the visible part
   const _bb = new T.Box3(), _pv = new T.Vector3();
@@ -3404,13 +3448,14 @@
 
   // camera control for scripted views: dist is a fraction of the home distance, ty a fraction of plant height
   function inspectView(yaw, pitch, dist, ty, animate) {
-    if (!state) return; const t1 = V(state.home.t.x, (igrp.userData.H || 30) * ty, state.home.t.z), d1 = (dist >= 1 ? state.home.d : state.home.v) * dist;
+    if (!state) return; if (state.wait) { state.then = () => inspectView(yaw, pitch, dist, ty, animate); return; } const t1 = V(state.home.t.x, (igrp.userData.H || 30) * ty, state.home.t.z), d1 = (dist >= 1 ? state.home.d : state.home.v) * dist;
     if (!animate) { state.anim = null; state.yaw = yaw; state.pitch = pitch; state.dist = d1; state.target.copy(t1); return; }
     state.anim = { k: 0, t0: state.target.clone(), t1, d0: state.dist, d1, y0: state.yaw, y1: yaw, p0: state.pitch, p1: pitch };
   }
 
   // frame the fruit: aim at where the fruit actually hangs, close enough to see skins and calyxes
   function inspectFruit(animate) {
+    if (state && state.wait) { state.then = () => inspectFruit(animate); return true; }
     if (!state || !igrp) return false;
     const bb = new T.Box3(); let n = 0; igrp.updateMatrixWorld(true);
     igrp.traverse(o => { if (o.userData && o.userData.fruit) { bb.expandByObject(o); n++; } });
@@ -3543,6 +3588,26 @@
       box(1.6, 4, 1.2, blackMat, b.x, b.y - (b.y - a.y) * 0.4, z, parent);
     }
     return { y, fw, fd, glow, spec };
+  }
+  // Joins still parts that look alike into one mesh each. A full room of LED bars was about 1,800 separate boxes and rods, each its own draw call every frame.
+  function bakeStatic(grp) {
+    const sets = new Map(); grp.updateMatrixWorld(true); const inv = grp.matrixWorld.clone().invert();
+    grp.traverse(o => { if (!o.isMesh || !o.visible || Array.isArray(o.material)) return; const m = o.material, hex = c => c ? c.getHexString() : '';
+      const k = [m.type, hex(m.color), hex(m.emissive), m.emissiveIntensity, m.map && m.map.uuid, m.emissiveMap && m.emissiveMap.uuid, m.bumpMap && m.bumpMap.uuid, m.normalMap && m.normalMap.uuid, m.metalness, m.roughness, m.envMapIntensity, m.side, m.transparent, m.opacity, m.vertexColors, o.castShadow, o.receiveShadow].join('|');
+      let s = sets.get(k); if (!s) sets.set(k, s = { o, list: [] }); s.list.push(o); });
+    const out = [];
+    for (const { o, list } of sets.values()) {
+      let nv = 0, ni = 0; for (const m of list) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = new Uint32Array(ni), M = new T.Matrix4(), NM = new T.Matrix3(), v = new T.Vector3(); let a = 0, b = 0;
+      for (const m of list) { const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; M.multiplyMatrices(inv, m.matrixWorld); NM.getNormalMatrix(M);
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M).toArray(P, (a + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(NM).normalize().toArray(N, (a + i) * 3); if (u) { U[(a + i) * 2] = u.getX(i); U[(a + i) * 2 + 1] = u.getY(i); } }
+        if (g.index) for (let i = 0; i < g.index.count; i++) I[b++] = g.index.getX(i) + a; else for (let i = 0; i < p.count; i++) I[b++] = a + i;
+        a += p.count; }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); g.setIndex(new T.BufferAttribute(I, 1));
+      const mesh = new T.Mesh(g, o.material); mesh.castShadow = o.castShadow; mesh.receiveShadow = o.receiveShadow; out.push(mesh);
+    }
+    grp.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); while (grp.children.length) grp.remove(grp.children[0]);
+    for (const m of out) grp.add(m);
   }
   function potFor(p) {
     const potH = SIM.potH(p), g = potMesh(p, true); g.position.y = potH;
@@ -3927,7 +3992,7 @@
      once it has one, so stepping back out is a swap and not a rebuild. c: { map, scene, sig(p), at(p), far(p, o), opt(p), prep(grp), moving, last, need } */
   function syncPlants(G, focus, c) {
     const now = performance.now(), every = room.animEvery || 66; let need = false, last = c.last, built = false;
-    for (const [id, o] of c.map) if (!G.plants.some(p => p.id === id)) { c.scene.remove(o.grp); disposeGroup(o.grp); if (o.alt && o.alt !== o.grp) disposeGroup(o.alt); c.map.delete(id); need = true; }
+    for (const [id, o] of c.map) if (!G.plants.some(p => p.id === id)) { c.scene.remove(o.grp); disposeGroup(o.grp); if (o.alt && o.alt !== o.grp) disposeGroup(o.alt); c.map.delete(id); warm.delete(c.id + id); need = true; }
     const put = (p, o, grp, lv) => { const [x, y, z] = c.at(p); grp.position.set(x, y, z); if (o.grp !== grp) { c.scene.remove(o.grp); if (o.grp !== o.alt) disposeGroup(o.grp); } o.grp = grp; o.far = lv; o.pts = null; o.lv = -1; c.scene.add(grp); need = true; };
     const list = focus == null ? G.plants : G.plants.slice().sort((a, b) => (b.slot === focus) - (a.slot === focus));
     for (const p of list) {
@@ -3937,13 +4002,17 @@
       if (o && lv > o.far) { // step down only once the camera has arrived, so nothing is seen to change on the way
         if (c.moving) lv = o.far; else if (lv === 3 && o.alt) { put(p, o, o.alt, 3); o.key = o.altKey; }
       }
+      if (o && lv === 0 && o.far > 1 && p.slot === focus) lv = 1; // the opened plant sharpens in two steps: nearly full at once, from leaves already painted, then full
       const key = k + '|' + (lv ? 'f' : '') + c.tier(p);
       if (o && o.key === key && o.far === lv) continue;
       if (o && want.out && o.far === 3) continue; // out of the picture: refreshed when it comes back into view
+      if (o && c.moving && o.key) continue; // nothing is built while the camera travels: that was the stutter as a plant slid in
       const closer = o && lv < o.far && p.slot === focus; // the plant just opened doesn't wait its turn
       if (o && (built || (!closer && (now - last < Math.max(300, every * 4) || now - o.t < Math.max(1200, every * 10))))) continue;
-      let grp; const op = c.opt(p, lv); op.far = lv; last = now; built = true;
-      try { grp = build(p, SIM.species(p.sp), op); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else c.map.set(p.id, { key: '', far: 3, grp: new T.Group(), t: now }); continue; } // one plant that fails to build never takes the whole 3D scene down
+      let grp; const op = c.opt(p, lv); op.far = lv; built = true;
+      try { grp = o ? softBuild(c.id + p.id, key + lv, p, SIM.species(p.sp), op, RR) : build(p, SIM.species(p.sp), op); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else c.map.set(p.id, { key: '', far: 3, grp: new T.Group(), t: now }); last = now; continue; } // one plant that fails to build never takes the whole 3D scene down
+      if (!grp) break; // its leaves are being painted, a texture or two a frame
+      last = now;
       c.prep(grp); const n = o || { grp: null }; if (!o) { n.grp = grp; c.map.set(p.id, n); }
       if (lv === 3) { const old = n.alt; n.alt = grp; n.altKey = key; if (old && old !== n.grp) disposeGroup(old); }
       put(p, n, grp, lv); n.key = key; n.t = now;
@@ -3991,9 +4060,10 @@
       rdyn = new T.Group(); rscene.add(rdyn);
       const cellW = lay.cellW;
       let anyOn = false, nShadow = 0, spec0 = [255, 255, 255], dimSum = 0;
+      const lamps = new T.Group(); rdyn.add(lamps);
       for (const [v, r] of view) {
         const c = SIM.cellOf(G0, r); if (!c) continue;
-        const on = SIM.cellOn(G0, r), fx = fixtureMesh(c, on, cellW, rdyn, slotX3(v), slotZ3(v), lay.st === 'multi' ? 196 : h - 4, LY);
+        const on = SIM.cellOn(G0, r), fx = fixtureMesh(c, on, cellW, lamps, slotX3(v), slotZ3(v), lay.st === 'multi' ? 196 : h - 4, LY);
         if (!fx || !on) continue;
         anyOn = true; spec0 = fx.spec; dimSum += fx.glow;
         const sp = new T.SpotLight(col3(mix(fx.spec, [255, 255, 255], 0.55)), 2.2 + fx.glow * 3.2, 0, clamp(Math.atan((cellW * 0.9) / Math.max(30, fx.y)), 0.55, 1.15), 0.85, 0);
@@ -4010,6 +4080,7 @@
         beam.position.set(slotX3(v), fx.y - 1, slotZ3(v)); rdyn.add(beam);
         const glowL = new T.PointLight(col3(fx.spec), 0.25 + fx.glow * 0.35, w * 1.2, 1.5); glowL.position.set(slotX3(v), fx.y - 12, slotZ3(v) + 10); rdyn.add(glowL);
       }
+      bakeStatic(lamps);
       if (lab) { const hl = new T.HemisphereLight(col3([250, 252, 255]), col3([150, 158, 164]), 0.55); rdyn.add(hl); const sun = new T.DirectionalLight(col3([255, 250, 244]), 0.55); sun.position.set(300, 900, 500); sun.target.position.set(0, 0, 0); vshadow(sun, 260, 1024); rdyn.add(sun, sun.target); }
       const hemi = new T.HemisphereLight(anyOn ? col3(mix(spec0, [255, 255, 255], 0.6)) : col3([60, 80, 110]), col3([12, 12, 14]), anyOn ? 0.18 + dimSum / Math.max(1, view.length) * 0.22 : 0.07);
       rdyn.add(hemi);
@@ -4044,7 +4115,7 @@
     }
     // plants: rebuilt one at a time, at most ~3 per second, each in the detail its distance calls for
     { const mv = !!rCam && !opts.snap && camOK(rCam) && rCam.t.distanceTo(target) + rCam.p.distanceTo(pos) > 4;
-      const q = syncPlants(G, opts.focus, { map: rplants, scene: rscene, moving: mv, last: rLastBuild, sig: p => opts.keys.get(p.id) || '', tier: tierOf,
+      const q = syncPlants(G, opts.focus, { id: 'r', map: rplants, scene: rscene, moving: mv, last: rLastBuild, sig: p => opts.keys.get(p.id) || '', tier: tierOf,
         at: p => [slotX3(p.slot), SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5) + LY, slotZ3(p.slot)],
         far: (p, o) => opts.focus === p.slot ? { lv: 0 } : lodFor(o, opts.focus != null, slotX3(p.slot), SIM.potH(p) + LY, slotZ3(p.slot), p.height, target, pos, vf, aspect, H * dpr),
         opt: p => { ROOM_BUDGET_SCALE = tierOf(p) === 'high' && opts.focus === p.slot ? 1 : roomScale; return { hi: tierOf(p) !== 'low' }; },
@@ -4664,7 +4735,7 @@
     }
     // plants: rebuilt one at a time, like the tent, each in the detail its distance calls for
     { const mv = !!gCam && !opts.snap && camOK(gCam) && gCam.t.distanceTo(target) + gCam.p.distanceTo(pos) > 4;
-      const q = syncPlants(G, opts.focus, { map: gplants, scene: gscene, moving: mv, last: gLastBuild, sig: p => opts.keys.get(p.id) || '', tier: () => roomLo() ? 'L' : 'H',
+      const q = syncPlants(G, opts.focus, { id: 'g', map: gplants, scene: gscene, moving: mv, last: gLastBuild, sig: p => opts.keys.get(p.id) || '', tier: () => roomLo() ? 'L' : 'H',
         at: p => [slotX3(p.slot), SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5), slotZ3(p.slot)],
         far: (p, o) => opts.focus === p.slot ? { lv: 0 } : lodFor(o, opts.focus != null, slotX3(p.slot), SIM.potH(p), slotZ3(p.slot), p.height, target, pos, vf, aspect, H * dpr),
         opt: () => ({ hi: !roomLo() }),
