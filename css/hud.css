@@ -720,7 +720,7 @@ body.cine-on #phn,body.title-on #phn{display:none}
 .looks .lrow:has(>.seg)>.ltx,.looks .lrow:has(>.seg)>.seg{flex:1 1 100%}
 .looks .lrow>.seg button{flex:1;overflow:visible;text-overflow:clip}
 
-/* v1.56 hand training in Inspect: a row of tools instead of the camera dial, one line of words above it */
+/* v1.57 hand training in Inspect: a row of tools instead of the camera dial, one line of words above it */
 .inspect .hx-tr{width:auto;display:flex;align-items:center;gap:6px;padding:0 6px;font:700 15px/1 'Chakra Petch',sans-serif;text-shadow:var(--sh)}.inspect .hx-tr[hidden]{display:none}
 .inspect .hx-tr.on{color:#fff}
 .inspect.hand .hx-co,.inspect.hand .hx-ln,.inspect.hand .hx-dial,.inspect.hand .ihint,.inspect.hand .iaroma,.inspect.hand [data-act=inspmood]{display:none}

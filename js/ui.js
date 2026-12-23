@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.56';
+  const APP_VERSION = 'v1.57';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -4464,7 +4464,7 @@
     if (ck !== insp.ck) { insp.ck = ck; inspCos(p); inspPorts(); if (imode === 'soil' && !$('#inspect .ihealth').hidden) $('#inspect .ihealth').innerHTML = inspHealth(p); }
     if (k !== insp.key) { if (insp.hand) { insp.hmsg = null; handBar(); } const st = insp.stage; insp.key = k; insp.stage = p.stage; PLANT3D.inspectUpdate(p); inspHead(p, SIM.species(p.sp)); if (st !== p.stage) inspDial(p); const hp = $('#inspect .ihealth'); if (!hp.hidden) hp.innerHTML = inspHealth(p); inspCos(p); inspPorts(); inspDiscover(p); }
   }
-  /* ----- v1.56 hand training: pick a method, then cut or bend the 3D plant itself. PLANT3D finds the stem under the finger, SIM.hand does the deed ----- */
+  /* ----- v1.57 hand training: pick a method, then cut or bend the 3D plant itself. PLANT3D finds the stem under the finger, SIM.hand does the deed ----- */
   const HTOOLS = {
     top: ['Top', 'Tap a ring to choose the cut.', '<circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8 16L17 4M16 16L7 4"/>', 'Topping is for the veg stage.'],
     pinch: ['Pinch', 'Tap a growing tip.', '<path d="M12 21v-8M12 13c-3-1-4-4-3-7M12 13c3-1 4-4 3-7M4 4l3 3M20 4l-3 3"/>', 'Pinching is for the veg stage.'],
