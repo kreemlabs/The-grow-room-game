@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.56';
+  const APP_VERSION = 'v1.57';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -1065,15 +1065,17 @@
       if (k === 'supercrop' && !c.ties && !Object.keys(K.tie).length) return ['Needs ties', 'warn'];
       if (k === 'stake' && !c.stake && !Object.keys(K.sup).length) return ['Needs stakes', 'warn'];
       if (k === 'trellis' && !c.net && !K.sup.trellis && !K.sup.frame && !K.tie.clips) return ['Needs a trellis', 'warn'];
+      if (SIM.handShaped(p) && ['top', 'fim', 'mainline', 'lst', 'scrog', 'supercrop'].includes(k)) return ['Shaped by hand', 'info'];
       return ['Not now', ''];
     };
     const done = []; const tr = p.train;
     if (tr.trellis) done.push('On a trellis');
-    if (tr.topped) done.push(tr.mainline ? 'Mainlined: 8 colas' : `Topped ×${tr.topped}`); if (tr.fim) done.push('FIM'); if (tr.lst) done.push('LST'); if (tr.supercrop) done.push('Supercropped'); if (tr.scrog) done.push('SCROG'); if (tr.lollipop) done.push('Lollipopped'); if (tr.staked || C().stake) done.push('Supported');
+    if (tr.topped) done.push(tr.mainline ? 'Mainlined: 8 colas' : `Topped ×${tr.topped}`); if (tr.fim) done.push('FIM'); if (tr.lst) done.push('LST'); if (tr.byHand) done.push('Shaped by hand'); if (tr.supercrop) done.push('Supercropped'); if (tr.scrog) done.push('SCROG'); if (tr.lollipop) done.push('Lollipopped'); if (tr.staked || C().stake) done.push('Supported');
     return `${S.lifecycle !== 'micro' ? `<h3>Pruning level <button class="qi" data-info="prune:${cp}" aria-label="Explain">${ic('info')}</button></h3>
       <div class="seg" id="prune">${SIM.PRUNE.map((n, i) => `<button data-prune="${i}" class="${cp === i ? 'on' : ''}">${n}</button>`).join('')}</div>
       <p class="sub">${esc(GD.prune[cp])}</p>` : ''}
       ${done.length ? `<h3>Done so far</h3><div class="chips">${done.map(x => `<span>${x}</span>`).join('')}</div>` : ''}
+      ${SIM.handOk(p) && window.PLANT3D && PLANT3D.ok ? `<h3>Shape it yourself</h3><div class="list">${row({ icon: 'scissors', title: 'Train by hand', sub: 'Cut, pinch and bend the stems on the plant itself', right: pill('Open', 'good'), data: { hand: 'start' } })}</div>` : ''}
       ${tlist.length ? `<h3>Techniques <small>tap to learn, then do it</small></h3><div class="list">${tlist.map(k => { const [st, t] = status(k), tl = SIM.toolFor(G, p, k); return row({ icon: ['top', 'fim', 'mainline', 'defoliate', 'lollipop', 'sucker', 'pinch', 'deflower', 'runners'].includes(k) ? 'scissors' : k === 'pollinate' ? 'star' : 'leaf', title: esc(SIM.TRAIN[k].label), sub: esc(GD.train[k] ? GD.train[k].effect.split('.')[0] + '.' : '') + (tl ? ` <em class="wtag">${esc(tl.name)}</em>` : ''), right: pill(st, t), data: { info: 'train:' + k } }); }).join('')}</div>${kitView(p, tlist)}` : '<p class="sub">This plant needs no training.</p>'}`;
   }
 
@@ -3807,7 +3809,7 @@
     if (k === 't' || k === 'l') { if (tab !== 'plant') { tab = 'plant'; } ptab = k === 't' ? 'train' : 'light'; setDrawer(true); view(); }
   });
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet' || e.target.closest('.sclose')) closeSheet(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && homeOn && !sheetFn) { setHome(false); return; } if (e.key === 'Escape' && sheetFn) closeSheet(); else if (e.key === 'Escape' && insp) { if (!$('#inspect .ihealth').hidden) inspPanel(null); else if (!$('#inspect .icard').hidden) inspCard(false); else closeInspect(); } else if (e.key === 'Escape' && drawer) setDrawer(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && homeOn && !sheetFn) { setHome(false); return; } if (e.key === 'Escape' && sheetFn) closeSheet(); else if (e.key === 'Escape' && insp) { if (insp.hand) handTool(null); else if (!$('#inspect .ihealth').hidden) inspPanel(null); else if (!$('#inspect .icard').hidden) inspCard(false); else closeInspect(); } else if (e.key === 'Escape' && drawer) setDrawer(false); });
   $('#inspect').addEventListener('click', onClick);
 
   const snd = k => { if (window.SFX) SFX.play(k); };
@@ -4190,7 +4192,7 @@
     inspHead(p, S); inspDial(p); inspCos(p);
     clearInterval(airT); airT = setInterval(airTick, 350);
     if (!PLANT3D.inspectOpen(el.querySelector('.ihost'), p, S, leafCard, { still })) { closeInspect(); toast('Inspect could not start on this device.', 'warn'); return; }
-    PLANT3D.inspectTrack(inspTrack); PLANT3D.inspectScan(); inspPorts();
+    PLANT3D.inspectTrack(inspTrack); PLANT3D.inspectScan(); inspPorts(); handBar();
     inspDiscover(p);
   }
   /* ----- v1.39 the Inspect HUD: nothing sits in a box. Four readouts are pinned to the plant itself with live leader lines,
@@ -4395,7 +4397,7 @@
     const token = insp; const show = fresh.slice(0, 3), more = fresh.length - show.length;
     const narrow = innerWidth <= 560 || innerHeight < 520, gap = 4800; // v1.31 phones: one small banner at a time, so the plant stays in view
     show.forEach((x, i) => setTimeout(() => {
-      if (insp !== token || !$('#inspect .ihealth').hidden || !$('#inspect .icard').hidden) return; // a readout is open: the trait is listed there
+      if (insp !== token || insp.hand || !$('#inspect .ihealth').hidden || !$('#inspect .icard').hidden) return; // a readout is open: the trait is listed there
       const d = document.createElement('button'); d.className = 'idc ' + x.kind + (narrow ? ' compact' : ''); d.dataset.iphen = '1';
       $('#inspect').classList.add('disc'); d.innerHTML = `<small>${x.kind === 'ra' ? '★ Rare phenotype' : x.kind === 'mu' ? 'Mutation' : first ? 'Trait expressed' : 'New trait expressed'}</small><b>${esc(x.title)}: ${esc(x.txt)}</b><p>${esc(x.why)}</p>${i === show.length - 1 && more > 0 ? `<p class="sub">+${more} more in the Pheno readout</p>` : ''}${narrow ? '<em class="idm">Tap for details</em>' : ''}`;
       box.appendChild(d); snd(x.kind === 'ra' || x.kind === 'mu' ? 'harvest' : 'tick');
@@ -4411,7 +4413,7 @@
     insp.nextAir = now + (5200 - A.loud * 3600) * (0.7 + Math.random() * 0.6);
     const lay = $('#inspect .iaroma'); if (!lay || lay.childElementCount > 2 + A.loud * 6) return;
     const bx = PLANT3D.inspectBox && PLANT3D.inspectBox(); if (!bx) return;
-    const second = A.second && Math.random() < 0.3, w = second ? A.second[Math.floor(Math.random() * A.second.length)] : A.words[Math.floor(Math.random() * A.words.length)];
+    const second = !insp.hand && A.second && Math.random() < 0.3, w = second ? A.second[Math.floor(Math.random() * A.second.length)] : A.words[Math.floor(Math.random() * A.words.length)];
     const top = bx.y0 + (bx.y1 - bx.y0) * 0.2, bot = bx.y0 + (bx.y1 - bx.y0) * 0.7, pad = (bx.x1 - bx.x0) * 0.15;
     wisp(lay, w, bx.x0 - pad + Math.random() * (bx.x1 - bx.x0 + pad * 2), top + Math.random() * (bot - top), second ? A.col2 : A.col, 0.6 + A.loud * 0.4, false, 0.8 + A.loud * 0.55);
   }
@@ -4454,13 +4456,73 @@
     if (hard()) { const gd = growDay(p); return inspTabs('health') + `<p>Tap any leaf, stem or bud for a close look. Compare the oldest leaves at the bottom with the newest at the top.</p><p class="sub">${fmt(p.height)} cm tall, ${p.nodes} nodes${gd == null ? '' : `, ${fmt(gd, 1)} cm a day lately`}. What you find is written in your grow log next to the readings; what it means is yours to work out.</p>`; }
     return inspTabs('health') + `${rows.length ? rows.map(([k, seen, cause, ty]) => `<button class="isign" data-ilook="${ty}"><span class="ib ${(Y[k] || 0) > 0.5 ? 'bad' : 'warn'}"></span><span><b>${esc(seen)}</b><small>${guided() ? esc(cause) : 'Tap to look closer'}${(Y[k] || 0) < 0.3 ? ' · faint' : ''}</small></span></button>`).join('') : `<p class="sub">No visible problems. Leaves are even in colour, firm and flat.</p>`}<p class="sub" style="margin-top:8px">${guided() ? 'Signs show on the plant before any warning appears.' : 'You see the signs, not the cause. Your notebook learns what they mean.'}</p>`;
   }
-  function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); $('#inspect').classList.remove('open', 'card', 'disc'); clearInterval(airT); $('#inspect').hidden = true; insp = null; renderCoach(); }
+  function closeInspect() { if (window.PLANT3D && PLANT3D.ok) PLANT3D.inspectClose(); $('#inspect').classList.remove('open', 'card', 'disc'); clearInterval(airT); $('#inspect').classList.remove('hand'); $('#inspect').hidden = true; insp = null; renderCoach(); }
   function inspLive() {
-    if (!insp) return;
+    if (!insp || insp.busy || PLANT3D.inspectHandBusy()) return; // a stem is in the player's hand: nothing moves until it is tied or let go
     const p = inspP(); if (!p) { closeInspect(); return; }
     const k = inspKey(p), ck = [Math.round(p.health), Math.round((p.rz ? p.rz.water / p.rz.cap : 0) * 50), Math.floor(p.ageH / 24), Math.round(p.height)].join();
     if (ck !== insp.ck) { insp.ck = ck; inspCos(p); inspPorts(); if (imode === 'soil' && !$('#inspect .ihealth').hidden) $('#inspect .ihealth').innerHTML = inspHealth(p); }
-    if (k !== insp.key) { const st = insp.stage; insp.key = k; insp.stage = p.stage; PLANT3D.inspectUpdate(p); inspHead(p, SIM.species(p.sp)); if (st !== p.stage) inspDial(p); const hp = $('#inspect .ihealth'); if (!hp.hidden) hp.innerHTML = inspHealth(p); inspCos(p); inspPorts(); inspDiscover(p); }
+    if (k !== insp.key) { if (insp.hand) { insp.hmsg = null; handBar(); } const st = insp.stage; insp.key = k; insp.stage = p.stage; PLANT3D.inspectUpdate(p); inspHead(p, SIM.species(p.sp)); if (st !== p.stage) inspDial(p); const hp = $('#inspect .ihealth'); if (!hp.hidden) hp.innerHTML = inspHealth(p); inspCos(p); inspPorts(); inspDiscover(p); }
+  }
+  /* ----- v1.57 hand training: pick a method, then cut or bend the 3D plant itself. PLANT3D finds the stem under the finger, SIM.hand does the deed ----- */
+  const HTOOLS = {
+    top: ['Top', 'Tap a ring to choose the cut.', '<circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8 16L17 4M16 16L7 4"/>', 'Topping is for the veg stage.'],
+    pinch: ['Pinch', 'Tap a growing tip.', '<path d="M12 21v-8M12 13c-3-1-4-4-3-7M12 13c3-1 4-4 3-7M4 4l3 3M20 4l-3 3"/>', 'Pinching is for the veg stage.'],
+    prune: ['Prune', 'Tap a branch to take it off.', '<path d="M8 21V3M8 14l8-6M13 5l6 6M19 5l-6 6"/>', 'Too far into flower to take branches off.'],
+    leaf: ['Leaf', 'Tap the leaves you want gone.', '<path d="M12 21v-6M12 15C5 14 4 8 5 4c5 0 9 3 7 11zM12 15c5-1 7-4 7-8-4 0-7 2-7 8z"/>', ''],
+    bend: ['Bend', 'Drag a stem to where you want it.', '<path d="M5 21c0-9 3-13 14-13M15 4l4 4-4 4"/>', 'The stems are too set to bend now.'],
+  };
+  const handCan = (p, t) => !!SIM.HAND[t](p);
+  function handBar() { // the tool row, and one line above it that says what a tap will do
+    const el = $('#inspect'), p = inspP(), on = !!(insp && insp.hand && p); let bar = el.querySelector('.hx-hand'); el.classList.toggle('hand', on);
+    const tb = el.querySelector('[data-hand="open"]'); if (tb) { tb.hidden = !p || !SIM.handOk(p); tb.classList.toggle('on', on); }
+    if (!bar) { bar = document.createElement('div'); bar.className = 'hx-hand'; el.appendChild(bar); } if (!on) { bar.innerHTML = ''; return; }
+    const m = insp.hmsg || {}, T = HTOOLS[insp.hand], can = handCan(p, insp.hand);
+    bar.innerHTML = `<div class="hx-hm ${m.tone || ''}" aria-live="polite"><b>${esc(m.b || (can ? T[1] : T[3]))}</b>${m.s ? `<small>${esc(m.s)}</small>` : ''}${m.bar != null ? `<span class="hx-str"><i style="width:${Math.min(100, m.bar * 80).toFixed(0)}%"></i></span>` : ''}<div class="hx-ha">${m.go ? `<button class="go" data-hand="go">${esc(m.go)}</button><button data-hand="no">${esc(m.no || 'Cancel')}</button>` : m.bar == null && insp.undo && insp.undo.length ? '<button data-hand="undo">Undo</button>' : ''}</div></div>
+      <div class="hx-ht" role="toolbar" aria-label="Training tools">${Object.entries(HTOOLS).map(([k, t]) => `<button class="hx-nd${k === insp.hand ? ' on' : ''}${handCan(p, k) ? '' : ' na'}" data-hand="${k}" aria-pressed="${k === insp.hand}"><i><svg viewBox="0 0 24 24" aria-hidden="true">${t[2]}</svg></i><span>${t[0]}</span></button>`).join('')}</div>`;
+  }
+  function handTool(t) { // null: put the tools away
+    const p = inspP(); if (!insp || !p) return; if (insp.leafy) { insp.leafy = false; PLANT3D.inspectUpdate(p); }
+    insp.hand = t; insp.hmsg = insp.hop = null; if (t) { inspPanel(null); inspCard(false); $('#inspect .idisc').innerHTML = ''; }
+    PLANT3D.inspectHand(t && handCan(p, t) ? t : null, handEv); handBar(); if (!t) { inspDial(p); inspCos(p); inspPorts(); }
+  }
+  function handOpen(p, t) { openInspect(p); if (insp) handTool(t || (handCan(p, 'top') ? 'top' : handCan(p, 'bend') ? 'bend' : 'leaf')); }
+  function handEv(e) {
+    const p = inspP(); if (!insp || !p) return; const op = e.op;
+    if (e.type === 'none') { insp.hmsg = insp.hop = null; handBar(); return; }
+    if (e.type === 'leaf') { handDo(op); return; }
+    if (e.type === 'bend') { const st = e.strain || 0, tone = st > 1 ? 'bad' : st > 0.8 ? 'warn' : 'good', w = st > 1 ? 'It will crease here' : st > 0.8 ? 'Getting stiff' : 'Bends easily';
+      const h = $('#inspect .hx-hm'); if (insp.hmsg && insp.hmsg.bar != null && h && !insp.hmsg.go) { h.className = 'hx-hm ' + tone; h.querySelector('b').textContent = w; h.querySelector('.hx-str i').style.width = Math.min(100, st * 80) + '%'; } else { insp.hmsg = { b: w, bar: st, tone }; handBar(); } return; }
+    insp.hop = op; snd('tap');
+    if (e.type === 'held') { const st = e.strain || 0; insp.hmsg = { b: st > 1 ? 'Tie it here? The stem will crease.' : 'Tie it here?', s: 'Drag again to adjust.', bar: st, tone: st > 1 ? 'bad' : st > 0.8 ? 'warn' : 'good', go: 'Tie it', no: 'Let go' }; }
+    else if (e.tie) insp.hmsg = { b: 'Take this tie off?', s: e.set ? 'The stem has set and keeps its shape.' : 'The stem springs back up.', go: 'Untie' };
+    else { const pc = Math.max(1, Math.round((e.loss || 0) * 100)), off = `Takes off about ${pc}% of the plant.`;
+      insp.hmsg = op.t === 'top' ? { b: `Cut above node ${e.left}?`, s: `${off} Two shoots take over.`, go: 'Cut' } : op.t === 'pinch' ? { b: 'Pinch this tip?', s: 'Two to four uneven shoots, quicker to heal.', go: 'Pinch' } : { b: 'Remove this branch?', s: off, go: 'Remove' }; }
+    handBar();
+  }
+  function handDo(op) {
+    const p = inspP(); if (!insp || !p || !op) return; const leaf = op.t === 'leaf', u = hard() || story() ? null : snap([p]);
+    const run = () => {
+      if (!insp) return; insp.busy = false; const r = SIM.hand(G, p, op); insp.hop = null;
+      if (!r) { insp.hmsg = { b: 'That can’t be done right now.' }; PLANT3D.inspectHandCancel(); handBar(); return; }
+      if (u) insp.undo = (insp.undo || []).concat([u]).slice(-12);
+      snd({ top: 'top', pinch: 'top', prune: 'prune', leaf: 'defoliate', bend: r.crease ? 'bend' : 'tie', untie: 'tie' }[op.t]); buzz(r.crease ? 30 : 12);
+      insp.key = inspKey(p);
+      if (leaf) { insp.leafy = true; insp.leaves = (insp.leaves || 0) + 1; insp.hmsg = { b: `${insp.leaves} ${insp.leaves === 1 ? 'leaf' : 'leaves'} off` }; }
+      else { const lit = p.train.hand.lit, sz = `${fmt(p.height)} cm tall${lit ? `, about ${fmt(lit)} tops reaching the light` : ''}`;
+        insp.hmsg = { b: r.tear ? 'The stem tore a little.' : { top: 'Topped', pinch: `Pinched: ${r.k} shoots coming`, prune: 'Branch removed', bend: r.crease ? 'Tied, but the stem creased.' : 'Tied. The tip turns up in a few days.', untie: r.set ? 'Untied. It keeps its shape.' : 'Untied' }[op.t], s: sz, tone: r.tear || r.crease ? 'warn' : '' };
+        PLANT3D.inspectUpdate(p); inspHead(p, SIM.species(p.sp)); insp.cm = fmt(p.height); }
+      handBar();
+    };
+    if (leaf) run(); else { insp.busy = true; insp.hmsg = { b: op.t === 'bend' ? 'Tying it down…' : 'Working…' }; handBar(); setTimeout(run, 40); } // let the words show before the full plant is built
+  }
+  function handClick(k) {
+    const p = inspP(); if (!p || insp.busy) return; snd('tap');
+    if (k === 'open') handTool(insp.hand ? null : handCan(p, 'top') ? 'top' : handCan(p, 'bend') ? 'bend' : 'leaf');
+    else if (k === 'go') handDo(insp.hop);
+    else if (k === 'no') { insp.hop = insp.hmsg = null; PLANT3D.inspectHandCancel(); handBar(); }
+    else if (k === 'undo') { const u = insp.undo && insp.undo.pop(); if (u) { if (insp.hand === 'leaf') insp.leaves = Math.max(0, (insp.leaves || 1) - 1); u(); insp.key = inspKey(p); insp.leafy = false; PLANT3D.inspectUpdate(p); inspHead(p, SIM.species(p.sp)); insp.cm = fmt(p.height); insp.hmsg = { b: 'Undone' }; handBar(); } }
+    else if (HTOOLS[k]) handTool(k);
   }
   // what a grower would see on the part they tapped (Grower mode never names the cause)
   function leafCard(info) {
@@ -4617,7 +4679,8 @@
     }
     if (d.ptry) { const u = +d.ptry, T = PROC.taste(G, u); if (typeof T === 'string') { toast(T, 'bad'); return; } snd(T.overall >= 7 ? 'buy' : 'tick'); save(); openSheet(() => tasteCard(T, u)); procLive(); return; }
     if (d.inspect) { const q = G.plants.find(x => x.id === +d.inspect); if (q) { snd('open'); openInspect(q); } return; }
-    if (d.act === 'inspclose') { closeInspect(); return; }
+    if (d.act === 'inspclose') { if (insp && insp.hand) handTool(null); else closeInspect(); return; }
+    if (d.hand) { if (d.hand === 'start') { if (p) handOpen(p); } else if (insp) handClick(d.hand); return; }
     if (d.act === 'inspmood') { const ks = Object.keys(LOOKM), k = ks[(ks.indexOf(looksNow().mood) + 1) % ks.length]; looksSet({ mood: k }); snd('tap'); toast(`Light: ${LOOKM[k]}`); return; }
     if (d.iview) { const v = IVIEWS[d.iview]; insp.view = d.iview; snd('tap'); inspCard(false); if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .hx-nd').forEach(c => c.classList.toggle('on', c === b)); return; }
     if (d.iphen || d.itime || d.isoil || d.ihealth) { const m = d.iphen ? 'pheno' : d.itime ? 'time' : d.isoil ? 'soil' : d.ihealth === '1' ? 'health' : null; if (m) snd('tap'); inspPanel(m); return; }
