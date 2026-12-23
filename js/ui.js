@@ -136,9 +136,9 @@
   let sheetFn = null;
   function openSheet(fn) { if (!fn.ctl) ctlKind = null; sheetFn = fn; renderSheet(true); $('#sheetbody').scrollTop = 0; $('#sheet').hidden = false; requestAnimationFrame(() => $('#sheet').classList.add('open')); }
   let lastSheetHtml = "";
-  function renderSheet(force) { if (!sheetFn || (sheetHold && !force)) return; const html = sheetFn(); if (!force && html === lastSheetHtml) return; lastSheetHtml = html; const sc = $("#sheetbody"); const top = sc.scrollTop; sc.innerHTML = html; sc.scrollTop = top; if (force) chipsToOn(sc); }
+  function renderSheet(force) { if (!sheetFn || (sheetHold && !force)) return; const html = sheetFn(); if (!force && html === lastSheetHtml) return; lastSheetHtml = html; const sc = $("#sheetbody"); const top = sc.scrollTop; sc.innerHTML = html; sc.scrollTop = top; if (force) chipsToOn(sc); mountPodCut(); }
   let sheetBack = null;
-  function closeSheet() { if (sheetBack) { const f = sheetBack; sheetBack = null; openSheet(f); return; } const s = $('#sheet'); s.classList.remove('open'); sheetFn = null; ctlKind = null; setTimeout(() => { if (!sheetFn) s.hidden = true; }, 220); }
+  function closeSheet() { if (sheetBack) { const f = sheetBack; sheetBack = null; openSheet(f); return; } const s = $('#sheet'); s.classList.remove('open'); sheetFn = null; ctlKind = null; if (window.PODCUT) PODCUT.close(); setTimeout(() => { if (!sheetFn) s.hidden = true; }, 220); }
   const sheetHead = (icon, title, sub, toneCls) => `<div class="shd"><span class="lic big ${toneCls || ''}">${ic(icon)}</span><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>`;
   const sec = (h, body) => `<div class="ssec"><h4>${h}</h4><p>${body}</p></div>`;
 
@@ -1117,7 +1117,7 @@
     const W = G, out = [];
     out.push(`<div class="big"><b>✿ ${p.capBag ? 'Branch bagged' : 'Self-pollinating'}</b><span>${p.capBag ? 'Pods under the bag give pure seed of this plant.' : `Pepper flowers pollinate themselves, but ${W.outdoor ? 'bees' : 'fans and your hands'} carry about ${Math.round(CAPS.openRate(W) * 100)}% of pollen between plants. Bag a branch for pure seed.`}${P.stab != null ? ` Seed line: ${CAPS.stabWord(P.stab)} (${Math.round(P.stab * 100)}% of genes fixed).` : ''}</span></div>`);
     if (cs) out.push(`<p class="sub">${esc(cs.txt)}</p>`);
-    out.push(btn('capcut', `${ic('leaf')} Cut a pod open`, p.stage === 'fruit' ? null : 'No pods yet: cut one open once they set.', '', 'ghost'));
+    out.push(btn('capcut', `${ic('leaf')} Pick a pod to cut and test`, p.stage === 'fruit' ? null : 'No pods yet: cut one open once they set.', '', 'ghost'));
     out.push(btn('capsave', `${ic('sprout')} Save seeds`, CAPS.canSave(G, p, W), '', 'pri'));
     if (!p.capBag) { const w = CAPS.canBag(G, p); out.push(btn('capbag', `Bag a branch · $${CAPS.BAG_COST}`, w && !/Costs/.test(w) ? w : w, '', 'ghost')); } else out.push(btn('capunbag', 'Take the bag off', null, '', 'ghost'));
     out.push(btn('capcoll', `${ic('drop')} Collect pollen`, CAPS.canCollect(G, p), '', 'ghost'));
@@ -1130,22 +1130,40 @@
     out.push(`<button class="btn ghost wide" data-act="capswap">${ic('box')} Buy pepper pollen</button>`);
     return `<h3>Seeds and breeding</h3><div class="card">${out.join('')}</div>`;
   }
+  /* Pick a pod, cut it, test it. The outside only says how it grew; pith and oil are clues; a test gives its heat. */
   let cutV = 0;
+  function podLooks(L, k) { // what your eyes tell you about one pod next to its siblings
+    const s = L.map(x => x.size), o = L[k], sh = PODS.get(o.P, o.v), out = [];
+    if (o.size === Math.max(...s)) out.push('biggest'); else if (o.size === Math.min(...s)) out.push('smallest');
+    if (sh.quirkTxt) out.push(sh.quirkTxt); else if (o.P.IR === Math.max(...L.map(x => x.P.IR))) out.push('most misshapen');
+    return out;
+  }
   function capCutSheet() {
     const p = sel(); if (!p || !p.ph || !p.ph.pod) return sheetHead('leaf', 'Cut a pod', 'No pod to cut.');
-    const S = SIM.species(p.sp), P = p.ph.pod, rp = Math.min(1, p.ripe || 0), Gd = CAPS.grade(P), ripe = rp >= 0.9;
-    const tasted = rp >= 0.5;
+    const S = SIM.species(p.sp), rp = Math.min(1, p.ripe || 0), ripe = rp >= 0.9, bk = CAPS.podBook(p), L = Array.from({ length: CAPS.NPICK }, (_, j) => CAPS.podPick(p, j));
+    cutV = ((cutV % L.length) + L.length) % L.length; if (!bk.cut.includes(cutV)) bk.cut.push(cutV);
+    const o = L[cutV], P = o.P, Gd = CAPS.grade(P), tested = bk.t.includes(cutV), base = p.ph.pod, cm = x => `${x < 3 ? x.toFixed(1) : x.toFixed(x < 10 ? 1 : 0)} cm`, looks = podLooks(L, cutV);
+    const vs = base.shu ? P.shu / base.shu : 1, vsT = base.shu ? (vs > 1.12 ? `${vs.toFixed(1)}× this plant's typical pod` : vs < 0.88 ? `${vs.toFixed(1)}× this plant's typical pod, so milder` : `about typical for this plant`) : '';
     return `${sheetHead('leaf', 'Cut open · ' + esc(PHENO.nameOf(p, S)), esc(S.name) + (ripe ? '' : ' · pod not fully ripe yet'))}
-      <div class="card" style="padding:8px;background:#0b1114">${CAPS.cutSVG(P, rp, cutV % 4)}</div>
-      <button class="btn ghost sm" data-act="capcut2">Cut another pod</button>
-      <div class="list tight">
-        ${row({ icon: 'thermo', title: `Spice grade ${Gd.g}`, sub: tasted ? `${CAPS.heatWord(P.shu)} · ${CAPS.shuTxt(P.shu)}` : 'Too green to judge the heat' , right: pill(Gd.g, Gd.g === 'SS' || Gd.g === 'S' ? 'bad' : Gd.g === 'A' || Gd.g === 'B' ? 'warn' : 'good') })}
-        ${row({ icon: 'drop', title: 'Placenta oil', sub: tasted ? Gd.oilTxt : 'Glands fill as the pod ripens' })}
+      <div class="podpick" role="group" aria-label="Pick a pod">${L.map((x, j) => { const tt = bk.t.includes(j), gd = tt ? CAPS.grade(x.P).g : ''; return `<button class="btn ghost sm${j === cutV ? ' on' : ''}" data-act="capcut2" data-pod="${j}" aria-pressed="${j === cutV}"><b>Pod ${j + 1}</b><small>${cm(x.P.L)}${tt ? ' · ' + gd : bk.cut.includes(j) ? ' · cut' : ''}</small></button>`; }).join('')}</div>
+      <div class="card podbox" data-podcut="${p.id}|${cutV}|${bk.f}|${Math.round(rp * 20)}">${window.PODCUT ? '' : CAPS.cutSVG(P, rp, o.v)}</div>
+      <p class="sub podhint">Drag to turn them. Pod ${(cutV + 1) % L.length + 1} sits beside it for size.${looks.length ? ` This one: ${esc(looks.join(', '))}.` : ''}</p>
+      <div class="list tight podinfo">
+        ${row({ icon: 'thermo', title: tested ? `Spice grade ${Gd.g}` : 'Heat: not tested', sub: tested ? `${CAPS.shuTxt(P.shu)}${vsT ? ': ' + vsT : ''}` : ripe ? 'Size and shape don\'t tell you. Pith and oil are only clues.' : 'Too green to test yet.', right: tested ? pill(Gd.g, Gd.g === 'SS' || Gd.g === 'S' ? 'bad' : Gd.g === 'A' || Gd.g === 'B' ? 'warn' : 'good') : `<button class="btn sm pri" data-act="capheat" ${ripe ? '' : 'disabled'}>Test · $${CAPS.POD_TEST}</button>` })}
+        ${row({ icon: 'layers', title: 'Pith', sub: Gd.pith })}
+        ${row({ icon: 'drop', title: 'Oil on the pith', sub: rp >= 0.5 ? Gd.oilTxt : 'Glands fill as the pod ripens' })}
         ${row({ icon: 'sprout', title: `About ${Gd.seeds} seeds`, sub: `${P.grp === 'pubescens' ? 'black' : 'cream'} seeds on the placenta${ripe ? ', ripe enough to save' : ', still soft'}` })}
         ${row({ icon: 'box', title: `${P.LC} chambers`, sub: Gd.wall })}
         ${row({ icon: 'leaf', title: 'Flesh and smell', sub: `${P.cname} skin${ripe ? '' : ' (when ripe)'} · ${esc(p.ph.smell || '')}` })}
       </div>
-      <p class="sub">The heat sits in the white placenta and ribs, not the seeds. Hot lines carry yellow-orange oil glands there; on superhots they crowd the core and spill onto the inner walls. The more glands, the higher the spice grade.</p>`;
+      <button class="btn ${bk.seed === cutV ? 'pri' : 'ghost'} wide" data-act="cappick" aria-pressed="${bk.seed === cutV}" ${p.capX ? 'disabled' : ''}>${bk.seed === cutV ? 'Seeds will come from this pod' : 'Choose this pod for seeds'}</button>
+      <p class="sub">${p.capX ? 'This plant carries a hand cross, so its seeds come from the tagged pod.' : 'Seeds from a chosen pod can carry part of its size, pith and heat, for better or worse. Save them from the Harvest tab.'}</p>`;
+  }
+  function mountPodCut() { // put the 3D pod in once the panel is up; the drawing is what you get if 3D can't run
+    const el = document.querySelector('#sheetbody [data-podcut]'); if (!el) { if (window.PODCUT) PODCUT.close(); return; } if (!window.PODCUT) return;
+    const p = sel(); if (!p || !p.ph || !p.ph.pod) return; const j = +el.dataset.podcut.split('|')[1], o = CAPS.podPick(p, j), rp = Math.min(1, p.ripe || 0);
+    const go = () => { if (!el.isConnected) return; try { PODCUT.mount(el, { key: el.dataset.podcut, pod: o, mate: CAPS.podPick(p, (j + 1) % CAPS.NPICK), rp }); } catch (e) { console.warn('cut view', e); el.innerHTML = CAPS.cutSVG(o.P, rp, o.v); } };
+    if (PODCUT.key() === el.dataset.podcut) go(); else requestAnimationFrame(() => setTimeout(go, 0));
   }
   function capNameSheet() {
     const p = sel(); if (!p || !p.ph || !p.ph.pod) return sheetHead('star', 'Name a line', '');
@@ -4779,8 +4797,10 @@
       case 'reverse': if (p) { const r = BREED.reverse(G, p); if (r) toast(r, 'bad'); else { snd('water'); toast('Sprayed. Male flowers will show among the buds in a couple of weeks.', 'good'); } view(); } break;
       case 'studs': openSheet(studSheet); break;
       case 'capswap': openSheet(capSwapSheet); break;
-      case 'capcut': cutV = Math.floor(Math.random() * 4); openSheet(capCutSheet); break;
-      case 'capcut2': cutV++; renderSheet(true); break;
+      case 'capcut': cutV = 0; openSheet(capCutSheet); break;
+      case 'capcut2': cutV = +d.pod || 0; snd('snip'); renderSheet(true); break;
+      case 'capheat': if (p) { const r = CAPS.testPod(G, p, cutV); if (r) toast(r, 'bad'); else snd('tap'); renderSheet(true); live(); } break;
+      case 'cappick': if (p) { const bk = CAPS.podBook(p); bk.seed = bk.seed === cutV ? null : cutV; snd('tap'); renderSheet(true); } break;
       case 'captest': if (p) { const r = CAPS.test(G, p); if (typeof r === 'string') toast(r, 'bad'); else { snd('buy'); toast(r.length ? `Carries hidden ${r.join(', ')}.` : 'No hidden traits.', 'good'); } live(); } break;
       case 'capname': openSheet(capNameSheet); break;
       case 'capnamesug': { const q = sel(), i = $('#capname'); if (q && i) { i.value = CAPS.suggestName(q, ++cutV); } } break;

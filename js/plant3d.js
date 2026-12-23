@@ -1069,26 +1069,83 @@
   }
   /* ---------- chilli pods from their genes (capsicum.js): stem end at y=0, pod hangs down to y=-2 ----------
      W radius, SH shoulder, TIP blunt/pointed/stinger, LOB lobes, WR wrinkles, BU pimples, CR crown wings, RD round, curl */
-  const podR = (P, s) => CAPS.podR(P, s);
   const podCache = new Map();
-  function podGeo(P, v, curl) {
-    const q = (x, d) => Math.round(clamp(x || 0, -2, 3) / d), key = ['pod', q(P.W, 0.04), q(P.SH, 0.1), q(P.TIP, 0.05), q(P.LOB, 0.1), q(P.WR, 0.1), q(P.BU, 0.1), q(P.CR, 0.1), q(P.RD, 0.1), q(P.CU * curl, 0.12), q(P.PL, 0.1), q(P.NK, 0.1), q(P.TW, 0.1), v, HI ? 1 : 0].join('|');
-    let g = podCache.get(key); if (g) return g;
-    const Pq = { W: q(P.W, 0.04) * 0.04, SH: q(P.SH, 0.1) * 0.1, TIP: q(P.TIP, 0.05) * 0.05, LOB: q(P.LOB, 0.1) * 0.1, WR: q(P.WR, 0.1) * 0.1, BU: q(P.BU, 0.1) * 0.1, CR: q(P.CR, 0.1) * 0.1, RD: q(P.RD, 0.1) * 0.1, CU: q(P.CU * curl, 0.12) * 0.12, PL: q(P.PL, 0.1) * 0.1, NK: q(P.NK, 0.1) * 0.1, TW: q(P.TW, 0.1) * 0.1 };
-    const ur = Math.max(1, Math.round(TAU * Pq.W / 2.2)), rough = Pq.PL + Pq.BU + Pq.WR > 0.8, blis = Pq.BU > 0.35 || Pq.PL > 0.4, nS = HI ? (blis ? 120 : rough ? 72 : 44) : (blis ? 52 : rough ? 36 : 24), nA = HI ? (blis ? 110 : rough ? 64 : 40) : (blis ? 46 : rough ? 32 : 20), pos = [], uv = [], idx = [], ao = [], o = {};
+  // the genes, rounded a little so near-identical plants share the same meshes
+  const PODQ = { W: 0.04, SH: 0.1, TIP: 0.05, LOB: 0.1, WR: 0.1, BU: 0.1, CR: 0.1, RD: 0.1, CU: 0.1, PL: 0.1, NK: 0.1, TW: 0.1, IR: 0.1 };
+  function podSpec(P, v) { const q = {}; let key = v + '|'; for (const k in PODQ) { const n = Math.round(clamp(P[k] == null ? (k === 'IR' ? 0.5 : 0) : P[k], -2, 3) / PODQ[k]); q[k] = n * PODQ[k]; key += n + ','; } return { q, key }; }
+  const podShape = (P, v) => PODS.get(podSpec(P, v).q, v);
+  const podKeep = (key, g) => { if (podCache.size > (LOWMEM ? 90 : 200)) podCache.delete(podCache.keys().next().value); podCache.set(key, g); return g; };
+  function podGeo(P, v) {
+    const sp = podSpec(P, v), Pq = sp.q, key = 'pod' + sp.key + (HI ? 'h' : FAR); let g = podCache.get(key); if (g) return g;
+    const M = PODS.get(Pq, v), blis = Pq.BU > 0.35 || Pq.PL > 0.4, rough = Pq.WR > 0.3 || Pq.CR > 0.3 || Pq.W > 0.8;
+    const [nS, nA] = HI ? (blis ? (LOWMEM ? [72, 68] : [92, 84]) : rough ? (LOWMEM ? [52, 46] : [64, 54]) : [46, 36]) : FAR > 2 ? [12, 10] : FAR > 1 ? (blis ? [22, 20] : [16, 12]) : blis ? [46, 42] : rough ? [32, 28] : [26, 18];
+    const ur = Math.max(1, Math.round(TAU * Pq.W / 2.2)), pos = [], uv = [], idx = [], ao = [], tf = [], pt = [];
     for (let i = 0; i <= nS; i++) {
-      const s = Math.pow(i / nS, 0.92), r0 = CAPS.podR(Pq, s), bo = CAPS.bend(Pq, s, v, 1);
+      const t = i / nS, s = clamp(t < 0.12 ? t * 0.8 : t > 0.88 ? 1 - 0.14 * Math.pow((1 - t) / 0.12, 1.7) : 0.096 + (t - 0.12) * 0.764 / 0.76, 0, 1); // more rings at the shoulder and the tip, where the curve is tight
       for (let j = 0; j <= nA; j++) {
-        const a = j / nA * TAU, r = Math.max(0.0015, r0 * CAPS.relief(Pq, s, a, v, o));
-        pos.push(Math.cos(a) * r + bo[0], -s * 2, Math.sin(a) * r + bo[1]); uv.push(j / nA * ur, 1 - s); ao.push(clamp(1 + o.d * 4.2, 0.55, 1.1)); // creases sit in shadow
+        if (j === nA) { const k = pos.length / 3 - nA; pos.push(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]); uv.push(ur, 1 - s); ao.push(ao[k]); tf.push(tf[k]); continue; }
+        M.at(s, j / nA * TAU, 1, 0, pt); const o = M.o;
+        pos.push(pt[0], pt[1], pt[2]); uv.push(j / nA * ur, 1 - s); ao.push(clamp(1 + o.d * 2 + (o.pim ? (o.pim - 0.35) * 0.12 : 0), 0.5, 1.12) * (0.72 + 0.28 * Math.min(1, s * 14))); tf.push(o.rip); // creases sit in shadow
       }
     }
     for (let i = 0; i < nS; i++) for (let j = 0; j < nA; j++) { const a = i * (nA + 1) + j, b = a + nA + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-    g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ao', new T.Float32BufferAttribute(ao, 1)); g.setIndex(idx);
-    g.computeVertexNormals(); g.computeBoundingBox();
-    if (podCache.size > 240) podCache.delete(podCache.keys().next().value);
-    podCache.set(key, g); return g;
+    g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ao', new T.Float32BufferAttribute(ao, 1)); g.setAttribute('tf', new T.Float32BufferAttribute(tf, 1)); g.setIndex(idx);
+    g.computeVertexNormals(); podSeam(g, nS, nA); g.computeBoundingBox();
+    return podKeep(key, g);
   }
+  // join the lighting across the seam where the skin meets itself
+  function podSeam(g, nS, nA) { const n = g.attributes.normal; for (let i = 0; i <= nS; i++) { const a = i * (nA + 1), b = a + nA, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); } }
+  // the calyx hugs this pod's own shoulder, with teeth on the rim and a collar that runs up into the stalk
+  function podCal(P, v) {
+    const sp = podSpec(P, v), key = 'cal' + sp.key + (HI ? 'h' : FAR); let g = podCache.get(key); if (g) return g;
+    const M = PODS.get(sp.q, v), C = M.cal, nR = HI ? 9 : 4, nA = HI ? 40 : FAR > 1 ? 10 : 20, pos = [], uv = [], ao = [], idx = [], pt = [], col = C.r * 0.3 + 0.012, hgt = 0.05 + C.r * 0.34;
+    for (let i = 0; i <= nR; i++) for (let j = 0; j <= nA; j++) {
+      const q = i / nR, a = (j % nA) / nA * TAU, th = Math.pow(Math.abs(Math.cos((a * C.n + C.p) / 2 + 0.5 * Math.sin(a))), 1.6), reach = C.s * (0.72 + 0.62 * th), t = clamp((q - 0.3) / 0.7, 0, 1);
+      M.at(Math.max(0.004, t * reach), a, 1, -(0.012 + C.r * 0.05 + (i === nR ? -C.r * 0.02 : 0)), pt); let x = pt[0], y = pt[1] + 0.012 + C.r * (0.07 - 0.05 * t), z = pt[2];
+      if (q < 0.42) { const k = fadeS(q / 0.42), r = col * (0.62 + 0.38 * k) * (1 + 0.07 * Math.cos(a * 5)); x = Math.cos(a) * r * (1 - k) + x * k; z = Math.sin(a) * r * (1 - k) + z * k; y = hgt * (1 - k) + y * k; }
+      pos.push(x, y, z); uv.push(j / nA, q); ao.push((0.78 + 0.22 * th) * (0.85 + 0.3 * q) * (i === nR ? 0.8 : 1));
+    }
+    for (let i = 0; i < nR; i++) for (let j = 0; j < nA; j++) { const a = i * (nA + 1) + j, b = a + nA + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ao', new T.Float32BufferAttribute(ao, 1)); g.setIndex(idx);
+    g.computeVertexNormals(); podSeam(g, nR, nA); g.computeBoundingBox(); return podKeep(key, g);
+  }
+  const fadeS = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  // a mark that lies on the skin (sunscald, corking, blossom-end rot) instead of floating beside it
+  function podPatch(P, v, s0, a0, ds, da, lift) {
+    const M = podShape(P, v), n = 7, pos = [], uv = [], idx = [], pt = [];
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { let x = i / n * 2 - 1, y = j / n * 2 - 1; const m = Math.max(Math.abs(x), Math.abs(y)), l = Math.hypot(x, y) || 1, k = m / l * (0.86 + 0.28 * hash(i * 13 + j, v + 5)); x *= k; y *= k; M.at(clamp(s0 + x * ds, 0.01, 0.995), a0 + y * da, 1, -(lift || 0.012) * (m > 0.99 ? -0.3 : 1), pt); pos.push(pt[0], pt[1], pt[2]); uv.push(i / n, j / n); }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j, b = a + n + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  const lin1 = v => { v = clamp(v / 255, 0, 1); return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  // tint that takes a pod from its own colour to a second one where the skin is patchy (greener shoulders, dark sun blush)
+  const podTint = (c, c2, b) => { const f = c.map((x, i) => clamp((lin1(c2[i]) + 0.002) / (lin1(x) + 0.002), 0, 30)); return [b[0], b[1], b[2], b[0] * f[0], b[1] * f[1], b[2] * f[2]]; };
+  // the second colour of a pod: what its slower patches still look like
+  function podCol2(P, rp, c, rainbow) {
+    if (rp < 0.55) return P.purple ? mix(c, P.pf ? [70, 40, 66] : [58, 92, 46], 0.4) : mix(c, [44, 34, 40], 0.42); // green pods blush dark in strong light
+    if (rp < 0.97) return podCol(P, Math.max(0.3, rp - 0.3), rainbow);
+    return mix(c, mix(c, [70, 30, 10], 0.5), 0.55);
+  }
+  // one loose pod with its calyx, for the cut-open view and test renders
+  function podLoose(P, v, rp) { const h0 = HI, f0 = FAR; HI = true; FAR = 0; try { return podLoose0(P, v, rp); } finally { HI = h0; FAR = f0; } }
+  // draw a small studio scene onto a plain canvas with the shared sprite renderer, so the cut view needs no graphics context of its own
+  function podRender(cv, sc, cam) {
+    const s = R.getSize(new T.Vector2()), pr = R.getPixelRatio(), sh = R.shadowMap.enabled, ex = R.toneMappingExposure; R.shadowMap.enabled = false; R.toneMappingExposure = 0.95;
+    R.setPixelRatio(1); R.setSize(cv.width, cv.height, false); R.setClearColor(0x000000, 0); R.render(sc, cam);
+    const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(R.domElement, 0, 0);
+    R.shadowMap.enabled = sh; R.toneMappingExposure = ex; R.setPixelRatio(pr); R.setSize(s.x, s.y, false);
+  }
+  function podLoose0(P, v, rp) {
+    const grp = new T.Group(), rb = P.rainbow, c = podCol(P, rp, rb), sk = podSkin(P), t = skinTex(sk), stc = P.striped ? (rp < 0.55 ? [226, 220, 160] : P.ripe2) : P.varieg && rp < 0.78 ? [228, 222, 168] : null;
+    const col = (g0, tt) => { const g = g0.clone(), ao = g.attributes.ao, tf = g.attributes.tf, C = new Float32Array(ao.count * 3); for (let i = 0; i < ao.count; i++) for (let k = 0; k < 3; k++) C[i * 3 + k] = ao.getX(i) * (tt.length === 6 ? tt[k] + (tt[k + 3] - tt[k]) * (tf ? tf.getX(i) : 0) : tt[k]); g.setAttribute('color', new T.BufferAttribute(C, 3)); return g; };
+    const skin = new T.Mesh(col(podGeo(P, v), stc ? [1, 1, 1] : podTint(c, podCol2(P, rp, c, rb), [1, 1, 1])), new T.MeshPhysicalMaterial({ color: stc ? 0xffffff : col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: stc ? stripeTex(c, stc, v % 2) : t.t, bumpMap: t.bt, bumpScale: t.bs, vertexColors: true, side: T.DoubleSide })); skin.name = 'skin'; grp.add(skin);
+    const cal = new T.Mesh(col(podCal(P, v), [1, 1, 1]), new T.MeshStandardMaterial({ color: col3(podCalCol(P, rp, c)), roughness: 0.55, side: T.DoubleSide, vertexColors: true })); cal.name = 'calyx'; grp.add(cal);
+    const C = podShape(P, v).cal, h0 = 0.05 + C.r * 0.34, r = C.r * 0.19 + 0.008, L = 0.35 + C.r * 0.5, bx = L * 0.3;
+    const st = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([V(0, h0 - 0.05, 0), V(0, h0 + L * 0.35, 0), V(bx * 0.4, h0 + L * 0.7, 0), V(bx, h0 + L, 0)]), 14, r, 8), new T.MeshStandardMaterial({ color: col3(podCalCol(P, rp, c)), roughness: 0.6 })); st.name = 'stalk'; grp.add(st);
+    return grp;
+  }
+  const podSkin = P => P.BU > 0.4 || P.PL > 0.45 ? 'pepb' : P.WR > 0.4 ? 'pepw' : 'pep';
+  function podCalCol(P, rp, c) { const bl = P.BL > 0.25 ? clamp((rp - 0.7) / 0.3, 0, 1) * P.BL : 0; return bl > 0.05 ? mix([66, 104, 44], mix(c, [0, 0, 0], 0.15), bl * 0.85) : P.pf && P.purple ? [62, 78, 44] : [66, 104, 44]; } // Bubblegum types: the colour bleeds into the calyx
   // two-colour striped pod skins: irregular streaks running stem to tip, as on Fish, Candy Cane and Stripey pods
   const stripeCache = new Map();
   function stripeTex(c, st, v) {
@@ -1110,14 +1167,6 @@
     t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 4;
     if (stripeCache.size > 48) stripeCache.delete(stripeCache.keys().next().value);
     stripeCache.set(key, t); return t;
-  }
-  let podCupG = null;
-  function podCup() { // the green calyx cup with five short teeth on the rim
-    if (podCupG) return podCupG;
-    const pts = [[0.001, 0.62], [0.2, 0.58], [0.34, 0.46], [0.55, 0.3], [0.85, 0.14], [1.0, 0.02], [1.04, -0.1], [0.98, -0.2]].map(([r, y]) => new T.Vector2(r, y));
-    const g = new T.LatheGeometry(pts, 20), P = g.attributes.position;
-    for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < 0.05) { const x = P.getX(i), z = P.getZ(i), a = Math.atan2(z, x), k = 1 + 0.08 * Math.cos(a * 5); P.setXYZ(i, x * k, y - Math.max(0, Math.cos(a * 5)) * 0.12, z * k); } }
-    g.computeVertexNormals(); return (podCupG = g);
   }
   // pod colour by ripeness: unripe, a dark or pale "breaker" stage, then the ripe colour
   function podCol(P, rp, rainbow) {
@@ -1149,7 +1198,7 @@
       mottle(260, 0.2);
       for (let i = 0; i < 1700; i++) { const x = rnd(i, 30) * N, y = rnd(i, 31) * N, r = 3 + rnd(i, 32) * 5.5; for (const ox of [-N, 0, N]) { const gr = b.createRadialGradient(x + ox, y - r * 0.2, 0, x + ox, y, r); gr.addColorStop(0, 'rgba(200,200,200,0.55)'); gr.addColorStop(0.7, 'rgba(150,150,150,0.25)'); gr.addColorStop(1, 'rgba(90,90,90,0)'); b.fillStyle = gr; b.fillRect(x + ox - r, y - r, r * 2, r * 2); } }
       for (let i = 0; i < 260; i++) { const v = 205 + rnd(i, 33) * 25 | 0; dot(g, rnd(i, 34) * N, rnd(i, 35) * N, 1 + rnd(i, 36) * 2.5, `rgba(${v},${v},${v},0.35)`); }
-      rough = 0.3; cc = 0.8; bs = 0.55;
+      rough = 0.32; cc = 0.75; bs = 0.2;
     } else if (kind === 'pepw') { // habanero-type: glossy but crinkled
       mottle(200, 0.22); b.strokeStyle = 'rgba(70,70,70,0.35)'; b.filter = 'blur(3px)';
       for (let i = 0; i < 70; i++) { b.lineWidth = 1 + rnd(i, 9) * 2; b.beginPath(); const x = rnd(i, 10) * N, y = rnd(i, 11) * N; b.moveTo(x, y); b.bezierCurveTo(x + 10, y + 12, x - 8, y + 26, x + rnd(i, 12) * 10, y + 40); b.stroke(); }
@@ -2777,33 +2826,32 @@
       const FF = FM.fruit || { spread: 0.2, irreg: 0.3, truss: 1, curl: 0.3, lean: 0, ripen: 1 };
       const tom = S.id.includes('tomato'), pep = /^pepper/.test(S.id), beef = tom && F.size > 5, SK = skinKind(S, F), straw = F.shape === 'berry', cuc = S.family === 'Cucurbitaceae';
       const scarMat = (k, c) => solid(k, () => new T.MeshStandardMaterial({ color: col3(c), roughness: 0.95, vertexColors: true }));
+      const podNV = HI ? (LOWMEM ? 8 : 12) : 5, podBase = Math.floor(R(261, 0) * 6) * 20, podV = i => podBase + Math.floor(R(263, i) * podNV); // which individual shape this pod grew into
       const podAt = (Ctop, i, size, rip, up) => {
-        size *= 1 + (R(260, i) - 0.5) * 2 * FF.spread * 0.6; // no two pods the same size
+        const own = fruiting && i % 5 === 0 && i / 5 < CAPS.NPICK ? CAPS.podPick(p, i / 5) : null, PD = own ? own.P : GP.pod; // the six pods you can pick, cut and test hang here as they are
+        if (own) size = up ? size * own.size : Math.max(Math.min(size, size * own.size), Math.min(size * own.size, (Ctop.y - 1.5) / 2.1)); else size *= 1 + (R(260, i) - 0.5) * 2 * FF.spread * 0.6; // no two pods the same size
         const rbw = PD.rainbow && fruiting ? R(288, i) : -1, rp = rbw >= 0 ? clamp(rbw * 1.15 * Math.min(1, rip + 0.3), 0, 1) : fruiting ? rip : 0.04;
         let c = podCol(PD, rp, rbw >= 0);
         if (MU.has('striped') && fruiting && rp > 0.6 && i % 2) c = mix(c, [250, 190, 50], 0.45);
         const stc = PD.striped ? (rp < 0.55 ? [226, 220, 160] : rp < 0.85 ? mix(c, [236, 196, 70], 0.55) : PD.ripe2) : PD.varieg && rp < 0.78 ? [228, 222, 168] : null;
-        const sk = PD.BU > 0.4 || PD.PL > 0.45 ? 'pepb' : PD.WR > 0.4 ? 'pepw' : 'pep';
+        const sk = podSkin(PD), v = own ? own.v : podV(i);
         const key = 'fruitpod' + sk + c.map(v => (v / 8) | 0).join() + (stc ? 's' + stc.map(v => (v / 12) | 0).join() + (i % 2) : '');
-        const fmat = solid(key, () => { const t = skinTex(sk); if (stc) { const st = stripeTex(c, stc, i % 2); return new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: st, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true }); } return new T.MeshPhysicalMaterial({ color: col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: t.t, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true }); });
-        const g = podGeo(PD, i % 4, FF.curl * (0.4 + R(262, i) * 0.9) * 1.6);
-        const rot = new T.Matrix4().makeRotationFromEuler(new T.Euler((up ? Math.PI : 0) + (R(20, i) - 0.5) * (up ? 0.5 : 0.35), R(21, i) * TAU, (R(22, i) - 0.5) * 0.35));
-        const lift = MU.has('fasciated') && i < 2 ? 1.5 : 1, m = rot.clone().scale(V(size * lift, size, size * lift)); m.setPosition(Ctop);
-        const br = 1;
-        B.add(key, fmat, null, g, m, [br * (0.96 + R(264, i) * 0.08), br * (0.96 + R(265, i) * 0.08), br * (0.96 + R(266, i) * 0.06)]);
+        const fmat = solid(key, () => { const t = skinTex(sk); if (stc) { const st = stripeTex(c, stc, i % 2); return new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: st, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }); } return new T.MeshPhysicalMaterial({ color: col3(c), roughness: t.rough, clearcoat: t.cc, clearcoatRoughness: 0.15, map: t.t, bumpMap: t.bt, bumpScale: t.bs * (HI ? 1 : 1.6), vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }); });
+        const g = podGeo(PD, v), fat = 1 + (R(268, i) - 0.5) * 0.3 * (0.5 + (PD.IR == null ? 0.5 : PD.IR)); // some pods fill out, some stay slim
+        const rot = new T.Matrix4().makeRotationFromEuler(new T.Euler((up ? Math.PI : 0) + (R(20, i) - 0.5) * (up ? 0.5 : 0.45), R(21, i) * TAU, (R(22, i) - 0.5) * 0.45));
+        const lift = MU.has('fasciated') && i < 2 ? 1.5 : 1, m = rot.clone().scale(V(size * lift * fat, size, size * lift * fat)); m.setPosition(Ctop);
+        const br = 1, tb = [br * (0.96 + R(264, i) * 0.08), br * (0.96 + R(265, i) * 0.08), br * (0.96 + R(266, i) * 0.06)];
+        B.add(key, fmat, null, g, m, stc ? tb : podTint(c, podCol2(PD, rp, c, rbw >= 0), tb));
         if (MU.has('conjoined') && i % 5 === 1) { const m2 = m.clone(); m2.setPosition(Ctop.clone().add(V(size * PD.W * 1.3, -size * 0.1, 0))); B.add(key, fmat, null, g, m2, [0.95, 0.95, 0.95]); }
-        // the calyx cup over the shoulder
-        const rT = Math.max(0.12, Math.min(podR(PD, 0.05), PD.W * 0.42 + 0.04) * size * 1.1), bl = PD.BL > 0.25 && fruiting ? clamp((rp - 0.7) / 0.3, 0, 1) * PD.BL : 0, cc = bl > 0.05 ? mix([58, 92, 40], mix(c, [0, 0, 0], 0.15), bl * 0.85) : null, ck = cc ? 'pcalyx' + cc.map(v => (v / 16) | 0).join() : 'pcalyx', cm = solid(ck, () => new T.MeshStandardMaterial({ color: col3(cc || [58, 92, 40]), roughness: 0.55, side: T.DoubleSide, vertexColors: true })); // Bubblegum types: the colour bleeds into the calyx
-        const cmx = rot.clone().scale(V(rT, Math.max(0.18, rT * 0.5), rT)); cmx.setPosition(Ctop.clone().add(V(0, up ? -0.05 : 0.05, 0)));
-        B.add(ck, cm, null, podCup(), cmx, fruiting && rip > 0.95 ? [0.9, 0.86, 0.72] : [0.95, 1, 0.9]);
-        if (!fruiting || up) return;
-        const bot = Ctop.clone().add(V(0, -size * 1.96, 0)), mid = Ctop.clone().add(V(0, -size * 0.9, 0));
-        if ((p.ber || 0) > 0.05 && PD.TIP < 0.4 && R(267, i) < p.ber * 1.6) { const sev = 0.6 + R(287, i) * 0.6, rr = podR(PD, 0.9) * size, bm = new T.Matrix4().makeScale(rr * 1.05 * sev, size * 0.08, rr * 1.05 * sev); bm.setPosition(bot.clone().add(V(0, size * 0.12, 0))); B.add('ber', scarMat('ber', [44, 30, 20]), null, sphere, bm, [1, 1, 1]); }
+        const cc = podCalCol(PD, fruiting ? rp : 0, c), ck = 'pcalyx' + cc.map(v => (v / 16) | 0).join(), cm = solid(ck, () => new T.MeshStandardMaterial({ color: col3(cc), roughness: 0.55, side: T.DoubleSide, vertexColors: true }));
+        B.add(ck, cm, null, podCal(PD, v), m, fruiting && rip > 0.95 ? [0.96, 0.9, 0.74] : [1, 1.02, 0.95]);
+        if (!fruiting || up || FAR > 1) return;
+        if ((p.ber || 0) > 0.05 && PD.TIP < 0.4 && R(267, i) < p.ber * 1.6) B.add('ber', scarMat('ber', [44, 30, 20]), null, podPatch(PD, v, 0.9, R(269, i) * TAU, 0.09 + R(287, i) * 0.08, 1.3 + R(287, i), 0.012), m, [1, 1, 1]); // blossom-end rot: a sunken leathery patch at the tip
         if (PD.W > 0.3 && PD.TIP < 0.35 && PD.W < 0.6 && CARE.swing > 0.3 && R(281, i) < CARE.swing * 0.8) { // corking: fine tan stretch marks on jalapeño-type pods
-          const ckm = scarMat('cork', [170, 140, 96]), w = podR(PD, 0.4) * size * 1.02;
-          for (let k = 0; k < 4 + Math.floor(R(282, i) * 5); k++) { const y = -size * (0.3 + R(283, i * 7 + k) * 1.3), a = R(284, i * 7 + k) * TAU; const a0 = Ctop.clone().add(V(Math.cos(a) * w, y, Math.sin(a) * w)); B.add('cork', ckm, null, tube([a0, a0.clone().add(V(Math.cos(a + 1.4) * size * 0.14, size * 0.06, Math.sin(a + 1.4) * size * 0.14)), a0.clone().add(V(Math.cos(a + 1.6) * size * 0.24, size * 0.03, Math.sin(a + 1.6) * size * 0.24))], size * 0.012, size * 0.006, 3), ID, [1, 1, 1]); }
+          const ckm = scarMat('cork', [170, 140, 96]);
+          for (let k = 0; k < 5 + Math.floor(R(282, i) * 8); k++) B.add('cork', ckm, null, podPatch(PD, v, 0.2 + R(283, i * 7 + k) * 0.6, R(284, i * 7 + k) * TAU, 0.05 + R(285, i * 7 + k) * 0.07, 0.03, 0.008), m, [1, 1, 1]);
         }
-        if (CARE.burn > 0.45 && R(272, i) < (CARE.burn - 0.4) * 0.6) { const rr = podR(PD, 0.45) * size, sm = new T.Matrix4().makeScale(rr * 0.45, size * 0.25, rr * 0.05); sm.premultiply(new T.Matrix4().makeRotationY(R(273, i) * TAU)); sm.setPosition(mid.clone().add(V(0, 0, rr * 0.85))); B.add('scald', scarMat('pscald', [214, 196, 150]), null, sphere, sm, [1, 1, 1]); }
+        if (CARE.burn > 0.45 && R(272, i) < (CARE.burn - 0.4) * 0.6) B.add('scald', scarMat('pscald', [214, 196, 150]), null, podPatch(PD, v, 0.4 + R(274, i) * 0.2, R(273, i) * TAU, 0.13, 0.42, 0.008), m, [1, 1, 1]);
       };
       const fruitAt = (Ctop, i, size, rip) => {
         size *= 1 + (R(260, i) - 0.5) * 2 * FF.spread; // no two fruits the same size
@@ -2932,7 +2980,7 @@
           for (let k = 0; k < n && made < count + 2; k++) {
             const off = st.out.clone().applyAxisAngle(UP, (k - (n - 1) / 2) * 0.7), reach = 0.6 + size * 0.15 + k * 0.3;
             const ped = st.P.clone().addScaledVector(off, reach).add(V(0, PD.erect ? 0.9 + size * 0.1 : -1.0 - size * 0.12, 0));
-            B.add('stem', stemMat, null, tube([st.P, st.P.clone().addScaledVector(off, reach * 0.75).add(V(0, PD.erect ? 0.2 : 0.35, 0)), ped], Math.max(0.08, size * 0.05), Math.max(0.06, size * 0.04), 4), ID, [1, 1, 1]);
+            B.add('stem', stemMat, null, tube([st.P, st.P.clone().addScaledVector(off, reach * 0.75).add(V(0, PD.erect ? 0.2 : 0.35, 0)), ped], Math.max(0.07, size * clamp(PD.W * 0.1, 0.03, 0.075)), Math.max(0.08, size * clamp(PD.W * 0.125, 0.04, 0.095)), 5), ID, [1, 1, 1]); // a stalk as stout as its pod, thickening into the calyx
             podAt(ped, i * 5 + k, size * (1 - k * 0.08), clamp(rip + (k ? (R(290, i + k) - 0.5) * 0.2 : 0), 0, 1.2), PD.erect);
           }
           made += n; continue;
@@ -5222,5 +5270,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { shape: podShape, calA: () => 40, renderTo: podRender, podSpec, podGeo, podCol, podLoose, podPreview: podLoose, skinTex, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();

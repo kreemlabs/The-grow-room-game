@@ -354,7 +354,30 @@
     ['Bubblegum 7 Pot', 'pepper_chinense', 1000000, 110, 1.1, 0.8, 'lantern', 5, R, 'The red bleeds up into the calyx and stem.'],
     ['Jay\'s Peach Ghost Scorpion', 'pepper_chinense', 1000000, 110, 1.2, 0.8, 'long', 7, [242, 172, 120], 'Wrinkled peach ghost pods with a scorpion tail.'],
     ['Carolina Stinger (yellow)', 'pepper_chinense', 1500000, 110, 1.1, 0.8, 'lantern', 5, Y, ''],
-    ['Chocolate Stinger', 'pepper_chinense', 1500000, 115, 1.1, 0.8, 'lantern', 5, C, '']
+    ['Chocolate Stinger', 'pepper_chinense', 1500000, 115, 1.1, 0.8, 'lantern', 5, C, ''],
+    // v1.58: from Pete's photos, plus some odd shapes worth growing
+    ['Devil\'s Tongue', 'pepper_chinense', 300000, 95, 1.1, 0.9, 'long', 6, O, 'Slim golden pods folded down one side, with a pointed tongue of a tip.'],
+    ['White Ghost', 'pepper_chinense', 800000, 105, 1.2, 0.8, 'long', 6, [240, 234, 204], 'Smoother than the red ghost, ripening from pale green to ivory.'],
+    ['Peruvian White Habanero', 'pepper_chinense', 250000, 95, 0.9, 1.0, 'long', 3, [240, 234, 200], 'Small ivory bullets, hot out of proportion to their size.'],
+    ['Jamaican Hot Chocolate', 'pepper_chinense', 200000, 95, 1.0, 1.0, 'lantern', 4.5, C, 'Squat, ribbed and glossy: a little chocolate pumpkin with a smoky smell.'],
+    ['Tombstone Ghost', 'pepper_chinense', 1000000, 110, 1.2, 0.8, 'long', 9, R, 'A long, bent, crocodile-skinned ghost.'],
+    ['Viper Naga', 'pepper_chinense', 1300000, 110, 1.1, 0.8, 'long', 7, [130, 18, 22], 'Dark red and heavily folded, often kinked in the middle.'],
+    ['Wyrm\'s Breath', 'pepper_chinense', 2100000, 115, 1.0, 0.7, 'lantern', 3, R, 'A small, deeply ribbed pod with a puckered nub for a tail.'],
+    ['Purple Jigsaw', 'pepper_chinense', 1100000, 115, 1.1, 0.7, 'lantern', 5, P, 'Folded like crumpled leather, purple-black, with a tail.'],
+    ['Peach 7 Pot', 'pepper_chinense', 1000000, 110, 1.2, 0.9, 'lantern', 6, [242, 172, 120], 'Hangs in heavy bunches of dimpled peach lanterns.'],
+    ['Aji Cachucha Purple', 'pepper_chinense', 1000, 90, 1.0, 1.1, 'lantern', 4, [226, 96, 48], 'A mild little cap with a wavy brim, purple before it turns.'],
+    ['Cambuci', 'pepper_baccatum', 500, 90, 1.3, 1.0, 'lantern', 6, R, 'A crown like the bishop\'s, but rounder and sweet.'],
+    ['Cherry Hot', 'pepper_cayenne', 5000, 70, 0.8, 1.1, 'round', 3, R, 'Thick-walled little cherries, the classic for stuffing and pickling.'],
+    ['Cascabel', 'pepper_cayenne', 2500, 75, 0.9, 1.0, 'round', 3, [150, 30, 20], 'Dried, the seeds rattle inside like a bell.'],
+    ['White Thai', 'pepper_frutescens', 60000, 70, 1.0, 1.0, 'long', 6, [238, 224, 160], 'Upright, creamy and very hot.'],
+    ['Thai Long Red', 'pepper_cayenne', 60000, 70, 0.9, 1.1, 'long', 7, R, 'Slim, glossy and heavy-cropping.'],
+    ['Italian Bull\'s Horn', 'pepper_cayenne', 0, 80, 1.1, 1.2, 'long', 20, R, 'Big sweet frying peppers, curved like a horn.'],
+    ['Goat Horn', 'pepper_cayenne', 5000, 75, 1.0, 1.0, 'long', 14, R, 'Wrinkled and curled right round on itself.'],
+    ['Elephant\'s Trunk', 'pepper_cayenne', 500, 80, 1.1, 1.1, 'long', 18, R, 'Long, folded and drooping. No two hang the same way.'],
+    ['Hungarian Tomato Pepper', 'pepper_cayenne', 0, 80, 0.9, 1.2, 'bell', 6, R, 'Flat, ribbed and sweet, with very thick walls.'],
+    ['Pimento', 'pepper_cayenne', 200, 75, 0.9, 1.1, 'bell', 8, R, 'Heart-shaped, sweet and thick-walled.'],
+    ['Yellow Mushroom', 'pepper_chinense', 100000, 95, 1.0, 1.0, 'lantern', 4, Y, 'A hot little toadstool with a crumpled cap.'],
+    ['Ember Bush', 'pepper_cayenne', 30000, 75, 0.6, 0.9, 'long', 2.5, R, 'Dark dwarf plant, upright purple pods that turn cream, orange and red.']
   ];
   peps.forEach(([n, t, shu, rd, h, y, shape, size, col, note]) => add(t, n, { photo: { ripenDays: rd }, growth: { heightA: base(t).growth.heightA * h }, yield: { hi: base(t).yield.hi * y, price: shu > 500000 ? 0.09 : shu > 100000 ? 0.06 : shu === 0 ? 0.008 : 0.025, label: shu === 0 ? 'Sweet peppers' : 'Ripe chilies' }, morph: { fruit: { shape, size, color: col } }, traits: { shu }, note: note || undefined }, 'Peppers'));
 
