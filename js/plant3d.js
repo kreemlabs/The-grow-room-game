@@ -441,10 +441,10 @@
     if (m.userData.thin) { // bracts are thin leaf tissue: light from behind and from the side glows through, most where the skin turns away from you
       const ob = m.onBeforeCompile;
       m.onBeforeCompile = sh => {
-        ob(sh); sh.uniforms.uVeil = { value: m.userData.veil || 0 };
+        ob(sh); sh.uniforms.uVeil = { value: m.userData.veil || 0 }; sh.uniforms.uVeilC = { value: new T.Vector3(...m.userData.veilC) };
         // seen at a slant the resin heads overlap into a white bloom; seen square on, the green shows between them
-        sh.fragmentShader = 'uniform float uVeil;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-          { float gz = 1.0 - saturate(dot(normal, normalize(vViewPosition))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.66, 0.36) * min(1.0, vColor.g * 1.15), min(0.6, uVeil * (0.04 + 0.2 * gz * gz + 0.85 * smoothstep(15.0, 170.0, vViewPosition.z)))); } // from further away the heads merge, so the bloom takes over from them`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        sh.fragmentShader = 'uniform float uVeil;\nuniform vec3 uVeilC;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { float gz = 1.0 - saturate(dot(normal, normalize(vViewPosition))); diffuseColor.rgb = mix(diffuseColor.rgb, uVeilC * min(1.0, vColor.g * 1.15), min(0.6, uVeil * (0.04 + 0.2 * gz * gz + 0.85 * smoothstep(15.0, 170.0, vViewPosition.z)))); } // from further away the heads merge, so the bloom takes over from them`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           #if NUM_DIR_LIGHTS > 0
           {
             float edge = pow(1.0 - saturate(dot(geometry.normal, geometry.viewDir)), 2.0);
@@ -459,7 +459,16 @@
           #endif`);
       };
     }
-    m.customProgramCacheKey = () => (m.userData.thin ? 'thin' : '') + (leafy ? 'windL' : pts ? 'windP' : 'windS') + (un ? 'U' : '');
+    if (m.userData.band) { // the same ridges painted on the skin: they carry the look where the heads are too small to draw, and darken the grooves between them
+      const ob = m.onBeforeCompile;
+      m.onBeforeCompile = sh => {
+        ob(sh); sh.uniforms.uBand = { value: m.userData.band }; sh.uniforms.uBandC = { value: new T.Vector3(...m.userData.bandC) }; sh.uniforms.uBandD = { value: new T.Vector3(...m.userData.bandC.map(v => 0.5 * v * v * v)) }; sh.uniforms.uBandR = { value: m.map.repeat };
+        sh.fragmentShader = 'uniform float uBand;\nuniform vec3 uBandC;\nuniform vec3 uBandD;\nuniform vec2 uBandR;\n' + bandGLSL + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { float fb = frostBand(vUv / uBandR), fr = smoothstep(14.0, 60.0, vViewPosition.z); // close up the standing heads do the work
+            diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * uBandD, uBand), uBandC * 0.56 * min(1.0, vColor.g * 1.2), fb * uBand * mix(0.12, 0.68, fr)); }`);
+      };
+    }
+    m.customProgramCacheKey = () => (m.userData.thin ? 'thin' : '') + (m.userData.band ? 'band' : '') + (leafy ? 'windL' : pts ? 'windP' : 'windS') + (un ? 'U' : '');
     m.needsUpdate = true;
   }
 
@@ -804,26 +813,32 @@
   // Where resin heads stand on a mesh: points spread evenly over the skin (each new one goes in the widest gap), so any first n of them is an
   // even coat. Flat array of x y z nx ny nz shade. Made once per shape, the first time Inspect needs it.
   const SMP = 7, FROST_N = LOWMEM ? 260 : COARSE_DEVICE ? 460 : 640, FROST_L = FROST_N * 2; // heads on a bract, on a bud leaf
-  function evenPoints(cand, n) { // cand: flat candidates, picked in order
+  // On a very resinous plant the coat is not even: heads crowd into pale ridges that run up the bract from its base (one down the keel, one along
+  // each rib), while the grooves between them and the drawn-out tip stay nearly bare. x: round the bract (uv.x, keel at 0.5), y: up it. Returns
+  // 0 bare .. 1 crowded. bandGLSL is the same pattern for the painted skin, so the lines hold together from across the room to a macro shot.
+  const bandAt = (x, y) => { const w = 0.5 + 0.5 * Math.cos(TAU * (5 * (x - 0.5) + 0.22 * Math.sin(y * 7 + x * TAU) + 0.1 * Math.sin(y * 17 - x * 2 * TAU))); return (0.1 + 0.9 * sm01((w - 0.22) / 0.5)) * (1 - 0.92 * sm01((y - 0.74) / 0.18)); };
+  const bandGLSL = `float frostBand(vec2 p) { float w = 0.5 + 0.5 * cos(6.28318 * (5.0 * (p.x - 0.5) + 0.22 * sin(p.y * 7.0 + p.x * 6.28318) + 0.1 * sin(p.y * 17.0 - p.x * 12.56637))); return (0.1 + 0.9 * smoothstep(0.22, 0.72, w)) * (1.0 - 0.92 * smoothstep(0.74, 0.92, p.y)); }\n`;
+  function evenPoints(cand, n, wt) { // wt: how crowded each candidate's spot should be // cand: flat candidates, picked in order
     const m = cand.length / SMP, d = new Float32Array(m).fill(1e9), out = new Float32Array(n * SMP); let c = 0;
     for (let i = 0; i < n; i++) {
       out.set(cand.subarray(c * SMP, c * SMP + SMP), i * SMP); const x = cand[c * SMP], y = cand[c * SMP + 1], z = cand[c * SMP + 2]; let best = -1, bi = 0;
-      for (let k = 0; k < m; k++) { const o = k * SMP, q = (cand[o] - x) ** 2 + (cand[o + 1] - y) ** 2 + (cand[o + 2] - z) ** 2; if (q < d[k]) d[k] = q; if (d[k] > best) { best = d[k]; bi = k; } }
+      for (let k = 0; k < m; k++) { const o = k * SMP, q = (cand[o] - x) ** 2 + (cand[o + 1] - y) ** 2 + (cand[o + 2] - z) ** 2; if (q < d[k]) d[k] = q; const e = wt ? d[k] * wt[k] : d[k]; if (e > best) { best = e; bi = k; } }
       c = bi;
     }
     return out;
   }
-  function skinPoints(g) {
-    if (g.userData.smp) return g.userData.smp;
-    const P = g.attributes.position, N = g.attributes.normal, A = g.attributes.ao, I = g.index.array, nT = I.length / 3, cum = new Float32Array(nT), a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0); let t = 0;
+  function skinPoints(g, lv) { // lv 0 an even coat, 1 leaning into ridges, 2 thick ridges (heads per square cm between ridge and groove go with the square of wt)
+    lv = lv || 0; const S = g.userData.smp || (g.userData.smp = []); if (S[lv]) return S[lv];
+    const wt = lv ? [] : null, U = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal, A = g.attributes.ao, I = g.index.array, nT = I.length / 3, cum = new Float32Array(nT), a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0); let t = 0;
     for (let i = 0; i < nT; i++) { a.fromBufferAttribute(P, I[i * 3]); b.fromBufferAttribute(P, I[i * 3 + 1]).sub(a); c.fromBufferAttribute(P, I[i * 3 + 2]).sub(a); t += b.cross(c).length(); cum[i] = t; }
     const M = 4200, cand = new Float32Array(M * SMP);
     for (let k = 0; k < M; k++) {
       const q = (k + hash(k, 3)) / M * t; let lo = 0, hi = nT - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < q) lo = m + 1; else hi = m; }
       let u = hash(k, 5), w = hash(k, 7); if (u + w > 1) { u = 1 - u; w = 1 - w; } const i0 = I[lo * 3], i1 = I[lo * 3 + 1], i2 = I[lo * 3 + 2], z = 1 - u - w, L = (B, f) => B[f](i0) * z + B[f](i1) * u + B[f](i2) * w;
       cand.set([L(P, 'getX'), L(P, 'getY'), L(P, 'getZ'), L(N, 'getX'), L(N, 'getY'), L(N, 'getZ'), L(A, 'getX')], k * SMP);
+      if (wt) wt.push(lerp(1, 0.06 + 0.94 * bandAt(L(U, 'getX'), L(U, 'getY')), lv / 2));
     }
-    return g.userData.smp = evenPoints(cand, FROST_N);
+    return S[lv] = evenPoints(cand, FROST_N, wt);
   }
   // Bud leaves: the small leaves that push out between the bract clusters. Slim, folded down the middle, margins rolled, no two bent the same way.
   // fd fold, bd bend over the length (+ tip curls back down), tw twist, rl rolled margins (+ up), wv wavy margins
@@ -847,19 +862,20 @@
     g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ao', new T.Float32BufferAttribute(ao, 1)); g.setIndex(idx); g.computeVertexNormals();
     g.userData.sx = sx; g.userData.sy = sy; bleafC.set(key, g); return g;
   }
-  function leafPoints(g) { // resin on both faces, and a bristle of it standing out all along the margin
-    if (g.userData.smp) return g.userData.smp;
+  function leafPoints(g, lv) { // resin on both faces, and a bristle of it standing out all along the margin
+    lv = lv || 0; const S = g.userData.smp || (g.userData.smp = []); if (S[lv]) return S[lv];
+    const eN = [19, 15, 11][lv]; // of every 25 heads, how many stand on the face: the rest fringe the margin
     const { sx, sy } = g.userData, W = sx + 1, P = g.attributes.position.array, N = g.attributes.normal.array;
     const get = (q, y, o, A) => { const fx = (q + 1) / 2 * sx, fy = y * sy, i = Math.min(sy - 1, Math.floor(fy)), j = Math.min(sx - 1, Math.floor(fx)), u = fx - j, w = fy - i, a = i * W + j; return [0, 1, 2].map(k => { const p = n => A[n * 3 + k]; return (p(a) * (1 - u) + p(a + 1) * u) * (1 - w) + (p(a + W) * (1 - u) + p(a + W + 1) * u) * w; }); };
     const M = 3800, cand = new Float32Array(M * SMP), prof = SHAPES.bleaf.prof; let m = 0;
     for (let k = 0; m < M; k++) { const y = 0.02 + hash(k, 11) * 0.96; if (hash(k, 13) > prof(y)) continue; const q = (hash(k, 15) * 2 - 1) * 0.88, dn = hash(k, 17) < 0.3 ? -1 : 1, p = get(q, y, 0, P), n = get(q, y, 0, N); cand.set([p[0], p[1], p[2], n[0] * dn, n[1] * dn, n[2] * dn, 1], m++ * SMP); }
-    const nF = Math.round(FROST_L * 0.76), nE = FROST_L - nF, face = evenPoints(cand, nF), out = new Float32Array(FROST_L * SMP); let f = 0, e = 0;
+    const nF = Math.round(FROST_L * eN / 25), nE = FROST_L - nF, face = evenPoints(cand, nF), out = new Float32Array(FROST_L * SMP); let f = 0, e = 0;
     for (let i = 0; i < FROST_L; i++) {
-      if (i % 25 < 19 && f < nF || e >= nE) { out.set(face.subarray(f * SMP, ++f * SMP), i * SMP); continue; }
+      if (i % 25 < eN && f < nF || e >= nE) { out.set(face.subarray(f * SMP, ++f * SMP), i * SMP); continue; }
       const y = 0.03 + ((e * 0.618034) % 1) * 0.96, sd = e++ % 2 ? 1 : -1, p = get(sd * 0.9, y, 0, P), p0 = get(sd * 0.7, y, 0, P), n = get(sd * 0.9, y, 0, N), ou = V(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]).normalize();
       out.set([p[0], p[1], p[2], ou.x + n[0] * (hash(e, 21) - 0.4), ou.y + n[1] * (hash(e, 21) - 0.4), ou.z + n[2] * (hash(e, 21) - 0.4), 1], i * SMP);
     }
-    return g.userData.smp = out;
+    return S[lv] = out;
   }
   // ---------- Inspect frost: glassy resin heads on hair-thin stalks ----------
   // A big plant carries tens of millions of heads, far too many to store. So each bract and leaf shape keeps one even set of places where heads
@@ -871,36 +887,38 @@
   const frostVS = line => `
     attribute vec3 nrm; attribute vec3 rnd; attribute float ao; ${line ? 'attribute float end;' : ''}
     attribute vec4 m0; attribute vec4 m1; attribute vec4 m2; attribute vec4 inf; attribute vec4 tint;
-    uniform float uPx; uniform float uBig; uniform float uCm; uniform float uAmber; uniform float uWT; uniform float uWA;
+    uniform vec3 uTint; uniform float uBand; uniform float uPx; uniform float uBig; uniform float uCm; uniform float uAmber; uniform float uWT; uniform float uWA;
     varying vec3 vC; varying float vA;
     uniform vec3 uLd[3]; uniform vec3 uLc[3]; uniform float uLa; uniform float uRim;
     vec3 v3(vec3 a) { return vec3(max(0.0, dot(a, uLd[0]) * 0.86 + 0.14), max(0.0, dot(a, uLd[1]) * 0.86 + 0.14), max(0.0, dot(a, uLd[2]) * 0.86 + 0.14)); }
     void main() {
       vec4 p4 = vec4(position, 1.0); vec3 P = vec3(dot(m0, p4), dot(m1, p4), dot(m2, p4)), N = normalize(vec3(dot(m0.xyz, nrm), dot(m1.xyz, nrm), dot(m2.xyz, nrm)));
       vec3 r = fract(rnd + inf.y * vec3(1.0, 1.618, 2.414));
-      float hs = uCm * (0.7 + 0.6 * r.x) * inf.z;
+      float hs = uCm * (0.7 + 0.6 * r.x) * inf.z * (1.0 - 0.34 * uBand); // a crowded coat is finer: small heads on tall stalks
       vec3 up = normalize(N + (r - 0.5) * 0.7);
-      P += up * hs * (0.9 + 1.9 * r.y * r.y) ${line ? '* end' : ''};
+      P += up * hs * (0.9 + 1.9 * r.y * r.y) * (1.0 + 1.5 * uBand) ${line ? '* end' : ''};
       { vec4 wo = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0); float ph = wo.x * 0.031 + wo.z * 0.027, h = max(P.y, 0.0), gust = 0.55 + 0.45 * sin(uWT * 0.31 + ph) * sin(uWT * 0.17 + ph * 0.7), k = h * h * 0.000035 * uWA * gust; // the same sway as the plant (windify)
         P.x += (sin(uWT * 0.9 + ph) + 0.3 * sin(uWT * 1.9 + ph * 1.7)) * k; P.z += cos(uWT * 0.7 + ph * 1.3) * k * 0.6; }
       vec4 mv = modelViewMatrix * vec4(P, 1.0); gl_Position = projectionMatrix * mv;
       vec3 L = v3(N), view = normalize(-mv.xyz), nv = normalize(normalMatrix * N); float slant = 1.0 - abs(dot(nv, view));
       L.yz *= mix(1.0, 0.12 + 1.3 * slant * sqrt(slant), uRim);
       vec3 lit = vec3(uLa) + L.x * uLc[0] + L.y * uLc[1] + L.z * uLc[2];
-      lit *= inf.x * (0.2 + 0.8 * ao) * (0.7 + 0.5 * r.z) * (0.8 + 0.45 * slant * slant);
-      if (inf.w > 0.0) lit *= mix(vec3(1.0, 1.0, 0.95), vec3(1.0, 0.72, 0.36), step(fract(r.x * 7.13 + r.y * 3.7), uAmber));
+      lit += 0.13 * uBand; lit *= inf.x * (0.2 + 0.8 * ao) * (0.7 + 0.5 * r.z) * (0.8 + 0.45 * slant * slant);
+      if (inf.w > 0.0) lit *= mix(vec3(1.0, 1.0, 0.95), vec3(1.0, 0.72, 0.36), step(fract(r.x * 7.13 + r.y * 3.7), uAmber)) * uTint;
       else lit = tint.rgb * (0.25 + lit * 1.3); // the fuzz on a stigma takes the stigma's colour
       if (inf.w > 0.0 && fract(rnd.z * 7.31) > inf.w) gl_Position = vec4(0.0, 0.0, 9.0, 1.0); // a head this plant hasn't grown
       vC = lit;
+      vC *= 1.0 - 0.38 * uBand * smoothstep(50.0, 180.0, -mv.z); // far off, heads drawn at their smallest size would bleach a crowded bud
       float px = hs * uPx / -mv.z;
-      ${line ? 'if (inf.w > 0.0) vC *= mix(vec3(0.5, 0.58, 0.42), vec3(0.8, 0.84, 0.74), end); vA = 0.75 * smoothstep(1.2, 5.0, px);'
+      ${line ? 'if (inf.w > 0.0) vC *= mix(mix(vec3(0.5, 0.58, 0.42), vec3(0.6) * uTint, uBand), vec3(0.8, 0.84, 0.74), end); vA = mix(0.75, 0.95, uBand) * smoothstep(1.2 - 0.7 * uBand, 5.0 - 3.2 * uBand, px);'
         : 'float w = px * uBig * tint.a; gl_PointSize = clamp(w * 1.12, 1.4, 60.0); vA = min(1.0, w * w / 1.96 + 0.25);'}
     }`;
-  const frostMat = (line, big, amber, cm) => new T.ShaderMaterial({
-    uniforms: { uPx: frostU.uPx, uMap: frostU.uMap, uLd: frostU.uLd, uLc: frostU.uLc, uLa: frostU.uLa, uRim: frostU.uRim, uBig: { value: big }, uCm: { value: cm }, uAmber: { value: amber }, uWT: WIND.t, uWA: WIND.amp }, transparent: true, depthWrite: !line, toneMapped: false, vertexShader: frostVS(line),
+  const frostMat = (line, big, amber, cm, band, tint) => new T.ShaderMaterial({
+    uniforms: { uTint: { value: new T.Vector3(...tint) }, uBand: { value: band }, uPx: frostU.uPx, uMap: frostU.uMap, uLd: frostU.uLd, uLc: frostU.uLc, uLa: frostU.uLa, uRim: frostU.uRim, uBig: { value: big }, uCm: { value: cm }, uAmber: { value: amber }, uWT: WIND.t, uWA: WIND.amp }, transparent: true, depthWrite: !line, toneMapped: false, vertexShader: frostVS(line),
     fragmentShader: line ? 'varying vec3 vC; varying float vA;\nvoid main() { gl_FragColor = vec4(vC, vA);\n#include <encodings_fragment>\n}'
       : 'uniform sampler2D uMap; varying vec3 vC; varying float vA;\nvoid main() { vec4 t = texture2D(uMap, gl_PointCoord); if (t.a < 0.3) discard; gl_FragColor = vec4(vC * t.rgb, t.a * vA);\n#include <encodings_fragment>\n}' });
-  function Frost(gsz, amber, share) { this.gsz = gsz; this.amber = amber; this.share = share; // share: how much of a full coat this plant wears, from a dusting in early flower to all of it
+  function Frost(gsz, amber, share, band, tint) { this.band = band || 0; this.tint = tint || [1, 1, 1]; // band 0..1: how far the coat has built up into ridges; tint: glassy heads pick up a little of the bud's own colour
+    this.gsz = gsz; this.amber = amber; this.share = share; // share: how much of a full coat this plant wears, from a dusting in early flower to all of it
     this.k = new Map(); }
   Frost.prototype.add = function (key, geo, pts, m, len, area, shade, id) { // area: skin in square cm, times how frosty this plant is
     let s = this.k.get(key); if (!s) this.k.set(key, s = { geo, pts, a: [] });
@@ -938,7 +956,7 @@
   Frost.prototype.sparks = function () {
     const sets = [...this.k.values()].filter(s => !s.near && s.a.length), tot = sets.reduce((a, s) => a + s.a.length / 21, 0); if (!tot || this.share < 0.15) return null;
     const n = Math.round(SPARK_N * clamp(this.share, 0.3, 1)), p = new Float32Array(n * 3), q = new Float32Array(n * 3), r = new Float32Array(n * 3); let i = 0;
-    sets.forEach((s, si) => { const P = s.pts(s.geo), m = P.length / SMP, cnt = s.a.length / 21, want = si === sets.length - 1 ? n - i : Math.min(n - i, Math.round(n * cnt / tot));
+    sets.forEach((s, si) => { const P = s.pts(s.geo, Math.round(this.band * 2)), m = P.length / SMP, cnt = s.a.length / 21, want = si === sets.length - 1 ? n - i : Math.min(n - i, Math.round(n * cnt / tot));
       for (let j = 0; j < want; j++, i++) { const o = Math.floor(hash(i, 601) * cnt) * 21, h = Math.floor(hash(i, 602) * m) * SMP, A = s.a, up = FROST_CM * this.gsz * 4; let nx = 0, ny = 0, nz = 0;
         const row = (k, w, x) => A[o + k] * P[h + x] + A[o + k + 1] * P[h + x + 1] + A[o + k + 2] * P[h + x + 2] + w * A[o + k + 3]; nx = row(0, 0, 3); ny = row(4, 0, 3); nz = row(8, 0, 3); const l = Math.hypot(nx, ny, nz) || 1;
         p.set([row(0, 1, 0) + nx / l * up, row(4, 1, 0) + ny / l * up, row(8, 1, 0) + nz / l * up], i * 3); q.set([nx / l, ny / l, nz / l], i * 3); r.set([hash(i, 603), hash(i, 604), hash(i, 605)], i * 3); } });
@@ -946,9 +964,9 @@
     const o = new T.Points(g, sparkMat); o.frustumCulled = false; o.raycast = () => { }; o.renderOrder = 3; o.userData.frost = o.userData.spark = true; return o;
   };
   Frost.prototype.group = function () {
-    const grp = new T.Group(), sets = []; frostU.uMap.value = beadTex(); const mats = FROST_T.map(t => [frostMat(false, t[1], this.amber, FROST_CM * this.gsz), frostMat(true, t[1], this.amber, FROST_CM * this.gsz)]);
+    const grp = new T.Group(), sets = []; frostU.uMap.value = beadTex(); const mats = FROST_T.map(t => [false, true].map(l => frostMat(l, t[1], this.amber, FROST_CM * this.gsz, this.band, this.tint)));
     for (const s of this.k.values()) {
-      const P = s.pts(s.geo), n = P.length / SMP, st = 21, cnt = s.a.length / st, A = Float32Array.from(s.a);
+      const P = s.pts(s.geo, Math.round(this.band * 2)), n = P.length / SMP, st = 21, cnt = s.a.length / st, A = Float32Array.from(s.a);
       const mk = two => { const k = two ? 2 : 1, p = new Float32Array(n * 3 * k), q = new Float32Array(n * 3 * k), r = new Float32Array(n * 3 * k), o = new Float32Array(n * k), e = new Float32Array(n * k);
         for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const d = i * k + j; for (let c = 0; c < 3; c++) { p[d * 3 + c] = P[i * SMP + c]; q[d * 3 + c] = P[i * SMP + 3 + c]; r[d * 3 + c] = hash(i, 31 + c); } o[d] = P[i * SMP + 6]; e[d] = j; }
         return { position: new T.BufferAttribute(p, 3), nrm: new T.BufferAttribute(q, 3), rnd: new T.BufferAttribute(r, 3), ao: new T.BufferAttribute(o, 1), end: two ? new T.BufferAttribute(e, 1) : null }; };
@@ -2500,10 +2518,12 @@
       let brC = mix([92, 114, 66], [116, 122, 74], clamp(rip - 0.75, 0, 0.5));
       if (bc) brC = mix(brC, bc, clamp(ccAmt, 0, 1) * (gcol === 'ghost' ? 0.7 : gcol === 'frosty' ? 0.4 : 0.6)); if (gcol === 'lime') brC = mix(brC, [206, 184, 84], clamp((rip - 0.75) * 1.6, 0, 0.45));
       brC = brC.map(v => Math.round(v / 4) * 4); if (!hop) B.tint = bc ? mix(brC, bc, 0.5 * clamp(ccAmt, 0, 1)) : brC;
-      const mk = brC.join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv;
+      // the frostiest plants wear their resin in pale ridges over a dark skin (bandAt): 0 none .. 1 every bract outlined from across the room
+      const band = hop || dead ? 0 : Math.round(clamp((frostK - 1.1) / 0.65, 0, 1) * clamp((rip - 0.35) / 0.45, 0, 1) * 4) / 4, bt = bc ? mix([1, 1, 1], bc.map(v => v / Math.max(...bc)), 0.42 * clamp(ccAmt, 0, 1)) : [1, 1, 1];
+      const mk = brC.join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv + 'b' + band * 4;
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
-        : INSP ? solid('budI' + mk + 'v' + Math.round(rip * 10), () => { const m = new T.MeshStandardMaterial({ color: col3(brC), roughness: 0.5, map: skinCal(fLv).t, bumpMap: skinCal(fLv).bt, bumpScale: 0.012, vertexColors: true }); m.userData.thin = 1; m.userData.veil = clamp(rip * (0.16 + (frostK - 1) * 0.4) + hvF * 0.25, 0, 1); return m; })
-        : solid('bud' + mk, () => new T.MeshPhysicalMaterial({ color: col3(mix(brC, [176, 192, 134], clamp(frostAmt * 0.34, 0, 0.42) + hvF * 0.06)), /* from across the room the heads blur into the green */ roughness: 0.6 - hvF * 0.14, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: BH ? 0.1 : 0.3, sheen: Math.min(0.75, frostAmt * 0.55 + hvF * 0.2), sheenColor: new T.Color(0xf2f6ea), sheenRoughness: 0.45, vertexColors: true })); // resin sheen: a silvery rim that brightens as trichomes fill
+        : INSP ? solid('budI' + mk + 'v' + Math.round(rip * 10), () => { const m = new T.MeshStandardMaterial({ color: col3(brC), roughness: 0.5, map: skinCal(fLv).t, bumpMap: skinCal(fLv).bt, bumpScale: 0.012, vertexColors: true }); m.userData.thin = 1; m.userData.veil = clamp(rip * (0.16 + (frostK - 1) * 0.4) + hvF * 0.25, 0, 1); m.userData.veil *= 1 - 0.6 * band; m.userData.veilC = bc ? mix([0.56, 0.66, 0.36], bt.map(v => v * 0.62), clamp(ccAmt, 0, 1)) : [0.56, 0.66, 0.36]; m.userData.band = band; m.userData.bandC = bt; return m; })
+        : solid('bud' + mk, () => new T.MeshPhysicalMaterial({ color: col3(mix(brC, [176, 192, 134], clamp(frostAmt * 0.34, 0, 0.42) + hvF * 0.06)), /* from across the room the heads blur into the green */ roughness: 0.6 - hvF * 0.14, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: BH ? 0.1 : 0.3, sheen: Math.min(0.75, frostAmt * 0.55 + hvF * 0.2), sheenColor: new T.Color(0xf2f6ea), sheenRoughness: 0.45, vertexColors: true, userData: { band, bandC: bt } })); // resin sheen: a silvery rim that brightens as trichomes fill
       const coreMat = hop ? calMat : solid('bcore' + mk, () => new T.MeshStandardMaterial({ color: col3(brC), roughness: 0.95, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: 0.12, vertexColors: true })); // the dark heart of the cola, seen only down the gaps between clusters
       const CALG = INSP ? calHi : HI ? calMid : calLo, MG = INSP ? foldHi : HI ? foldMid : FAR > 2 ? foldFar : foldLo, CORE = FAR > 1 ? coreFar : coreMid;
       // which bract shapes this plant grows: every plant mixes them and leans to a favourite; foxtailing draws the tips out, ripe ones swell
@@ -2511,7 +2531,7 @@
       const mSum = mWt.reduce((a, b) => a + b, 0), mPick = u => { u *= mSum; for (let i = 0; i < 6; i++) if ((u -= mWt[i]) <= 0) return i; return 0; };
       // Inspect: every bract and bud leaf is handed to the frost field (Frost), which stands resin heads on it as the camera comes near
       const amber = clamp((rip - 0.72) * 0.9, 0, 0.3), headN = clamp(0.25 + rip * 0.9, 0, 1.1) * clamp(0.55 + frostK * 0.45, 0.6, 1.5) * (1 + hvF * 0.3);
-      const frost = INSP && !hop && !dead && rip > 0.08 ? (B.frost = new Frost(B.gsz, amber, clamp((rip - 0.05) * 1.9, 0.06, 1) * clamp(0.35 + frostK * 0.6, 0.45, 1))) : null;
+      const frost = INSP && !hop && !dead && rip > 0.08 ? (B.frost = new Frost(B.gsz, amber, clamp((rip - 0.05) * 1.9, 0.06, 1) * clamp(0.35 + frostK * 0.6, 0.45, 1), band, bt)) : null;
       const foxStyle = Math.floor(R(172, 1) * 3); // 0 stacked tower, 1 twisted rope, 2 open plume
       const pist = mix([248, 244, 230], BF.pistRGB, clamp((rip - 0.45) * 1.7, 0, 1));
       const pistMat = solid('pistW', () => new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, vertexColors: true }));
