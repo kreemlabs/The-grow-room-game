@@ -957,7 +957,11 @@
       const far = fan ? 1 - sm01(y / 0.62) : 1 - 0.9 * sm01((y - 0.15) / 0.65), rib = Math.max(sm01((Math.abs(q) - 0.5) / 0.35), Math.exp(-q * q * 40)); // on the frostiest plants it gathers along the midrib and margins, like the ridges on the bracts
       wt.push(Math.max(0.02, far) * lerp(1, 0.14 + 0.86 * rib, lv / 2));
     }
-    const nF = Math.round(n * eN / 25), nE = n - nF, face = evenPoints(cand, nF, wt), out = new Float32Array(n * SMP); let f = 0, e = 0;
+    const nF = Math.round(n * eN / 25), nE = n - nF, face = new Float32Array(nF * SMP), parts = kind === 'l' ? 5 : 2, out = new Float32Array(n * SMP); let f = 0, e = 0;
+    for (let k = 0; k < parts; k++) { // dealt into a few smaller coats laid over each other: far quicker to work out than one big one
+      const c = new Float32Array(Math.floor(M / parts) * SMP), w = [], m1 = Math.ceil(nF / parts); for (let i = 0; i < c.length / SMP; i++) { const o = (i * parts + k) * SMP; c.set(cand.subarray(o, o + SMP), i * SMP); w.push(wt[i * parts + k]); }
+      const q = evenPoints(c, m1, w); for (let i = 0; i < m1 && i * parts + k < nF; i++) face.set(q.subarray(i * SMP, i * SMP + SMP), (i * parts + k) * SMP);
+    }
     for (let i = 0; i < n; i++) {
       if (i % 25 < eN && f < nF || e >= nE) { out.set(face.subarray(f * SMP, ++f * SMP), i * SMP); continue; }
       const y = 0.03 + Math.pow((e * 0.618034) % 1, 1.45) * (fan ? 0.55 : 0.96), sd = e++ % 2 ? 1 : -1, p = get(sd * 0.9, y, P), p0 = get(sd * 0.7, y, P), n = get(sd * 0.9, y, N), ou = V(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]).normalize();
