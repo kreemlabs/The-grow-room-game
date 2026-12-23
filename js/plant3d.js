@@ -812,13 +812,14 @@
   // off it gets the first third or tenth of it, a little bigger, which is the same even coat to the eye. What is off screen costs nothing.
   const STUDIO = (o => { for (const k in o) { const l = Math.hypot(...o[k]); o[k] = o[k].map(x => x / l); } return o; })({ key: [1.25, 1.55, 0.7], rim: [-1.5, 0.75, 0.25], back: [-0.35, 0.7, -1.6], fill: [0.3, 0.2, 1.5] }); // the Inspect lights (rig): directions from the plant to each light
   const FROST_CM = 0.021, FROST_D = 560, FROST_T = [[1, 1, 2.2], [0.34, 1.5, 0.9], [0.1, 2.3, 0]]; // head width in cm; heads per square cm; tiers: share of the heads, how much bigger, from what width on screen (px)
-  const frostU = { uPx: { value: 1000 }, uMap: { value: null } };
+  const frostU = { uPx: { value: 1000 }, uMap: { value: null }, uLd: { value: [STUDIO.key, STUDIO.rim, STUDIO.back].map(a => new T.Vector3(...a)) }, uLc: { value: [0, 0, 0].map(() => new T.Vector3()) }, uLa: { value: 0.035 }, uRim: { value: 0 } }; // uLd, uLc: where Inspect's three main lights are and how strongly each lights the resin (lookLights)
   const frostVS = line => `
     attribute vec3 nrm; attribute vec3 rnd; attribute float ao; ${line ? 'attribute float end;' : ''}
     attribute vec4 m0; attribute vec4 m1; attribute vec4 m2; attribute vec4 inf; attribute vec4 tint;
     uniform float uPx; uniform float uBig; uniform float uCm; uniform float uAmber; uniform float uWT; uniform float uWA;
     varying vec3 vC; varying float vA;
-    vec3 v3(vec3 a) { return vec3(${['key', 'rim', 'back', 'fill'].slice(0, 3).map(k => `max(0.0, dot(a, vec3(${STUDIO[k].map(x => x.toFixed(4)).join()})) * 0.86 + 0.14)`).join(', ')}); }
+    uniform vec3 uLd[3]; uniform vec3 uLc[3]; uniform float uLa; uniform float uRim;
+    vec3 v3(vec3 a) { return vec3(max(0.0, dot(a, uLd[0]) * 0.86 + 0.14), max(0.0, dot(a, uLd[1]) * 0.86 + 0.14), max(0.0, dot(a, uLd[2]) * 0.86 + 0.14)); }
     void main() {
       vec4 p4 = vec4(position, 1.0); vec3 P = vec3(dot(m0, p4), dot(m1, p4), dot(m2, p4)), N = normalize(vec3(dot(m0.xyz, nrm), dot(m1.xyz, nrm), dot(m2.xyz, nrm)));
       vec3 r = fract(rnd + inf.y * vec3(1.0, 1.618, 2.414));
@@ -829,7 +830,8 @@
         P.x += (sin(uWT * 0.9 + ph) + 0.3 * sin(uWT * 1.9 + ph * 1.7)) * k; P.z += cos(uWT * 0.7 + ph * 1.3) * k * 0.6; }
       vec4 mv = modelViewMatrix * vec4(P, 1.0); gl_Position = projectionMatrix * mv;
       vec3 L = v3(N), view = normalize(-mv.xyz), nv = normalize(normalMatrix * N); float slant = 1.0 - abs(dot(nv, view));
-      vec3 lit = vec3(0.035) + L.x * vec3(1.0, 0.95, 0.82) * 1.3 + L.y * vec3(0.94, 0.98, 0.96) * 0.95 + L.z * vec3(0.94, 0.98, 0.96) * 0.7;
+      L.yz *= mix(1.0, 0.12 + 1.3 * slant * sqrt(slant), uRim);
+      vec3 lit = vec3(uLa) + L.x * uLc[0] + L.y * uLc[1] + L.z * uLc[2];
       lit *= inf.x * (0.2 + 0.8 * ao) * (0.7 + 0.5 * r.z) * (0.8 + 0.45 * slant * slant);
       if (inf.w > 0.0) lit *= mix(vec3(1.0, 1.0, 0.95), vec3(1.0, 0.72, 0.36), step(fract(r.x * 7.13 + r.y * 3.7), uAmber));
       else lit = tint.rgb * (0.25 + lit * 1.3); // the fuzz on a stigma takes the stigma's colour
@@ -840,7 +842,7 @@
         : 'float w = px * uBig * tint.a; gl_PointSize = clamp(w * 1.12, 1.4, 60.0); vA = min(1.0, w * w / 1.96 + 0.25);'}
     }`;
   const frostMat = (line, big, amber, cm) => new T.ShaderMaterial({
-    uniforms: { uPx: frostU.uPx, uMap: frostU.uMap, uBig: { value: big }, uCm: { value: cm }, uAmber: { value: amber }, uWT: WIND.t, uWA: WIND.amp }, transparent: true, depthWrite: !line, toneMapped: false, vertexShader: frostVS(line),
+    uniforms: { uPx: frostU.uPx, uMap: frostU.uMap, uLd: frostU.uLd, uLc: frostU.uLc, uLa: frostU.uLa, uRim: frostU.uRim, uBig: { value: big }, uCm: { value: cm }, uAmber: { value: amber }, uWT: WIND.t, uWA: WIND.amp }, transparent: true, depthWrite: !line, toneMapped: false, vertexShader: frostVS(line),
     fragmentShader: line ? 'varying vec3 vC; varying float vA;\nvoid main() { gl_FragColor = vec4(vC, vA);\n#include <encodings_fragment>\n}'
       : 'uniform sampler2D uMap; varying vec3 vC; varying float vA;\nvoid main() { vec4 t = texture2D(uMap, gl_PointCoord); if (t.a < 0.3) discard; gl_FragColor = vec4(vC * t.rgb, t.a * vA);\n#include <encodings_fragment>\n}' });
   function Frost(gsz, amber, share) { this.gsz = gsz; this.amber = amber; this.share = share; // share: how much of a full coat this plant wears, from a dusting in early flower to all of it
@@ -857,6 +859,37 @@
     s.a.push(E[0], E[4], E[8], E[12], E[1], E[5], E[9], E[13], E[2], E[6], E[10], E[14], 1, hash(id, 78), clamp(r / 0.045, 0.5, 1.3), 0, rgb[0], rgb[1], rgb[2], 0.2, _fv.y);
   };
   const _fm = new T.Matrix4(), _fq = new T.Quaternion(), _fv = V(0, 0, 0);
+  // a few resin heads that flash like cut glass as the plant turns. Each candidate has its own tiny mirror facet and only lights up while that facet
+  // throws a lamp at the camera, so it takes one small draw call and nothing has to be worked out between frames.
+  const SPARK_N = COARSE_DEVICE ? 12000 : 18000, sparkU = { uOn: { value: 1 }, uSz: { value: 10 }, uTight: { value: 200 } };
+  const sparkMat = new T.ShaderMaterial({
+    uniforms: { uLd: frostU.uLd, uLc: frostU.uLc, uWT: WIND.t, uWA: WIND.amp, uOn: sparkU.uOn, uSz: sparkU.uSz, uTight: sparkU.uTight }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
+    vertexShader: `attribute vec3 nrm; attribute vec3 rnd; uniform vec3 uLd[3]; uniform vec3 uLc[3]; uniform float uWT; uniform float uWA; uniform float uOn; uniform float uSz; uniform float uTight; varying vec3 vC;
+    void main() {
+      vec3 P = position;
+      { vec4 wo = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0); float ph = wo.x * 0.031 + wo.z * 0.027, h = max(P.y, 0.0), gust = 0.55 + 0.45 * sin(uWT * 0.31 + ph) * sin(uWT * 0.17 + ph * 0.7), k = h * h * 0.000035 * uWA * gust; // the same sway as the plant (windify)
+        P.x += (sin(uWT * 0.9 + ph) + 0.3 * sin(uWT * 1.9 + ph * 1.7)) * k; P.z += cos(uWT * 0.7 + ph * 1.3) * k * 0.6; }
+      vec4 w = modelMatrix * vec4(P, 1.0); vec3 V = normalize(cameraPosition - w.xyz), F = normalize(nrm + (rnd - 0.5) * 1.5); float g = 0.0; vec3 c = vec3(0.0);
+      for (int i = 0; i < 3; i++) { float q = pow(max(0.0, dot(F, normalize(V + uLd[i]))), uTight); g += q; c += q * uLc[i]; }
+      g = min(1.0, g) * step(0.0, dot(nrm, V)) * uOn;
+      vC = mix(c / max(0.001, max(c.r, max(c.g, c.b))), vec3(1.0), 0.55) * sqrt(g);
+      gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= 0.0015 * gl_Position.w; gl_PointSize = uSz * (0.45 + 0.55 * rnd.x) * (0.4 + 0.6 * g);
+      if (g < 0.06) gl_Position = vec4(0.0, 0.0, 9.0, 1.0);
+    }`,
+    fragmentShader: `varying vec3 vC;
+    void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = length(q), a = exp(-r * r * 22.0) * 1.3 + (exp(-abs(q.x) * 26.0) * exp(-abs(q.y) * 3.6) + exp(-abs(q.y) * 26.0) * exp(-abs(q.x) * 3.6)) * 0.5; a *= smoothstep(1.0, 0.55, r); gl_FragColor = vec4(vC * a, 1.0);
+    #include <encodings_fragment>
+    }` });
+  Frost.prototype.sparks = function () {
+    const sets = [...this.k.values()].filter(s => !s.near && s.a.length), tot = sets.reduce((a, s) => a + s.a.length / 21, 0); if (!tot || this.share < 0.15) return null;
+    const n = Math.round(SPARK_N * clamp(this.share, 0.3, 1)), p = new Float32Array(n * 3), q = new Float32Array(n * 3), r = new Float32Array(n * 3); let i = 0;
+    sets.forEach((s, si) => { const P = s.pts(s.geo), m = P.length / SMP, cnt = s.a.length / 21, want = si === sets.length - 1 ? n - i : Math.min(n - i, Math.round(n * cnt / tot));
+      for (let j = 0; j < want; j++, i++) { const o = Math.floor(hash(i, 601) * cnt) * 21, h = Math.floor(hash(i, 602) * m) * SMP, A = s.a, up = FROST_CM * this.gsz * 4; let nx = 0, ny = 0, nz = 0;
+        const row = (k, w, x) => A[o + k] * P[h + x] + A[o + k + 1] * P[h + x + 1] + A[o + k + 2] * P[h + x + 2] + w * A[o + k + 3]; nx = row(0, 0, 3); ny = row(4, 0, 3); nz = row(8, 0, 3); const l = Math.hypot(nx, ny, nz) || 1;
+        p.set([row(0, 1, 0) + nx / l * up, row(4, 1, 0) + ny / l * up, row(8, 1, 0) + nz / l * up], i * 3); q.set([nx / l, ny / l, nz / l], i * 3); r.set([hash(i, 603), hash(i, 604), hash(i, 605)], i * 3); } });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('nrm', new T.BufferAttribute(q, 3)); g.setAttribute('rnd', new T.BufferAttribute(r, 3));
+    const o = new T.Points(g, sparkMat); o.frustumCulled = false; o.raycast = () => { }; o.renderOrder = 3; o.userData.frost = o.userData.spark = true; return o;
+  };
   Frost.prototype.group = function () {
     const grp = new T.Group(), sets = []; frostU.uMap.value = beadTex(); const mats = FROST_T.map(t => [frostMat(false, t[1], this.amber, FROST_CM * this.gsz), frostMat(true, t[1], this.amber, FROST_CM * this.gsz)]);
     for (const s of this.k.values()) {
@@ -871,6 +904,7 @@
         return { ib, objs: ti < 2 ? [make(hd, false), make(ln, true)] : [make(hd, false)], n: 0 }; });
       sets.push({ A, st, cnt, tiers });
     }
+    const sp = grp.userData.spark = this.sparks(); if (sp) grp.add(sp);
     grp.userData.sets = sets; grp.userData.cm = FROST_CM * this.gsz; return grp;
   };
   // sort every bract into its tier for this camera; only runs when the camera has moved
@@ -2317,7 +2351,7 @@
       // Under the resin a bract is a soft mid green, lighter than the leaves. The white comes from the heads standing on it, never from the skin.
       let brC = mix([92, 114, 66], [116, 122, 74], clamp(rip - 0.75, 0, 0.5));
       if (bc) brC = mix(brC, bc, clamp(ccAmt, 0, 1) * (gcol === 'ghost' ? 0.7 : gcol === 'frosty' ? 0.4 : 0.6)); if (gcol === 'lime') brC = mix(brC, [206, 184, 84], clamp((rip - 0.75) * 1.6, 0, 0.45));
-      brC = brC.map(v => Math.round(v / 4) * 4);
+      brC = brC.map(v => Math.round(v / 4) * 4); if (!hop) B.tint = bc ? mix(brC, bc, 0.5 * clamp(ccAmt, 0, 1)) : brC;
       const mk = brC.join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv;
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
         : INSP ? solid('budI' + mk + 'v' + Math.round(rip * 10), () => { const m = new T.MeshStandardMaterial({ color: col3(brC), roughness: 0.5, map: skinCal(fLv).t, bumpMap: skinCal(fLv).bt, bumpScale: 0.012, vertexColors: true }); m.userData.thin = 1; m.userData.veil = clamp(rip * (0.16 + (frostK - 1) * 0.4) + hvF * 0.25, 0, 1); return m; })
@@ -2717,7 +2751,7 @@
     }
     if (blooming && S.lifecycle === 'fruiting' && M.fruit) {
       const PD = /^pepper/.test(S.id) && GP && GP.pod ? GP.pod : null; // this chilli's own pod genes
-      const F = PD ? Object.assign({}, M.fruit, { shape: 'pod', size: PD.L, color: PD.ripe, unripe: PD.un }) : GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit';
+      const F = PD ? Object.assign({}, M.fruit, { shape: 'pod', size: PD.L, color: PD.ripe, unripe: PD.un }) : GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit'; if (fruiting && p.ripe > 0.45 && Array.isArray(F.color)) B.tint = F.color;
       const unitG = PD ? clamp(0.3 * Math.pow(PD.L, 3) * PD.W * PD.W * (1 - PD.RD * 0.3), 0.25, 400) : clamp(0.35 * Math.pow(F.size, 2.3), 0.4, 2500);
       const daisyLike = F.shape === 'daisy' || F.shape === 'spikelet';
       const podCap = PD ? Math.round((unitG > 100 ? 6 : unitG > 25 ? 14 : 30) * (PD.cluster ? 1.6 : 1)) : 0;
@@ -2981,7 +3015,7 @@
     }
     const grp = B.toGroup();
     if (p.health <= 0) grp.traverse(o => { if (o.isPoints || o.isLineSegments) o.visible = false; }); // dead resin is dull, no glints
-    grp.userData.H = H;
+    grp.userData.H = H; grp.userData.tint = B.tint || LK.col || null; // the colour Inspect's backdrop picks up
     return grp;
   }
 
@@ -2996,7 +3030,8 @@
     const rim = new T.DirectionalLight(studio ? 0xe6f0f2 : 0xd2e8ff, studio ? 1.15 : 0.9); scene.add(rim, rim.target);
     const fill = new T.DirectionalLight(0xfff8f0, studio ? 0.3 : 0.22); scene.add(fill, fill.target);
     const back = studio ? new T.DirectionalLight(0xe6f0f2, 0.95) : null; if (back) scene.add(back, back.target);
-    return { hemi, key, rim, fill, aim(c, r) {
+    return { hemi, key, rim, back, fill, aimed: null, aim(c, r) {
+      this.aimed = { c: c.clone(), r };
       key.position.set(c.x + r * 0.35, c.y + r * 2.4, c.z + r * 1.0); key.target.position.copy(c);
       const sc = key.shadow.camera; sc.left = -r * 1.4; sc.right = r * 1.4; sc.top = r * 1.4; sc.bottom = -r * 1.4; sc.near = 0.1; sc.far = r * 8; sc.updateProjectionMatrix();
       rim.position.set(c.x - r * 1.2, c.y + r * 0.9, c.z - r * 1.6); rim.target.position.copy(c);
@@ -3033,6 +3068,110 @@
 
   /* ---------- Inspect: full-screen, orbit, zoom, tap a leaf ---------- */
   let IR = null, iscene, ilights, icam, igrp, ipot, state = null, raf = 0;
+  /* v1.55 Inspect looks (Settings > Inspect looks): rim light, backdrop, frost sparkle, slow reveal, light moods and camera blur.
+     Everything but the blur works through the lights, the backdrop picture and one small draw call, so it costs next to nothing per frame. */
+  let look = { rim: true, back: true, spark: true, reveal: true, mood: 'studio', blur: 'off' };
+  // per mood: light colour and strength (hemi, key, rim, back, fill), and f: how the key, rim and back light the resin heads. lift: extra strength for the outline
+  const MOODS = {
+    studio: { hemi: [0xe4eeff, 0x1c1810, 0.22], key: [0xffecd0, 2.1], rim: [0xe6f0f2, 1.15], back: [0xe6f0f2, 0.95], fill: [0xfff8f0, 0.3], f: [[1.3, 1.235, 1.066], [0.893, 0.931, 0.912], [0.658, 0.686, 0.672]], a: 0.035, dir: STUDIO.key, glow: null },
+    golden: { hemi: [0xffe6d0, 0x241408, 0.2], key: [0xffcb94, 2.3], rim: [0xffc890, 0.85], back: [0xff9a4a, 1.5], fill: [0xb8c8ff, 0.26], f: [[1.42, 1.12, 0.76], [0.74, 0.58, 0.42], [1.0, 0.64, 0.36]], a: 0.03, dir: norm3([1.5, 0.8, 0.55]), glow: [126, 66, 24] },
+    grow: { hemi: [0xb890ff, 0x180828, 0.3], key: [0xe08cff, 2.3], rim: [0x5a6cff, 1.6], back: [0xff4fd0, 1.3], fill: [0xffd8f4, 0.42], f: [[1.12, 0.74, 1.36], [0.42, 0.5, 1.2], [1.0, 0.4, 0.9]], a: 0.04, dir: norm3([0.5, 1.8, 0.5]), glow: [78, 26, 120] },
+  };
+  function norm3(a) { const l = Math.hypot(...a); return a.map(x => x / l); }
+  function inspectLook(o) { look = Object.assign({}, look, o); if (!MOODS[look.mood]) look.mood = 'studio'; if (state && igrp) { lookApply(); state.vkL = ''; } }
+  // the colour the backdrop glow picks up: the flower or fruit if there is one, otherwise the leaves
+  function glowOf() {
+    const M = MOODS[look.mood]; if (M.glow) return M.glow;
+    const t = (igrp && igrp.userData.tint) || [70, 110, 70], c = new T.Color(t[0] / 255, t[1] / 255, t[2] / 255), h = c.getHSL({});
+    let hue = h.h; if (hue > 0.14 && hue < 0.45) hue = 0.46; // green on green would swallow the plant, so greens get a deep teal behind them
+    const g = new T.Color().setHSL(hue, clamp(h.s * 1.2, 0.35, 0.62), 0.21); return [g.r * 255, g.g * 255, g.b * 255];
+  }
+  // Rim light only counts on surfaces turning away from the camera, so it draws an outline instead of whitening every stem. Only Inspect's renderer
+  // compiles with this version of the light loop, and only while the rim light is on (the front fill lamp is then off, leaving three lamps).
+  const LOOP0 = T.ShaderChunk.lights_fragment_begin, LOOP1 = LOOP0.replace('getDirectionalLightInfo( directionalLight, geometry, directLight );', `$&
+		#if NUM_DIR_LIGHTS == 3
+			if ( dot( directLight.direction, geometry.viewDir ) < 0.0 ) directLight.color *= 1.5 * pow( 1.0 - saturate( abs( dot( geometry.normal, geometry.viewDir ) ) ), 1.8 );
+			#ifdef SOFT_RIM
+				if ( dot( directLight.direction, geometry.viewDir ) < 0.0 ) directLight.color *= 0.15;
+			#endif
+		#endif`);
+  function drawInspect() { T.ShaderChunk.lights_fragment_begin = LOOP1; try { IR.render(iscene, icam); } finally { T.ShaderChunk.lights_fragment_begin = LOOP0; } }
+  let backKey = '';
+  function lookApply() {
+    if (!iscene) return;
+    const M = MOODS[look.mood], L = ilights; L.fill.visible = !look.rim; frostU.uRim.value = look.rim ? 1 : 0; const set = (l, a) => { l.color.set(a[0]); l.userData.i = a[a.length - 1]; };
+    L.hemi.color.set(M.hemi[0]); L.hemi.groundColor.set(M.hemi[1]); L.hemi.userData.i = M.hemi[2]; for (const k of ['key', 'rim', 'back', 'fill']) set(L[k], M[k]);
+    if (L.aimed) { const { c, r } = L.aimed; L.key.position.set(c.x + M.dir[0] * r * 2.6, c.y + M.dir[1] * r * 2.6, c.z + M.dir[2] * r * 2.6); IR.shadowMap.needsUpdate = true; }
+    frostU.uLd.value[0].set(...M.dir); frostU.uLa.value = M.a;
+    const g = look.back ? glowOf() : null, k = g ? g.map(v => Math.round(v / 6) * 6).join() : 'plain';
+    if (k !== backKey || !iscene.background) { if (iscene.background) iscene.background.dispose(); iscene.background = stageBack(g); backKey = k; }
+    const F = igrp && igrp.userData.frostG, sp = F && F.userData.spark; if (sp) sp.visible = look.spark;
+  }
+  // a dark studio wall behind the plant. With a colour it becomes a soft pool of light darkest at the edges
+  function stageBack(c) {
+    const W = c ? 384 : 256, H = W * 2, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    g.fillStyle = '#05090c'; g.fillRect(0, 0, W, H);
+    const pool = (x, y, r, col, a) => { const q = g.createRadialGradient(x * W, y * H, 0, x * W, y * H, r * W); for (let i = 0; i <= 8; i++) { const t = i / 8; q.addColorStop(t, `rgba(${col.map(v => Math.round(v)).join()},${(a * Math.pow(Math.cos(t * Math.PI / 2), 2)).toFixed(3)})`); } g.fillStyle = q; g.fillRect(0, 0, W, H); };
+    if (!c) { const a = g.createRadialGradient(128, 215, 10, 128, 215, 250); a.addColorStop(0, 'rgba(18,44,50,0.8)'); a.addColorStop(0.45, 'rgba(9,22,27,0.6)'); a.addColorStop(1, 'rgba(5,9,12,0)'); g.fillStyle = a; g.fillRect(0, 0, 256, 512); }
+    else {
+      const lt = c.map(v => Math.min(255, v * 1.35 + 8)), sh = [c[2] * 0.5 + c[0] * 0.5, c[1] * 0.75, c[0] * 0.3 + c[2] * 0.8];
+      pool(0.5, 0.45, 1.1, c, 0.75); pool(0.72, 0.36, 0.72, lt, 0.5); pool(0.2, 0.52, 0.7, sh, 0.6);
+      const im = g.getImageData(0, 0, W, H), D = im.data; for (let i = 0; i < D.length; i += 4) { const n = (Math.random() - 0.5) * 3; D[i] += n; D[i + 1] += n; D[i + 2] += n; } g.putImageData(im, 0, 0); // a grain of noise, so the dark fade shows no steps
+    }
+    const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.generateMipmaps = false; t.minFilter = T.LinearFilter; return t;
+  }
+  // the lights for this frame. Rim light: two lamps behind the plant that travel with the camera, so the outline glows from every side
+  const _lf = new T.Vector3(), _lr = new T.Vector3(), _lu = new T.Vector3(), _ld = new T.Vector3();
+  function lookLights(s) {
+    const L = ilights, M = MOODS[look.mood], q = s.rv, up = (a, b) => { const t = clamp((q - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, kB = 0.35 + 0.65 * up(0, 0.35), kK = 0.1 + 0.9 * up(0.2, 0.85); // reveal: the outline lights first, then the front
+    const lift = look.rim ? [2.6, 4.2] : [1, 1], dim = look.rim ? 1.5 : 1, pow = { key: kK * (look.rim ? 1.04 : 1), fill: kK * dim, rim: kB * lift[0], back: kB * lift[1] };
+    L.hemi.intensity = L.hemi.userData.i * kK * dim; for (const k in pow) L[k].intensity = L[k].userData.i * pow[k];
+    const U = frostU.uLd.value, C = frostU.uLc.value; C[0].set(...M.f[0]).multiplyScalar(kK * (look.rim ? 0.95 : 1)); C[1].set(...M.f[1]).multiplyScalar(kB * (look.rim ? 1.35 : 1)); C[2].set(...M.f[2]).multiplyScalar(kB * (look.rim ? 1.9 : 1));
+    if (look.rim) {
+      icam.matrixWorld.extractBasis(_lr, _lu, _lf); // _lf points from the plant to the camera
+      U[1].copy(_lr).multiplyScalar(-1).addScaledVector(_lf, -1.15); U[1].y += 0.2; U[1].normalize();
+      U[2].copy(_lr).multiplyScalar(0.75).addScaledVector(_lf, -1.3); U[2].y += 0.5; U[2].normalize();
+    } else { U[1].set(...STUDIO.rim); U[2].set(...STUDIO.back); }
+    if (L.aimed) { const { c, r } = L.aimed; L.rim.position.copy(c).addScaledVector(U[1], r * 2.6); L.back.position.copy(c).addScaledVector(U[2], r * 2.6); }
+    const z = (s.home ? s.home.d : s.dist) / s.dist; sparkU.uOn.value = kB; sparkU.uSz.value = clamp(15 + z * 1.8, 17, 28) * IR.getPixelRatio(); sparkU.uTight.value = clamp(170 / z, 14, 170); // closer in there are fewer candidates in view, so each one stays lit for longer
+    iplat.userData.disc.material.opacity = kB;
+  }
+  // Camera blur, like a macro lens: draw to a picture that keeps its depth, blur a half-size copy by how far each point is from the focus, and lay it back
+  let DF = null;
+  function dofFree() { if (!DF) return; for (const k of ['full', 'half', 'soft']) { if (DF[k].depthTexture) DF[k].depthTexture.dispose(); DF[k].dispose(); } for (const k of ['mA', 'mB', 'mC']) DF[k].dispose(); DF.quad.geometry.dispose(); DF = null; }
+  function dofInit() {
+    const rt = (o) => new T.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: false, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter }, o));
+    const full = rt({ depthBuffer: true, samples: LOWMEM ? 0 : 4, encoding: T.sRGBEncoding }); full.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
+    const half = rt({}), soft = rt({}), U = { tC: { value: full.texture }, tD: { value: full.depthTexture }, tB: { value: null }, uNF: { value: new T.Vector2() }, uF: { value: new T.Vector2() }, uD: { value: 1 }, uK: { value: 1 }, uDz: { value: 0.12 }, uM: { value: 1 }, uPx: { value: new T.Vector2() }, uBl: { value: 0 } };
+    // focus: the nearest surface around the point the camera is looking at; if there is only air there, the distance to that point
+    const vs = `uniform sampler2D tD; uniform vec2 uNF; uniform vec2 uF; uniform vec2 uPx; uniform float uD; varying vec2 vUv; varying float vF;
+      float lz(float d) { return uNF.x * uNF.y / (uNF.y - (uNF.y - uNF.x) * d); }
+      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); float a = 0.0, w = 0.0;
+        for (int i = 0; i < 24; i++) { float f = float(i), r = 0.055 * sqrt((f + 0.5) / 24.0), t = f * 2.39996; float z = lz(texture2D(tD, uF + r * vec2(cos(t) * uPx.x / uPx.y, sin(t))).r); if (z < uD * 1.6) { float k = exp(-3.0 * z / uD); a += z * k; w += k; } }
+        vF = w > 0.0 ? a / w : uD; }`;
+    const fc = `uniform sampler2D tC; uniform sampler2D tD; uniform sampler2D tB; uniform vec2 uNF; uniform vec2 uPx; uniform float uK; uniform float uDz; uniform float uM; uniform float uBl; varying vec2 vUv; varying float vF;
+      float coc(vec2 u) { float d = texture2D(tD, u).r, z = uNF.x * uNF.y / (uNF.y - (uNF.y - uNF.x) * d), e = abs(z - vF); return min(uM, uK * max(0.0, e - vF * uDz) / (z * vF)) / uM; }`;
+    const mk = f => new T.ShaderMaterial({ uniforms: U, vertexShader: vs, fragmentShader: fc + f, depthTest: false, depthWrite: false, toneMapped: false });
+    DF = { full, half, soft, U, mA: mk(`void main() { gl_FragColor = vec4(pow(texture2D(tC, vUv).rgb, vec3(0.4545)), coc(vUv)); }`),
+      mB: mk(`void main() { vec4 c = texture2D(tB, vUv); vec3 s = pow(c.rgb, vec3(2.2)); float w = 1.0, a = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 0.25;
+        for (int i = 0; i < 40; i++) { float f = float(i), r = sqrt((f + 0.5) / 40.0), t = f * 2.39996 + a; vec4 q = texture2D(tB, vUv + vec2(cos(t), sin(t)) * r * uM * uPx); vec3 p = pow(q.rgb, vec3(2.2)); float k = smoothstep(r - 0.12, r + 0.05, q.a) * smoothstep(r - 0.12, r + 0.05, max(c.a, q.a)) * smoothstep(0.1, 0.3, q.a) * (1.0 + 0.8 * dot(p, vec3(0.333))); s += p * k; w += k; }
+        gl_FragColor = vec4(pow(s / w, vec3(0.4545)), c.a); }`),
+      mC: mk(`void main() { vec3 a = texture2D(tC, vUv).rgb, b = pow(texture2D(tB, vUv).rgb, vec3(2.2)); float k = smoothstep(0.03, 0.22, max(coc(vUv), texture2D(tB, vUv).a * 0.6)) * uBl; gl_FragColor = vec4(mix(a, b, k), 1.0);
+      #include <encodings_fragment>
+      }`), quad: new T.Mesh(new T.PlaneGeometry(2, 2), null), cam: new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc: new T.Scene() };
+    DF.quad.frustumCulled = false; DF.sc.add(DF.quad);
+  }
+  function lookRender(s, el, dt) {
+    const k = `${icam.position.x.toFixed(2)},${icam.position.y.toFixed(2)},${icam.position.z.toFixed(2)},${s.sx.toFixed(3)},${s.sy.toFixed(3)}`; s.held = k === s.vkL ? s.held + dt : 0; s.vkL = k;
+    const want = look.blur === 'on' ? 1 : look.blur === 'still' && s.held > 160 ? 1 : 0; s.dof = look.blur === 'on' ? 1 : clamp(s.dof + (want ? dt / 350 : -dt / 90), 0, 1);
+    if (look.blur === 'off' || s.dof <= 0) { if (look.blur === 'off' && DF) dofFree(); drawInspect(); return; }
+    const W = el.width, H = el.height, hw = Math.ceil(W / 2), hh = Math.ceil(H / 2);
+    if (!DF) dofInit(); if (DF.full.width !== W || DF.full.height !== H) { DF.full.setSize(W, H); DF.half.setSize(hw, hh); DF.soft.setSize(hw, hh); }
+    const U = DF.U, f = _ld.copy(s.target).project(icam); U.uF.value.set(clamp((f.x + 1) / 2, 0.05, 0.95), clamp((f.y + 1) / 2, 0.05, 0.95)); U.uD.value = icam.position.distanceTo(s.target); U.uNF.value.set(icam.near, icam.far);
+    U.uK.value = 0.5 * H / 2 / Math.tan(icam.fov * Math.PI / 360) / 2; U.uM.value = Math.max(4, H * 0.007); U.uPx.value.set(1 / hw, 1 / hh); U.uBl.value = s.dof; U.uDz.value = 0.12 + 0.3 * clamp((s.dist / ((s.home && s.home.d) || s.dist) - 0.35) / 0.5, 0, 1); // uDz: how much stays sharp around the focus; standing back, that is the whole plant. uK: the lens opening (0.5 cm) turned into half-size pixels; uM: the widest blur
+    const pass = (m, src, to) => { U.tB.value = src; DF.quad.material = m; IR.setRenderTarget(to); IR.render(DF.sc, DF.cam); };
+    IR.setRenderTarget(DF.full); drawInspect(); pass(DF.mA, null, DF.half); pass(DF.mB, DF.half.texture, DF.soft); pass(DF.mC, DF.soft.texture, null);
+  }
   function feltTex() {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
     const bv = document.createElement('canvas'); bv.width = 512; bv.height = 256; const b = bv.getContext('2d');
@@ -3063,6 +3202,7 @@
     const potH = (window.SIM && SIM.potH ? SIM.potH(p) : 25), rad = Math.max(8, potH * 0.62);
     const felt = feltCache || (feltCache = feltTex());
     const fm = new T.MeshStandardMaterial({ map: felt.t, bumpMap: felt.bt, bumpScale: 2.5, roughness: 1, color: col3([200, 200, 200]), emissive: noFloor ? 0x000000 : 0x5f7a80, emissiveMap: noFloor ? null : felt.t }); // Inspect: a touch of light from the dial, so the pot is not a black hole
+    if (!noFloor) fm.defines.SOFT_RIM = 1; // the felt's rough weave would catch the rim light as white streaks
     // fabric bag: soft belly, slight sag, a rolled lip folding over the top
     const pts = [];
     for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new T.Vector2(rad * (0.95 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.15)) - 0.02 * t), -potH + t * (potH - 1.6))); }
@@ -3105,13 +3245,6 @@
   }
   /* v1.39 the Inspect stage: a dark studio glow behind the plant and a projected dial on the floor under the pot, with one scan ring that sweeps up the plant */
   let iplat = null;
-  function stageBack() {
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; const g = cv.getContext('2d');
-    g.fillStyle = '#05090c'; g.fillRect(0, 0, 256, 512);
-    const a = g.createRadialGradient(128, 215, 10, 128, 215, 250); a.addColorStop(0, 'rgba(18,44,50,0.8)'); a.addColorStop(0.45, 'rgba(9,22,27,0.6)'); a.addColorStop(1, 'rgba(5,9,12,0)');
-    g.fillStyle = a; g.fillRect(0, 0, 256, 512);
-    const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; return t;
-  }
   function holoStage() {
     const N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), C = N / 2;
     const arc = (r, w, a0, a1, al) => { g.strokeStyle = `rgba(63,243,255,${al})`; g.lineWidth = w; g.beginPath(); g.arc(C, C, r, a0, a1); g.stroke(); };
@@ -3164,18 +3297,18 @@
     s.track({ w, h, up: s.p.height >= 1.5, yaw: s.yaw, zoom: s.home.d / s.dist, top: proj(M.top), leaf: proj(M.leaf || M.top), pot: proj(cd.clone().multiplyScalar(M.rad * 0.92).addScaledVector(rt, -M.rad * 0.35).setY(-M.potH * 0.22)), base: proj(V(0, 0, 0)), crown: proj(V(0, M.crown, 0)), side: proj(rt.clone().multiplyScalar(-M.hr)), pick: s.pick ? proj(s.pick) : null, box: inspectBox() });
   }
   function inspectOpen(host, p, S, onPick, opt) {
-    if (IR && IR.getContext().isContextLost()) { try { IR.dispose(); } catch (e) { } IR = null; }
+    if (IR && IR.getContext().isContextLost()) { try { IR.dispose(); } catch (e) { } IR = null; dofFree(); }
     if (!IR) {
       try { IR = new T.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { return false; }
       setupRenderer(IR); IR.toneMapping = T.CustomToneMapping; IR.toneMappingExposure *= 1.18; IR.setClearColor(0x0b0d0f, 1); IR.shadowMap.autoUpdate = false; // the key light's shadow only changes when the plant is rebuilt (wind runs in the shader)
       iscene = new T.Scene(); iscene.fog = new T.Fog(0x0b0d0f, 250, 700);
       ilights = rig(iscene, true);
       icam = new T.PerspectiveCamera(35, 1, 0.5, 1500);
-      iscene.background = stageBack(); iplat = holoStage(); iscene.add(iplat);
+      iplat = holoStage(); iscene.add(iplat);
     }
     host.appendChild(IR.domElement);
     IR.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
-    state = { p, S, host, onPick, yaw: 0.5, pitch: 0.28, dist: 0, target: V(0, 0, 0), key: '', pointers: new Map(), moved: 0, ptsDist: 0, anim: null, sx: 0, sy: 0, sx1: 0, sy1: 0, pick: null, trk: null, still: !!(opt && opt.still) };
+    state = { p, S, host, onPick, yaw: 0.5, pitch: 0.28, dist: 0, target: V(0, 0, 0), key: '', pointers: new Map(), moved: 0, ptsDist: 0, anim: null, sx: 0, sy: 0, sx1: 0, sy1: 0, pick: null, trk: null, still: !!(opt && opt.still), rv: look.reveal && !(opt && opt.still) ? 0 : 1, now: 0, dof: 0, held: 0 };
     rebuildInspect(true);
     bindInput(IR.domElement);
     const loop = () => { raf = requestAnimationFrame(loop); if (!state) return; stepInspect(); };
@@ -3186,7 +3319,7 @@
     const { p, S } = state;
     if (igrp) { iscene.remove(igrp); disposeGroup(igrp); }
     if (ipot) { iscene.remove(ipot); }
-    igrp = build(p, S, { hi: true, inspect: true }); igrp.position.y = -1.7; iscene.add(igrp); // stem base sits just under the soil surface
+    igrp = build(p, S, { hi: true, inspect: true }); igrp.position.y = -1.7; iscene.add(igrp); lookApply(); // stem base sits just under the soil surface
     ipot = potMesh(p); iscene.add(ipot); state.trk = inspectMarks(p); state.tk = '';
     { const M = state.trk, R0 = Math.max(M.rad * 1.6, Math.min(M.hr * 1.05, M.rad * 2.4)), U = iplat.userData; iplat.position.y = -M.potH + 0.35; U.disc.scale.set(R0, R0, 1); U.R = Math.max(M.hr * 1.1, M.rad * 1.15); U.y1 = M.crown + M.potH + 4; }
     const bb = new T.Box3().setFromObject(igrp), c = bb.getCenter(new T.Vector3()), r = Math.max(p.height < 3 ? 4 : 10, bb.getSize(new T.Vector3()).length() * 0.5);
@@ -3201,8 +3334,10 @@
     if (el.width !== Math.round(w * Math.min(2, devicePixelRatio)) || el.height !== Math.round(h * Math.min(2, devicePixelRatio))) { IR.setPixelRatio(Math.min(2, devicePixelRatio)); IR.setSize(w, h, false); icam.aspect = w / h; icam.updateProjectionMatrix(); }
     if (s.anim) { s.anim.k += 0.06; const k = Math.min(1, s.anim.k), e = 1 - Math.pow(1 - k, 3); s.target.lerpVectors(s.anim.t0, s.anim.t1, e); s.dist = lerp(s.anim.d0, s.anim.d1, e); if (s.anim.y1 != null) { s.yaw = lerp(s.anim.y0, s.anim.y1, e); s.pitch = lerp(s.anim.p0, s.anim.p1, e); } if (k >= 1) s.anim = null; }
     s.pitch = clamp(s.pitch, -0.1, 1.35);
-    const cp = Math.cos(s.pitch);
-    icam.position.set(s.target.x + Math.sin(s.yaw) * cp * s.dist, s.target.y + Math.sin(s.pitch) * s.dist, s.target.z + Math.cos(s.yaw) * cp * s.dist);
+    const now = performance.now(), dt = s.now ? Math.min(50, now - s.now) : 0; s.now = now;
+    if (s.rv < 1) s.rv = Math.min(1, s.rv + dt / 2600);
+    const re = Math.pow(1 - s.rv, 3), yaw = s.yaw - 0.75 * re, pit = clamp(s.pitch - 0.16 * re, -0.1, 1.35), dist = s.dist * (1 + 0.5 * re), cp = Math.cos(pit); // slow reveal: the camera glides in on top of wherever it is headed, so a drag or a view button during it still works
+    icam.position.set(s.target.x + Math.sin(yaw) * cp * dist, s.target.y + Math.sin(pit) * dist, s.target.z + Math.cos(yaw) * cp * dist);
     icam.lookAt(s.target);
     const nr = clamp(s.dist * 0.04, 0.4, 2); if (Math.abs(icam.near - nr) > 0.05) { icam.near = nr; icam.updateProjectionMatrix(); } // keep the near plane tiny so nothing in front of the camera gets sliced away
     if (s.sx !== s.sx1 || s.sy !== s.sy1) { for (const a of ['sx', 'sy']) { s[a] = lerp(s[a], s[a + '1'], 0.14); if (Math.abs(s[a] - s[a + '1']) < 0.002) s[a] = s[a + '1']; } }
@@ -3210,8 +3345,9 @@
     { const U = iplat.userData; if (!s.still) U.disc.rotation.z = performance.now() / 26000; if (U.scan >= 0) { U.scan += 0.013; const k = Math.min(1, U.scan); U.ring.visible = k < 1; U.ring.position.y = U.y1 * k; U.ring.scale.set(U.R, U.R, 1); U.ring.material.opacity = Math.sin(k * Math.PI) * 0.8; if (k >= 1) U.scan = -1; } }
     icam.updateMatrixWorld(); trackStep(w, h);
     WIND.t.value = performance.now() / 1000; WIND.amp.value = clamp(s.dist / ((s.home && s.home.d) || s.dist || 1), 0.2, 1) * 0.8; // close up, the camera rides with the plant: far less sway in the frame
+    lookLights(s);
     if (igrp.userData.frostG) frostStep(igrp.userData.frostG, icam, el.height);
-    IR.render(iscene, icam);
+    lookRender(s, el, dt);
   }
   function flyTo(t1, d1) { state.anim = { k: 0, t0: state.target.clone(), t1, d0: state.dist, d1 }; }
   function bindInput(el) {
@@ -3252,7 +3388,7 @@
     if (state.onPick) state.onPick(null);
   }
   function inspectUpdate(p) { if (!state) return; state.p = p; rebuildInspect(false); }
-  function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
+  function inspectClose() { cancelAnimationFrame(raf); state = null; if (IR && IR.domElement.parentNode) IR.domElement.parentNode.removeChild(IR.domElement); if (IR) { try { IR.setSize(1, 1, false); IR.renderLists.dispose(); } catch (e) { } } dofFree(); if (igrp) { iscene.remove(igrp); disposeGroup(igrp); igrp = null; } }
   // where the plant sits on screen (CSS px inside the Inspect canvas), so Inspect can float its aroma round it; zoomed in, it is the visible part
   const _bb = new T.Box3(), _pv = new T.Vector3();
   function inspectBox() {
@@ -5086,5 +5222,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
