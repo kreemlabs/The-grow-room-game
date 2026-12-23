@@ -812,13 +812,15 @@
     { w: 0.25, b: 0.8, sh: 0.42, k: 0.26, cv: -0.14, lp: 0.12, fl: 0.74, rb: 0.08, wb: 0.06 },   // 3 hooded: the tip leans over the flower
     { w: 0.22, b: 0.74, sh: 0.52, k: 0.18, cv: 0.24, lp: 0.18, fl: 0.82, rb: 0.09, wb: 0.08 },   // 4 beaked
     { w: 0.27, b: 0.88, sh: 0.28, k: 0.12, cv: 0.04, lp: 0.24, fl: 0.84, rb: 0.07, wb: 0.07 },   // 5 broad with a heavy lap
+    { w: 0.28, b: 0.7, sh: 0.18, k: 0.12, cv: 0.05, lp: 0.2, fl: 0.88, rb: 0.1, wb: 0.06, ex: 0.6 },   // 6 full, with a soft blunt tip
+    { w: 0.2, b: 0.62, sh: 0.05, k: 0.12, cv: -0.08, lp: 0.2, fl: 0.9, rb: 0.1, wb: 0.07, ex: 0.55 },   // 7 a crooked, blunt pod
   ];
   const sm01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
   function mkFold(rows, sides, v) {
     const Q = BRACTS[v], W = sides + 1, back = -Math.PI / 2, pos = [], uv = [], ao = [], idx = [], dA = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), ph = v * 1.7, sd = v % 2 ? -1 : 1;
     for (let i = 0; i <= rows; i++) for (let j = 0; j <= sides; j++) {
       const u = Math.pow(i / rows, 0.92), a = back + j / sides * TAU, df = dA(a, Math.PI / 2), db = dA(a, back), mid = Math.sin(Math.PI * u);
-      let w = Q.w * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, Q.b))), 0.8) * (1 - Q.sh * sm01((u - 0.45) / 0.55));
+      let w = Q.w * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, Q.b))), Q.ex || 0.8) * (1 - Q.sh * sm01((u - 0.45) / 0.55));
       if (i === rows) w = 0;
       const e = dA(a, Math.PI / 2 + sd * (0.95 - u * 0.75)) * sd, lap = sm01((e + 0.22) / 0.3) * (1 - sm01((e - 0.05) / 1.3)), slit = Math.exp(-db * db * 9) * sm01((u - 0.35) / 0.2) * (1 - sm01((u - 0.9) / 0.1));
       const r = w * (1 + Q.k * Math.exp(-df * df * 7) * mid + Q.lp * lap * mid + Q.rb * Math.cos(a * 5 + ph + u * 0.8) * mid + 0.06 * Math.sin(a * 2 + ph + u * 2.5) * mid + 0.05 * Math.sin(u * 11 + a * 3 + ph) * mid - 0.5 * slit);
@@ -833,15 +835,59 @@
     for (let j = 0; j <= sides; j++) N.setXYZ(rows * W + j, 0, 1, 0);
     return g;
   }
-  const foldSet = (r, n) => BRACTS.map((_, v) => mkFold(r, n, v)), foldHi = LOWMEM ? foldSet(5, 8) : COARSE_DEVICE ? foldSet(6, 9) : foldSet(7, 11), foldMid = foldSet(6, 9), foldLo = foldSet(5, 7), foldFar = foldSet(3, 5);
+  // Open bracts (v1.61): the flower inside is awake, so the fold has parted into a mouth with a rolled lip, and the stigmas grow out of it. Same
+  // placing as mkFold: base at the origin, +z faces out of the cluster (the mouth side), the tall back lip on the far side.
+  // w half width, h height, b belly (higher = lower), e fullness, nk how far the neck pinches in under the lip, tp height of the mouth in front, sh how
+  // narrow the back lip is, cl back lip leans over the mouth (+) or away, nt split down the front, tw second lip in front, fl flare of the lip, rb ribs, wb crooked
+  const LIPS = [
+    { w: 0.3, h: 0.95, b: 0.7, e: 0.62, nk: 0.36, tp: 0.55, sh: 1.5, cl: -0.02, nt: 0.08, tw: 0, fl: 0.07, rb: 0.05, wb: 0.05 },    // 0 open teardrop
+    { w: 0.36, h: 0.8, b: 0.8, e: 0.46, nk: 0.55, tp: 0.7, sh: 1.2, cl: 0, nt: 0.05, tw: 0, fl: 0.07, rb: 0.07, wb: 0.05 },         // 1 fat, small puckered mouth
+    { w: 0.3, h: 0.9, b: 0.66, e: 0.6, nk: 0.12, tp: 0.46, sh: 1, cl: -0.1, nt: 0.12, tw: 0.04, fl: 0.09, rb: 0.05, wb: 0.07 },     // 2 gaping
+    { w: 0.29, h: 1, b: 0.7, e: 0.6, nk: 0.34, tp: 0.5, sh: 1.8, cl: 0.12, nt: 0.05, tw: 0, fl: 0.06, rb: 0.08, wb: 0.08 },         // 3 the back lip hoods the mouth
+    { w: 0.32, h: 0.9, b: 0.72, e: 0.55, nk: 0.26, tp: 0.72, sh: 1.2, cl: -0.04, nt: 0.4, tw: 0, fl: 0.08, rb: 0.06, wb: 0.06 },    // 4 split down the front
+    { w: 0.37, h: 0.7, b: 0.84, e: 0.42, nk: 0.3, tp: 0.6, sh: 1, cl: 0, nt: 0.08, tw: 0.04, fl: 0.06, rb: 0.08, wb: 0.05 },        // 5 squat cup
+    { w: 0.29, h: 0.95, b: 0.64, e: 0.62, nk: 0.26, tp: 0.5, sh: 1.6, cl: -0.08, nt: 0.03, tw: 0.14, fl: 0.09, rb: 0.05, wb: 0.07 }, // 6 two lips, like an open beak
+    { w: 0.24, h: 1.1, b: 0.54, e: 0.8, nk: 0.36, tp: 0.6, sh: 2.4, cl: -0.1, nt: 0.04, tw: 0, fl: 0.06, rb: 0.07, wb: 0.07 },      // 7 long-necked
+  ];
+  function mkLip(nOut, nIn, sides, v) {
+    const Q = LIPS[v], front = Math.PI / 2, back = -front, W = sides + 1, pos = [], uv = [], ao = [], idx = [], dA = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), ph = v * 1.37 + 0.6, sd = v % 2 ? -1 : 1;
+    const pt = (q, a) => { // q: 0 base .. 1 rim, up the outside
+      const df = dA(a, front), db = dA(a, back), lip = Math.pow((1 + Math.cos(db)) / 2, Q.sh), lp2 = Math.pow((1 + Math.cos(df)) / 2, 4), mid = Math.sin(Math.PI * q);
+      const top = Q.tp + (1 - Q.tp) * lip + Q.tw * lp2 - Q.nt * Math.exp(-df * df * 4) + 0.035 * Math.sin(a * 3 + ph * 2);
+      const e = dA(a, front + sd * (0.85 - q * 0.7)) * sd, lap = sm01((e + 0.22) / 0.3) * (1 - sm01((e - 0.05) / 1.3));
+      let r = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(q, Q.b) * 0.86)), Q.e); r *= 1 - Q.nk * sm01((q - 0.42) / 0.5) * (1 - 0.2 * lip); r += Q.fl * sm01((q - 0.84) / 0.16) * 1.1;
+      r *= Q.w * (1 + 0.1 * lap * mid + Q.rb * Math.cos(a * 5 + ph + q) * mid + 0.06 * Math.sin(a * 2 + ph + q * 2.5) * mid + 0.04 * Math.sin(q * 11 + a * 3 + ph) * mid);
+      return [Math.cos(a) * r + 0.05 * Math.sin(ph) * q * q + Q.wb * Math.sin(q * 5 + ph) * mid, Q.h * top * q, Math.sin(a) * r * 0.9 + Q.cl * lip * q * q * q + 0.02 * mid, (e + 0.3) * 5];
+    };
+    const ax = pt(1, back), f = pt(1, front), cx = 0.05 * Math.sin(ph), cz = (ax[2] + f[2]) / 2, low = f[1] * 0.62;
+    for (let i = 0; i <= nOut + nIn; i++) for (let j = 0; j <= sides; j++) {
+      const a = back + j / sides * TAU;
+      if (i <= nOut) { // uv.y stops short of the bare zone, then jumps past 1 on the rim: the frost ridges read that as the lip (bandAt)
+        const q = 1 - Math.pow(1 - i / nOut, 1.3), P = pt(q, a); pos.push(P[0], P[1], P[2]); uv.push(j / sides, i === nOut ? 1.06 : q * 0.8);
+        ao.push(i === nOut ? 1.35 : (0.3 + 0.7 * sm01(q * 2.1)) * (1 - 0.3 * Math.exp(-P[3] * P[3]) * Math.sin(Math.PI * q)));
+      } else { // in over the lip and down the throat, into shadow
+        const P = pt(1, a), near = nIn > 1 && i === nOut + 1, k = near ? 0.74 : 0.4; pos.push(cx + (P[0] - cx) * k, near ? P[1] - 0.05 : low, cz + (P[2] - cz) * k); uv.push(j / sides, near ? 1.3 : 1.45); ao.push(near ? 0.5 : 0.1);
+      }
+    }
+    for (let i = 0; i < nOut; i++) for (let j = 0; j < sides; j++) { const a = i * W + j, b = a + W; if (i) idx.push(a, b, a + 1); idx.push(b, b + 1, a + 1); }
+    const nSkin = idx.length / 3;
+    for (let i = nOut; i < nOut + nIn; i++) for (let j = 0; j < sides; j++) { const a = i * W + j, b = a + W; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    for (let j = 1; j < sides - 1; j++) { const o = (nOut + nIn) * W; idx.push(o, o + j + 1, o + j); }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ao', new T.Float32BufferAttribute(ao, 1)); g.setIndex(idx); g.computeVertexNormals();
+    const N = g.attributes.normal; for (let i = 0; i <= nOut + nIn; i++) { const a = i * W, b = a + sides, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1; N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l); } // no seam
+    g.userData.nSkin = nSkin; g.userData.rim = [nOut * W, sides]; g.userData.mouth = [cx, f[1] * 0.8 + ax[1] * 0.1, cz]; // resin stands outside and along the lip, stigmas come out of the mouth
+    return g;
+  }
+  const foldSet = (r, n, o) => BRACTS.map((_, v) => mkFold(r, n, v)).concat(LIPS.map((_, v) => mkLip(o, 1, n, v))), foldHi = LOWMEM ? foldSet(5, 8, 4) : COARSE_DEVICE ? foldSet(6, 9, 5) : foldSet(7, 11, 6), foldMid = foldSet(6, 9, 4), foldLo = foldSet(5, 7, 3), foldFar = foldSet(3, 5, 2); // rows, sides, rows up to the lip of an open one
   // Where resin heads stand on a mesh: points spread evenly over the skin (each new one goes in the widest gap), so any first n of them is an
   // even coat. Flat array of x y z nx ny nz shade. Made once per shape, the first time Inspect needs it.
   const SMP = 7, FROST_N = LOWMEM ? 260 : COARSE_DEVICE ? 460 : 640, FROST_L = FROST_N * 2; // heads on a bract, on a bud leaf
   // On a very resinous plant the coat is not even: heads crowd into pale ridges that run up the bract from its base (one down the keel, one along
   // each rib), while the grooves between them and the drawn-out tip stay nearly bare. x: round the bract (uv.x, keel at 0.5), y: up it. Returns
-  // 0 bare .. 1 crowded. bandGLSL is the same pattern for the painted skin, so the lines hold together from across the room to a macro shot.
-  const bandAt = (x, y) => { const w = 0.5 + 0.5 * Math.cos(TAU * (5 * (x - 0.5) + 0.22 * Math.sin(y * 7 + x * TAU) + 0.1 * Math.sin(y * 17 - x * 2 * TAU))); return (0.1 + 0.9 * sm01((w - 0.22) / 0.5)) * (1 - 0.92 * sm01((y - 0.74) / 0.18)); };
-  const bandGLSL = `float frostBand(vec2 p) { float w = 0.5 + 0.5 * cos(6.28318 * (5.0 * (p.x - 0.5) + 0.22 * sin(p.y * 7.0 + p.x * 6.28318) + 0.1 * sin(p.y * 17.0 - p.x * 12.56637))); return (0.1 + 0.9 * smoothstep(0.22, 0.72, w)) * (1.0 - 0.92 * smoothstep(0.74, 0.92, p.y)); }\n`;
+  // 0 bare .. 1 crowded. An open bract's lip (y just past 1) carries a line of its own. bandGLSL is the same pattern for the painted skin, so the lines hold together from across the room to a macro shot.
+  const bandAt = (x, y) => { const w = 0.5 + 0.5 * Math.cos(TAU * (5 * (x - 0.5) + 0.22 * Math.sin(y * 7 + x * TAU) + 0.1 * Math.sin(y * 17 - x * 2 * TAU))); return (0.1 + 0.9 * sm01((w - 0.22) / 0.5)) * (1 - 0.92 * sm01((y - 0.74) / 0.18)) + 0.9 * sm01((y - 0.94) / 0.08) * (1 - sm01((y - 1.08) / 0.1)); };
+  const bandGLSL = `float frostBand(vec2 p) { float w = 0.5 + 0.5 * cos(6.28318 * (5.0 * (p.x - 0.5) + 0.22 * sin(p.y * 7.0 + p.x * 6.28318) + 0.1 * sin(p.y * 17.0 - p.x * 12.56637))); return (0.1 + 0.9 * smoothstep(0.22, 0.72, w)) * (1.0 - 0.92 * smoothstep(0.74, 0.92, p.y)) + 0.9 * smoothstep(0.94, 1.02, p.y) * (1.0 - smoothstep(1.08, 1.18, p.y)); }\n`;
   function evenPoints(cand, n, wt) { // wt: how crowded each candidate's spot should be // cand: flat candidates, picked in order
     const m = cand.length / SMP, d = new Float32Array(m).fill(1e9), out = new Float32Array(n * SMP); let c = 0;
     for (let i = 0; i < n; i++) {
@@ -853,7 +899,7 @@
   }
   function skinPoints(g, lv) { // lv 0 an even coat, 1 leaning into ridges, 2 thick ridges (heads per square cm between ridge and groove go with the square of wt)
     lv = lv || 0; const S = g.userData.smp || (g.userData.smp = []); if (S[lv]) return S[lv];
-    const wt = lv ? [] : null, U = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal, A = g.attributes.ao, I = g.index.array, nT = I.length / 3, cum = new Float32Array(nT), a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0); let t = 0;
+    const wt = lv ? [] : null, U = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal, A = g.attributes.ao, I = g.index.array, nT = g.userData.nSkin || I.length / 3, cum = new Float32Array(nT), a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0); let t = 0;
     for (let i = 0; i < nT; i++) { a.fromBufferAttribute(P, I[i * 3]); b.fromBufferAttribute(P, I[i * 3 + 1]).sub(a); c.fromBufferAttribute(P, I[i * 3 + 2]).sub(a); t += b.cross(c).length(); cum[i] = t; }
     const M = 4200, cand = new Float32Array(M * SMP);
     for (let k = 0; k < M; k++) {
@@ -862,7 +908,12 @@
       cand.set([L(P, 'getX'), L(P, 'getY'), L(P, 'getZ'), L(N, 'getX'), L(N, 'getY'), L(N, 'getZ'), L(A, 'getX')], k * SMP);
       if (wt) wt.push(lerp(1, 0.06 + 0.94 * bandAt(L(U, 'getX'), L(U, 'getY')), lv / 2));
     }
-    return S[lv] = evenPoints(cand, FROST_N, wt);
+    const out = evenPoints(cand, FROST_N, wt), rim = g.userData.rim, stp = [9, 7, 6][lv];
+    if (rim) for (let i = 4, e = 0; i < FROST_N; i += stp, e++) { // an open bract wears a fringe of resin along its lip
+      const f = ((e * 0.618034) % 1) * rim[1], j = Math.floor(f), u = f - j, A0 = rim[0] + j, q = (B, k) => B.array[A0 * 3 + k] * (1 - u) + B.array[A0 * 3 + 3 + k] * u;
+      out.set([q(P, 0), q(P, 1), q(P, 2), q(N, 0), q(N, 1) + 0.5 + hash(e, 23) * 0.6, q(N, 2), 1], i * SMP);
+    }
+    return S[lv] = out;
   }
   // Bud leaves: the small leaves that push out between the bract clusters. Slim, folded down the middle, margins rolled, no two bent the same way.
   // fd fold, bd bend over the length (+ tip curls back down), tw twist, rl rolled margins (+ up), wv wavy margins
@@ -2611,8 +2662,12 @@
       const coreMat = hop ? calMat : solid('bcore' + mk, () => new T.MeshStandardMaterial({ color: col3(brC), roughness: 0.95, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: 0.12, vertexColors: true })); // the dark heart of the cola, seen only down the gaps between clusters
       const CALG = INSP ? calHi : HI ? calMid : calLo, MG = INSP ? foldHi : HI ? foldMid : FAR > 2 ? foldFar : foldLo, CORE = FAR > 1 ? coreFar : coreMid;
       // which bract shapes this plant grows: every plant mixes them and leans to a favourite; foxtailing draws the tips out, ripe ones swell
-      const mWt = [2.4, 1, 0.7 + 2 * clamp(rip - 0.5, 0, 0.8) * (BF.swell || 1), 1, 0.6 + fox * 2, 1]; mWt[Math.floor(R(170, 1) * 6) % 6] += 2;
-      const mSum = mWt.reduce((a, b) => a + b, 0), mPick = u => { u *= mSum; for (let i = 0; i < 6; i++) if ((u -= mWt[i]) <= 0) return i; return 0; };
+      // first the closed ones (BRACTS), then the open-lipped ones (LIPS). Each plant has its own share of open bracts and its own favourites
+      const nF = BRACTS.length, mWt = [2, 1, 0.8 + 2 * clamp(rip - 0.5, 0, 0.8) * (BF.swell || 1), 1, 0.6 + fox * 2, 1, 0.9 + clamp(rip - 0.5, 0, 0.8) * (BF.swell || 1), 1.2], lWt = [1.4, 0.8 + 1.5 * clamp(rip - 0.4, 0, 0.8), 1, 1, 0.9, 0.8, 1, 0.5 + fox * 2];
+      mWt[Math.floor(R(170, 1) * nF) % nF] += 2; for (const k of [171, 173]) lWt[Math.floor(R(k, 1) * lWt.length) % lWt.length] += 1.6;
+      const lipK = 0.36 + R(174, 1) * 0.24, plump = 0.88 + R(175, 1) * 0.28, pickW = (w, u) => { u *= w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((u -= w[i]) <= 0) return i; return 0; };
+      const mPick = u => pickW(mWt, u), bPick = (u, k) => { k = clamp(k, 0, 0.85); return u < k ? nF + pickW(lWt, u / k) : pickW(mWt, (u - k) / (1 - k)); }; // k: how likely this bract stands open
+      const lipVar = new T.Matrix4(); // each bract also grows a little bent and flattened its own way, so two of one shape never match
       // Inspect: every bract and bud leaf is handed to the frost field (Frost), which stands resin heads on it as the camera comes near
       const amber = clamp((rip - 0.72) * 0.9, 0, 0.3), headN = clamp(0.25 + rip * 0.9, 0, 1.1) * clamp(0.55 + frostK * 0.45, 0.6, 1.5) * (1 + hvF * 0.3);
       const frost = INSP && !hop && !dead && rip > 0.08 ? (B.frost = new Frost(B.gsz, amber, clamp((rip - 0.05) * 1.9, 0.06, 1) * clamp(0.35 + frostK * 0.6, 0.45, 1), band, bt)) : null;
@@ -2789,15 +2844,18 @@
         function cluster({ P, brush, ax, out, bl, id, key, airy, top, spire, dir }) {
           let nB = Math.round((5.5 + R(120, id) * 4 - airy * 1.5) * Math.max(0.55, thin) * (rip < 0.25 ? 0.7 : 1)); if (FAR > 2) nB = Math.min(nB, 5); if (nB < 3) nB = 3; if (spire) nB += Math.round(3 + fox * 5);
           const s0 = new T.Vector3().crossVectors(ax, out); if (s0.lengthSq() < 1e-4) s0.crossVectors(ax, V(0, 0, 1)); if (s0.lengthSq() < 1e-4) s0.set(1, 0, 0); s0.normalize();
-          const ph = R(121, id) * TAU, H1 = bl * (spire ? 0.28 * nB : 0.8), pu = pureOf(id), v0 = 0.86 + R(89, id) * 0.28, hu = (R(92, id) - 0.5) * 0.14, cold = bc ? 0 : Math.min(1, ((sym.cold || 0) * 0.4 + CARE.cold * 0.12) * (0.65 + R(123, id) * 0.7));
+          const ph = R(121, id) * TAU, H1 = bl * (spire ? 0.28 * nB : 0.8), theme = bPick(R(156, id), lipK), mouths = [], pu = pureOf(id), v0 = 0.86 + R(89, id) * 0.28, hu = (R(92, id) - 0.5) * 0.14, cold = bc ? 0 : Math.min(1, ((sym.cold || 0) * 0.4 + CARE.cold * 0.12) * (0.65 + R(123, id) * 0.7));
           const lean1 = spire ? [0.4, 0.5, 0.95][foxStyle] : 0.68 + airy * 0.4, step = spire && foxStyle === 1 ? Math.PI * 0.5 + 0.35 : 2.39996; let apex = null;
           for (let i = 0; i < nB; i++) { // from the tip down
             const bi = id * 23 + i, l = nB > 1 ? i / (nB - 1) : 0, a = ph + i * step + (R(115, bi) - 0.5) * 0.5, rd = s0.clone().applyAxisAngle(ax, a), facing = rd.dot(out);
             if (!spire && l > 0.3 && facing < -0.62) continue; // it would point straight into the cola
-            const lean = 0.1 + lean1 * Math.pow(l, 0.75) * (0.85 + R(116, bi) * 0.3), len = 1.2 * bl * (spire ? 0.72 : 0.72 + 0.34 * Math.sin(Math.PI * (0.25 + l * 0.6))) * (0.88 + R(117, bi) * 0.24);
+            const v = R(155, bi) < 0.22 ? theme : bPick(R(154, bi), lipK * (1.25 - 0.5 * l)), geo = MG[v], open = !!geo.userData.mouth; // an open one leans out and turns its mouth to the light
+            const lean = 0.1 + lean1 * Math.pow(l, 0.75) * (0.85 + R(116, bi) * 0.3) + (open && !spire ? 0.1 + R(160, bi) * 0.3 : 0), len = 1.2 * bl * (spire ? 0.72 : 0.72 + 0.34 * Math.sin(Math.PI * (0.25 + l * 0.6))) * (0.76 + 0.42 * Math.pow(R(117, bi), 1.4) + 0.06);
             const d = ax.clone().multiplyScalar(Math.cos(lean)).addScaledVector(rd, Math.sin(lean)).normalize(), B0 = P.clone().addScaledVector(ax, H1 * Math.pow(1 - l, 0.9)).addScaledVector(rd, bl * 0.14 * Math.sqrt(l));
-            const roll = (R(118, bi) - 0.5) * 1.1, face = rd.clone().applyAxisAngle(d, roll), v = mPick(R(154, bi)), geo = MG[v], seedy = BR && BR.sd > 0 && seedAge > 4 && R(150, bi) < BR.sd * 0.4 ? 1 + clamp((seedAge - 4) / 24, 0, 1) * 0.28 : 1; // a bract swelling round a seed
-            const w = len * (0.78 + R(122, bi) * 0.24) * flowerSig.calyxForm * (1 - airy * 0.12) * seedy, m = basis(B0, d, face, 1, 1); m.scale(V(w, len, w));
+            const roll = (R(118, bi) - 0.5) * (open ? 0.7 : 1.1), face = rd.clone().applyAxisAngle(d, roll), seedy = BR && BR.sd > 0 && seedAge > 4 && R(150, bi) < BR.sd * 0.4 ? 1 + clamp((seedAge - 4) / 24, 0, 1) * 0.28 : 1; // a bract swelling round a seed
+            const w = len * (0.74 + R(122, bi) * 0.34) * plump * flowerSig.calyxForm * (1 - airy * 0.12) * seedy, m = basis(B0, d, face, 1, 1); m.scale(V(w, len, w * (0.82 + R(157, bi) * 0.32)));
+            m.multiply(lipVar.set(1, (R(158, bi) - 0.5) * 0.42, 0, 0, 0, 1, 0, 0, 0, (R(159, bi) - 0.42) * 0.36, 1, 0, 0, 0, 0, 1));
+            if (open && facing > -0.25) mouths.push({ p: V(...geo.userData.mouth).applyMatrix4(m), d: d.clone().addScaledVector(face, 0.45).normalize() });
             // deeper in the cluster and on the side against the cola it is dark; tips and outer faces catch the light
             const shade = clamp(0.7 + 0.35 * Math.max(0, facing + (1 - l)), 0.6, 1), vv = v0 * (0.9 + R(119, bi) * 0.2) * shade;
             let c = [vv * (1 + hu + cold * 0.12), vv * (1 - Math.abs(hu) * 0.3) * (1 - cold * 0.5), vv * (0.9 - hu * 0.5) * (1 + cold * 0.3)]; if (bcR) c = c.map((x, q) => x * clamp(1 + (bcR[q] - 1) * pu, 0.3, 1.8));
@@ -2822,7 +2880,9 @@
           for (let h = 0; h < n; h++) {
             const hid = id * 17 + h, a = ph + h * 2.1 + R(128, hid) * 1.2, rd = s0.clone().applyAxisAngle(ax, a), off = tuft ? 0.1 + R(129, hid) * 0.16 : 0.24;
             const fresh = R(124, hid) > clamp((rip - 0.3) * 1.7 + (BR && seedAge > 3 ? BR.sd * 0.8 : 0), 0, top ? 0.6 : 0.86); // pollinated stigmas shrivel within days
-            stigma(P.clone().addScaledVector(ax, H1 + bl * (tuft ? 0.42 : 0.2)).addScaledVector(rd, bl * off), ax.clone().multiplyScalar(0.8).addScaledVector(out, 0.35).addScaledVector(rd, 0.3 + R(127, hid) * 0.9).normalize(), bl * (1 + brush * 0.45), fresh, hid, key, spire);
+            const mo = mouths.length && h % 6 < 4 ? mouths[(h >> 1) % mouths.length] : null; // pairs come out of the open mouths first, the rest from the top of the cluster
+            if (mo) stigma(mo.p, mo.d.clone().addScaledVector(rd, (R(127, hid) - 0.5) * 0.7).normalize(), bl * (0.9 + brush * 0.45), fresh, hid, key, spire);
+            else stigma(P.clone().addScaledVector(ax, H1 + bl * (tuft ? 0.42 : 0.2)).addScaledVector(rd, bl * off), ax.clone().multiplyScalar(0.8).addScaledVector(out, 0.35).addScaledVector(rd, 0.3 + R(127, hid) * 0.9).normalize(), bl * (1 + brush * 0.45), fresh, hid, key, spire);
           }
         }
         function stigma(P0, d0, bl, fresh, id, key, young) {
