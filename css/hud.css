@@ -738,3 +738,13 @@ body.cine-on #phn,body.title-on #phn{display:none}
 .inspect .hx-ht .hx-nd.na{opacity:.4}
 @media (max-height:519px){.hx-hand{flex-direction:row-reverse;align-items:flex-end;justify-content:space-between}.hx-ht{width:auto}.hx-hm{align-items:flex-end;text-align:right}}
 @media (max-width:380px){.inspect .hx-tr{padding:0 9px 0 7px;font-size:14px}.inspect .itop{gap:2px}}
+/* v1.58: pick a pod to cut open */
+.podpick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.podpick .btn { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 44px; padding: 6px 4px; }
+.podpick .btn small { opacity: 0.75; font-weight: 500; }
+.podpick .btn.on { border-color: var(--cy, #38d6e8); color: var(--cy, #38d6e8); }
+.podbox { padding: 0; overflow: hidden; background: radial-gradient(120% 90% at 40% 35%, #1c2a30, #0a1013 70%); }
+.podhint { text-align: center; margin: 6px 0; }
+html body .podinfo .ltx small { display: block; white-space: normal; overflow: visible; -webkit-line-clamp: none; }
+.podinfo .chev { display: none; }
+.podinfo .lrow { cursor: default; }
