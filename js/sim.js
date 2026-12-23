@@ -286,7 +286,7 @@
     if (p.rest && !p.dormant && ++p.restH > 24 * 150) { p.rest = false; } // frost-free climates: no winter, so it rests a while then grows on
     if (!p.dormant && p.ageH > 24 * 30 && p.tEma < 7 && hours < 11.5) {
       p.dormant = true; p.dormH = 0; p.leafPre = p.leaf; p.leaf *= pe.kind === 'woody' ? (/thyme|sage|rosemary|lavender/.test(S.id) ? 0.6 : 0.05) : 0.03;
-      if (pe.kind === 'herb') { p.height *= 0.15; p.natH = p.height; p.baseH = p.height; }
+      if (pe.kind === 'herb') { p.height *= 0.15; p.natH = p.height; p.baseH = p.height; delete p.train.hand; }
       const lost = p.yieldMass > 1; p.yieldMass = 0; p.ripe = 0; p.stage = 'veg'; p.stageH = 0; p.rest = false;
       tlEv(G, p, 'Went dormant for winter', 'stage');
       log(G, `${S.name} is going dormant: ${pe.kind === 'herb' ? 'the top dies back and the roots rest underground' : 'leaves drop and the frame rests'}. It can take about −${pe.hard} °C like this and will regrow in spring.${lost ? ' Unpicked crop was lost.' : ''}`, 'info');
@@ -764,22 +764,27 @@
        bend: { stem: [{ s cm from its base, q where that spot is tied (from the base of the stem), f share that stays stiff, H, h, cr creased, u tie taken off }] };
        off: [leaves taken off]; k: extra yield from tops brought into the light; r: share of new growth that still adds height }
      plant3d.js build() draws the plant from this and measures k and r (PLANT3D.handInfo). */
-  const handOk = p => { const S = species(p.sp); return !!(S && S.morph && S.morph.flower === 'cola' && S.morph.leaf === 'palmate' && p.health > 0 && p.stage !== 'seedling' && p.nodes >= 4 && !sprouting(p)); };
+  // what can be done to a plant by hand: 'stem' plants take every tool, 'leaf' plants are all leaves from one crown, 'arm' is dragon fruit. null: trays of microgreens
+  const isCanna = S => S.morph.flower === 'cola' && S.morph.leaf === 'palmate';
+  const handKind = p => { const S = species(p.sp), M = S && S.morph, K = (S && S.look) || {}; if (!M || M.phyllo === 'tray') return null; return K.habit === 'clump' ? (K.cl === 'basal' || K.cl === 'grass' ? 'leaf' : 'stem') : K.habit === 'vine' || K.habit === 'cane' ? 'stem' : M.leaf === 'cactus' ? 'arm' : M.phyllo === 'rosette' ? 'leaf' : 'stem'; };
+  const handTools = p => (species(p.sp).look || {}).habit === 'vine' ? ['top', 'pinch', 'leaf'] : ({ stem: ['top', 'pinch', 'prune', 'leaf', 'bend'], leaf: ['leaf'], arm: ['prune'] })[handKind(p)] || []; // a vine wound round its pole can't be bent, and has no side branches to take off
+  const handOk = p => { const k = handKind(p); return !!k && p.health > 0 && p.stage !== 'seedling' && !sprouting(p) && (k !== 'stem' || p.nodes >= 4 || !!p.train.hand || (!!(species(p.sp).look || {}).habit && (p.natH || p.height) >= 20)); }; // trees count few nodes: their size tells
   const handH = p => { const h = p.train.hand; return h.H + Math.max(0, (p.natH || h.N) - h.N) * h.keep; };
   const handShaped = p => { const h = p.train.hand; return !!h && (Object.keys(h.cut).length > 0 || Object.keys(h.bend).length > 0); };
+  const anyTime = p => !isCanna(species(p.sp)); // only cannabis has to be shaped before its flowers set
   const HAND = { // tool: when it can be used
-    top: p => p.stage === 'veg', pinch: p => p.stage === 'veg',
-    prune: p => p.stage === 'veg' || p.stage === 'stretch' || (p.stage === 'flower' && p.stageH < 24 * 7),
-    bend: p => p.stage === 'veg' || p.stage === 'stretch' || (p.stage === 'flower' && p.stageH < 24 * 14),
+    top: p => anyTime(p) || p.stage === 'veg', pinch: p => anyTime(p) || p.stage === 'veg',
+    prune: p => anyTime(p) || p.stage === 'veg' || p.stage === 'stretch' || (p.stage === 'flower' && p.stageH < 24 * 7),
+    bend: p => anyTime(p) || p.stage === 'veg' || p.stage === 'stretch' || (p.stage === 'flower' && p.stageH < 24 * 14),
     leaf: () => true
   };
-  const handNew = p => { const t = p.train; return { H: p.height, N: p.natH || p.height, keep: (t.lst ? 0.85 : 1) * (t.scrog ? 0.8 : 1), n0: p.nodes, cut: {}, bend: {}, off: [], k: 0, r: 1 }; };
+  const handNew = p => { const t = p.train; return { H: p.height, N: p.natH || p.height, keep: (t.lst ? 0.85 : 1) * (t.scrog ? 0.8 : 1), n0: p.nodes, c0: p.colas, cut: {}, bend: {}, off: [], k: 0, r: 1 }; };
   // op: { t: top | pinch | prune | bend | untie | leaf, id: stem, ... } straight from PLANT3D. Returns what happened, or null if it can't be done now
   function hand(G, p, op) {
-    if (!handOk(p) || !HAND[op.t === 'untie' ? 'bend' : op.t] || !HAND[op.t === 'untie' ? 'bend' : op.t](p)) return null;
+    if (!handOk(p) || !handTools(p).includes(op.t === 'untie' ? 'bend' : op.t) || !HAND[op.t === 'untie' ? 'bend' : op.t] || !HAND[op.t === 'untie' ? 'bend' : op.t](p)) return null;
     const S = species(p.sp), t = p.train, had = !!t.hand, h = t.hand || (t.hand = handNew(p)), act = { top: 'top', pinch: 'pinch', prune: 'lollipop', bend: 'lst', leaf: 'defoliate', untie: 'lst' }[op.t], tl = toolFor(G, p, act), fx = trainFx(G, p, act), snip = fx.rec || 1, H = handH(p), out = { t: op.t };
     if (tl && op.t !== 'untie') (t.tools = t.tools || {})[act] = tl.name;
-    const lose = f => { p.biomass = Math.max(0.05, p.biomass * (1 - 0.6 * f)); p.leaf = Math.max(0.05, p.leaf * (1 - 0.9 * f)); };
+    const lose = f => { p.biomass = Math.max(0.05, p.biomass * (1 - 0.6 * f)); p.leaf = Math.max(0.05, p.leaf * (1 - 0.9 * f)); if (!isCanna(S) && p.yieldMass) p.yieldMass *= 1 - (S.yield.part === 'leaf' ? 0.9 : 0.6) * f; }; // leaves and fruit on a branch go with it
     const drop = id => { for (const q of ['cut', 'bend']) for (const k in h[q]) if (k !== id && k.startsWith(id) && /^[a-d.]/.test(k.slice(id.length))) delete h[q][k]; h.off = h.off.filter(k => !(k.startsWith(id) && /^[a-d]/.test(k.slice(id.length)))); };
     if (op.t === 'top' || op.t === 'pinch') {
       drop(op.id); const k = op.t === 'top' ? 2 : 2 + (hash01(p.id * 31 + (G.hour | 0), op.s * 10 | 0) < 0.6 ? 1 : 0) + (hash01(p.id * 37 + (G.hour | 0), op.s * 10 | 0) < 0.2 ? 1 : 0);
@@ -788,7 +793,7 @@
       if (op.main) p.colas = Math.min(16, p.colas + k - 1);
       p.recoverH = Math.max(p.recoverH, Math.round((op.t === 'top' ? (S.lifecycle === 'auto' ? 120 : 72) : 36) * (op.main ? 1 : 0.4) * snip));
       if (tl && tl.d.tear && op.t === 'top' && hash01(p.id * 13 + (G.hour | 0), 7) < tl.d.tear) { p.health -= 3; p.mold = (p.mold || 0) + 0.1; out.tear = 1; log(G, `${S.name}: the stem tore instead of cutting cleanly. Sharp snips or secateurs heal faster.`, 'warn'); }
-      if (op.t === 'pinch') t.lastPinch = G.hour;
+      if (op.t === 'pinch' || !isCanna(S)) t.lastPinch = G.hour;
     } else if (op.t === 'prune') { drop(op.id); delete h.bend[op.id]; h.cut[op.id] = { off: 1 }; lose(op.loss || 0); p.recoverH = Math.max(p.recoverH, Math.min(48, p.recoverH + Math.round(8 * snip))); }
     else if (op.t === 'bend') {
       const L = (h.bend[op.id] || []).filter(b => Math.abs(b.s - op.s) > op.L * 0.12), b = { s: op.s, q: op.q, f: op.f, H, h: G.hour };
@@ -797,7 +802,7 @@
     } else if (op.t === 'untie') { // a stem tied for less than five days springs back; after that the wood has set in its new shape
       const L = h.bend[op.id] || []; if (!L.length) return null; out.set = G.hour - L[0].h >= 120;
       if (out.set) L.forEach(b => { b.u = 1; }); else delete h.bend[op.id];
-    } else { h.off = h.off.filter(k => k !== op.key).concat([op.key]).slice(-500); const f = Math.min(0.2, op.share || 0.01); p.leaf = Math.max(0.05, p.leaf * (1 - f)); p.biomass = Math.max(0.05, p.biomass - p.leaf * f * 0.1);
+    } else { h.off = h.off.filter(k => k !== op.key).concat([op.key]).slice(-500); const f = Math.min(0.2, op.share || 0.01); p.leaf = Math.max(0.05, p.leaf * (1 - f)); p.biomass = Math.max(0.05, p.biomass - p.leaf * f * 0.1); if (S.yield.part === 'leaf' && p.yieldMass) p.yieldMass *= 1 - f;
       if (G.hour - (h.lfH == null ? -999 : h.lfH) > 240) h.lf = 0; h.lfH = G.hour; h.lf = (h.lf || 0) + f; if (h.lf > 0.12) p.recoverH = Math.max(p.recoverH, Math.min(24, Math.round(h.lf * 80 * snip)));
       if (h.lf > 0.25) { t.defolH = G.hour; t.defols = t.defols || []; } } // enough leaves off to let air through
     if (op.t !== 'leaf') { t.byHand = true; tlEv(G, p, { top: 'Topped by hand', pinch: 'Pinched by hand', prune: 'Branch removed', bend: out.crease ? 'Stem tied down (creased)' : 'Stem tied down', untie: 'Tie removed' }[op.t], 'act'); log(G, `${S.name}: ${{ top: 'topped by hand', pinch: 'tip pinched', prune: 'branch taken off', bend: 'stem tied down', untie: 'tie taken off' }[op.t]}.`); }
@@ -811,7 +816,7 @@
     let n = 0; for (const id in h.bend) n += /^(T|M\d)[a-d]*$/.test(id) ? 1 : 0.34; h.k = Math.min(0.34, I.k + Math.min(1, n) * (h.tie || 0)); h.r = I.r; h.lit = I.lit; return I;
   }
   // once a plant is being shaped stem by stem, the one-tap shapes can't be laid over it
-  for (const k of ['top', 'fim', 'mainline', 'lst', 'scrog', 'supercrop']) { const ok = TRAIN[k].ok; TRAIN[k].ok = (p, G) => !handShaped(p) && ok(p, G); }
+  for (const k of ['top', 'fim', 'mainline', 'lst', 'scrog', 'supercrop', 'pinch']) { const ok = TRAIN[k].ok; TRAIN[k].ok = (p, G) => !handShaped(p) && ok(p, G); }
 
   const PRUNE = ['None', 'Light', 'Moderate', 'Heavy'];
   const PRUNE_DESC = ['No pruning: dense interior, lots of airy lower buds, highest mould risk.', 'Light: dead and yellow leaves only.', 'Moderate: clear the lower third and interior suckers. Better airflow, energy goes to the tops.', 'Heavy (schwazz-style): strip most fan leaves twice in flower. Lowest mould risk, but a stressed plant if overdone.'];
@@ -1025,5 +1030,5 @@
     return p;
   }
   const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  window.SIM = { hand, handNew, handOk, handH, handShaped, HAND, remove, KIT, tkit, toolFor, trainFx, woody, kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, vpdPlan, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, cutKind, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
+  window.SIM = { hand, handNew, handOk, handKind, handTools, handH, handShaped, HAND, remove, KIT, tkit, toolFor, trainFx, woody, kit, invSync, scarAt, sow, stock, sprouting, growthStage, potUp, rootFill, DIFF, tlEv, perennial, STAGE_NAME, frostHardy, stepPlant, log, cellArea, cellOf, syncCells, newCell, lightModel, lightsOwned, cellOn, cellLive, cellPPFD45, ppfdAt, STARTER_LIGHT, PRUNE, PRUNE_DESC, setPrune, cap, area, slots, tent, rhTarget, vpdPlan, suppW, potL, newGame, step, plant, water, train, TRAIN, harvest, harvestInfo, cutKind, diagnose, isOn, species, rzEC, stageEnv, phAvail, svp, potH, byId, clamp };
 })();
