@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.54';
+  const APP_VERSION = 'v1.55';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -1733,7 +1733,7 @@
     return `${careerCard(true)}${badgeRow}<div class="mixsum"><div class="mstat"><b>${money(G.earned)}</b><span>sales</span></div><div class="mstat"><b>${money(G.kwh * 0.15)}</b><span>power</span></div><div class="mstat"><b>${money(G.nutSpend || 0)}</b><span>nutrients</span></div></div>
       ${hv.length ? `<h3>Harvests</h3><div class="scroll"><table><thead><tr><th>Day</th><th>Crop</th><th>Yield</th><th>Grade</th><th>Sold</th></tr></thead><tbody>${hv.map(h => `<tr><td>${day(h.h)}</td><td>${esc(h.sp.split(' (')[0])}</td><td>${fmt(h.grams, h.grams < 10 ? 2 : 0)} ${esc(h.unit)}</td><td>${h.grade}</td><td>${money(h.value)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <h3>Settings</h3>
-      <div class="list">${row({ icon: 'gear', title: 'Settings', sub: 'Graphics detail, sound, music, auto-pause, mode', data: { settings: 1 } })}${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${hard() ? '' : row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
+      <div class="list">${row({ icon: 'gear', title: 'Settings', sub: 'Graphics detail, Inspect looks, sound, music, mode', data: { settings: 1 } })}${row({ icon: 'info', title: 'How to play', data: { info: 'welcome' } })}${hard() ? '' : row({ icon: 'leaf', title: 'Reading the leaves', sub: 'What each symptom means, before you are warned', data: { info: 'leaves' } })}</div>
       <h3>Events</h3><div class="seg logf">${[['', 'All'], ['t', 'Tent'], ['g', 'Garden'], ['n', 'Nursery']].map(([k, n]) => `<button class="${logF === k ? 'on' : ''}" data-logf="${k}">${n}</button>`).join('')}</div><div class="log" id="loglist"></div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
@@ -1743,6 +1743,29 @@
   const tzApply = () => document.documentElement.style.setProperty('--tz', tzNow());
   tzApply();
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tz]'); if (!b) return; try { localStorage.setItem('growroom.tz', b.dataset.tz); } catch (er) { } tzApply(); if (sheetFn) renderSheet(true); });
+  // v1.55 Inspect looks: saved on this device, not in the save, because what runs well depends on the phone. The cheap ones start on, camera blur starts off
+  const LOOK0 = { rim: true, back: true, spark: true, reveal: true, mood: 'studio', blur: 'off' }, LOOKM = { studio: 'Studio', golden: 'Golden hour', grow: 'Grow light' };
+  const looksNow = () => { try { return Object.assign({}, LOOK0, JSON.parse(localStorage.getItem('growroom.looks') || '{}')); } catch (e) { return Object.assign({}, LOOK0); } };
+  const looksApply = () => { if (window.PLANT3D && PLANT3D.inspectLook) PLANT3D.inspectLook(looksNow()); };
+  function looksSet(o) { try { localStorage.setItem('growroom.looks', JSON.stringify(Object.assign(looksNow(), o))); } catch (e) { } looksApply(); }
+  looksApply();
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-look],[data-lookv]'); if (!b) return;
+    if (b.dataset.look) { const k = b.dataset.look, on = !looksNow()[k]; looksSet({ [k]: on }); b.classList.toggle('on', on); }
+    else { const [k, v] = b.dataset.lookv.split(':'); looksSet({ [k]: v }); if (sheetFn) renderSheet(true); }
+  });
+  function looksView() {
+    const L = looksNow(), heavy = window.PLANT3D && PLANT3D.lookHeavy;
+    const tg = (k, t, sub) => `<div class="lrow sw"><span class="ltx"><b>${t}</b><small>${sub}</small></span><button class="tog ${L[k] ? 'on' : ''}" data-look="${k}" aria-label="${t}"></button></div>`;
+    const sg = (k, t, sub, o) => `<div class="lrow"><span class="ltx"><b>${t}</b><small>${sub}</small></span><span class="seg">${o.map(([v, n]) => `<button class="${L[k] === v ? 'on' : ''}" data-lookv="${k}:${v}">${n}</button>`).join('')}</span></div>`;
+    return `<div class="ssec"><h4>Inspect looks</h4></div>
+      <div class="list looks">${sg('mood', 'Light mood', 'Also on the lamp button inside Inspect', Object.entries(LOOKM))}
+      ${tg('rim', 'Rim light', 'Light from behind outlines the plant and its frost')}
+      ${tg('back', 'Colour backdrop', 'A soft glow behind the plant, matched to its colour')}
+      ${tg('spark', 'Frost sparkle', 'A few resin heads flash as you turn a frosty plant')}
+      ${tg('reveal', 'Slow reveal', 'The camera glides in as the lights come up. Rests when Plants sway is off.')}
+      ${sg('blur', 'Camera blur', `Keeps what you look at sharp and softens the rest, like a macro photo. ${heavy ? 'Heavy for this device: When still is the safer pick.' : 'The heaviest look. When still only blurs once the camera stops.'}`, [['off', 'Off'], ['still', 'When still'], ['on', 'Always']])}</div>`;
+  }
   function settingsView() {
     const o = G.opt || {}, vol = Math.round((o.vol != null ? o.vol : 0.7) * 100), mv = Math.round((o.musVol != null ? o.musVol : 1) * 100);
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
@@ -1757,6 +1780,7 @@
       <div class="list">${tog('roomLo', 'Full plant detail in the room', 'Every calyx, pistil, foxtail and fruit, as in Inspect. Turn off for a lighter room on older phones; Inspect always stays full detail.', true)}
       ${tog('noAutoGfx', 'Automatic graphics', 'Lowers detail by itself if the room runs slowly on this device', true)}
       ${tog('still', 'Plants sway', 'Gentle movement in the fan\'s airflow. Off saves battery.', true)}</div>
+      ${looksView()}
       <div class="ssec"><h4>Sound</h4></div>
       <div class="list">${tog('nofx', 'Sound effects', 'Snips, bends, ties, watering, spraying, planting', true)}
       ${tog('noamb', 'Ambience', 'Fan rush, clip fan, wind, rain, birds and crickets outdoors', true)}
@@ -4594,6 +4618,7 @@
     if (d.ptry) { const u = +d.ptry, T = PROC.taste(G, u); if (typeof T === 'string') { toast(T, 'bad'); return; } snd(T.overall >= 7 ? 'buy' : 'tick'); save(); openSheet(() => tasteCard(T, u)); procLive(); return; }
     if (d.inspect) { const q = G.plants.find(x => x.id === +d.inspect); if (q) { snd('open'); openInspect(q); } return; }
     if (d.act === 'inspclose') { closeInspect(); return; }
+    if (d.act === 'inspmood') { const ks = Object.keys(LOOKM), k = ks[(ks.indexOf(looksNow().mood) + 1) % ks.length]; looksSet({ mood: k }); snd('tap'); toast(`Light: ${LOOKM[k]}`); return; }
     if (d.iview) { const v = IVIEWS[d.iview]; insp.view = d.iview; snd('tap'); inspCard(false); if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .hx-nd').forEach(c => c.classList.toggle('on', c === b)); return; }
     if (d.iphen || d.itime || d.isoil || d.ihealth) { const m = d.iphen ? 'pheno' : d.itime ? 'time' : d.isoil ? 'soil' : d.ihealth === '1' ? 'health' : null; if (m) snd('tap'); inspPanel(m); return; }
     if (d.icard) { inspCard(false); return; }

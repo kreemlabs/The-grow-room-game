@@ -714,3 +714,8 @@ body.cine-on #phn,body.title-on #phn{display:none}
 .hm-t.lk,.dk-a.lk{opacity:.5;border-style:dashed}
 /* phones: the story line shows what to do, not the chapter name */
 @media (max-width:860px) and (min-height:501px),(max-width:860px) and (orientation:portrait){html body .obj{max-width:calc(100% - 118px)}html body .obj span{display:block}html body .obj i{display:none}}
+
+/* v1.55 Inspect looks in Settings: the notes wrap and the choices get a line of their own, so no label is cut */
+.looks .lrow .ltx small{white-space:normal;overflow:visible;display:block;-webkit-line-clamp:none}
+.looks .lrow:has(>.seg)>.ltx,.looks .lrow:has(>.seg)>.seg{flex:1 1 100%}
+.looks .lrow>.seg button{flex:1;overflow:visible;text-overflow:clip}
