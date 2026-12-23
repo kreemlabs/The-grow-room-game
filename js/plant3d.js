@@ -328,16 +328,21 @@
   const geoCache = new Map();
   let HI = false; // level of detail: Inspect builds high, tent sprites low
   let LEAF_HD = false; // true while building for Inspect
+  // How far off a plant is: 0 the full plant, 1 right beside the opened one, 2 a few steps back, 3 across the room, behind or off screen (see lodFor). The plant keeps
+  // its shape, leaves, buds and colours; what shrinks is the number of triangles in parts too small to make out from there.
+  let FAR = 0;
+  const FARC = [ // cal: calyxes grow and thin out to cover the same bud; frost: glints per calyx to match; hair: stigma width; sx, sy: leaf mesh
+    { cal: 1, frost: 1, hair: 1 }, { cal: 1.12, frost: 1.2, hair: 1.1, sx: 6, sy: 12 }, { cal: 1.45, frost: 1.35, hair: 1.4, sx: 4, sy: 8 }, { cal: 2.6, frost: 1.9, hair: 2.4, sx: 2, sy: 4 }];
   let ROOM_BUDGET_SCALE = 1; // shared room-wide flower complexity budget; protects full late-flower rooms
   function leafGeo(aspect, fold, bend, ruffle, cannabis, morph) {
     // Cannabis leaflets get a denser, genuinely cupped 3D surface in both the room and Inspect
     // views. The old low-detail plane could look like a paper cut-out when the camera moved.
-    const key = [HI ? 'h' : 'l', cannabis ? (LEAF_HD ? 'ci' : 'c') : 'g', morph || '', aspect.toFixed(3), fold.toFixed(2), bend.toFixed(2), ruffle.toFixed(2)].join('|');
+    const key = [FAR ? 'f' + FAR : HI ? 'h' : 'l', cannabis ? (LEAF_HD ? 'ci' : 'c') : 'g', morph || '', aspect.toFixed(3), fold.toFixed(2), bend.toFixed(2), ruffle.toFixed(2)].join('|');
     let g = geoCache.get(key); if (g) return g;
     ruffle = Math.round(ruffle * 10) / 10;
     // the full 18 x 32 surface is for Inspect; at room distance 8 x 16 gives the same cupped shape for a fraction of the triangles
-    const sx = cannabis ? (HI ? (LEAF_HD ? 18 : 8) : 6) : (HI ? (ruffle > 1 ? 22 : ruffle > 0.5 ? 12 : 6) : (ruffle > 1 ? 10 : ruffle > 0.5 ? 6 : 3));
-    const sy = cannabis ? (HI ? (LEAF_HD ? 32 : 16) : 12) : (HI ? (ruffle > 1 ? 40 : ruffle > 0.5 ? 24 : 16) : (ruffle > 1 ? 18 : ruffle > 0.5 ? 10 : 6));
+    const sx = FAR ? FARC[FAR].sx : cannabis ? (HI ? (LEAF_HD ? 18 : 8) : 6) : (HI ? (ruffle > 1 ? 22 : ruffle > 0.5 ? 12 : 6) : (ruffle > 1 ? 10 : ruffle > 0.5 ? 6 : 3));
+    const sy = FAR ? FARC[FAR].sy : cannabis ? (HI ? (LEAF_HD ? 32 : 16) : 12) : (HI ? (ruffle > 1 ? 40 : ruffle > 0.5 ? 24 : 16) : (ruffle > 1 ? 18 : ruffle > 0.5 ? 10 : 6));
     g = new T.PlaneGeometry(1, 1, sx, sy);
     const P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
@@ -555,7 +560,7 @@
   function tube(pts, r0, r1, sides, vLen, irr) { // vLen: texture v runs with length (one repeat per vLen) instead of 0..1, and 'tf' keeps 0..1 for tints
     // irr { a, s, ov }: a living stem is never a perfect cone. It swells and narrows a little along its length (a), and its
     // cross-section is slightly flattened and lumpy rather than round (ov), turning as it goes. s seeds both.
-    sides = sides || 7; if (HI) sides = Math.round(sides * 1.8);
+    sides = sides || 7; if (HI) sides = Math.round(sides * 1.8); if (FAR) { sides = Math.min(FAR === 1 ? Math.round(sides * 1.3) : sides, [0, 10, 5, 4][FAR]); const st = FAR; if (st > 1 && pts.length > 4) pts = pts.filter((q, i) => i % st === 0 || i === pts.length - 1); }
     const n = pts.length, P = [], N = [], U = [], I = [], TF = [];
     const ia = irr ? irr.a || 0 : 0, ov = irr ? irr.ov || 0 : 0, is = irr ? irr.s || 0 : 0, f1 = 0.45 + hash(is, 401) * 0.5, f2 = 1.3 + hash(is, 402) * 1.2, p1 = hash(is, 403) * TAU, p2 = hash(is, 404) * TAU, po = hash(is, 405) * TAU, tw = (hash(is, 406) - 0.5) * 0.5;
     let prevN = null, run = 0;
@@ -788,7 +793,7 @@
     g.userData.mouth = [0.06 * Math.sin(ph), -1 + (1 + M.top) * 0.9, 0]; // where the stigmas come out
     return g;
   }
-  const mouthSet = (a, b, c) => MOUTHS.map((_, v) => mkMouth(a, b, c, v)), mouthHi = LOWMEM || COARSE_DEVICE ? mouthSet(6, 1, 10) : mouthSet(7, 2, 13), mouthMid = mouthSet(5, 1, 9), mouthLo = mouthSet(3, 1, 6);
+  const mouthSet = (a, b, c) => MOUTHS.map((_, v) => mkMouth(a, b, c, v)), mouthHi = LOWMEM || COARSE_DEVICE ? mouthSet(6, 1, 10) : mouthSet(7, 2, 13), mouthMid = mouthSet(5, 1, 9), mouthLo = mouthSet(3, 1, 6), mouthFar = mouthSet(2, 1, 4);
   // a closed male flower: five sepals folded into a ridged, slightly pointed bead (base at -y, tip at +y)
   function mkSac(rings, sides, v) {
     const pts = [];
@@ -866,10 +871,10 @@
     const T2 = (c, col) => { const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; if (col) t.encoding = T.sRGBEncoding; t.repeat.set(2, 1.15); t.anisotropy = 4; return t; };
     return skinM[lv] = { t: T2(cv, true), bt: T2(bv) };
   }
-  function mkCore(v) {
+  function mkCore(v, lo) {
     // Flower core: overlapping rounded bract/calyx shoulders rather than a smooth, generic berry.
     // The low-frequency lobes keep the silhouette organic; finer ridges catch side light in Inspect.
-    const g = new T.SphereGeometry(1, 24, 18), P = g.attributes.position;
+    const g = new T.SphereGeometry(1, lo || 24, lo ? lo - 2 : 18), P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
       const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
       const a = Math.atan2(z, x), lat = Math.acos(clamp(y, -1, 1));
@@ -887,7 +892,7 @@
     }
     g.computeVertexNormals(); return g;
   }
-  const coreG = [0, 1, 2].map(mkCore);
+  const coreG = [0, 1, 2].map(v => mkCore(v)), coreMid = [0, 1, 2].map(v => mkCore(v, 12)), coreFar = [0, 1, 2].map(v => mkCore(v, 7));
   let coreTexC = null;
   function coreTex() {
     if (coreTexC) return coreTexC;
@@ -1093,7 +1098,7 @@
   const STAT = { n: 0, a: 0 }; // debug: leaf blades and rough leaf area of the last build
   function build(p, S, opt) {
     opt = opt || {};
-    HI = !!opt.hi; const INSP = LEAF_HD = !!opt.inspect;
+    const INSP = LEAF_HD = !!opt.inspect; FAR = INSP ? 0 : opt.far || 0; HI = !!opt.hi && !FAR; const FC = FARC[FAR], BH = !!opt.hi; // BH: this room draws its plants rich, so the lighter version carries the same frost, hairs and leaves
     STAT.n = 0; STAT.a = 0;
     const sym = window.RENDER && RENDER.computeSym ? RENDER.computeSym(p, S) : {};
     if (window.PHENO && !(p.ph && p.ph.form)) PHENO.ensure(p, S);
@@ -2216,10 +2221,10 @@
       const bcR = bc ? [0, 1, 2].map(i => clamp(bc[i] / Math.max(8, calBase[i]), 0.3, 2.4)) : null;
       const calMat = hop ? solid('calyx' + calyx.map(v => v | 0).join(), () => new T.MeshStandardMaterial({ color: col3(calyx), roughness: 0.5, vertexColors: true }))
         : INSP ? solid('budI' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv + 'v' + Math.round(rip * 10), () => { const m = new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.56, map: skinCal(fLv).t, bumpMap: skinCal(fLv).bt, bumpScale: 0.007, sheen: Math.min(0.22, frostAmt * 0.16 + hvF * 0.06), sheenColor: new T.Color(0xf2f6e8), sheenRoughness: 0.5, vertexColors: true }); m.userData.thin = 1; m.userData.veil = clamp(rip * (0.55 + (frostK - 1) * 0.5) + hvF * 0.25, 0, 1); return m; })
-        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62 - hvF * 0.18, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: (HI ? 0.14 : 0.4) * (1 + hvF * 0.4), sheen: Math.min(0.75, frostAmt * 0.5 + hvF * 0.15) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.42, vertexColors: true })); // resin sheen: a silvery rim that brightens as trichomes fill
-      const bodyMat = hop ? calMat : solid((INSP ? 'bbodyI' : 'bbody') + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex(fLv).tc, bumpMap: coreTex().bt, bumpScale: (INSP ? 0.06 : HI ? 0.45 : 1) * (1 - hvF * 0.4), vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
-      const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: HI ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
-      const CALG = INSP ? calHi : HI ? calMid : calLo, MG = INSP ? mouthHi : HI ? mouthMid : mouthLo;
+        : solid('bud' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.62 - hvF * 0.18, map: budTex(fLv).t, bumpMap: budTex(fLv).bt, bumpScale: (BH ? 0.14 : 0.4) * (1 + hvF * 0.4), sheen: Math.min(0.75, frostAmt * 0.5 + hvF * 0.15) * (bc && gcol !== 'ghost' && gcol !== 'frosty' && gcol !== 'lime' ? 1 - ccAmt * 0.35 : 1), sheenColor: new T.Color(0xf6f8f2), sheenRoughness: 0.42, vertexColors: true })); // resin sheen: a silvery rim that brightens as trichomes fill
+      const bodyMat = hop ? calMat : solid((INSP ? 'bbodyI' : 'bbody') + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10) + 'f' + fLv, () => new T.MeshStandardMaterial({ color: col3(calBase), roughness: 0.78, map: budTex(fLv).tc, bumpMap: coreTex().bt, bumpScale: (INSP ? 0.06 : BH ? 0.45 : 1) * (1 - hvF * 0.4), vertexColors: true })); // body between calyxes: packed calyx relief under fine resin, no sheen, so a gap reads as deeper bud
+      const coreMat = hop ? calMat : solid('core' + calBase.map(v => v | 0).join() + '|' + Math.round(frostAmt * 10), () => new T.MeshPhysicalMaterial({ color: col3(calBase), roughness: 0.66, map: coreTex().t, bumpMap: coreTex().bt, bumpScale: BH ? 0.35 : 0.5, sheen: Math.min(1, frostAmt * 0.5), sheenColor: new T.Color(0xf4f6f0), sheenRoughness: 0.35, vertexColors: true }));
+      const CALG = INSP ? calHi : HI ? calMid : calLo, MG = INSP ? mouthHi : HI ? mouthMid : FAR > 2 ? mouthFar : mouthLo, CORE = FAR > 2 ? coreFar : FAR ? coreMid : coreG;
       // which calyx shapes this plant grows: every plant mixes them, each leans to a favourite or two, foxtailing brings long horns and
       // beaks, open flowers gape, ripe ones swell
       const mWt = [3, 1.2, 0.8 + 2 * clamp(rip - 0.5, 0, 0.8) * (BF.swell || 1), 1, 1, 0.9, 0.9, 0.3 + fox * 3, 0.7];
@@ -2338,20 +2343,20 @@
         sats.forEach(sg => { sg.pv = sg.par; sg.nx = null; });
         return { tp, j, len, wid, cal, gap, dir, side0, base, nugs: nugs.concat(sats), est, larf, dens, top: tip };
       });
-      const total = colas.reduce((a, c) => a + c.est, 0), budget = (INSP ? (LOWMEM ? 9000 : 17000) : HI ? (LOWMEM ? 2600 : 3400) : 900) * (INSP ? clamp(Math.sqrt(total / 9000), 1, LOWMEM ? 1.5 : 2.2) : ROOM_BUDGET_SCALE), kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.2, 1 / Math.sqrt(kS));
+      const total = colas.reduce((a, c) => a + c.est, 0), budget = (INSP ? (LOWMEM ? 9000 : 17000) : BH ? (LOWMEM ? 2600 : 3400) : 900) * (INSP ? clamp(Math.sqrt(total / 9000), 1, LOWMEM ? 1.5 : 2.2) : ROOM_BUDGET_SCALE), kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.2, 1 / Math.sqrt(kS));
       // pass 2: build them
       colas.forEach(cl => {
-        const { j, dir, side0, nugs, gap } = cl, cal = cl.cal * cScale * (INSP ? (COARSE_DEVICE ? 0.78 : 0.74) : 1);
+        const { j, dir, side0, nugs, gap } = cl, cal0 = cl.cal * cScale * (INSP ? (COARSE_DEVICE ? 0.78 : 0.74) : 1), cal = cal0 * FC.cal;
         const last = nugs[nugs.length - 1];
         const airy = hop ? 0 : clamp((0.92 - cl.dens) / 0.5 + cl.larf * 0.5, 0, 1); // 0 rock-hard nugs .. 1 open, larfy flowers
-        if (last) { const main = nugs.filter(n => !n.site && !n.sat), sp = [cl.tp.c.getPointAt(clamp(1 - cl.len / Math.max(1, cl.tp.c.getLength()), 0, 0.9)), ...main.map(n => n.c)]; B.add('stem', stemMat, null, tube(sp, Math.max(0.12, cal * 0.55), Math.max(0.06, cal * 0.25), 5), ID, [0.95, 1, 0.92]); }
+        if (last) { const main = nugs.filter(n => !n.site && !n.sat), sp = [cl.tp.c.getPointAt(clamp(1 - cl.len / Math.max(1, cl.tp.c.getLength()), 0, 0.9)), ...main.map(n => n.c)]; B.add('stem', stemMat, null, tube(sp, Math.max(0.12, cal0 * 0.55), Math.max(0.06, cal0 * 0.25), 5), ID, [0.95, 1, 0.92]); }
         nugs.forEach((ng, k) => {
           const dir = ng.d;
           const ck = (hop ? 0.8 : 0.68 - airy * 0.34) * (0.94 + R(131, j * 19 + k) * 0.12); // kept inside the calyx shell
           const core = basis(ng.c, dir, side0, 1, 1); core.scale(V(ng.r * ck, ng.r * ng.e * ck, ng.r * ck * (0.9 + R(132, j + k) * 0.2)));
-          B.add(hop ? 'core' : 'bbody', hop ? coreMat : bodyMat, null, hop ? sphere : coreG[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : INSP ? [0.27, 0.31, 0.22].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x) : [0.64 + hvF * 0.22 + R(133, k) * 0.05, 0.68 + hvF * 0.22, 0.6 + hvF * 0.24].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x)); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
+          B.add(hop ? 'core' : 'bbody', hop ? coreMat : bodyMat, null, hop ? sphere : CORE[(j + k) % 3], core, hop ? [0.44 + R(133, k) * 0.06, 0.47, 0.42] : INSP ? [0.27, 0.31, 0.22].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x) : [0.64 + hvF * 0.22 + R(133, k) * 0.05, 0.68 + hvF * 0.22, 0.6 + hvF * 0.24].map((x, i) => bcR ? x * Math.max(0.25, 1 + (bcR[i] - 1) * ccAmt * 0.75) : x)); // the bud body under the calyxes wears the same frosted calyx skin, so gaps read as more bud, never a ball
           const prev = ng.pv, next = ng.nx;
-          const nCal = Math.max(5, Math.round(ng.n * kS * 1.35)), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / ((INSP ? 1.05 : 1.25) * cal * cal) * (1 - airy * 0.35) * (0.82 + R(155, j * 17 + k) * 0.36))), ph = R(91, j * 17 + k) * TAU; // some nugs pack tighter than others
+          const nCal = Math.max(5, Math.round(ng.n * kS * 1.35 / (FC.cal * FC.cal))), nCl = Math.max(2, Math.round(nCal / 3.2), Math.round(4 * ng.r * ng.r * Math.pow(ng.e, 0.6) / ((INSP ? 1.05 : 1.25) * cal * cal) * (1 - airy * 0.35) * (0.82 + R(155, j * 17 + k) * 0.36))), ph = R(91, j * 17 + k) * TAU; // some nugs pack tighter than others
           for (let q = 0; q < nCl; q++) {
             const id0 = j * 7919 + k * 613 + q * 11;
             // calyx clusters on a jittered spiral: full coverage, but no visible rows or grid
@@ -2364,7 +2369,7 @@
             if (next && Cc.distanceTo(next.c) < next.r * Math.max(1, next.e * 0.8) * 0.85) continue;
             const out = radial.clone().multiplyScalar(rad).addScaledVector(dir, y / ng.e).normalize();
             const tng = new T.Vector3().crossVectors(out, dir); if (tng.lengthSq() < 1e-4) tng.copy(side0); tng.normalize();
-            const cn = hop ? 1 : 2 + Math.floor(R(113, id0) * (HI ? 4.5 : 3.5)); // 2 to 6 calyxes fan out of each cluster
+            const cn = hop ? 1 : 2 + Math.floor(R(113, id0) * (BH ? 4.5 : 3.5)); // 2 to 6 calyxes fan out of each cluster
             const big = cal * (0.7 + R(114, id0) * 0.85); // clusters of mixed sizes, so a cola is knobbly rather than evenly shingled
             for (let c = 0; c < cn; c++) {
               const id = id0 * 7 + c;
@@ -2396,9 +2401,9 @@
               if (!hop && INSP) { const tp = R(174, id) * 0.5 + 0.5; vc = [vc[0] * 0.86, vc[1] * 0.88, vc[2] * 0.74, vc[0] * (1.02 - 0.12 * tp), vc[1] * (0.98 - 0.12 * tp), vc[2] * (0.94 - 0.16 * tp)]; } // sunk in shade where it joins, paler toward the lip
               B.add('calyx', calMat, null, cgeo, m, vc);
               // stigmas grow out of the calyx mouth: fresh ones white and straight, older ones coloured and curled back in
-              if (!hop && R(93, id) < (INSP ? 0.52 : HI ? 0.68 : 0.36) * BF.pist * (1 - CARE.heat * 0.25)) {
-                const mo = cgeo.userData.mouth, nh = HI ? 2 : 1, // a pair per flower, as in life
-                   segs = INSP ? (COARSE_DEVICE ? 5 : 6) : HI ? 5 : 3; // Inspect gets more, finer hairs; the tent keeps its old cost
+              if (!hop && R(93, id) < (INSP ? 0.52 : BH ? 0.68 : 0.36) * BF.pist * (1 - CARE.heat * 0.25)) {
+                const mo = cgeo.userData.mouth, nh = BH && FAR < 3 ? 2 : 1, // a pair per flower, as in life
+                   segs = INSP ? (COARSE_DEVICE ? 5 : 6) : HI ? 5 : FAR > 2 ? 1 : 3; // Inspect gets more, finer hairs; the tent keeps its old cost
                 for (let h = 0; h < nh; h++) {
                   const hid = id * 3 + h, turned = R(124, hid) < clamp((rip - 0.3) * 1.6 + (BR && seedAge > 3 ? BR.sd * 0.8 : 0), 0, 0.98); // pollinated pistils shrivel and brown within days
                   const col = turned ? mix(mix(BF.pistRGB, [236, 196, 150], R(125, hid) * (INSP ? 0.6 : 0.3)), [120, 62, 34], INSP ? R(215, hid) * 0.4 : 0) : mix([252, 250, 240], BF.pistRGB, R(126, hid) * 0.18);
@@ -2409,11 +2414,11 @@
                   let P0 = V(mo[0] + sg, mo[1] + 0.22, mo[2] + 0.04).applyMatrix4(m), dd = bd.clone().addScaledVector(out, turned ? 0.15 : 0.6).add(sd).normalize(); const pts = [tipP, P0];
                   const wv = tng.clone().cross(dd).normalize(), wa = (R(141, hid) - 0.5) * 0.9; // each hair wanders a little on its own
                   for (let s = 1; s <= segs; s++) { dd = dd.clone().addScaledVector(sd, 0.22).addScaledVector(dir, -curl * 0.4 * s / segs).addScaledVector(out, curl * 0.12).addScaledVector(wv, wa * Math.sin(s * 1.7 + hid)).normalize(); P0 = P0.clone().addScaledVector(dd, L * (INSP ? 1.15 : 1) / segs); pts.push(P0); }
-                  B.add('pist', pistMat, null, tube(pts, INSP ? 0.024 : 0.044, INSP ? 0.006 : 0.014, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // fine hairs up close; vertex colours are linear
+                  B.add('pist', pistMat, null, tube(pts, INSP ? 0.024 : 0.044 * FC.hair, INSP ? 0.006 : 0.014 * FC.hair, 3), ID, col.map(x => Math.pow(x / 255, 2.2))); // fine hairs up close; vertex colours are linear
                 }
               }
               if (!hop && INSP && rip > 0.15) frostOn(cgeo, m, id, 1, bulge, ng, j * 64 + (k >> 1));
-              if (!hop && !INSP && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (HI ? 4.6 : 1.7) * frostK * (1 + hvF * 1.0) * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
+              if (!hop && !INSP && rip > 0.2) for (let fq = 0; fq < Math.round(rip * (BH ? 4.6 : 1.7) * FC.frost * frostK * (1 + hvF * 1.0) * (0.6 + R(58, id) * 0.8)); fq++) { // glinting trichome heads
                 // on the calyx skin itself: a vertex of the very mesh this calyx uses (pointed or rounded), nudged out along its
                 // normal, mostly on the side facing out of the bud, so every glint sits on the surface and none hides inside it
                 const gid = id * 9 + fq, gpA = cgeo.attributes.position, gnA = cgeo.attributes.normal, nv = cgeo.userData.nOut || gpA.count;
@@ -2425,21 +2430,21 @@
             }
           }
           if (hop) return;
-          if (ng.site && CST && (HI || R(149, j * 13 + k) < 0.5)) { // a bud site down the branch sits in a leaf axil: a small fan leaf on its stalk below it
+          if (ng.site && CST && (BH || R(149, j * 13 + k) < 0.5)) { // a bud site down the branch sits in a leaf axil: a small fan leaf on its stalk below it
             const az = R(156, j * 13 + k) * TAU, o = side0.clone().applyAxisAngle(dir, az), ld = o.clone().multiplyScalar(0.8).addScaledVector(UP, 0.35).normalize();
-            leafAt(ng.c.clone().addScaledVector(dir, -ng.r * ng.e * 0.75).addScaledVector(o, ng.r * 0.2), ld, cal * (8 + R(157, j * 13 + k) * 5), R(158, j * 13 + k) < 0.5 ? 1 : 2, 0.85, false);
+            leafAt(ng.c.clone().addScaledVector(dir, -ng.r * ng.e * 0.75).addScaledVector(o, ng.r * 0.2), ld, cal0 * (8 + R(157, j * 13 + k) * 5), R(158, j * 13 + k) < 0.5 ? 1 : 2, 0.85, false);
           }
           // sugar leaves: long, serrated, radiating out and up from between the nugs. Frosted white near the
           // base, darker green out to the tip. Leafy phenos and larfy lower buds carry more of them.
-          const nS = Math.round(((BF.l2c * (1.1 + ng.r * 0.25) + cl.larf * 1.5 + airy * 1.2 + 0.5) * (HI ? 1 : 0.6) + R(99, j * 31 + k) * 1.0) * (ng.sat ? 0.4 : ng.crown ? 0.6 : 1));
+          const nS = Math.round(((BF.l2c * (1.1 + ng.r * 0.25) + cl.larf * 1.5 + airy * 1.2 + 0.5) * (BH ? 1 : 0.6) + R(99, j * 31 + k) * 1.0) * (ng.sat ? 0.4 : ng.crown ? 0.6 : 1));
           for (let q = 0; q < nS; q++) {
             const sid = j * 97 + k * 11 + q, az = (q / Math.max(1, nS)) * TAU + R(100, sid) * 1.4 + k * 0.7, radial = side0.clone().applyAxisAngle(dir, az);
             // they sprout from deep in the bud, hug it on the way up and curl their tips back out; some carry a pair of small side leaflets
             const P0 = ng.c.clone().addScaledVector(radial, ng.r * 0.5).addScaledVector(dir, -ng.r * ng.e * (0.1 + R(101, sid) * 0.6));
-            const up = 0.5 + R(107, sid) * 0.45, L = cal * (3.2 + R(95, sid) * 3.8) * (0.7 + BF.l2c * 0.35) * (ng.t > 0.85 ? 0.7 : 1), sdir = radial.clone().multiplyScalar(1 - up * 0.55).addScaledVector(dir, up).normalize();
+            const up = 0.5 + R(107, sid) * 0.45, L = cal0 * (3.2 + R(95, sid) * 3.8) * (0.7 + BF.l2c * 0.35) * (ng.t > 0.85 ? 0.7 : 1), sdir = radial.clone().multiplyScalar(1 - up * 0.55).addScaledVector(dir, up).normalize();
             colOver = R(108, sid) < 0.55 ? sugarCol : mix(sugarCol, sugarTip, 0.45);
             blade('sugar', P0, sdir, dir, L, 1, true, 0.18 + R(109, sid) * 0.3, 0.55 + R(129, sid) * 0.6, 0.1, { frac: 1, kind: 'bud' });
-            if (rip > 0.3 && !ng.sat) for (let fq = 0, nq = Math.round(rip * frostK * (INSP ? 5 : HI ? 2.4 : 0.6) * (0.5 + R(159, sid))); fq < nq; fq++) { // resin on the sugar leaf, thickest near its base, where the leaf barely moves in the wind
+            if (rip > 0.3 && !ng.sat) for (let fq = 0, nq = Math.round(rip * frostK * (INSP ? 5 : BH ? 2.4 : 0.6) * (0.5 + R(159, sid))); fq < nq; fq++) { // resin on the sugar leaf, thickest near its base, where the leaf barely moves in the wind
               const tq = 0.06 + R(160, sid * 7 + fq) * 0.3, wq = (R(161, sid * 7 + fq) - 0.5) * 0.16 * (1 - tq);
               if (INSP) for (let e = 0; e < 4; e++) { // stalked heads on the leaf too, thick at the base and thinning toward the tip
                 const ge = sid * 911 + fq * 4 + e, t1 = 0.05 + R(211, ge) * 0.42, w1 = (R(212, ge) - 0.5) * 0.17 * (1 - t1), f0 = P0.clone().addScaledVector(sdir, L * PH.leaf * t1).addScaledVector(radial.clone().cross(dir).normalize(), L * PH.leaf * w1).addScaledVector(radial, 0.02), h1 = 0.045 * (0.65 + R(213, ge) * 0.6) * B.gsz;
@@ -2452,7 +2457,7 @@
           }
           // foxtails: spires of new calyxes climbing out of the nug, worst at the top under heat or light stress
           if (fox > 0.1 && ng.t > 0.2) {
-            const nSp = Math.round(fox * (1.2 + ng.r * 0.45) * (HI ? 1 : 0.6) * (0.4 + ng.t));
+            const nSp = Math.round(fox * (1.2 + ng.r * 0.45) * (BH ? 1 : 0.6) * (0.4 + ng.t));
             for (let sp = 0; sp < nSp; sp++) {
               const az = R(102, j * 71 + k * 5 + sp) * TAU, radial = side0.clone().applyAxisAngle(dir, az), yy = 0.15 + R(103, k * 3 + sp) * 0.6;
               let P0 = ng.c.clone().addScaledVector(radial, ng.r * Math.sqrt(1 - yy * yy) * 0.95).addScaledVector(dir, yy * ng.r * ng.e);
@@ -2460,7 +2465,7 @@
               const m = 3 + Math.round(fox * 5 * (0.6 + R(104, sp + k) * 0.8));
               const nA = foxStyle === 1 ? 2 : 3, tw = [0.35, 0.95, 1.6][foxStyle], open = [0.35, 0.45, 0.95][foxStyle]; // tower: tight ranks; rope: pairs that wind round; plume: horns flaring out
               for (let c = 0; c < m; c++) {
-                const r = cal * 0.8 * Math.pow(0.93, c) * (0.9 + R(173, sp * 17 + c) * 0.2);
+                const r = cal0 * 0.8 * Math.pow(0.93, c) * (0.9 + R(173, sp * 17 + c) * 0.2);
                 P0 = P0.clone().addScaledVector(d0, r * (foxStyle === 2 ? 1.55 : 1.35));
                 d0 = d0.lerp(UP, 0.12).normalize();
                 for (let a = 0; a < nA; a++) {
@@ -2470,10 +2475,10 @@
                   const fvv = 0.86 + R(176, fid) * 0.26, fpv = ccAmt * (0.25 + R(177, fid) * 0.55) * (1 - 0.35 * c / m); // young tips are greener than the bud they climb from
                   if (INSP && rip > 0.15) frostOn(MG[fv], cm, fid + 77777, 0.75 * (1 - 0.5 * c / m), 1, null, j * 64 + (k >> 1));
                   B.add('calyx', calMat, null, MG[fv], cm, (INSP ? [0.86, 0.86, 0.78] : [0.92, 1.02, 0.86]).map((x, i) => x * fvv * (bcR ? Math.max(0.25, 1 + (bcR[i] - 1) * fpv) : 1)));
-                  if (R(105, fid) < (HI ? 0.5 : 0.25)) for (const sg of HI ? [-0.12, 0.12] : [0]) { // fresh white stigmas out of the mouth
+                  if (R(105, fid) < (BH ? 0.5 : 0.25)) for (const sg of BH ? [-0.12, 0.12] : [0]) { // fresh white stigmas out of the mouth
                     const mo = MG[fv].userData.mouth, a0 = V(mo[0] + sg * 0.5, mo[1] - 0.35, mo[2]).applyMatrix4(cm), a1 = V(mo[0] + sg, mo[1] + 0.22, mo[2] + 0.04).applyMatrix4(cm), sd = V(sg * 9, 0, 0).applyMatrix4(cm).sub(V(0, 0, 0).applyMatrix4(cm)).normalize().multiplyScalar(sg ? 1 : 0);
                     const a2 = a1.clone().addScaledVector(fd, r * 0.9).addScaledVector(rd, r * 0.25).addScaledVector(sd, r * 0.3), a3 = a2.clone().addScaledVector(fd, r * 0.6).addScaledVector(sd, r * 0.55).addScaledVector(UP, r * 0.25);
-                    B.add('pist', pistNewMat, null, tube([a0, a1, a2, a3], 0.034, 0.012, 3), ID, [1, 1, 1]);
+                    B.add('pist', pistNewMat, null, tube([a0, a1, a2, a3], 0.034 * FC.hair, 0.012 * FC.hair, 3), ID, [1, 1, 1]);
                   }
                 }
               }
@@ -3694,6 +3699,54 @@
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
     target.x += rx * s; target.z += rz * s; pos.x += rx * s; pos.z += rz * s;
   }
+  /* ---------- detail by distance ----------
+     Drawing every calyx of 24 flowering plants took about 90 million triangles, nearly all of them smaller than a pixel. Each plant now
+     gets the detail that can be seen from where the camera is heading: 0 in full, 1 close by, 2 a few steps back, 3 across the room. With one
+     plant opened, plants behind it drop a level and plants outside the picture go to 3. px = screen pixels per cm at the plant. */
+  const LOD_PX = [14, 5.5, 2.6]; // at or above the first: 0, the second: 1, the third: 2
+  function lodFor(o, foc, x, y, z, hgt, target, pos, vf, aspect, Hpx) {
+    const f = target.clone().sub(pos).normalize(), v = V(x, y + hgt * 0.5, z).sub(pos), dep = v.dot(f), dist = v.length(), tv = Math.tan(vf / 2);
+    let out = false, behind = false;
+    if (foc) {
+      const rt = f.clone().cross(UP).normalize(), sx = v.dot(rt), sy = v.dot(rt.clone().cross(f)), rad = Math.max(35, hgt * 0.6);
+      out = dep < -rad || Math.abs(sx) - rad > Math.max(1, dep) * tv * aspect || Math.abs(sy) - rad > Math.max(1, dep) * tv; // not in the picture
+      const dT = target.clone().sub(pos).dot(f); behind = dep > dT + 30 && Math.abs(sx) * dT / dep < 45; // hidden behind the opened plant
+    }
+    if (out) return { lv: 3, out };
+    const px = Hpx / (2 * tv * Math.max(20, Math.min(dist, dep > 20 ? dep : dist))), was = o ? o.far : -1; // a 10% dead band, so a growing plant doesn't flip back and forth
+    let lv = 0; while (lv < 3 && px < LOD_PX[lv] * (was < 0 ? 1 : was <= lv ? 0.9 : 1.1)) lv++;
+    if (behind) lv = Math.min(3, lv + 1);
+    return { lv, out };
+  }
+  const lodStat = {}; // debug: how many plants sit at each level
+  /* Brings each plant to its look (key) and level. One build per frame at most, the opened plant first. Every plant keeps its far mesh
+     once it has one, so stepping back out is a swap and not a rebuild. c: { map, scene, sig(p), at(p), far(p, o), opt(p), prep(grp), moving, last, need } */
+  function syncPlants(G, focus, c) {
+    const now = performance.now(), every = room.animEvery || 66; let need = false, last = c.last, built = false;
+    for (const [id, o] of c.map) if (!G.plants.some(p => p.id === id)) { c.scene.remove(o.grp); disposeGroup(o.grp); if (o.alt && o.alt !== o.grp) disposeGroup(o.alt); c.map.delete(id); need = true; }
+    const put = (p, o, grp, lv) => { const [x, y, z] = c.at(p); grp.position.set(x, y, z); if (o.grp !== grp) { c.scene.remove(o.grp); if (o.grp !== o.alt) disposeGroup(o.grp); } o.grp = grp; o.far = lv; o.pts = null; o.lv = -1; c.scene.add(grp); need = true; };
+    const list = focus == null ? G.plants : G.plants.slice().sort((a, b) => (b.slot === focus) - (a.slot === focus));
+    for (const p of list) {
+      const o = c.map.get(p.id), want = c.far(p, o), k = c.sig(p), [x, y, z] = c.at(p);
+      if (o && (o.grp.position.x !== x || o.grp.position.y !== y || o.grp.position.z !== z)) { o.grp.position.set(x, y, z); need = true; }
+      let lv = want.lv;
+      if (o && lv > o.far) { // step down only once the camera has arrived, so nothing is seen to change on the way
+        if (c.moving) lv = o.far; else if (lv === 3 && o.alt) { put(p, o, o.alt, 3); o.key = o.altKey; }
+      }
+      const key = k + '|' + (lv ? 'f' : '') + c.tier(p);
+      if (o && o.key === key && o.far === lv) continue;
+      if (o && want.out && o.far === 3) continue; // out of the picture: refreshed when it comes back into view
+      const closer = o && lv < o.far && p.slot === focus; // the plant just opened doesn't wait its turn
+      if (o && (built || (!closer && (now - last < Math.max(300, every * 4) || now - o.t < Math.max(1200, every * 10))))) continue;
+      let grp; const op = c.opt(p, lv); op.far = lv; last = now; built = true;
+      try { grp = build(p, SIM.species(p.sp), op); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else c.map.set(p.id, { key: '', far: 3, grp: new T.Group(), t: now }); continue; } // one plant that fails to build never takes the whole 3D scene down
+      c.prep(grp); const n = o || { grp: null }; if (!o) { n.grp = grp; c.map.set(p.id, n); }
+      if (lv === 3) { const old = n.alt; n.alt = grp; n.altKey = key; if (old && old !== n.grp) disposeGroup(old); }
+      put(p, n, grp, lv); n.key = key; n.t = now;
+    }
+    lodStat.n = [0, 0, 0, 0]; for (const o of c.map.values()) lodStat.n[o.far]++;
+    return { need, last };
+  }
   function panBy(kind, dx, W) { if (!(kind in PAN)) return; PAN[kind] -= dx * (2 * (PANW[kind] || 1)) / Math.max(1, W); }
   function room(G, opts, W, H, dpr, tnow) {
     if (!RR) roomInit();
@@ -3763,25 +3816,6 @@
       mylarMat.envMapIntensity = anyOn ? 0.9 : 0.15;
       for (const p of G.plants) { const pot = potFor(p); pot.position.x = slotX3(p.slot); pot.position.z = slotZ3(p.slot); pot.position.y += LY; rdyn.add(pot); }
     }
-    // plants: rebuilt one at a time, at most ~3 per second
-    const now = performance.now();
-    for (const [id, o] of rplants) if (!G.plants.some(p => p.id === id)) { rscene.remove(o.grp); disposeGroup(o.grp); rplants.delete(id); rNeed = true; }
-    let built = false;
-    for (const p of G.plants) {
-      const k = (opts.keys.get(p.id) || '') + '|' + tierOf(p), o = rplants.get(p.id);
-      const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5) + LY;
-      if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.y !== y || o.grp.position.z !== z) { o.grp.position.set(x, y, z); rNeed = true; } continue; }
-      if (o && (built || now - rLastBuild < Math.max(300, (room.animEvery || 66) * 4) || now - o.t < Math.max(1200, (room.animEvery || 66) * 10))) continue;
-      ROOM_BUDGET_SCALE = tierOf(p) === 'high' && opts.focus === p.slot ? 1 : roomScale;
-      let grp; try { grp = build(p, SIM.species(p.sp), { hi: tierOf(p) !== 'low' }); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else rplants.set(p.id, { key: '', grp: new T.Group(), t: now }); rLastBuild = now; built = true; continue; } // one plant that fails to build never takes the whole 3D room down
-      grp.traverse(m => { if (m.isMesh) { m.castShadow = roomTier === 'high' && plantCount <= 10; m.receiveShadow = false; } if (m.isPoints) { m.material.size = 1.4 * clamp(dpr * 0.8, 1, 2); m.material.sizeAttenuation = false; } });
-      grp.position.set(x, y, z);
-      if (o) { rscene.remove(o.grp); disposeGroup(o.grp); }
-      rscene.add(grp); rplants.set(p.id, { key: k, grp, t: now }); rLastBuild = now; built = true; rNeed = true;
-    }
-    for (const p of G.plants) { const o = rplants.get(p.id); if (o && glint(o, p.health > 0 ? (p.lit ? 1 : 0.06) : 0)) rNeed = true; }
-    // wind: gentle sway, stronger with a circulation fan; re-render about 15 times a second
-    if (opts.anim && G.plants.length) { const tA = performance.now(); if (tA - (room.lastAnim || 0) > (room.animEvery || 66)) { room.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = (G0.C && G0.C.air ? 1.3 : 0.5) * (opts.focus != null ? 0.8 : 1); rSway = true; } }
     // camera: whole tent, or framed on one pot
     const aspect = W / H, vf = 36 * Math.PI / 180, hf = Math.atan(Math.tan(vf / 2) * aspect) * 2;
     let target, pos;
@@ -3804,6 +3838,17 @@
       target = V(w * 0.06, vis * (lab ? 0.4 : 0.47), d * 0.05); pos = V(target.x + Math.sin(yaw) * dist, vis * 0.47 + dist * (lab ? 0.42 : 0.17), target.z + Math.cos(yaw) * dist);
       { const half = dist * Math.tan(hf / 2) * 0.92, ext = Math.max(wf, df * 0.6) / 2 + 20 - half; panShift('room', target, pos, yaw, half, -ext - w * 0.06, ext - w * 0.06); }
     }
+    // plants: rebuilt one at a time, at most ~3 per second, each in the detail its distance calls for
+    { const mv = !!rCam && !opts.snap && camOK(rCam) && rCam.t.distanceTo(target) + rCam.p.distanceTo(pos) > 4;
+      const q = syncPlants(G, opts.focus, { map: rplants, scene: rscene, moving: mv, last: rLastBuild, sig: p => opts.keys.get(p.id) || '', tier: tierOf,
+        at: p => [slotX3(p.slot), SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5) + LY, slotZ3(p.slot)],
+        far: (p, o) => opts.focus === p.slot ? { lv: 0 } : lodFor(o, opts.focus != null, slotX3(p.slot), SIM.potH(p) + LY, slotZ3(p.slot), p.height, target, pos, vf, aspect, H * dpr),
+        opt: p => { ROOM_BUDGET_SCALE = tierOf(p) === 'high' && opts.focus === p.slot ? 1 : roomScale; return { hi: tierOf(p) !== 'low' }; },
+        prep: grp => grp.traverse(m => { if (m.isMesh) { m.castShadow = roomTier === 'high' && plantCount <= 10; m.receiveShadow = false; } if (m.isPoints) { m.material.size = 1.4 * clamp(dpr * 0.8, 1, 2); m.material.sizeAttenuation = false; } }) });
+      rLastBuild = q.last; if (q.need) rNeed = true; }
+    for (const p of G.plants) { const o = rplants.get(p.id); if (o && glint(o, p.health > 0 ? (p.lit ? 1 : 0.06) : 0)) rNeed = true; }
+    // wind: gentle sway, stronger with a circulation fan; re-render about 15 times a second
+    if (opts.anim && G.plants.length) { const tA = performance.now(); if (tA - (room.lastAnim || 0) > (room.animEvery || 66)) { room.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = (G0.C && G0.C.air ? 1.3 : 0.5) * (opts.focus != null ? 0.8 : 1); rSway = true; } }
     if (!rCam || opts.snap || !camOK(rCam)) rCam = { t: target.clone(), p: pos.clone() };
     const dt = rCam.t.distanceTo(target) + rCam.p.distanceTo(pos);
     if (dt > 0.05) { rCam.t.lerp(target, 0.16); rCam.p.lerp(pos, 0.16); rSway = true; }
@@ -4397,24 +4442,6 @@
       gRain = null;
       if (wx.raining) { const n = Math.round(Math.min(2600, 600 + wx.mm * 120)), pos = new Float32Array(n * 6); for (let k = 0; k < n; k++) { const x = (Math.random() - 0.5) * 900, y = Math.random() * 600, z = (Math.random() - 0.5) * 700 + 100; pos.set([x, y, z, x + 2, y - 14, z], k * 6); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); gRain = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xc8d4e0, transparent: true, opacity: 0.35 })); gdyn.add(gRain); }
     }
-    // plants: rebuilt one at a time, like the tent
-    const now = performance.now();
-    for (const [id, o] of gplants) if (!G.plants.some(p => p.id === id)) { gscene.remove(o.grp); disposeGroup(o.grp); gplants.delete(id); gNeed = true; }
-    let built = false;
-    for (const p of G.plants) {
-      const k = (opts.keys.get(p.id) || '') + (roomLo() ? 'L' : 'H'), o = gplants.get(p.id);
-      const x = slotX3(p.slot), z = slotZ3(p.slot), y = SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5);
-      if (o && o.key === k) { if (o.grp.position.x !== x || o.grp.position.z !== z) { o.grp.position.set(x, y, z); gNeed = true; } continue; }
-      if (o && (built || now - gLastBuild < Math.max(300, (room.animEvery || 66) * 4) || now - o.t < Math.max(1200, (room.animEvery || 66) * 10))) continue;
-      let grp; try { grp = build(p, SIM.species(p.sp), { hi: !roomLo() }); } catch (e) { console.warn('3D plant build failed, trying again shortly', e); if (o) o.t = now; else gplants.set(p.id, { key: '', grp: new T.Group(), t: now }); gLastBuild = now; built = true; continue; } // one plant that fails to build never takes the whole 3D garden down
-      grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4 * clamp(dpr * 0.8, 1, 2); m.material.sizeAttenuation = false; } });
-      grp.position.set(x, y, z);
-      if (o) { gscene.remove(o.grp); disposeGroup(o.grp); }
-      gscene.add(grp); gplants.set(p.id, { key: k, grp, t: now }); gLastBuild = now; built = true; gNeed = true;
-    }
-    { const wx = G.wx || {}, lv = wx.el > 0 ? clamp(Math.sin(wx.el) * 2.5, 0.1, 1) * (1 - 0.5 * (wx.cloud || 0)) : 0.05; for (const p of G.plants) { const o = gplants.get(p.id); if (o && glint(o, p.health > 0 ? lv : 0)) gNeed = true; } }
-    // wind sways plants with the real breeze; rain keeps falling
-    if (opts.anim) { const tA = performance.now(); if (tA - (garden.lastAnim || 0) > (room.animEvery || 66)) { garden.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = 0.6 + clamp(((G.room && G.room.wind) || 1) / 3, 0, 2.2) * (opts.focus != null ? 0.8 : 1); if (gRain) gRain.position.y = -((tA / 4) % 600) + 300; if (G.plants.length || gRain) gSway = true; } }
     // camera
     const aspect = W / H, vf = 36 * Math.PI / 180, hf = Math.atan(Math.tan(vf / 2) * aspect) * 2;
     let target, pos;
@@ -4431,6 +4458,17 @@
       target = V(0, vis * 0.42, 0); pos = V(Math.sin(yaw) * dist, vis * 0.42 + dist * 0.28, Math.cos(yaw) * dist);
       { const half = dist * Math.tan(hf / 2) * 0.92; panShift('garden', target, pos, yaw, half, Math.min(0, -w / 2 - 270 + half), Math.max(0, w / 2 + 190 - half)); } // drag across the whole set: lounge on the left to the olive on the right
     }
+    // plants: rebuilt one at a time, like the tent, each in the detail its distance calls for
+    { const mv = !!gCam && !opts.snap && camOK(gCam) && gCam.t.distanceTo(target) + gCam.p.distanceTo(pos) > 4;
+      const q = syncPlants(G, opts.focus, { map: gplants, scene: gscene, moving: mv, last: gLastBuild, sig: p => opts.keys.get(p.id) || '', tier: () => roomLo() ? 'L' : 'H',
+        at: p => [slotX3(p.slot), SIM.potH(p) + (p.mk === 'hydro' ? 1 : -1.5), slotZ3(p.slot)],
+        far: (p, o) => opts.focus === p.slot ? { lv: 0 } : lodFor(o, opts.focus != null, slotX3(p.slot), SIM.potH(p), slotZ3(p.slot), p.height, target, pos, vf, aspect, H * dpr),
+        opt: () => ({ hi: !roomLo() }),
+        prep: grp => grp.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.isPoints) { m.material.size = 1.4 * clamp(dpr * 0.8, 1, 2); m.material.sizeAttenuation = false; } }) });
+      gLastBuild = q.last; if (q.need) gNeed = true; }
+    { const wx = G.wx || {}, lv = wx.el > 0 ? clamp(Math.sin(wx.el) * 2.5, 0.1, 1) * (1 - 0.5 * (wx.cloud || 0)) : 0.05; for (const p of G.plants) { const o = gplants.get(p.id); if (o && glint(o, p.health > 0 ? lv : 0)) gNeed = true; } }
+    // wind sways plants with the real breeze; rain keeps falling
+    if (opts.anim) { const tA = performance.now(); if (tA - (garden.lastAnim || 0) > (room.animEvery || 66)) { garden.lastAnim = tA; WIND.t.value = tA / 1000; WIND.amp.value = 0.6 + clamp(((G.room && G.room.wind) || 1) / 3, 0, 2.2) * (opts.focus != null ? 0.8 : 1); if (gRain) gRain.position.y = -((tA / 4) % 600) + 300; if (G.plants.length || gRain) gSway = true; } }
     if (!gCam || opts.snap || !camOK(gCam)) gCam = { t: target.clone(), p: pos.clone() };
     const dt = gCam.t.distanceTo(target) + gCam.p.distanceTo(pos);
     if (dt > 0.3) { gCam.t.lerp(target, 0.16); gCam.p.lerp(pos, 0.16); gSway = true; } else if (dt > 0) { gCam.t.copy(target); gCam.p.copy(pos); }
@@ -4980,5 +5018,5 @@
 
   const memInfo = () => ({ R: R && Object.assign({}, R.info.memory), RR: RR && Object.assign({}, RR.info.memory, { prog: RR.info.programs ? RR.info.programs.length : 0 }), IR: IR && Object.assign({}, IR.info.memory), VR: VR && Object.assign({}, VR.info.memory) });
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
-  window.PLANT3D = { ok: true, _mouth: mouthHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
+  window.PLANT3D = { ok: true, _mouth: mouthHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { podGeo, podCol, podCup, skinTex, podR, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose };
 })();
