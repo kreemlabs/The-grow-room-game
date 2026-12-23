@@ -459,6 +459,29 @@
           #endif`);
       };
     }
+    if (m.userData.flesh) { // fruit and petals: light soaks a little way round soft tissue, and the skin mirrors a soft window and the pale sky above (Inspect has no surroundings to reflect)
+      const ob = m.onBeforeCompile, fl = m.userData.flesh;
+      m.onBeforeCompile = sh => {
+        ob(sh); sh.uniforms.uFG = { value: fl.g }; sh.uniforms.uFW = { value: fl.w };
+        sh.fragmentShader = 'uniform float uFG;\nuniform float uFW;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          #if NUM_DIR_LIGHTS > 0
+          { vec3 soak = vec3(0.0);
+            #pragma unroll_loop_start
+            for (int i = 0; i < NUM_DIR_LIGHTS; i++) { soak += directionalLights[i].color * (saturate((dot(normal, directionalLights[i].direction) + 0.6) / 1.6) - saturate(dot(normal, directionalLights[i].direction))); }
+            #pragma unroll_loop_end
+            reflectedLight.directDiffuse += soak * diffuseColor.rgb * mix(vec3(1.0), diffuseColor.rgb / max(0.02, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))), 0.6) * uFW * 0.32; }
+          #endif
+          #if NUM_HEMI_LIGHTS > 0
+          { vec3 gn = normalize(mix(geometryNormal, normal, 0.3)), rw = inverseTransformDirection(reflect(-geometry.viewDir, gn), viewMatrix);
+            float fz = 0.04 + 0.3 * pow(1.0 - saturate(dot(gn, geometry.viewDir)), 5.0);
+            float up = smoothstep(-0.35, 1.0, rw.y);
+            vec3 w1 = normalize(vec3(0.62, 0.62, 0.48)); float d1 = dot(rw, w1); vec2 q1 = vec2(dot(rw, normalize(vec3(0.61, 0.0, -0.79))), dot(rw, vec3(-0.49, 0.78, -0.38))) / max(d1, 0.05);
+            float box = step(0.0, d1) * smoothstep(0.34, 0.22, abs(q1.x)) * smoothstep(0.5, 0.34, abs(q1.y));
+            vec3 w2 = normalize(vec3(-0.8, 0.25, 0.35)); float d2 = dot(rw, w2); float strip = step(0.0, d2) * smoothstep(0.2, 0.1, abs(dot(rw, normalize(vec3(0.4, 0.0, 0.92))) / max(d2, 0.05))) * smoothstep(0.9, 0.5, abs(rw.y - 0.2));
+            reflectedLight.directSpecular += hemisphereLights[0].skyColor * fz * uFG * (up * 0.8 + box * 7.0 + strip * 2.4); }
+          #endif`);
+      };
+    }
     if (m.userData.band) { // the same ridges painted on the skin: they carry the look where the heads are too small to draw, and darken the grooves between them
       const ob = m.onBeforeCompile;
       m.onBeforeCompile = sh => {
@@ -468,7 +491,7 @@
             diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * uBandD, uBand), uBandC * 0.56 * min(1.0, vColor.g * 1.2), fb * uBand * mix(0.12, 0.68, fr)); }`);
       };
     }
-    m.customProgramCacheKey = () => (m.userData.thin ? 'thin' : '') + (m.userData.band ? 'band' : '') + (leafy ? 'windL' : pts ? 'windP' : 'windS') + (un ? 'U' : '');
+    m.customProgramCacheKey = () => (m.userData.thin ? 'thin' : '') + (m.userData.band ? 'band' : '') + (m.userData.flesh ? 'flesh' : '') + (leafy ? 'windL' : pts ? 'windP' : 'windS') + (un ? 'U' : '');
     m.needsUpdate = true;
   }
 
@@ -483,10 +506,10 @@
     for (const it of items) { nv += it.geo.attributes.position.count; ni += it.geo.index ? it.geo.index.count : it.geo.attributes.position.count; }
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3), I = new Uint32Array(ni), WP = new Float32Array(nv);
     const v = new T.Vector3(), nm = new T.Matrix3();
-    let vo = 0, io = 0, itn = 0;
+    let vo = 0, io = 0, itn = 0; const pc = [0, 0, 0];
     for (const it of items) {
       const wp = it.info && it.info.still ? -1 : ((Math.sin(++itn * 12.9898 + nv * 0.013) * 43758.5453) % 1 + 1) % 1; // each part (leaf) its own wind phase; -1: a bud leaf, which moves only with its cola, so the frost stays on it
-      const g = it.geo, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, ao = g.attributes.ao, tfA = g.attributes.tf; // ao: baked crease shading (pods)
+      const g = it.geo, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, ao = g.attributes.ao, tfA = g.attributes.tf, fzA = g.attributes.fz; // ao: baked crease shading (pods)
       nm.getNormalMatrix(it.m);
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(it.m); P[(vo + i) * 3] = v.x; P[(vo + i) * 3 + 1] = v.y; P[(vo + i) * 3 + 2] = v.z;
@@ -494,6 +517,7 @@
         if (u) { U[(vo + i) * 2] = u.getX(i); U[(vo + i) * 2 + 1] = u.getY(i); }
         WP[vo + i] = wp;
         const o = ao ? ao.getX(i) : 1, tt = it.tint;
+        if (typeof tt === 'function') { if (fzA) tt(fzA.getX(i), fzA.getY(i), fzA.getZ(i), pc); else tt(u ? u.getY(i) : 0, u ? u.getX(i) : 0, wp, pc); C[(vo + i) * 3] = pc[0] * o; C[(vo + i) * 3 + 1] = pc[1] * o; C[(vo + i) * 3 + 2] = pc[2] * o; } else // painted per vertex (fruit3d.js)
         if (tt.length === 6 && u) { const f = tfA ? tfA.getX(i) : u.getY(i); C[(vo + i) * 3] = (tt[0] + (tt[3] - tt[0]) * f) * o; C[(vo + i) * 3 + 1] = (tt[1] + (tt[4] - tt[1]) * f) * o; C[(vo + i) * 3 + 2] = (tt[2] + (tt[5] - tt[2]) * f) * o; } // base-to-tip shading of one leaflet
         else { C[(vo + i) * 3] = tt[0] * o; C[(vo + i) * 3 + 1] = tt[1] * o; C[(vo + i) * 3 + 2] = tt[2] * o; }
       }
@@ -1344,6 +1368,7 @@
     if (F.shape === 'cuke') return 'cuke';
     return { banana: 'banana', pineapple: 'pine', bean: 'pod', berry_round: 'bloom', dragon: 'dragon', durian: 'durian', cacao: 'cacao', fig: 'fig', cherry: 'gloss', round: 'gloss' }[F.shape] || 'lent';
   }
+  const FR3 = window.FRUIT3D && FRUIT3D.init({ T, hash, V, tube, basis, bez, LOWMEM }); // fruits and blossoms (js/fruit3d.js)
   const roomLo = () => { const g = window.GAME && GAME.get && GAME.get(); return !!(g && g.opt && g.opt.roomLo); };
   const STAT = { n: 0, a: 0 }; // debug: leaf blades and rough leaf area of the last build
   function build(p, S, opt) {
@@ -1735,8 +1760,8 @@
       if (M.leaf === 'trifoliate') {
         const n = Math.min(18, 2 + nodes * 1.4);
         for (let i = 0; i < n; i++) {
-          const frac = i / n, az = i * 2.39996, d = V(Math.cos(az), 0, Math.sin(az));
-          const sz = (8 + p.height * 0.5) * (0.7 + R(2, i) * 0.4) * sizeK;
+          const frac = i / n, az = i * 2.39996 + (R(3, i) - 0.5) * 0.6, d = V(Math.cos(az), 0.05 + frac * 0.85 + (R(4, i) - 0.5) * 0.35, Math.sin(az)).normalize(); // old leaves lie low, young ones stand up in the middle
+          const sz = (8 + p.height * 0.5) * (0.62 + R(2, i) * 0.55) * sizeK;
           if (OFF && OFF.has('R.' + i)) continue;
           leafKey = 'R.' + i; leafAt(V(0, 1, 0), d, sz, 6, frac, true); leafKey = null;
           tips.push({ c: bez(V(0, 1, 0), V(0, 3, 0), V(d.x * sz * 0.6, sz * 0.5, d.z * sz * 0.6), V(d.x * sz, sz * 0.4, d.z * sz)), main: false, frac });
@@ -3103,8 +3128,9 @@
           const a0 = Ctop.clone().add(V(Math.cos(a) * size * 0.95, -size * 0.6, Math.sin(a) * size * 0.95)); B.add('mcrack', crm, null, tube([a0, a0.clone().add(V(Math.cos(a + 1.57) * size * 0.3, -size * 0.35, Math.sin(a + 1.57) * size * 0.3)), a0.clone().add(V(Math.cos(a + 1.57) * size * 0.45, -size * 0.8, Math.sin(a + 1.57) * size * 0.45))], size * 0.04, size * 0.02, 3), ID, [1, 1, 1]);
         }
       };
+      const by3 = FR3 && !PD && FR3.has(S) && (dead || (BR && BR.male) || FR3.grow(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, F, R, H, FF, FM, CARE, MU, GP, tips, shoots, pool, site, count, fruiting, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), stemMat, LK }));
       let made = 0;
-      for (let i = 0; made < count && pool.length && i < 60; i++) {
+      for (let i = 0; !by3 && made < count && pool.length && i < 60; i++) {
         const rip = clamp(p.ripe * (1 + (R(16, i) - 0.5) * 0.5 * ((FM.fruit && FM.fruit.ripen) || 1)), 0, 1.2);
         if (daisyLike) { // flower heads ride on stalks at the shoot ends, the highest tips first, never down by the soil
           const dp = DPOOL || (DPOOL = (() => { const hiT = tips.filter(t => t.c.getPoint(1).y > H * 0.45).sort((a, b) => b.c.getPoint(1).y - a.c.getPoint(1).y); return hiT.length ? hiT : tips.slice().sort((a, b) => b.c.getPoint(1).y - a.c.getPoint(1).y); })());
