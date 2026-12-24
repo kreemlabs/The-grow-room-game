@@ -173,7 +173,7 @@
   }
   function pluck(at, m) { const o = ac.createOscillator(), g = ac.createGain(), f = filt('lowpass', 2600, 0.3); o.type = 'triangle'; o.frequency.value = mtof(m); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.022, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 3); o.connect(f); f.connect(g); g.connect(musBus); g.connect(revIn); o.start(at); o.stop(at + 3.1); }
   function tickMusic() {
-    if (!ac || !opt.mus || ac.state !== 'running' || thPlaying()) return; // the theme song has the title screen to itself
+    if (!ac || !opt.mus || ac.state !== 'running' || thPlaying()) return; // never over the theme song
     const t = ac.currentTime;
     if (moodNow) { const M = MOODS[moodNow];
       if (t > nextChord - 0.5) { pad(M.ch[ci++ % M.ch.length], Math.max(t, nextChord), 8); nextChord = Math.max(t, nextChord) + 6.5; }
@@ -184,30 +184,38 @@
     if (t > nextPluck) { nextPluck = t + rnd(2.5, 7); const ch = CHORDS[(ci - 1 + CHORDS.length) % CHORDS.length]; const pool = PENTA.filter(m => ch.some(c => (m - c) % 12 === 0) || Math.random() < 0.35); pluck(t + 0.05, pool[Math.floor(Math.random() * pool.length)] || 76); if (Math.random() < 0.3) pluck(t + rnd(0.3, 0.6), PENTA[Math.floor(Math.random() * PENTA.length)]); }
   }
 
-  /* ---------- the theme song: title screen only, streamed (not in the offline cache), fades out when a game starts ----------
-   * A plain <audio> element, so it also works from a folder. If the file is missing or offline, the usual quiet score plays instead. */
-  const THEME = 'audio/theme-v171.mp3';
-  let th = null, thOn = false, thBad = false, thFade = 0, thLvl = 0;
+  /* ---------- the theme song: title screen, then quietly on into the game for half a minute while it fades away ----------
+   * Streamed (not in the offline cache). A plain <audio> element, so it also works from a folder. If the file is missing or offline,
+   * the usual quiet score plays instead; that score waits until the song has gone. */
+  const THEME = 'audio/theme-v171.mp3', OUT_S = 30, OUT_LVL = 0.4;
+  let th = null, thOn = false, thBad = false, thTimer = 0, thLvl = 0, thOut = 0, thAt = 0, thLast = 0, thBy = 0; // thOut: seconds of the fade left
   const thPlaying = () => !!th && !th.paused && !thBad;
   const thVol = () => Math.min(1, opt.vol * opt.musVol * 0.8);
+  // starting a new game or another slot reloads the page: pick the song up where it was
+  try { const c = JSON.parse(sessionStorage.getItem('growroom.theme') || 'null'); sessionStorage.removeItem('growroom.theme'); if (c && sessionStorage.getItem('growroom.enter')) { thOut = c.left; thAt = c.t; thBy = Date.now() + 60000; } } catch (e) { }
+  addEventListener('pagehide', () => { try { if (thPlaying() && sessionStorage.getItem('growroom.enter')) sessionStorage.setItem('growroom.theme', JSON.stringify({ t: th.currentTime, left: thOn ? OUT_S : thOut })); } catch (e) { } });
   function themeKick() { // browsers only allow this after a tap, so it is tried again on each one until it plays
-    if (!thOn || !opt.mus || thBad || document.hidden) return;
-    if (!th) { th = new Audio(); th.preload = 'none'; th.loop = true; th.onerror = () => { thBad = true; }; th.src = THEME; }
+    if (thBy && Date.now() > thBy && !thPlaying()) { thOut = 0; thBy = 0; }
+    if (!(thOn || thOut > 0) || !opt.mus || thBad || document.hidden) return;
+    if (!th) { th = new Audio(); th.preload = 'none'; th.loop = true; th.onerror = () => { thBad = true; }; if (thAt) th.addEventListener('loadedmetadata', () => { th.currentTime = thAt; }, { once: true }); th.src = THEME; }
     if (!th.paused) return;
-    th.volume = 0; thLvl = 0; const p = th.play(); if (p) p.then(themeRamp).catch(() => { });
+    th.volume = 0; thLvl = 0; const p = th.play(); if (p) p.then(() => { thBy = 0; themeRun(); }).catch(() => { });
   }
-  function themeRamp() {
-    clearInterval(thFade); if (!th) return;
-    thFade = setInterval(() => {
-      const up = thOn && opt.mus; thLvl = Math.max(0, Math.min(1, thLvl + (up ? 0.08 : -0.04))); th.volume = thVol() * thLvl;
-      if (up ? thLvl >= 1 : thLvl <= 0) { clearInterval(thFade); if (!up) { th.pause(); if (!thOn) th.currentTime = 0; } }
-    }, 60);
+  function themeRun() { if (thTimer) return; thLast = Date.now(); thTimer = setInterval(themeTick, 60); }
+  function themeTick() {
+    const now = Date.now(), dt = Math.min(1, (now - thLast) / 1000); thLast = now;
+    if (!th || th.paused) { clearInterval(thTimer); thTimer = 0; return; }
+    if (!thOn && thOut > 0) thOut = Math.max(0, thOut - dt);
+    const want = !opt.mus ? 0 : thOn ? 1 : OUT_LVL * thOut / OUT_S;
+    thLvl += Math.max(-0.5 * dt, Math.min(1.3 * dt, want - thLvl)); th.volume = Math.max(0, Math.min(1, thVol() * thLvl));
+    if (want === 0 && thLvl <= 0.001) { th.pause(); if (!thOn) { th.currentTime = 0; thOut = 0; } }
   }
-  function theme(on) { thOn = !!on; if (thOn) themeKick(); if (th && !th.paused) themeRamp(); }
+  function theme(on) { if (on) thOut = 0; else if (thOn) thOut = opt.mus ? OUT_S : 0; thOn = !!on; themeKick(); if (thPlaying()) themeRun(); }
   for (const ev of ['pointerup', 'keydown']) document.addEventListener(ev, themeKick, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (th) th.pause(); } else themeKick(); });
+  if (thOut > 0) themeKick();
 
-  function set(o) { Object.assign(opt, o); if (thOn) themeKick(); if (th && !th.paused) themeRamp(); if (!ac) return; ramp(master.gain, opt.vol, 0.1); ramp(fxBus.gain, opt.fx ? 1 : 0, 0.1); ramp(ambBus.gain, opt.amb ? 1 : 0, 0.3); ramp(musBus.gain, opt.mus ? 0.9 * opt.musVol : 0, 0.8); }
+  function set(o) { Object.assign(opt, o); themeKick(); if (thPlaying()) themeRun(); if (!ac) return; ramp(master.gain, opt.vol, 0.1); ramp(fxBus.gain, opt.fx ? 1 : 0, 0.1); ramp(ambBus.gain, opt.amb ? 1 : 0, 0.3); ramp(musBus.gain, opt.mus ? 0.9 * opt.musVol : 0, 0.8); }
   function update(s) { const before = JSON.stringify(st); Object.assign(st, s); if (JSON.stringify(st) !== before) apply(); }
   document.addEventListener('pointerdown', () => start(), { once: false, passive: true });
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
