@@ -373,8 +373,9 @@ html body .qa-pop{width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - m
 @media (prefers-reduced-motion:reduce){#title .tbg b,#title .tcone,#title .tlogo h1,#title .tb.pri::after,#title .tin>*{animation:none}}
 /* splash matches the title */
 html body #splash{background:radial-gradient(120% 60% at 50% 0%,#0a3540,transparent 60%),radial-gradient(circle at 50% 45%,#041418,#010405 75%)}
-html body .spl{gap:10px}html body .spl .splogo{width:96px;height:96px;animation:splb 2.4s ease-in-out infinite;margin-bottom:8px}
+html body .spl{gap:10px}html body .spl .splogo{width:128px;height:128px;animation:splb 2.4s ease-in-out infinite;margin-bottom:8px}
 html body .spl b{font:700 22px/1 'Chakra Petch',sans-serif;letter-spacing:.2em}
+html body .spl b em{display:block;margin:0 0 8px;font:600 13px/1 'Chakra Petch',sans-serif;letter-spacing:.3em;padding-left:.3em;text-align:center;color:#3ff3ff}html body .spl b{text-align:center}
 html body .spl .splby{font-size:10px;letter-spacing:.34em;color:#5f8794}
 html body .spl small{order:5;margin-top:18px;font:11px 'Share Tech Mono',monospace;letter-spacing:.2em;text-transform:uppercase;color:#6f97a3}
 html body .spl i{order:6;width:140px;height:1px}
@@ -826,3 +827,14 @@ html body .podinfo .ltx small { display: block; white-space: normal; overflow: v
 #cine:has(.cfx.trip) .cl .bgl{animation:rxBg 6s ease-in-out infinite alternate}@keyframes rxBg{from{transform:scale(1.02) skewX(-1.5deg)}to{transform:scale(1.13) skewX(2deg)}}
 #cine:has(.cfx.melt) .cl .bgl{animation:rxBgM 4.5s ease-in-out infinite alternate}@keyframes rxBgM{from{transform:scale(1.04,1.02) skew(-4deg,1deg)}to{transform:scale(1.12,1.24) skew(5deg,-2deg)}}
 @media(prefers-reduced-motion:reduce){[class*=rx-],.ch .brt[class*=x-],#cine .cfx.trip,#cine:has(.cfx.trip) .cl .bgl{animation:none!important}.rx-z,.rx-wave,.rx-pop{opacity:1}}
+/* v1.70 the name: "I said I'm a" is half the joke, so it reads as a line of its own; the tagline takes the bottle's amber */
+#title .tlogo h1 em{gap:12px;font:600 clamp(15px,4.6vw,19px)/1 'Chakra Petch',sans-serif;letter-spacing:.3em;padding-left:0;white-space:nowrap}
+#title .tlogo h1 em::before,#title .tlogo h1 em::after{width:30px;flex:none}
+#title .tlogo p{color:#ffc46b;letter-spacing:.06em}
+#title .tin.sub .tlogo h1 em{font-size:12px}
+@media (min-width:900px){#title .tlogo h1 em{font-size:25px;margin-bottom:14px}#title .tin.sub .tlogo h1 em{font-size:18px}}
+#title .tmark{width:clamp(96px,19vh,168px)}#title .tin.sub .tmark{width:56px}
+@media (min-width:900px){#title .tmark{width:190px}#title .tin.sub .tmark{width:96px}}
+@media (max-height:620px){#title .tmark{width:76px}}
+/* phones: the Install app sticker sits above the logo, never on it */
+@media (max-width:899px){#title .tmark{width:clamp(84px,16vh,150px)}#title .tin{gap:clamp(14px,3.2vh,30px)}#title:has(~ #inststk:not([hidden])) .tin:not(.sub){padding-top:62px!important}}

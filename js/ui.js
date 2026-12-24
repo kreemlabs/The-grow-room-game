@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.69';
+  const APP_VERSION = 'v1.70';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -1819,7 +1819,7 @@
       ${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces the current game with a backup', data: { act: 'importsave' } })}
       ${row({ icon: 'leaf', title: 'Copy save as text', sub: 'For pasting into a message or note', data: { act: 'copysave' } })}
       <div class="lrow col"><span class="ltx"><b>Paste a save</b><small>Paste the text from "Copy save as text" and tap Load</small></span><div class="pastebox"><input id="savepaste" placeholder="Paste save text here" autocomplete="off"><button class="btn sm" data-act="pastesave">Load</button></div></div>
-      ${row({ icon: 'leaf', title: 'Share The Grow Room Game', sub: 'Send the game link to a friend', data: { act: 'share' } })}
+      ${row({ icon: 'leaf', title: 'Share I Said I\'m a Herbalist', sub: 'Send the game link to a friend', data: { act: 'share' } })}
       ${installable() ? row({ icon: 'sprout', title: 'Install the app', sub: installHint(), data: { act: 'install' } }) : ''}</div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
@@ -1829,10 +1829,10 @@
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function installable() { return !standalone() && (installEvt || isIOS() || /Android/.test(navigator.userAgent)); }
-  function installHint() { return installEvt ? 'Adds The Grow Room Game to your home screen; it then opens full screen and works offline' : isIOS() ? 'In Safari: tap Share, then "Add to Home Screen"' : 'In Chrome: open the ⋮ menu, then "Add to Home screen" or "Install app"'; }
+  function installHint() { return installEvt ? 'Adds I Said I\'m a Herbalist to your home screen; it then opens full screen and works offline' : isIOS() ? 'In Safari: tap Share, then "Add to Home Screen"' : 'In Chrome: open the ⋮ menu, then "Add to Home screen" or "Install app"'; }
   function saveText() { save(); return 'GROWROOM1:' + btoa(unescape(encodeURIComponent(JSON.stringify(MAIN)))); }
   function loadSaveObj(g) {
-    if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a Grow Room Game save.', 'bad'); return false; }
+    if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a save from this game.', 'bad'); return false; }
     try { localStorage.setItem(slotKey(curSlot), JSON.stringify(g)); sessionStorage.setItem('growroom.enter', '1'); } catch (e) { toast('Could not store the save on this device.', 'bad'); return false; }
     holdSave = true; toast(`Loading day ${day(g.hour)}…`, 'good'); setTimeout(() => location.reload(), 300); return true;
   }
@@ -1842,7 +1842,7 @@
   }
   function exportSave() {
     const blob = new Blob([JSON.stringify(MAIN)], { type: 'application/json' }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `tgrg-day${day(MAIN.hour)}.json`; document.body.appendChild(a); a.click();
+    a.href = URL.createObjectURL(blob); a.download = `herbalist-day${day(MAIN.hour)}.json`; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('Save file downloaded.', 'good');
   }
   function importSave() {
@@ -3856,7 +3856,7 @@
   /* the logo mark stamped on photos: loaded once, used when ready */
   let photoLogoImg = null;
   function photoLogo() {
-    if (!photoLogoImg) { photoLogoImg = new Image(); photoLogoImg.onerror = () => { if (!/png$/.test(photoLogoImg.src)) photoLogoImg.src = 'icons/tgrg-logo-v125.png'; }; photoLogoImg.src = 'icons/tgrg-logo-v125.webp'; }
+    if (!photoLogoImg) { photoLogoImg = new Image(); photoLogoImg.onerror = () => { if (!/png$/.test(photoLogoImg.src)) photoLogoImg.src = 'icons/herbalist-logo-v168.png'; }; photoLogoImg.src = 'icons/herbalist-logo-v168.webp'; }
     return photoLogoImg.complete && photoLogoImg.naturalWidth ? photoLogoImg : null;
   }
   function photoShoot() {
@@ -3865,7 +3865,7 @@
     g.filter = PFC[photo.f] || 'none'; g.drawImage(src, 0, 0); g.filter = 'none';
     if (photo.stamp) {
       const k = Math.max(W, H) / 800, p = place === 'grow' ? sel() : null, S = p ? SIM.species(p.sp) : null;
-      const t1 = 'THE GROW ROOM GAME', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
+      const t1 = 'I SAID I\'M A HERBALIST', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
       const gr = g.createLinearGradient(0, H * .72, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = gr; g.fillRect(0, H * .72, W, H * .28);
       const lg = photoLogo(), lx = lg ? 116 * k : 44 * k;
       if (lg) { g.save(); g.shadowColor = 'rgba(63,243,255,.45)'; g.shadowBlur = 14 * k; g.drawImage(lg, 26 * k, H - 108 * k, 80 * k, 80 * k); g.restore(); }
@@ -3883,7 +3883,7 @@
   }
   async function photoShare() {
     try { const blob = await (await fetch(photo.url)).blob(), file = new File([blob], photo.name, { type: 'image/jpeg' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'My grow', text: 'From The Grow Room Game' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'My grow', text: 'From I Said I\'m a Herbalist' });
       else toast('Sharing isn\'t available here. Use Save instead.'); } catch (e) { }
   }
   function photoClick(e) {
@@ -5047,7 +5047,7 @@
       case 'exportsave': exportSave(); break;
       case 'ver': if (devTap() === 1) checkVersion(true); break;
       case 'devtools': openSheet(devView); break;
-      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'The Grow Room Game', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in The Grow Room Game (TGRG). Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
+      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'I Said I\'m a Herbalist', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in I Said I'm a Herbalist. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
       case 'importsave': importSave(); break;
       case 'copysave': { const t = saveText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Save copied. Paste it anywhere to keep it.', 'good'), () => { const i = $('#savepaste'); if (i) { i.value = t; i.select(); } toast('Copy the text in the box below.'); }); break; }
       case 'pastesave': { const i = $('#savepaste'); if (i && i.value.trim()) loadSaveObj(parseSave(i.value)); else toast('Paste a save first.'); break; }
@@ -5468,7 +5468,7 @@
         SIM.step(W);
         for (const p of all()) { if (p.health <= 0) continue; const w = W.garden && W.garden.plants.includes(p) ? W.garden : W, S = SIM.species(p.sp), nm = pName(p, S);
           if (p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.2) { hit = { h, pid: p.id, kind: 'water', title: `${nm} needs water`, body: `The ${w.outdoor ? 'garden' : 'tent'} pot is nearly dry. Water it soon or it will wilt.` }; break; }
-          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open TGRG and check on it.' }; break; }
+          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open the game and check on it.' }; break; }
           const hv = skipHarvest ? {} : SIM.harvestInfo(w, p); if (hv.can && !hv.dead) { hit = { h, title: `${nm} is ready to harvest`, body: 'Harvest it at its peak.' }; break; } }
       }
     } catch (e) { hit = null; } finally { G = g0; }
@@ -5484,7 +5484,7 @@
   }
   async function showCare(rem) {
     if (!document.hidden) return;
-    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192-v125.png', badge: 'icons/tgrg-badge-96-v125.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192-v125.png' }); } catch (e2) { } }
+    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/herbalist-app-192-v168.png', badge: 'icons/herbalist-badge-96-v168.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/herbalist-app-192-v168.png' }); } catch (e2) { } }
   }
   async function enableRemind() {
     if (!('Notification' in window)) { toast('This browser cannot show notifications.', 'bad'); return false; }
@@ -5525,7 +5525,7 @@
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
       load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
     };
-    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/tgrg-logo-v125.webp" onerror="this.onerror=null;this.src='icons/tgrg-logo-v125.png'" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION} · ${APP_BUILD}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
+    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/herbalist-logo-v168.webp" onerror="this.onerror=null;this.src='icons/herbalist-logo-v168.png'" alt=""><h1><em>I SAID I'M A</em>HERBALIST</h1><p>The healing's in the feeling.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION} · ${APP_BUILD}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
   }
   function onTitle(e) {
     const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');
@@ -5588,7 +5588,7 @@
   function instWant() {
     if (instDone() || instNo()) return false;
     if (!(window.__bip || instIOS())) return false; // nothing we can offer (desktop without the prompt, already installed, other browsers)
-    if (!titleOn) return false;
+    if (!titleOn || tPane !== 'main') return false; // on New game and Load it would cover the name
     if (document.body.classList.contains('cine-on') || (window.CINE && CINE.busy && CINE.busy())) return false;
     if (window.COOP && COOP.on && COOP.on()) return false;
     if (sheetFn) return false;
@@ -5608,7 +5608,7 @@
     const b = e.target.closest('[data-ist]'); if (!b) return; e.stopPropagation(); snd('tick');
     if (b.dataset.ist === 'no') { try { localStorage.setItem(INST_KEY, String(Date.now() + INST_DAYS * 864e5)); } catch (er) { } instSync(); return; }
     const P = window.__bip;
-    if (P) { window.__bip = null; try { P.prompt(); const r = await P.userChoice; if (r && r.outcome === 'accepted') toast('Installing The Grow Room Game…', 'good'); } catch (er) { } instSync(); return; }
+    if (P) { window.__bip = null; try { P.prompt(); const r = await P.userChoice; if (r && r.outcome === 'accepted') toast('Installing I Said I\'m a Herbalist…', 'good'); } catch (er) { } instSync(); return; }
     instOpen = !instOpen; instSync();
   }
   addEventListener('tgrg-bip', () => instSync());
@@ -5967,7 +5967,7 @@
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg => { setInterval(() => reg.update().catch(() => { }), 30 * 60 * 1000); }).catch(() => { });
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of The Grow Room Game is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of I Said I'm a Herbalist is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
