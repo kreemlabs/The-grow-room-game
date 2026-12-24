@@ -29,10 +29,11 @@
   }
 
   /* ---------- v1.52: the chapters ----------
-     One mystery runs through all of it: a blight is moving through the city's growers, and Mara carried a tin of seed
-     out of Halcyon that doesn't catch it. A chapter: { act, title, sub, home, open: [areas], at: friend whose 3D room
+     You are a home medical horticulturist: people come to you for help (js/clinic.js), Dr Noor checks what you make. One mystery
+     runs through it: a blight is emptying the city's herb shops just as Verdant launches a pill, and Mara carried a tin of
+     medicinal seed out of Halcyon that doesn't catch it. A chapter: { act, title, sub, home, open: [areas], at: friend whose 3D room
      the scene plays in, intro(f, A), play: set piece after the intro, after(sc, f, A), goals(f), playEnd, outro(f, A, sc),
-     clue, cash, texts: [[hours after the start, who, text, replies]] }
+     clue, cash, gift / gain: { eq: [machines], raw: [plant, grams, quality], txt } given when it opens / ends, texts: [[hours after the start, who, text, replies]] }
      goals: { t, k, ... , go } are checked by goal() below against what has happened since the chapter began. */
   const S = (bg, chars, extra) => Object.assign({ bg, chars: chars || [] }, extra || {});
   const L = (who, line, scene, x) => Object.assign({ who, line }, scene ? { scene } : {}, x || {});
@@ -41,31 +42,31 @@
   const pay = (M, n) => Math.max(0, Math.round(Math.min(n, (M.money || 0) * .5)));
   const CLUES = {
     crate: { t: 'The returned crate', s: 'Spotted leaves. Every plug carries a Verdant label.', ic: 'crate' },
-    spores: { t: 'Matching spores', s: 'Five sick farms, one identical spore. All five bought Verdant starts.', ic: 'spore' },
+    spores: { t: 'Matching spores', s: 'Five sick herb farms, one identical spore. All five bought Verdant starts.', ic: 'spore' },
     nine: { t: 'The plant that stayed clean', s: 'Halcyon Nine stood in the blight and never caught it.', ic: 'leaf' },
     offer: { t: 'Kessler\'s message to Sam', s: 'Verdant was paying for pictures of one plant. Yours.', ic: 'phone' },
-    ledger: { t: 'The shipping ledger', s: 'Sick starts left Verdant four weeks before the first farm fell ill.', ic: 'book' },
+    ledger: { t: 'The shipping ledger', s: 'Sick starts left Verdant four weeks before the first farm fell ill, and a week before the pill launched.', ic: 'book' },
   };
   const clueBeat = (k, bg) => ({ who: 'sys', line: 'ADDED TO THE CASE FILE.', scene: S(bg || 'room', []), mood: 'mystery', sfx: 'clue', show: { who: 'ines', kicker: 'EVIDENCE', title: CLUES[k].t, rows: [], note: CLUES[k].s } });
 
-  const ACTN = [['ACT I', 'Going solo'], ['ACT II', 'Reputation'], ['ACT III', 'Expansion'], ['ACT IV', 'Pressure'], ['ACT V', 'The hearing'], ['FINALE', 'The offer']];
+  const ACTN = [['ACT I', 'First patients'], ['ACT II', 'Trust'], ['ACT III', 'Stronger medicine'], ['ACT IV', 'Pressure'], ['ACT V', 'The hearing'], ['FINALE', 'The offer']];
   const CHAPS = [
     /* ---- ACT I ---- */
     { act: 0, title: 'The last night', sub: 'Halcyon was sold at noon.', home: 0, cash: 50, mood: 'tense',
       intro: () => [
-        L('sys', 'OWNERSHIP TRANSFER COMPLETE. NEW OWNER: VERDANT CORP.', S('screen', null, { head: 'SYSTEM', lines: ['OWNERSHIP TRANSFER COMPLETE', 'New owner: VERDANT CORP', 'All staff badges expire 00:00'] }), { fx: 'glitch', mood: 'tense' }),
-        L('verdant', 'Halcyon is ours. Your work here is finished. Thank you.', solo('office', 'verdant', 'smirk')),
-        L('mara', 'They\'re not keeping the rooms. They\'re clearing them.', solo('lab', 'mara', 'sad'), { mood: 'sad' }),
+        L('sys', 'OWNERSHIP TRANSFER COMPLETE. NEW OWNER: VERDANT PHARMA.', S('screen', null, { head: 'SYSTEM', lines: ['OWNERSHIP TRANSFER COMPLETE', 'New owner: VERDANT PHARMA', 'All staff badges expire 00:00'] }), { fx: 'glitch', mood: 'tense' }),
+        L('verdant', 'A plant is a messy way to make medicine. We make tidy ones. Thank you.', solo('office', 'verdant', 'smirk')),
+        L('mara', 'They\'re not keeping the medicine rooms. They\'re clearing them.', solo('lab', 'mara', 'sad'), { mood: 'sad' }),
         L('you', 'Nine years of your strains?', duo('lab', 'you', 'surprised', 'mara', 'sad')),
         L('mara', 'All but one. I took this out of the vault an hour ago.', solo('lab', 'mara', 'serious'), { show: { who: 'mara', kicker: 'IN YOUR HANDS', title: 'A seed tin', rows: [['Label', 'HALCYON 9'], ['Seeds', '11']] } }),
-        L('mara', 'They search my bag at the door. Nobody searches the apprentice.', solo('lab', 'mara', 'serious'), { mood: 'tense' }),
+        L('mara', 'People need what\'s in here. They search my bag. Nobody searches the apprentice.', solo('lab', 'mara', 'serious'), { mood: 'tense' }),
       ],
       play: 'sneak',
       after: sc => [
         L('', 'Outside. Rain, and nobody behind you.', S('tower', null, { figs: [['you', 250, 234, 44, true]], fx: 'rain' }), { fx: 'rain', mood: 'sad' }),
         sc >= .5 ? L('mara', 'Not one alarm. I knew I picked the right apprentice.', solo('city', 'mara', 'smile', { fx: 'rain', seed: 9 })) : L('mara', 'I heard the alarm. Is the tin safe? Good. That\'s all that counts.', solo('city', 'mara', 'sad', { fx: 'rain', seed: 9 })),
         L('mara', 'Keep it dry. Keep it quiet. We\'ll sow it when you\'re ready.', duo('city', 'you', 'serious', 'mara', 'serious', { fx: 'rain', seed: 9 })),
-        L('mara', 'Until then: one tent, four lights, whatever you like. It\'s yours.', S('room', [['mara', 290, 'smile', { s: .85 }]]), { mood: 'hope', cam: { tent: true, zoom: 1.12, x: 0, y: 1 } }),
+        L('mara', 'You know plants. Now learn who they\'re for. One tent. Start there.', S('room', [['mara', 290, 'smile', { s: .85 }]]), { mood: 'hope', cam: { tent: true, zoom: 1.12, x: 0, y: 1 } }),
       ],
       goals: () => [{ t: 'Plant your first crop', k: 'plant', go: 'tent' }],
       outro: () => ['mara', ['First seed in your own tent. Remember this one.', 'Get some sleep. The plant will be there in the morning.']] },
@@ -76,64 +77,67 @@
         L('jun', `Hi. Fourteenth floor. Is that ${A.plant('a plant')} I can smell?`, S('door', [['you', 300, 'surprised', { s: .7 }], ['jun', 130, 'smile', { s: .9 }]], { seed: 2 })),
         L('you', 'You tell him:', S('door', [['you', 300, 'neutral', { s: .7 }], ['jun', 130, 'neutral', { s: .9 }]], { seed: 2 }), { key: 'jun', choice: [['Come in and see', 'open', 'Jun will remember that'], ['You smelled nothing', 'shut', 'Careful. Jun is curious']],
           branch: { open: [L('jun', 'You have a real light! Mine is a desk lamp and hope.', duo('hangout', 'you', 'smile', 'jun', 'smile'))], shut: [L('jun', 'Right. Nothing. I grow nothing on my balcony too.', S('door', [['jun', 200, 'smirk', { s: .95 }]], { seed: 2 }))] } }),
-        L('jun', 'Take my old seed tray. I\'ve got two. Start things small in it.', solo('hangout', 'jun', 'smile'), { mood: 'hope' }),
-        L('jun', 'Want food fast? Radish or salad. Weeks, not months.', solo('hangout', 'jun', 'smile')),
+        L('jun', 'My grandad doesn\'t sleep. He says grandma had a plant for it. Do you know plants like that?', solo('hangout', 'jun', 'sad'), { mood: 'sad' }),
+        L('jun', 'Take my old seed tray. Learn fast, okay? He\'s eighty-one.', solo('hangout', 'jun', 'smile'), { mood: 'hope' }),
       ],
-      goals: () => [{ t: 'Harvest a crop you can sell at the market', k: 'harvest', n: 1, legal: 1, go: 'tent' }],
-      outro: (f, A) => ['jun', [`I heard scissors through the ceiling. ${A.crop('It')} is done?`, 'You should sell some. There\'s a lady who buys. She\'s scary. You\'ll like her.']],
+      goals: () => [{ t: 'Bring in a harvest', k: 'harvest', n: 1, legal: 1, go: 'tent' }],
+      outro: (f, A) => ['jun', [`I heard scissors through the ceiling. ${A.crop('It')} is done?`, 'I told Grandad\'s doctor about you. She wants to meet you. Don\'t be weird.']],
       texts: [[40, 'jun', 'is it normal that i check my tomato every 20 minutes', [['Completely normal', 'knew it', 1], ['Once a day is enough', 'ok. twice', 1]]], [150, 'mara', 'How is the first one looking? Be honest.', [['Better than I hoped', 'Good. Don\'t fuss over it.', 1], ['I worry all day', 'That\'s the job. Water less than you want to.', 1]]]] },
 
-    { act: 0, title: 'First sale', sub: 'The market opens for you.', home: 0, open: ['market', 'kitchen'], cash: 120,
-      intro: (f, A) => [
-        L('ines', 'Ines Halloran. I buy produce. I don\'t buy excuses.', solo('cafe', 'ines', 'serious')),
-        L('ines', A.grade() >= 3 ? `${A.crop('That')}, grade ${A.gradeT()}. From a tent? Who taught you?` : `${A.crop('That')}, grade ${A.gradeT()}. Rough. But you showed up, which is rarer.`, solo('cafe', 'ines', A.grade() >= 3 ? 'surprised' : 'neutral')),
-        L('ines', 'My growers are losing crops every week. I need new hands.', solo('cafe', 'ines', 'serious'), { mood: 'mystery' }),
-        L('ines', 'Sell me something. Then we talk about what\'s going on.', duo('cafe', 'you', 'serious', 'ines', 'neutral')),
+    { act: 0, title: 'The first patient', sub: 'Somebody hasn\'t slept since spring.', home: 0, open: ['market', 'kitchen'], cash: 120, gift: { eq: ['teakit'], raw: ['flower_herb_chamomile_german', 60, 0.78], txt: 'Mara gave you a tea kit and 60 g of dried chamomile.' },
+      intro: () => [
+        L('noor', 'Dr Noor Aziz. Harbour Street clinic. Half my patients ask about plants.', solo('cafe', 'noor', 'serious')),
+        L('noor', 'The other half already take them, and don\'t tell me. That worries me more.', solo('cafe', 'noor', 'neutral')),
+        L('noor', 'I need somebody who grows them clean and knows what they do.', duo('cafe', 'you', 'serious', 'noor', 'smile'), { mood: 'hope' }),
+        L('noor', 'I check every remedy against their medicine. You never guess. That\'s the deal.', solo('cafe', 'noor', 'serious')),
+        L('mara', 'Here. The last chamomile from Halcyon. Bag it as tea in your kitchen.', S('room', [['mara', 290, 'smile', { s: .85 }]]), { show: { who: 'mara', kicker: 'A GIFT', title: 'Tea kit and chamomile', rows: [['Make', 'Loose-leaf herbal tea'], ['For', 'Grandad Koh, who can\'t sleep']] } }),
       ],
-      goals: () => [{ t: 'Sell a harvest or deliver an order', k: 'sale', go: 'market' }],
+      goals: () => [{ t: 'Help your first patient', k: 'care', n: 1, go: 'care' }, { t: 'Sell a harvest or deliver an order', k: 'sale', go: 'market' }],
       outro: () => [
-        L('ines', 'Money\'s yours. Now look at what came back this morning.', solo('market', 'ines', 'serious'), { mood: 'mystery' }),
-        L('ines', 'Forty crates. Black spots, all of them. Three days from green to mush.', solo('market', 'ines', 'sad')),
+        L('jun', 'He slept. I sat outside his door and listened to him snore. Best sound ever.', solo('hangout', 'jun', 'smile'), { mood: 'hope' }),
+        L('ines', 'Ines Halloran. I supply the herb shops. Look at what came back this morning.', solo('market', 'ines', 'serious'), { mood: 'mystery' }),
+        L('ines', 'Forty crates of chamomile, sage, mint. Three days from green to mush.', solo('market', 'ines', 'sad')),
         L('you', 'There\'s a label on the plugs. Verdant.', duo('market', 'you', 'serious', 'ines', 'surprised')),
         clueBeat('crate', 'market'),
         L('ines', 'Half the city buys its starts from Verdant. Coincidence, I\'m sure.', solo('market', 'ines', 'serious')),
       ], clue: 'crate',
-      texts: [[20, 'jun', 'SHE BOUGHT IT?? does she want one (1) balcony tomato', [['Grow me ten', 'ten is a lot of tomato. ok', 1], ['One day, Jun', 'i will hold you to that', 1]]]] },
+      texts: [[14, 'noor', 'Same tea, same time each evening, two days. Then we ask him. That\'s medicine: mostly asking.', [['And writing it down', 'You\'ll do.', 1], ['What if it does nothing?', 'Then we try the next plant. No shame in it.', 1]]]] },
 
     /* ---- ACT II ---- */
-    { act: 1, title: 'Two offers', sub: 'Every delivery is a promise.', home: 1, cash: 200,
+    { act: 1, title: 'Two offers', sub: 'Every remedy is a promise.', home: 1, cash: 200,
       intro: () => [
-        L('priya', 'Night market\'s back. I\'ve got a stall, a sauce and no grower.', solo('market', 'priya', 'smile'), { mood: 'hope' }),
-        L('ines', 'Or work through me. I take ten percent. My buyers pay more.', solo('cafe', 'ines', 'smile')),
-        L('you', 'Who sells your crop?', S('cafe', [['ines', 300, 'neutral', { s: .8 }], ['priya', 110, 'smirk', { s: .86 }]]), { key: 'ally', choice: [['Ines, the broker', 'ines', '+5 rep now, bigger buyers'], ['Priya\'s stall', 'priya', '+$400 now, street fans']],
+        L('priya', 'I\'ve got a market stall, a chilli balm and no grower. Sore hands queue round the block.', solo('market', 'priya', 'smile'), { mood: 'hope' }),
+        L('ines', 'Or work through me. Herb shops, pharmacies. I take ten percent.', solo('cafe', 'ines', 'smile')),
+        L('you', 'Who sells what your patients don\'t need?', S('cafe', [['ines', 300, 'neutral', { s: .8 }], ['priya', 110, 'smirk', { s: .86 }]]), { key: 'ally', choice: [['Ines, the broker', 'ines', '+5 rep now, bigger buyers'], ['Priya\'s stall', 'priya', '+$400 now, street fans']],
           branch: { ines: [L('ines', 'Sensible. I\'ll start making calls tonight.', solo('cafe', 'ines', 'smile'))], priya: [L('priya', 'Yes! Bring the good stuff Friday. Here\'s your float.', solo('market', 'priya', 'smile'))] } }),
-        L('dex', 'So you\'re the one taking my orders. Enjoy it while it lasts.', solo('cafe', 'dex', 'smirk', { seed: 4 }), { fx: 'glitch', mood: 'tense' }),
+        L('dex', 'So you\'re the herbalist taking my hospital orders. Enjoy it while it lasts.', solo('cafe', 'dex', 'smirk', { seed: 4 }), { fx: 'glitch', mood: 'tense' }),
       ],
-      goals: () => [{ t: 'Deliver 2 orders', k: 'orders', n: 2, go: 'market' }],
-      outro: f => f.ally === 'priya' ? ['priya', ['Sold out by nine! They\'re asking for you by name.', 'Well. By "the tent person". We\'ll work on it.']] : ['ines', ['Two for two. You\'d be surprised how few manage that.', 'Dex called me to complain about you. Excellent sign.']],
+      goals: () => [{ t: 'Help a patient', k: 'care', n: 1, go: 'care' }, { t: 'Deliver an order', k: 'orders', n: 1, go: 'market' }],
+      outro: f => f.ally === 'priya' ? ['priya', ['Sold out by nine! They\'re asking for you by name.', 'Well. By "the plant doctor". We\'ll work on it.']] : ['ines', ['On time, clean, labelled. You\'d be surprised how few manage that.', 'Dex called me to complain about you. Excellent sign.']],
       texts: [[30, 'dex', 'Nice little tent. My first unit was bigger than your building.', [['Come and see it then', 'Maybe I will.', 1], ['And yet here you are', 'Funny. Keep the jokes, lose the orders.', 0]]]] },
 
     { act: 1, title: 'The roof', sub: 'Jun has a key he shouldn\'t have.', home: 1, at: 'jun', open: ['garden'], cash: 150,
       intro: (f, A) => [
         L('jun', 'Welcome to the jungle. Mind the string. And the other string.', null, { cam: { shot: 'wide' }, mood: 'hope' }),
         L('jun', f.jun === 'shut' ? 'You shut the door on me once. I\'m showing you anyway.' : 'You let me see yours. So now you see mine.', null, { cam: { shot: 'low' } }),
-        L('jun', 'Grandad grew here. When he got sick I kept it going, so he\'d ask.', null, { cam: { shot: 'plant' }, mood: 'sad' }),
-        L('jun', 'He still asks. Every Sunday. I tell him about your tent too.', null, { cam: { shot: 'close' } }),
+        L('jun', 'Grandad ran a medicine garden. Forty years. Half the street got better on it.', null, { cam: { shot: 'plant' }, mood: 'sad' }),
+        L('jun', 'He still asks about it. Every Sunday. I tell him about your tent too.', null, { cam: { shot: 'close' } }),
         L('jun', 'There\'s a stair behind the lift. The whole roof is empty. Come on.', null, { cam: { shot: 'out' }, mood: 'hope' }),
       ],
       goals: () => [{ t: 'Plant something in the garden', k: 'gplant', go: 'garden' }],
       outro: () => [
-        L('', 'The roof at dusk. Somebody else\'s old pots, your new plant.', S('city', [], { seed: 14 }), { mood: 'hope' }),
+        L('', 'The roof at dusk. Grandad\'s old pots, your new plant.', S('city', [], { seed: 14 }), { mood: 'hope' }),
         L('jun', 'Look over there. The dark roofs. Those were all green in spring.', S('city', [['jun', 200, 'sad', { s: .92 }]], { seed: 14 }), { mood: 'mystery' }),
         L('you', 'What happened?', duo('city', 'you', 'serious', 'jun', 'sad', { seed: 14 })),
-        L('jun', 'Blight. It\'s on Mrs Tan\'s building now. That\'s two streets away.', S('city', [['jun', 200, 'serious', { s: .95 }]], { seed: 14 })),
+        L('jun', 'Blight. Mrs Tan lost her ginger. She used to give it to everyone who got sick.', S('city', [['jun', 200, 'serious', { s: .95 }]], { seed: 14 })),
       ],
       texts: [[24, 'jun', 'told grandad about the roof. he says water at dawn', [['Tell him thank you', 'he says you\'re polite. he likes that', 1], ['He\'s right', 'he is ALWAYS right it\'s annoying', 1]]]] },
 
-    { act: 1, title: 'Blight', sub: 'It reached your street.', home: 1, cash: 200, mood: 'mystery',
+    { act: 1, title: 'Blight', sub: 'The herb shops are empty.', home: 1, cash: 200, mood: 'mystery',
       intro: () => [
-        L('mara', 'I got leaf samples from five farms. Don\'t touch them. Look.', solo('spare', 'mara', 'serious', { seed: 3 }), { mood: 'mystery' }),
-        L('mara', 'Blight changes as it spreads. Every farm should look different.', solo('spare', 'mara', 'serious', { seed: 3 })),
+        L('noor', 'No ginger anywhere. No feverfew. My patients are asking for a pill instead.', solo('clinic', 'noor', 'serious'), { mood: 'mystery' }),
+        L('noor', 'Calmera. Verdant\'s new one. Launched the same week the shelves went bare.', solo('clinic', 'noor', 'serious')),
+        L('mara', 'I got leaf samples from five farms. Every one should look different. Look.', solo('spare', 'mara', 'serious', { seed: 3 })),
         L('mara', 'Your eyes are younger than mine. Find the spores.', duo('spare', 'you', 'serious', 'mara', 'neutral', { seed: 3 })),
       ],
       play: 'spores',
@@ -141,62 +145,64 @@
         L('you', sc >= .5 ? 'They\'re the same. All five. Not similar. The same.' : 'I only logged a few. But those few are identical.', duo('spare', 'you', 'surprised', 'mara', 'serious', { seed: 3 }), { mood: 'mystery' }),
         L('mara', 'Then it didn\'t travel farm to farm. It was delivered.', solo('spare', 'mara', 'angry', { seed: 3 })),
         clueBeat('spores', 'spare'),
-        L('mara', 'It will test your rooms next. Clean air, dry leaves. Hold the line.', solo('spare', 'mara', 'serious', { seed: 3 }), { mood: 'tense' }),
+        L('mara', 'Your rooms are next. People depend on them now. Clean air, dry leaves.', solo('spare', 'mara', 'serious', { seed: 3 }), { mood: 'tense' }),
       ], clueAt: 'after', clue: 'spores',
       goals: () => [{ t: 'Keep every plant above 75% for 5 days', k: 'keep', hp: 75, d: 5, min: 2, go: 'tent' }],
       outro: () => ['mara', ['Five clean days with blight on the street. Good.', 'You\'re ready. Bring out the tin.']],
-      texts: [[36, 'priya', 'Two stalls closed. Nobody has clean chillies. How are yours??', [['Clean so far', 'Do NOT let anyone breathe on them', 1], ['Watching them hourly', 'Same. I sleep next to mine now', 1]]]] },
+      texts: [[36, 'priya', 'Two stalls closed. Nobody has clean herbs. How are yours??', [['Clean so far', 'Do NOT let anyone breathe on them', 1], ['Watching them hourly', 'Same. I sleep next to mine now', 1]]]] },
 
     { act: 1, title: 'Halcyon Nine', sub: 'Eleven seeds. Nobody has grown one in years.', home: 1, cash: 200, nine: 1,
       intro: () => [
-        L('mara', 'I bred it for nine years. Then the board said there was no market.', solo('spare', 'mara', 'sad', { seed: 3 }), { mood: 'sad' }),
-        L('mara', 'A tomato that shrugs off blight. No market. Can you imagine?', solo('spare', 'mara', 'smirk', { seed: 3 })),
-        L('you', 'And then Verdant bought the building.', duo('spare', 'you', 'serious', 'mara', 'serious', { seed: 3 }), { mood: 'mystery' }),
-        L('mara', 'For a price nobody understood. One seed. In your tray. Tonight.', solo('spare', 'mara', 'serious', { seed: 3 }), { show: { who: 'mara', kicker: 'STORY PLANT', title: 'Halcyon Nine', rows: [['Where', 'Nursery tray'], ['Next', 'Move it to a site once it has roots']] } }),
+        L('noor', 'Theo is nineteen. Eleven seizures last month. His tablets only stop most of them.', solo('clinic', 'noor', 'sad'), { mood: 'sad' }),
+        L('noor', 'A CBD-rich cannabis might help, beside his medicine. But every batch I can get is dirty.', solo('clinic', 'noor', 'serious')),
+        L('mara', 'I spent nine years on that plant. Rich in CBD, almost no THC, and it shrugs off blight.', solo('spare', 'mara', 'serious', { seed: 3 }), { mood: 'mystery' }),
+        L('you', 'And then Verdant bought the building.', duo('spare', 'you', 'serious', 'mara', 'serious', { seed: 3 })),
+        L('noor', 'Then it goes on my licence. You\'re the clinic\'s registered grower from today.', duo('spare', 'you', 'surprised', 'noor', 'smile', { seed: 3 }), { mood: 'hope' }),
+        L('mara', 'One seed. In your tray. Tonight.', solo('spare', 'mara', 'serious', { seed: 3 }), { show: { who: 'mara', kicker: 'STORY PLANT', title: 'Halcyon Nine', rows: [['Type', 'CBD-rich, almost no THC'], ['Where', 'Nursery tray'], ['Next', 'Move it to a site once it has roots']] } }),
       ],
       goals: () => [{ t: 'Raise Halcyon Nine to 21 days', k: 'nine', age: 21, go: 'nurs' }],
       outro: f => [
         L('mara', 'Three weeks. Look at that stem. I\'d forgotten the colour.', solo('spare', 'mara', 'smile', { seed: 3 }), { mood: 'hope' }),
-        L('mara', 'My daughter helped me label the first tray. She was six.', solo('spare', 'mara', 'sad', { seed: 3 }), { mood: 'sad' }),
+        L('mara', 'I started it for my daughter. She had fits until she was ten. She labelled the first tray.', solo('spare', 'mara', 'sad', { seed: 3 }), { mood: 'sad' }),
         L('you', 'You say:', duo('spare', 'you', 'neutral', 'mara', 'sad', { seed: 3 }), { key: 'open', choice: [['Tell me about her', 'ask', 'Mara will remember that'], ['Then let\'s not lose it', 'work', 'Mara nods']],
           branch: { ask: [L('mara', 'She\'s a baker now. Four in the morning, same as us. I should call her.', solo('spare', 'mara', 'smile', { seed: 3 }), { mood: 'hope' })], work: [L('mara', 'No. Let\'s not.', solo('spare', 'mara', 'serious', { seed: 3 }))] } }),
       ],
-      texts: [[60, 'mara', 'Don\'t tell anyone what it is. If they ask, it\'s a cherry tomato.', [['Not a word', 'Thank you.', 1], ['Not even Jun?', 'Especially Jun. That boy would name it on the roof.', 1]]], [260, 'jun', 'why does your cherry tomato have a tag that says 9', [['Lucky number', 'suspicious. ok', 1], ['Ninth try', 'relatable', 1]]]] },
+      texts: [[60, 'mara', 'Dr Noor knows what it is. Nobody else. If they ask, it\'s a fern.', [['Not a word', 'Thank you.', 1], ['Not even Jun?', 'Especially Jun. That boy would name it on the roof.', 1]]], [260, 'jun', 'why does your fern have a tag that says 9', [['Lucky number', 'suspicious. ok', 1], ['Ninth try', 'relatable', 1]]]] },
 
     /* ---- ACT III ---- */
     { act: 2, title: 'A rival at the door', sub: 'Dex never asks for anything.', home: 2, cash: 300,
       intro: (f, A) => [
         L('dex', 'Don\'t say anything. Just listen.', S('rain', [['dex', 200, 'sad', { s: .95 }]], { fx: 'rain' }), { fx: 'rain', mood: 'sad' }),
-        L('dex', 'Blight took unit seven. Two hundred plants in a skip by morning.', S('rain', [['dex', 200, 'sad', { s: .95 }]], { fx: 'rain' }), { fx: 'rain' }),
-        L('dex', 'I started that place in my mum\'s garage. I need clean plants. Yours.', duo('door', 'you', 'serious', 'dex', 'sad', { seed: 7 })),
-        L('you', 'Help your rival?', duo('door', 'you', 'serious', 'dex', 'sad', { seed: 7 }), { key: 'dex', choice: [['Send him clean cuttings', 'help', `Costs $${pay(A.M(), 300)}, Dex owes you`], ['Let him sink', 'sink', '+5 rep, one less rival']],
-          branch: { help: [L('dex', 'You actually said yes. I had a whole speech ready.', solo('door', 'dex', 'surprised', { seed: 7 }), { mood: 'hope' })], sink: [L('dex', 'Fine. Remember tonight when Verdant knocks on your door.', S('rain', [['dex', 200, 'angry', { s: .95 }]], { fx: 'rain' }), { fx: 'rain', mood: 'tense' })] } }),
+        L('dex', 'Blight took unit seven. That was the hospital\'s whole supply. In a skip by morning.', S('rain', [['dex', 200, 'sad', { s: .95 }]], { fx: 'rain' }), { fx: 'rain' }),
+        L('dex', 'My mum\'s on that ward. I need clean plants. Yours.', duo('door', 'you', 'serious', 'dex', 'sad', { seed: 7 })),
+        L('you', 'Help your rival?', duo('door', 'you', 'serious', 'dex', 'sad', { seed: 7 }), { key: 'dex', choice: [['Send him clean cuttings', 'help', `Costs $${pay(A.M(), 300)}, Dex owes you`], ['Supply the ward yourself', 'sink', '+5 rep, one less rival']],
+          branch: { help: [L('dex', 'You actually said yes. I had a whole speech ready.', solo('door', 'dex', 'surprised', { seed: 7 }), { mood: 'hope' })], sink: [L('dex', 'So long as she gets it. Remember tonight when Verdant knocks on your door.', S('rain', [['dex', 200, 'angry', { s: .95 }]], { fx: 'rain' }), { fx: 'rain', mood: 'tense' })] } }),
       ],
-      goals: f => f.dex === 'help' ? [{ t: 'Take a cutting and root it', k: 'clone', go: 'nurs' }] : [{ t: 'Deliver 3 orders to Dex\'s old buyers', k: 'orders', n: 3, go: 'market' }],
-      outro: f => f.dex === 'help' ? ['dex', ['They rooted. Every one of them. Unit seven has lights on again.', 'My starts came from Verdant, by the way. Thought you should know.']] : ['ines', ['You have his buyers now. All of them.', 'He bought his starts from Verdant, like the others. Just saying.']],
+      goals: f => f.dex === 'help' ? [{ t: 'Take a cutting and root it', k: 'clone', go: 'nurs' }] : [{ t: 'Help a patient', k: 'care', n: 1, go: 'care' }, { t: 'Deliver 2 orders', k: 'orders', n: 2, go: 'market' }],
+      outro: f => f.dex === 'help' ? ['dex', ['They rooted. Every one of them. Unit seven has lights on again.', 'My starts came from Verdant, by the way. Thought you should know.']] : ['ines', ['The ward has what it needs. Dex\'s mum says hello.', 'He bought his starts from Verdant, like the others. Just saying.']],
       texts: [[30, 'priya', 'Heard about Dex. Did you hear about Dex?', [['I was there', 'Of course you were', 1], ['Poor guy', 'I know. I even feel bad. Weird.', 1]]]] },
 
-    { act: 2, title: 'The contract', sub: 'The big buyers are watching.', home: 2, at: 'ines', open: ['shows'], cash: 400,
+    { act: 2, title: 'The contract', sub: 'The hospital is watching.', home: 2, at: 'ines', open: ['shows'], cash: 400,
       intro: f => [
         L('ines', 'Shoes off. The tree is older than both of us.', null, { cam: { shot: 'wide' } }),
-        L('ines', 'My father sold oranges from a cart. He never had a contract.', null, { cam: { shot: 'plant' }, mood: 'sad' }),
-        L('ines', f.ally === 'priya' ? 'You picked Priya over me. I respect it. The hotels want you anyway.' : 'The hotel group signs one grower this year. I said your name.', null, { cam: { shot: 'close' }, mood: 'hope' }),
+        L('ines', 'My father sold oranges from a cart. When he got ill, people brought him soup and mint.', null, { cam: { shot: 'plant' }, mood: 'sad' }),
+        L('ines', f.ally === 'priya' ? 'You picked Priya over me. I respect it. The hospital wants you anyway.' : 'The hospital signs one herb grower this year. I said your name.', null, { cam: { shot: 'close' }, mood: 'hope' }),
         L('ines', 'They want grade A, on time, every week. Show me you can.', null, { cam: { shot: 'out' } }),
       ],
-      goals: () => [{ t: 'Harvest a crop at grade A or better', k: 'harvest', n: 1, g: 'A', go: 'tent' }, { t: 'Deliver 3 orders', k: 'orders', n: 3, go: 'market' }],
+      goals: () => [{ t: 'Harvest a crop at grade A or better', k: 'harvest', n: 1, g: 'A', go: 'tent' }, { t: 'Help 2 patients', k: 'care', n: 2, go: 'care' }],
       outro: () => [
-        L('ines', 'Signed. You supply the hotels now.', solo('lobby', 'ines', 'smile'), { mood: 'hope' }),
+        L('ines', 'Signed. You supply the hospital now.', solo('lobby', 'ines', 'smile'), { mood: 'hope' }),
         L('ines', 'I bought a cart at auction last week. An old one. Don\'t ask.', solo('lobby', 'ines', 'smile')),
-        L('verdant', 'So this is the famous tent. Kessler. We should have lunch.', solo('lobby', 'verdant', 'smile'), { mood: 'tense', fx: 'glitch' }),
-        L('verdant', 'I hear you grow a remarkable tomato.', solo('lobby', 'verdant', 'smirk')),
+        L('verdant', 'So this is the famous home herbalist. Kessler. We should have lunch.', solo('lobby', 'verdant', 'smile'), { mood: 'tense', fx: 'glitch' }),
+        L('verdant', 'I hear you grow a remarkable fern.', solo('lobby', 'verdant', 'smirk')),
       ],
-      texts: [[50, 'sam', 'cousin!! heard you\'re famous. what are you growing these days', [['All sorts', 'mysterious. love it', 1], ['Come and see', 'YES. saturday', 1]]]] },
+      texts: [[50, 'sam', 'cousin!! heard you\'re a plant doctor now. what are you growing these days', [['All sorts', 'mysterious. love it', 1], ['Come and see', 'YES. saturday', 1]]]] },
 
     { act: 2, title: 'Storm night', sub: 'The forecast was wrong.', home: 2, open: ['crew'], cash: 400, nine: 1, mood: 'tense',
       intro: () => [
         L('sys', 'GRID FAULT. DISTRICT 4 IS WITHOUT POWER.', S('screen', null, { head: 'CITY GRID', lines: ['DISTRICT 4 OFFLINE', 'Storm warning: RED', 'Repair time unknown'], col: '#ffc23d' }), { fx: 'glitch', mood: 'tense', sfx: 'alarm' }),
         L('mara', 'The fans are down and the roof is coming in. Where\'s Nine?', S('unit', [['mara', 200, 'serious', { s: .95 }]], { seed: 8, fx: 'rain' }), { fx: 'rain', sfx: 'thunder' }),
-        L('you', 'Under the worst leak. Give me that sheet.', S('unit', [['you', 200, 'serious', { s: .95 }]], { seed: 8, fx: 'rain' }), { fx: 'rain' }),
+        L('you', 'Under the worst leak. That\'s Theo\'s medicine. Give me that sheet.', S('unit', [['you', 200, 'serious', { s: .95 }]], { seed: 8, fx: 'rain' }), { fx: 'rain' }),
       ],
       play: 'storm',
       after: (sc, f) => [
@@ -207,18 +213,19 @@
       ],
       goals: () => [{ t: 'Harvest Halcyon Nine', k: 'nineh', go: 'tent' }],
       outro: () => [
-        L('mara', 'Blight on the roof. Blight next door. And this.', solo('unit', 'mara', 'surprised', { seed: 8 }), { mood: 'hope', show: { who: 'mara', kicker: 'HALCYON NINE', title: 'First harvest', rows: [['Blight', 'None', 'ok'], ['Leaf spots', 'None', 'ok']] } }),
-        L('you', 'It works.', duo('unit', 'you', 'surprised', 'mara', 'smile', { seed: 8 })),
+        L('mara', 'Blight on the roof. Blight next door. And this.', solo('unit', 'mara', 'surprised', { seed: 8 }), { mood: 'hope', show: { who: 'mara', kicker: 'HALCYON NINE', title: 'First harvest', rows: [['Blight', 'None', 'ok'], ['THC', 'Almost none', 'ok']] } }),
         clueBeat('nine', 'unit'),
-        L('mara', 'If this seed gets out, nobody needs Verdant\'s cure. They knew that.', solo('unit', 'mara', 'angry', { seed: 8 }), { mood: 'tense' }),
-      ], clue: 'nine',
-      texts: [[20, 'jun', 'grandad slept through the entire storm. legend', [['Same as Nine', 'who is nine', 1], ['Is your balcony ok?', 'one pot down. i held a funeral', 1]]]] },
+        L('noor', 'Tested. It\'s the cleanest flower I\'ve ever sent to a lab. Theo\'s team said yes.', duo('clinic', 'you', 'surprised', 'noor', 'smile'), { mood: 'hope' }),
+        L('noor', 'My old infusion machine is yours. Turn it into an oil he can measure in drops.', solo('clinic', 'noor', 'smile')),
+        L('mara', 'If this seed gets out, fewer people need Calmera. They knew that.', solo('unit', 'mara', 'angry', { seed: 8 }), { mood: 'tense' }),
+      ], clue: 'nine', gain: { eq: ['infuser'], txt: 'Dr Noor lent you her infusion machine for good.' },
+      texts: [[20, 'jun', 'grandad slept through the entire storm. legend. thank your tea', [['Best review yet', 'five stars from both of us', 1], ['Is your balcony ok?', 'one pot down. i held a funeral', 1]]]] },
 
     /* ---- ACT IV ---- */
     { act: 3, title: 'The bill', sub: 'Verdant stops asking nicely.', home: 3, cash: 500, mood: 'tense',
       intro: (f, A) => [
-        L('sys', 'COUNCIL BILL: EVERY GROWER NEEDS A LICENCE.', S('screen', null, { head: 'CITY COUNCIL', lines: ['GROWER LICENCE BILL', 'Sponsor: VERDANT CORP', 'Licensed cure mandatory'], col: '#9ad1ff' }), { fx: 'glitch', mood: 'tense' }),
-        L('verdant', 'Inspections. Fees. Our cure in every room. For safety.', solo('office', 'verdant', 'smirk')),
+        L('sys', 'COUNCIL BILL: NO HOME-GROWN MEDICINE WITHOUT A LICENCE.', S('screen', null, { head: 'CITY COUNCIL', lines: ['HOME REMEDY LICENCE BILL', 'Sponsor: VERDANT PHARMA', 'Approved products only'], col: '#9ad1ff' }), { fx: 'glitch', mood: 'tense' }),
+        L('verdant', 'Inspections. Fees. Approved products only. For safety, of course.', solo('office', 'verdant', 'smirk')),
         L('mara', 'He offered me my old rooms back. Double pay. My name on the door.', solo('floor', 'mara', 'sad', { seed: 6 }), { mood: 'sad' }),
         L('mara', 'I\'m tired. Give me a reason to stay.', duo('floor', 'you', 'serious', 'mara', 'neutral', { seed: 6 }), { key: 'mara', choice: [['Make her a partner', 'partner', `Costs $${pay(A.M(), 2000)}, Mara stays`], ['You should take it', 'go', 'Keep the cash, Mara joins Verdant']],
           branch: { partner: [L('mara', 'Partner. I like the sound of that.', solo('floor', 'mara', 'smile', { seed: 6 }), { mood: 'hope' })], go: [L('mara', f.open === 'ask' ? 'You asked about my daughter once. I won\'t forget which side you\'re on.' : 'No hard feelings. Watch your back.', S('city', [['mara', 220, 'sad', { s: .92 }]], { fx: 'rain', seed: 12 }), { fx: 'rain', mood: 'sad' })] } }),
@@ -231,16 +238,16 @@
 
     { act: 3, title: 'Somebody talked', sub: 'Kessler knows about Nine.', home: 3, cash: 500, mood: 'mystery',
       intro: () => [
-        L('verdant', 'A tomato that never gets sick. I\'d like to buy it. All of it.', solo('office', 'verdant', 'smile'), { mood: 'tense' }),
-        L('you', 'Only six people have seen that plant.', S('floor', [['you', 200, 'serious', { s: .95 }]], { seed: 6 }), { mood: 'mystery' }),
+        L('verdant', 'A medicine plant that never gets sick. I\'d like to buy it. All of it.', solo('office', 'verdant', 'smile'), { mood: 'tense' }),
+        L('you', 'So it can sit in a freezer. Only six people have seen that plant.', S('floor', [['you', 200, 'serious', { s: .95 }]], { seed: 6 }), { mood: 'mystery' }),
         L('sam', 'It was me.', solo('hangout', 'sam', 'sad'), { mood: 'sad' }),
-        L('sam', 'A man paid $300 for a photo of your room. I needed the tent.', solo('hangout', 'sam', 'sad')),
-        L('sam', 'I didn\'t know who he was. I swear. I kept his messages. Here.', duo('hangout', 'you', 'angry', 'sam', 'sad')),
+        L('sam', 'A man paid $300 for a photo of your room. I was behind on rent.', solo('hangout', 'sam', 'sad')),
+        L('sam', 'I didn\'t know who he was. I haven\'t slept since. I kept his messages. Here.', duo('hangout', 'you', 'angry', 'sam', 'sad')),
         clueBeat('offer', 'hangout'),
         L('you', 'You tell Sam:', duo('hangout', 'you', 'serious', 'sam', 'sad'), { key: 'sam', choice: [['You brought me proof. Stay', 'forgive', 'Sam will remember that'], ['I can\'t trust you now', 'cut', '+5 rep, Sam leaves']],
           branch: { forgive: [L('sam', 'I\'ll make it right. I\'ll wear a wire. Do people still do wires?', solo('hangout', 'sam', 'smile'), { mood: 'hope' })], cut: [L('sam', 'Yeah. I wouldn\'t either.', solo('door', 'sam', 'sad'), { mood: 'sad' })] } }),
       ], clueAt: 'after', clue: 'offer', after: () => [],
-      goals: () => [{ t: 'Show no fear: deliver 3 orders', k: 'orders', n: 3, go: 'market' }],
+      goals: () => [{ t: 'Keep the door open: help 2 patients', k: 'care', n: 2, go: 'care' }],
       outro: f => f.sam === 'forgive' ? ['sam', ['Kessler\'s man called again. I asked where they keep the shipping records.', 'He TOLD me. Floor thirty. I\'m basically a spy now.']] : ['ines', ['A cleaner at Verdant buys fruit from me. She talks.', 'Shipping records. Floor thirty. The lift needs no pass after eleven.']],
       texts: [[24, 'priya', 'Sam told me. I\'m furious. I also made him soup. Life is complicated.', [['Good soup?', 'The best soup. Angry soup.', 1], ['He\'s family', 'Yeah. That\'s the annoying part.', 1]]]] },
 
@@ -257,8 +264,8 @@
       ],
       playEnd: 'tower',
       outro: (f, A, sc) => (sc >= .5 ? [
-        L('sys', 'BATCH 0417. BLIGHT POSITIVE. SHIP ANYWAY. R.K.', S('screen', null, { head: 'SHIPPING LEDGER', lines: ['BATCH 0417 · STARTS · 12,000', 'Test result: BLIGHT POSITIVE', 'Ship anyway. R.K.'], col: '#ff506e' }), { fx: 'glitch', mood: 'mystery' }),
-        L('you', 'Four weeks before the first farm fell. He knew.', solo('office', 'you', 'angry')),
+        L('sys', 'BATCH 0417. BLIGHT POSITIVE. SHIP BEFORE CALMERA LAUNCH. R.K.', S('screen', null, { head: 'SHIPPING LEDGER', lines: ['BATCH 0417 · STARTS · 12,000', 'Test result: BLIGHT POSITIVE', 'Ship before launch. R.K.'], col: '#ff506e' }), { fx: 'glitch', mood: 'mystery' }),
+        L('you', 'He emptied the herb shops to sell a pill. He knew.', solo('office', 'you', 'angry')),
         clueBeat('ledger', 'office'),
       ] : [
         L('you', 'Forty steps from the door, and the whole floor lit up.', S('rain', [['you', 200, 'sad', { s: .95 }]], { fx: 'rain' }), { fx: 'rain', mood: 'sad' }),
@@ -268,18 +275,18 @@
       texts: [[30, 'jun', 'are you ok? you water things really aggressively lately', [['Big week', 'if you need a lookout i have binoculars', 1], ['I\'m fine, Jun', 'that\'s what grandad says when he isn\'t', 1]]]] },
 
     /* ---- ACT V ---- */
-    { act: 4, title: 'Small growers', sub: 'One voice is easy to ignore.', home: 4, cash: 600, mood: 'hope',
+    { act: 4, title: 'Everyone you helped', sub: 'One voice is easy to ignore.', home: 4, cash: 600, mood: 'hope',
       intro: f => [
-        L('lim', 'The hearing is set. The bill passes unless growers turn up.', solo('cafe', 'lim', 'serious')),
-        L('priya', 'They\'re scared. They\'ve never even met each other.', solo('market', 'priya', 'sad')),
-        L('you', 'Then they meet at mine.', S('warehouse', [['you', 105, 'smile', { s: .78 }], ['priya', 290, 'smile', { s: .88 }]]), { mood: 'hope' }),
+        L('lim', 'The hearing is set. The bill passes unless people turn up.', solo('cafe', 'lim', 'serious')),
+        L('noor', 'My patients are frightened. They think they\'re the only ones.', solo('clinic', 'noor', 'sad')),
+        L('you', 'Then they meet at mine. Growers and patients. Same room.', S('warehouse', [['you', 105, 'smile', { s: .78 }], ['noor', 290, 'smile', { s: .88 }]]), { mood: 'hope' }),
         f.dex === 'help' ? L('dex', 'I know forty growers who hate Kessler. I\'ll bring chairs.', solo('warehouse', 'dex', 'smirk')) : L('jun', 'I know every balcony in the district. I\'ll bring chairs.', solo('warehouse', 'jun', 'smile')),
       ],
       goals: () => [{ t: 'Be friends with 3 people', k: 'friends', n: 3, go: 'visits' }, { t: 'Host a grow night', k: 'meet', go: 'meet' }],
       outro: () => [
-        L('', 'Sixty people. Folding chairs. Every kind of plant.', S('warehouse', [['jun', 70, 'smile', { s: .7 }], ['priya', 200, 'smile', { s: .78 }], ['ines', 330, 'smile', { s: .76 }]]), { mood: 'hope' }),
-        L('jun', 'Grandad came. He took the stairs. He wants to meet Nine.', solo('warehouse', 'jun', 'smile')),
-        L('jun', 'He says it smells like 1974.', solo('warehouse', 'jun', 'smile')),
+        L('', 'Sixty people. Folding chairs. Every kind of plant.', S('warehouse', [['theo', 70, 'smile', { s: .7 }], ['ruth', 200, 'smile', { s: .78 }], ['ines', 330, 'smile', { s: .76 }]]), { mood: 'hope' }),
+        L('ruth', 'I thought I was the only one hiding ginger in my handbag.', solo('warehouse', 'ruth', 'smile')),
+        L('koh', 'I took the stairs. Where is this famous Nine? Ah. It smells like 1974.', solo('warehouse', 'koh', 'smile')),
       ],
       texts: [[30, 'ines', 'I can give you two lawyers and forty oranges.', [['Take both', 'Good. The oranges are better.', 1], ['Just the oranges', 'Ha. You\'ll go far.', 1]]]] },
 
@@ -288,18 +295,19 @@
         const pub = [L('you', 'My name is on the list. I\'d like to speak.', solo('hall', 'you', 'serious'), { mood: 'tense' })];
         return [
           L('lim', 'The council hears the licence bill.', solo('hall', 'lim', 'neutral'), { mood: 'tense' }),
-          L('verdant', 'This city is sick, and we have the cure. Licence it, and sleep well.', solo('hall', 'verdant', 'smile')),
+          L('verdant', 'Weeds on windowsills are not medicine. License the cure, and sleep well.', solo('hall', 'verdant', 'smile')),
           L('jun', 'Your seat is the empty one. By the microphone.', duo('hall', 'you', 'serious', 'jun', 'serious')),
           L('you', 'You stand up, or you don\'t.', solo('hall', 'you', 'serious'), { key: 'stand', choice: [['Speak', 'public', '+10 rep, Verdant notices'], ['Pay and stay quiet', 'quiet', `Licence fee $${pay(A.M(), 1500)}, no drama`]],
             branch: { public: pub, quiet: [L('lim', 'Fee received. You\'re licensed.', solo('hall', 'lim', 'neutral')), L('verdant', 'Sensible. I like sensible people.', solo('hall', 'verdant', 'smirk')), L('jun', 'Oh. Okay. I thought you would... never mind.', solo('hall', 'jun', 'sad'), { mood: 'sad' })] } }),
         ]; },
       play: f => f.stand === 'public' ? 'speech' : null,
       after: (sc, f) => f.stand !== 'public' ? [] : [
-        L('priya', sc >= .5 ? 'THAT\'S OUR GROWER! Say it again!' : 'You were shaking the whole time. You stayed up there. I\'m so proud.', S('hall', [['jun', 110, 'smile', { s: .82 }], ['priya', 290, 'smile', { s: .86 }]]), { mood: 'hope' }),
-        f.mara === 'partner' ? L('mara', 'Halcyon\'s old logs back every word. I brought copies.', solo('hall', 'mara', 'serious')) : L('lim', 'The council will pause the vote. I\'d like to see your records.', solo('hall', 'lim', 'smile')),
+        L('ruth', sc >= .5 ? 'I kept my toast down because of that grower! Write THAT in your minutes!' : 'You were shaking the whole time. You stayed up there. So did I, once.', S('hall', [['jun', 110, 'smile', { s: .82 }], ['ruth', 290, 'smile', { s: .86 }]]), { mood: 'hope' }),
+        L('noor', 'I checked every remedy. I have the records, and so does the hospital.', solo('hall', 'noor', 'serious')),
+        f.mara === 'partner' ? L('mara', 'Halcyon\'s old logs back every word. I brought copies.', solo('hall', 'mara', 'serious')) : L('lim', 'The council will pause the vote. I\'d like to see those records.', solo('hall', 'lim', 'smile')),
         L('verdant', 'You\'ve made this personal. So be it.', solo('hall', 'verdant', 'angry'), { fx: 'glitch', mood: 'tense' }),
       ],
-      goals: () => [{ t: 'Fill the bay: 3 harvests at grade A or better', k: 'harvest', n: 3, g: 'A', go: 'tent' }, { t: 'Deliver 4 orders', k: 'orders', n: 4, go: 'market' }],
+      goals: () => [{ t: 'Fill the bay: 3 harvests at grade A or better', k: 'harvest', n: 3, g: 'A', go: 'tent' }, { t: 'Help 2 patients', k: 'care', n: 2, go: 'care' }],
       outro: () => ['verdant', ['Kessler here. Let\'s stop fighting.', 'Come to the tower. Bring a pen.']],
       texts: [[20, 'jun', 'grandad has watched the hearing video eleven times', [['Eleven?', 'he pauses on your face and says "that one"', 1], ['Tell him thanks', 'he says sit up straight next time', 1]]]] },
 
@@ -309,8 +317,9 @@
         const n = A.clues(), expose = f.stand === 'public' && A.has('ledger'); // the last ending needs the ledger and a public voice
         const b = [
           L('verdant', 'I\'ve watched you since the tin, you know. The guard told me.', solo('boardroom', 'verdant', 'smile'), { fx: 'glitch', mood: 'tense' }),
-          L('verdant', '$250,000. The buyers, the brand, the warehouse. And the seed.', solo('boardroom', 'verdant', 'smirk')),
+          L('verdant', '$250,000. The practice, the name, the warehouse. And the seed.', solo('boardroom', 'verdant', 'smirk')),
           f.dex === 'help' ? L('dex', 'He offered me the same. I told him about a wet night and some cuttings.', S('boardroom', [['verdant', 300, 'neutral', { s: .72 }], ['dex', 110, 'serious', { s: .9 }]])) : L('dex', 'I already signed. Take it. I\'m tired of losing.', S('boardroom', [['verdant', 300, 'smirk', { s: .72 }], ['dex', 110, 'sad', { s: .9 }]])),
+          L('theo', 'Dr Noor said I shouldn\'t text you today. So this is just a photo of my lasagne.', solo('clinic', 'theo', 'smile'), { mood: 'hope' }),
           f.mara === 'partner' ? L('mara', 'Whatever you choose, partner. It was always going to be your call.', solo('warehouse', 'mara', 'neutral'), { mood: 'sad' }) : L('mara', 'I\'m at the back of the room. Don\'t look at me. Just choose well.', S('boardroom', [['mara', 200, 'serious', { s: .8 }]]), { mood: 'sad' }),
         ];
         if (expose) b.push(L('you', `${n} pieces of evidence in your bag. The inspector is downstairs.`, solo('boardroom', 'you', 'serious'), { mood: 'mystery' }));
@@ -326,7 +335,7 @@
 
   /* ---------- goals: measured against what had happened when the chapter began (b) ---------- */
   const GRD = { D: 0, C: 1, B: 2, A: 3, 'A+': 4 };
-  const base = (M, A) => ({ h: M.hour, ord: (M.ordDone || 0) + (M.favours || 0), sold: M.sold || 0, earn: M.earned || 0, meet: M.meetN || 0 });
+  const base = (M, A) => ({ h: M.hour, ord: (M.ordDone || 0) + (M.favours || 0), sold: M.sold || 0, earn: M.earned || 0, meet: M.meetN || 0, care: (M.clinic && M.clinic.help) || 0 });
   const all = M => M.plants.concat((M.garden && M.garden.plants) || []).filter(p => p.health > 0);
   const nur = M => ((M.nursery && M.nursery.plants) || []).filter(p => p.health > 0);
   const nineOf = M => all(M).concat(nur(M)).find(p => p.nine);
@@ -343,12 +352,13 @@
     else if (g.k === 'clone') { v = all(M).concat(nur(M)).some(p => p.motherId && !p.cut) || A.hvs().some(h => h.clone && h.h >= b.h) ? 1 : 0; prog = v ? 'rooted' : nur(M).some(p => p.cut) ? 'rooting' : 'not started'; }
     else if (g.k === 'inspect') { const P = all(M), ok = P.filter(p => p.health >= g.hp).length; v = P.length >= g.min && ok === P.length ? 1 : 0; prog = `${ok}/${Math.max(g.min, P.length)} healthy`; }
     else if (g.k === 'friends') v = A.friends();
+    else if (g.k === 'care') v = ((M.clinic && M.clinic.help) || 0) - (b.care || 0);
     else if (g.k === 'meet') v = (M.meetN || 0) > b.meet ? 1 : 0;
     return { ok: v >= n, prog: prog || (n > 1 ? `${Math.min(n, Math.max(0, v))}/${n}` : '') };
   }
 
   /* ---------- areas: which chapter opens each one (only in games that started the new story) ---------- */
-  const AREA = { nurs: ['Nursery', 'Sprout seeds and root cuttings on Jun\'s old tray'], market: ['Market', 'Sell your crops and fill orders'], kitchen: ['Kitchen', 'Turn a harvest into something worth more'], garden: ['The roof', 'Grow outdoors in real sun and weather'], shows: ['Shows', 'Enter your best plants in competitions'], crew: ['Helper', 'Hire someone to share the work'] };
+  const AREA = { nurs: ['Nursery', 'Sprout seeds and root cuttings on Jun\'s old tray'], market: ['Patients and market', 'Meet the people who need you, and sell what they don\'t'], kitchen: ['Kitchen', 'Turn a harvest into teas, balms and oils'], garden: ['The roof', 'Grow outdoors in real sun and weather'], shows: ['Shows', 'Enter your best plants in competitions'], crew: ['Helper', 'Hire someone to share the work'] };
   const opens = k => CHAPS.findIndex(c => (c.open || []).includes(k));
   const MET = { mara: 0, jun: 1, ines: 2, priya: 3, sam: 5, dex: 8 };
 
@@ -381,38 +391,39 @@
   /* ---------- endings, then where everyone ended up ---------- */
   function after(f, e) {
     const o = [];
-    if (e !== 'sold') o.push(L('', 'Halcyon Nine grows on nine hundred roofs now.', S('city', [], { seed: 14 }), { mood: 'hope' }));
+    if (e !== 'sold') o.push(L('', 'Halcyon Nine grows for nine hundred families now.', S('city', [], { seed: 14 }), { mood: 'hope' }));
     else o.push(L('', 'Halcyon Nine sits in a freezer on floor thirty.', S('tower', [], { fx: 'rain', name: 'VERDANT' }), { fx: 'rain', mood: 'sad' }));
     o.push(L('jun', e === 'sold' ? 'Grandad asked about you. I said you were busy.' : 'Grandad has his own row. He is very bossy about it.', solo('hangout', 'jun', e === 'sold' ? 'sad' : 'smile')));
     o.push(f.dex === 'help' ? L('dex', 'Unit seven is full. I kept one of your cuttings. Don\'t make it weird.', solo('floor', 'dex', 'smirk')) : L('', 'Unit seven is a car park. Dex drives a delivery van.', S('rain', [], { fx: 'rain' }), { fx: 'rain', mood: 'sad' }));
-    o.push(f.sam === 'forgive' ? L('sam', 'I run the co-op\'s phones. Nobody sends photos. Ever.', solo('hangout', 'sam', 'smile'), { mood: 'hope' }) : L('', 'Sam sent $300 in an envelope. No note.', S('door', [], { seed: 2 }), { mood: 'sad' }));
+    o.push(f.sam === 'forgive' ? L('sam', 'I answer the clinic\'s phones now. Nobody sends photos. Ever.', solo('hangout', 'sam', 'smile'), { mood: 'hope' }) : L('', 'Sam sent $300 in an envelope. No note.', S('door', [], { seed: 2 }), { mood: 'sad' }));
+    o.push(L('theo', e === 'sold' ? 'Six last month. The old batch ran out. I\'m okay. Mostly.' : 'Forty days. Not one. I burned the lasagne celebrating.', solo('clinic', 'theo', e === 'sold' ? 'sad' : 'smile'), { mood: e === 'sold' ? 'sad' : 'hope' }));
     o.push(L('ines', 'My father\'s cart is on the square. Oranges, Saturdays. Come by.', solo('market', 'ines', 'smile'), { mood: 'hope' }));
     if (f.open === 'ask') o.push(L('mara', 'I called her. She says my bread is terrible. We bake on Sundays.', solo('cafe', 'mara', 'smile')));
     return o;
   }
   const ENDINGS = {
     sold: { title: 'Sold', sub: 'Rich, and nameless.', beats: f => [
-      L('verdant', 'A wise decision. Your buyers are ours now. So is the seed.', solo('office', 'verdant', 'smile'), { mood: 'sad' }),
+      L('verdant', 'A wise decision. Your patients are our customers now. So is the seed.', solo('office', 'verdant', 'smile'), { mood: 'sad' }),
       f.mara === 'partner' ? L('mara', 'I hope it was worth it. I\'m going home.', solo('warehouse', 'mara', 'sad')) : L('mara', 'I waited nine years. I can wait for the next one.', S('city', [['mara', 200, 'sad', { s: .92 }]], { fx: 'rain', seed: 21 }), { fx: 'rain' }),
       L('you', 'One tent, one light. Feels like the start again.', solo('room', 'you', 'neutral'))].concat(after(f, 'sold')),
       reward: M => { M.money += 250000; M.rep = Math.max(0, (M.rep || 0) - 25); } },
-    lone: { title: 'Lone grower', sub: 'Independent. Just about.', beats: f => [
+    lone: { title: 'The house at the end', sub: 'One grower, one door, always open.', beats: f => [
       L('verdant', 'Your loss. The offer won\'t come twice.', solo('office', 'verdant', 'angry'), { fx: 'glitch', mood: 'tense' }),
       L('you', f.mara === 'partner' ? 'Fewer friends than I hoped. Mara stayed. That\'s enough.' : 'Fewer friends than I hoped. Still mine.', solo('warehouse', 'you', 'serious'), { mood: 'sad' }),
-      L('ines', 'Independent and in demand. My favourite kind of grower.', solo('warehouse', 'ines', 'smile'))].concat(after(f, 'lone')),
+      L('ines', 'Independent and in demand. There\'s a queue at your door, by the way.', solo('warehouse', 'ines', 'smile'))].concat(after(f, 'lone')),
       reward: M => { rep(M, 10); M.xp = (M.xp || 0) + 400; } },
-    coop: { title: 'The co-op', sub: 'Many small growers. One name.', beats: f => [
-      L('verdant', 'You think a few hobby growers can beat Verdant?', solo('office', 'verdant', 'angry'), { fx: 'glitch', mood: 'tense' }),
+    coop: { title: 'The open clinic', sub: 'Many small growers. One front door.', beats: f => [
+      L('verdant', 'You think a few windowsills can beat Verdant?', solo('office', 'verdant', 'angry'), { fx: 'glitch', mood: 'tense' }),
       L('', 'The whole crew turns up with their best plants.', S('warehouse', [['jun', 70, 'smile', { s: .7 }], ['priya', 160, 'smile', { s: .76 }], [f.sam === 'cut' ? 'lim' : 'sam', 250, 'smile', { s: .76 }], [f.dex === 'help' ? 'dex' : 'ines', 335, 'smirk', { s: .8 }]]), { mood: 'hope' }),
-      L(f.mara === 'partner' ? 'mara' : 'ines', 'A seed in every hand. He can\'t buy all of us.', duo('warehouse', 'you', 'smile', f.mara === 'partner' ? 'mara' : 'ines', 'smile')),
-      L('priya', 'Co-op stall, co-op label. Lines round the block.', solo('market', 'priya', 'smile'))].concat(after(f, 'coop')),
+      L(f.mara === 'partner' ? 'mara' : 'ines', 'A seed in every hand, and a doctor to check it. He can\'t buy all of us.', duo('warehouse', 'you', 'smile', f.mara === 'partner' ? 'mara' : 'ines', 'smile')),
+      L('noor', 'Free clinic, Tuesdays and Fridays. I had to buy more chairs.', solo('clinic', 'noor', 'smile'))].concat(after(f, 'coop')),
       reward: M => { M.money += 20000; rep(M, 20); M.xp = (M.xp || 0) + 800; } },
     reborn: { title: 'Halcyon reborn', sub: 'You bought back where it began.', beats: f => [
       L('lim', 'A test result. A signature. Twelve thousand sick plants. Mr Kessler?', solo('boardroom', 'lim', 'serious'), { mood: 'mystery' }),
       L('verdant', 'I want my lawyer.', solo('boardroom', 'verdant', 'surprised')),
-      L('sys', 'VERDANT SELLS HALCYON. ONE BIDDER.', S('screen', null, { head: 'NEWS', lines: ['VERDANT SHIPPED THE BLIGHT', 'Licence bill withdrawn', 'Halcyon for sale. Bidders: one'], col: '#38ffb0' }), { fx: 'glitch', mood: 'hope' }),
+      L('sys', 'VERDANT SELLS HALCYON. ONE BIDDER.', S('screen', null, { head: 'NEWS', lines: ['VERDANT SHIPPED THE BLIGHT', 'Calmera recalled, bill withdrawn', 'Halcyon for sale. Bidders: one'], col: '#38ffb0' }), { fx: 'glitch', mood: 'hope' }),
       L('', 'The tower lights come back on. Your badge works again.', S('tower', [], { fx: 'rain' }), { fx: 'rain' }),
-      L('mara', 'Welcome home, boss. Night shift starts at nine.', duo('lab', 'you', 'smile', 'mara', 'smile'))].concat(after(f, 'reborn')),
+      L('mara', 'Welcome home, boss. The medicine rooms open at nine.', duo('lab', 'you', 'smile', 'mara', 'smile'))].concat(after(f, 'reborn')),
       reward: M => { M.money += 50000; M.rep = 100; M.xp = (M.xp || 0) + 1000; } },
   };
   const endingOf = (f, A) => f.end === 'sell' ? 'sold' : f.end === 'expose' ? 'reborn' : allies(f, A) >= 3 ? 'coop' : 'lone';
@@ -425,16 +436,16 @@
   const FAV = {
     jun: [
       { t: 'Balcony rescue', ask: ['Wind snapped my tomato. Can you start me a new one?', 'Any tomato. Plant it anywhere, I\'ll fetch it.'], k: { kind: 'grow', sp: ['tomato'] }, goal: 'Start a tomato plant', days: 10, thx: 'It\'s on the balcony. Staked twice this time.', cash: 120 },
-      { t: 'Herbs for Mum', ask: ['Mum\'s cooking for the whole floor. She wants your herbs.'], k: { kind: 'harvest', sp: ['basil', 'mint', 'parsley', 'cilantro', 'coriander'], n: 1 }, goal: 'Harvest basil, mint or another herb', days: 14, thx: 'Mum says you can come to dinner. Every Sunday.', cash: 200 },
+      { t: 'Soup for the floor', ask: ['Half our floor has a cold. Mum\'s making her soup. She wants your herbs.'], k: { kind: 'harvest', sp: ['basil', 'mint', 'parsley', 'cilantro', 'coriander'], n: 1 }, goal: 'Harvest basil, mint or another herb', days: 14, thx: 'Everyone\'s up again. Mum says dinner. Every Sunday.', cash: 200 },
       { t: 'Rooftop entry', ask: ['Contest judges want one perfect plant.', 'Lend me your skills. 95% health, a month old.'], k: { kind: 'champ', hp: 95, days: 30 }, goal: 'Grow a plant to 95% health, 30+ days old', days: 21, thx: 'Your plant made the judges stop. We\'re a team.', cash: 400 },
     ],
     priya: [
-      { t: 'Seed hunt', ask: ['I need a new chilli line. Grow me any pepper.', 'Three weeks old is enough to judge it.'], k: { kind: 'grow', sp: ['pepper', 'chili', 'chilli', 'habanero', 'jalapeno', 'cayenne'], age: 21 }, goal: 'Grow a chilli plant to 21 days', days: 18, thx: 'Good vigour. I\'m keeping seeds from this one.', cash: 150 },
-      { t: 'Sauce test', ask: ['Sauce test day. I need your chillies, grade B or better.'], k: { kind: 'harvest', sp: ['pepper', 'chili', 'chilli', 'habanero', 'jalapeno', 'cayenne'], n: 1, g: 'B' }, goal: 'Harvest chillies at grade B or better', days: 30, thx: 'Batch twelve. Best yet. Your name\'s on the jar.', cash: 300 },
+      { t: 'Seed hunt', ask: ['I need a new chilli for the hand balm. Grow me any pepper.', 'Three weeks old is enough to judge it.'], k: { kind: 'grow', sp: ['pepper', 'chili', 'chilli', 'habanero', 'jalapeno', 'cayenne'], age: 21 }, goal: 'Grow a chilli plant to 21 days', days: 18, thx: 'Good vigour. I\'m keeping seeds from this one.', cash: 150 },
+      { t: 'Balm test', ask: ['Balm test day. Greta\'s hands are waiting. Chillies, grade B or better.'], k: { kind: 'harvest', sp: ['pepper', 'chili', 'chilli', 'habanero', 'jalapeno', 'cayenne'], n: 1, g: 'B' }, goal: 'Harvest chillies at grade B or better', days: 30, thx: 'Batch twelve. Best yet. Your name\'s on the jar.', cash: 300 },
       { t: 'Fire festival', ask: ['Fire festival. Three harvests of anything grade A.', 'We go big or we go home.'], k: { kind: 'harvest', sp: null, n: 3, g: 'A' }, goal: 'Bring in 3 harvests at grade A or better', days: 40, thx: 'We sold out by nine. Legend.', cash: 600 },
     ],
     sam: [
-      { t: 'Light leak', ask: ['My buds are loose and I don\'t know why.', 'Come over and look at my tent?'], k: { kind: 'visit', who: 'sam' }, goal: 'Visit Sam\'s closet tent', days: 10, thx: 'You were right. Light leak. Fixed.', cash: 100 },
+      { t: 'Light leak', ask: ['My herbs flower at the wrong time and I don\'t know why.', 'Come over and look at my tent?'], k: { kind: 'visit', who: 'sam' }, goal: 'Visit Sam\'s closet tent', days: 10, thx: 'You were right. Light leak. Fixed.', cash: 100 },
       { t: 'Starter money', ask: ['A real tent is on sale. I\'m $300 short.', 'I\'ll pay you back. Promise.'], k: { kind: 'lend', amt: 300 }, goal: 'Lend Sam $300 (Story sheet)', days: 10, thx: 'Tent\'s up. And here\'s your money back, with interest.', cash: 450 },
       { t: 'Steady hands', ask: ['Teach me consistency. Show me a week with no drama.'], k: { kind: 'keep', hp: 80, d: 7, min: 3 }, goal: 'Keep 3+ plants above 80% for 7 days', days: 14, thx: 'Seven days, no drama. I wrote it all down.', cash: 300 },
     ],
@@ -444,7 +455,7 @@
       { t: 'The method', ask: ['Last test. One A+ harvest, the Halcyon way.'], k: { kind: 'harvest', sp: null, n: 1, g: 'A+' }, goal: 'Harvest an A+ crop', days: 45, thx: 'A+. You\'re better than I was.', cash: 700 },
     ],
     ines: [
-      { t: 'Chef\'s sample', ask: ['A chef wants proof you\'re reliable.', 'Deliver two orders, any buyer.'], k: { kind: 'orders', n: 2 }, goal: 'Deliver 2 orders', days: 14, thx: 'The chef is impressed. So am I.', cash: 200 },
+      { t: 'The pharmacy\'s sample', ask: ['A pharmacist wants proof you\'re reliable.', 'Deliver two orders, any buyer.'], k: { kind: 'orders', n: 2 }, goal: 'Deliver 2 orders', days: 14, thx: 'The pharmacist is impressed. So am I.', cash: 200 },
       { t: 'Garden fresh', ask: ['Restaurants love "garden grown" on the menu.', 'Bring me something from your garden.'], k: { kind: 'garden' }, goal: 'Harvest from the garden', days: 30, thx: 'It\'s on three menus already.', cash: 350 },
       { t: 'Shop opening', ask: ['My shop opens next month.', 'Earn $5,000 so I can stock your name.'], k: { kind: 'earn', amt: 5000 }, goal: 'Earn $5,000 in sales', days: 40, thx: 'Your shelf is the first thing people see.', cash: 800 },
     ],

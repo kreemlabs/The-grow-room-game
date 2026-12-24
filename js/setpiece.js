@@ -199,6 +199,6 @@
         for (let r = 0; r < 3; r++) { const n = Math.ceil(W / 58) + 1, y = H * (0.8 + r * 0.095); for (let i = 0; i < n; i++) { const up = clamp((s.up * 1.35 - ((i * 7 + r * 5) % 11) / 11) * 3, 0, 1), x = (i + (r % 2) * 0.5) * 58, yy = y - up * 34 + Math.sin(s.T * 3 + i) * up * 3, q = 1 + r * 0.16; c.fillStyle = ['#18202e', '#111824', '#0a0f18'][r]; c.beginPath(); c.arc(x, yy - 26 * q, 11 * q, 0, TAU); c.fill(); c.beginPath(); c.ellipse(x, yy + 22 * q, 23 * q, 36 * q, 0, Math.PI, 0); c.fill(); c.fillRect(x - 23 * q, yy + 21 * q, 46 * q, H); if (up > 0.6) { c.strokeStyle = c.fillStyle; c.lineWidth = 8 * q; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 15 * q, yy + 4); c.lineTo(x + 21 * q, yy - 38 * q); c.stroke(); } c.strokeStyle = `rgba(154,209,255,${0.12 + up * 0.35})`; c.lineWidth = 1.5; c.beginPath(); c.arc(x, yy - 26 * q, 11 * q, -2.6, -0.5); c.stroke(); } } }
     }
   };
-  const WORDS = ['Small', 'growers', 'feed', 'this', 'city.', 'From', 'balconies', 'and', 'back', 'rooms.', 'We', 'did', 'not', 'make', 'this', 'blight.', 'Let', 'us', 'grow.'];
+  const WORDS = ['Small', 'growers', 'help', 'this', 'city.', 'They', 'sleep.', 'They', 'eat', 'again.', 'We', 'did', 'not', 'make', 'this', 'blight.', 'Let', 'us', 'help.'];
   window.SETP = { play, GAMES, busy: () => !!S, _s: () => S };
 })();

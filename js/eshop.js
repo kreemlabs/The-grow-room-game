@@ -48,8 +48,8 @@
   const banned = sp => { const S = S_(sp); return !S || /cannabis/i.test(S.category || '') || (window.PROC && PROC.tagsOf(S).has('nopro')); };
   // which category a store item belongs to
   function catOf(it) {
-    if (it.street || (window.PROC && PROC.backOnly && PROC.backOnly(it))) return null;
-    if (it.prod) { const r = PROC.recipe(it.prod); if (!r || r.street || r.hid) return null; if (banned(it.sp)) return null; return PROD_CAT[it.prod] || GRP_CAT[r.grp] || 'pantry'; }
+    if ((window.PROC && PROC.clinicOnly && PROC.clinicOnly(it))) return null;
+    if (it.prod) { const r = PROC.recipe(it.prod); if (!r || r.hid) return null; if (banned(it.sp)) return null; return PROD_CAT[it.prod] || GRP_CAT[r.grp] || 'pantry'; }
     if (banned(it.sp)) return null;
     return 'produce';
   }
