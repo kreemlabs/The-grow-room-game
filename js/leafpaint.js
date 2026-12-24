@@ -91,9 +91,12 @@
           if (T.g) over(T.g, 0.75 * (1 - s) * (T.soft ? 0.95 : 1)); // where the pigment is thin the leaf's own green shows
           over(mix(Tm, Td, deep), s * (0.62 + 0.34 * deep) * (T.soft ? 1 : 0.55 + 0.45 * sm(k * 1.7))); // a leaf that only hints at colour stays a thin blush
           if (st === 8 && T.e) over(T.e, 0.85 * (1 - s) * sm(k * 1.6) * sm(1.1 - ed * 1.9));
-          if (T.v && st > 7) { const line = Math.max(st === 9 && lv ? (1 - sm(vd / (0.2 + 0.16 * n2))) * (0.95 - 0.35 * u) : 0, 1 - sm(ax / (0.05 + 0.06 * (1 - t) + (st === 10 ? 0.16 * foot : 0)))); over(T.v, line * (st === 8 ? 0.35 : 0.5 + 0.35 * n1) * (0.4 + 0.6 * s)); }
+          if (T.e && st !== 8) over(T.e, 0.7 * sm(1 - (ed - 0.34 * T.ew * n1 * (0.4 + 0.9 * t)) / 0.2) * (0.55 + 0.6 * n2) * (T.soft ? 1 : sm(k * 1.6))); // an edge of its own shade, wider here and thinner there
           if (T.tp) over(T.tp, 0.8 * sm((t - 0.86 + 0.16 * (n1 - 0.5) + 0.05 * u) / 0.16) * sm(k * 1.5));
           if (vk > 0.35 && !T.soft) over(mix(Tm, [226, 214, 190], 0.22), (vk - 0.35) * 0.42 * s * pale); // veins a paler shade of the same colour
+          const vis = T.soft ? T.rk || 0 : sm(k * 1.8);
+          if (T.v && lv) over(T.v, (1 - sm(vd / ((0.17 + 0.16 * n2) * (T.vw || 1)))) * (0.95 - (T.vf || 0.35) * u) * (0.45 + 0.4 * n1) * vis); // side veins drawn in their own colour, fading outward
+          if (T.r) over(T.r, (1 - sm(ax / ((0.045 + 0.075 * (1 - t)) * (T.rw || 1) + (st === 10 ? 0.16 * foot : 0)))) * (0.72 + 0.28 * n1) * vis); // and the midrib in its own
         }
         if (T && !T.soft && a) { const rl = (lv ? 0.8 + 0.3 * sm(vd / 0.8) * (1 - 0.3 * u) : 1) * (0.93 + 0.14 * n3) * (1 - 0.16 * sm((u - 0.7) / 0.3)); r *= rl; gg *= rl; bb *= rl; } // the tissue swells up between the veins: without this a strong colour lies flat as paper
         if (li > 0.03) over(mix(C.gold, C.bleach, sm(li * 1.4 + n2 * 0.4 - 0.2)), 0.84 * sm((li * 1.4 + 0.45 * t + 0.8 * (nn - 0.5) - 0.7 * vk * (1.25 - li) - 0.45 * core - 0.5) / 0.7));
@@ -155,11 +158,37 @@
     copper: { d: [118, 56, 34], m: [168, 112, 70], mid: [164, 78, 36], old: [196, 126, 50], v: [160, 164, 84], e: [190, 158, 66], st: [9, 8, 0, 5] },
     blush: { d: [118, 48, 62], mid: [156, 66, 46], old: [192, 116, 52], e: [196, 164, 66], st: [0, 8, 6, 5] },
     gold: { d: [156, 132, 52], m: [186, 166, 84], mid: [176, 140, 52], old: [190, 134, 54], st: [0, 6, 5, 2] },
-  }, GOLD = [138, 116, 44], dim = (c, k) => c.map(v => v * k); // Inspect's lamps lift every colour a good deal, so the older shades are laid on darker than they should look
-  // a leaf of that plant: way, how much colour it shows (k), how far it has turned (l 0..1), its own green
-  function wayTone(way, k, l, green) {
-    const W = WAYS[way], q = { mid: dim(W.mid, 0.74), old: dim(W.old, 0.72) }, W0 = dim(W.d, 0.9), d = l < 0.5 ? mix(W0, q.mid, l * 2) : mix(q.mid, q.old, l * 2 - 1), m = mix(dim(W.m || lighter(W.d), 0.76), mix(d, [160, 126, 58], 0.45), Math.min(1, l * 1.6)), t = { d, m, g: mix(green, GOLD, Math.min(1, l * 1.5)), k, w: way };
-    if (W.v) t.v = dim(mix(W.v, [206, 182, 104], l * 0.8), 0.86); if (W.e) t.e = dim(W.e, 0.74); if (W.tp) t.tp = dim(W.tp, 0.76); if (W.u) t.u = mix(W.u, d, l * 0.7); return t;
+  }, dim = (c, k) => c.map(v => v * k); // Inspect's lamps lift every colour a good deal, so the older shades are laid on darker than they should look
+  /* No two plants wear a colourway alike. combo() takes one as a starting point. The midrib, side veins, edge and the path the old leaves take come from the plant's
+     genes (parts, PHENO.leafGenes); the shade (blended toward a second colourway), the tips, the yellow underneath and the four patterns are this one plant's own. The parts multiply, so there is no list of looks. */
+  const KIN = { violet: ['dusk', 'magenta', 'slate', 'tiger', 'ink'], dusk: ['violet', 'slate', 'rose', 'ink'], tiger: ['violet', 'wine', 'dusk'], slate: ['dusk', 'ink', 'violet'], magenta: ['violet', 'rose', 'wine'], ink: ['violet', 'slate', 'wine'], ember: ['ink', 'wine', 'copper'],
+    lacquer: ['slate', 'ink', 'ember'], wine: ['magenta', 'copper', 'ink', 'rose'], rose: ['magenta', 'copper', 'dusk'], copper: ['wine', 'rose', 'ember'], blush: ['wine', 'rose', 'magenta', 'copper'], gold: ['gold'] };
+  const LINE = { lime: [122, 154, 68], cream: [184, 176, 130], yellow: [182, 156, 66], purple: [90, 36, 92], ruby: [128, 32, 52], pink: [158, 86, 116], dark: [36, 18, 36] };
+  const PATHS = { fire: [[146, 58, 62], [196, 110, 48]], peach: [[172, 92, 92], [208, 154, 108]], copper: [[122, 58, 38], [174, 102, 54]], pink: [[128, 54, 74], [178, 112, 80]], lemon: [[128, 104, 60], [192, 166, 70]], bronze: [[88, 50, 54], [130, 84, 54]], scarlet: [[150, 44, 40], [184, 70, 40]] };
+  const UNDER = [[192, 166, 70], [184, 172, 112], [150, 158, 66], [190, 146, 62]];
+  const draw = (list, u) => { let q = u * list.reduce((a, w) => a + w[1], 0); for (const w of list) if ((q -= w[1]) <= 0) return w[0]; return list[0][0]; };
+  const COMBO = new Map();
+  function combo(way, sd, parts) {
+    const { rib, net, edge, path } = parts, id = [way, sd, rib, net, edge, path].join('.'); let W = COMBO.get(id); if (W) return W; if (COMBO.size > 300) COMBO.clear();
+    const g = k => hash(sd, 900 + k), B = WAYS[way], kin = WAYS[KIN[way][Math.floor(g(1) * KIN[way].length)]], t = g(2) * 0.6, lt = 0.82 + g(3) * 0.4, green = way === 'gold';
+    W = { id, d: mix(B.d, kin.d, t).map(v => v * lt), m: mix(B.m || lighter(B.d), kin.m || lighter(kin.d), t).map(v => v * (0.92 + g(4) * 0.2)), u: B.u || (!green && g(5) < 0.25 ? [88, 52, 84] : null), gold: UNDER[Math.floor(g(6) * UNDER.length)] };
+    [W.mid, W.old] = PATHS[path] || [B.mid, B.old];
+    const tip = draw([[null, 4], ['gold', 1], ['cream', 0.5], ['purple', green ? 0.6 : 0.9], ['burnt', 0.7], ['green', green ? 0 : 0.5]], g(12));
+    W.rib = rib; W.net = net; W.edge = edge; W.r = rib && LINE[rib]; W.rw = 0.7 + g(13) * 0.9; W.v = net && LINE[net]; W.vw = 0.7 + g(14) * 0.7; W.vf = 0.25 + g(15) * 0.7; W.ew = 0.35 + g(16) * 1.1;
+    W.e = edge && { gold: [200, 162, 60], lime: [132, 158, 70], purple: [74, 32, 78], ruby: [118, 32, 48], crimson: [122, 34, 40], cream: [188, 178, 130] }[edge]; W.tp = tip && { gold: [190, 150, 62], cream: [176, 168, 138], purple: [96, 40, 104], burnt: [150, 84, 48], green: [92, 118, 58] }[tip];
+    // four patterns: about half from those that suit the colourway, the rest from the whole hat
+    const all = [[0, 1], [1, 1], [2, 1], [3, 1.2], [4, 0.7], [5, 0.9], [6, 1], [7, 0.4], [8, 0.8], [9, 1], [10, 0.8]], st = []; for (let n = 0; n < 4; n++) { let s = B.st && g(20 + n) < 0.5 ? B.st[Math.floor(g(24 + n) * B.st.length)] : draw(all, g(28 + n)); if (st.includes(s)) s = draw(all.filter(a => !st.includes(a[0])), g(32 + n)); st.push(s); }
+    if (st.includes(8) && !W.e) W.e = [200, 162, 60]; if (st.includes(9) && !W.v) { W.v = B.v || LINE[g(17) < 0.5 ? 'lime' : 'cream']; W.v9 = 1; } W.st = st; // the pattern of standing veins needs veins to show, the gilded one an edge
+    COMBO.set(id, W); return W;
   }
-  window.LEAFPAINT = { apply, toneOf, lighter, WAYS, wayTone };
+  // the same plant while its leaves are still green: a purple, ruby or pink midrib (and veins, and edge) shows from early on, if it has one
+  const early = W => { const a = n => n === 'purple' || n === 'ruby' || n === 'pink'; return a(W.rib) || a(W.net) ? { r: a(W.rib) ? W.r : null, v: a(W.net) ? W.v : null } : null; };
+  // a leaf of that plant: its colourway (combo), how much colour it shows (k), how far it has turned (l 0..1), its own green
+  function wayTone(W, k, l, green) {
+    const mid = dim(W.mid, 0.74), old = dim(W.old, 0.72), W0 = dim(W.d, 0.9), d = l < 0.5 ? mix(W0, mid, l * 2) : mix(mid, old, l * 2 - 1), m = mix(dim(W.m, 0.76), mix(d, [160, 126, 58], 0.45), Math.min(1, l * 1.6)), t = { d, m, g: mix(green, dim(W.gold, 0.71), Math.min(1, l * 1.5)), k, w: W.id };
+    const ln = c => dim(mix(c, [206, 182, 104], l * 0.45), 0.86); if (W.r) { t.r = ln(W.r); t.rw = W.rw; } if (W.v) { t.v = ln(W.v); t.vw = W.vw; t.vf = W.vf; } if (W.e) { t.e = dim(W.e, 0.74); t.ew = W.ew; } if (W.tp) t.tp = dim(W.tp, 0.76); if (W.u) t.u = mix(W.u, d, l * 0.7); return t;
+  }
+  // two leaves of one plant need not carry every part: odd ones go without the veins or the edge
+  const thinOut = (t, v, W) => { if (v & 1) { if (W.v9 || hash(v, W.st[0]) < 0.5) { if (t.st !== 9) t.v = null; } else if (t.st !== 8) t.e = null; } else if (W.v9 && t.st !== 9) t.v = null; return t; };
+  window.LEAFPAINT = { apply, toneOf, lighter, WAYS, wayTone, combo, early, thinOut };
 })();

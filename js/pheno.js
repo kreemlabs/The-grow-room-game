@@ -32,6 +32,17 @@
     const rest = opts.filter(k => k !== second), alt = rest[Math.floor(hr(3) * rest.length)] || second;
     return [lead, second, alt];
   }
+  /* What colours a strain has in its genes. Close to half the seed-bank strains stay green however they are grown (k 'never'); others show colour now and then, and a few are
+     known for it. Each has its own short list of leaf shades, midribs, veins, edges and autumn colours, so strains differ, and crossing brings the lists together. */
+  const FAM = { purple: ['violet', 'dusk', 'tiger', 'slate', 'magenta'], black: ['ink', 'ember', 'lacquer'], red: ['wine', 'rose', 'copper'] }, RIBS = ['purple', 'purple', 'ruby', 'ruby', 'lime', 'lime', 'cream', 'yellow', 'pink', 'dark'], EDGES = ['gold', 'lime', 'purple', 'crimson', 'cream'], AUTUMN = ['fire', 'peach', 'copper', 'pink', 'lemon', 'bronze', 'scarlet'];
+  const famOf = way => Object.keys(FAM).find(k => FAM[k].includes(way)) || null, PALS = new Map();
+  function strainPal(S) {
+    const id = S ? S.name.replace(/ \(?auto(flower)?\)?$/i, '') : '', old = PALS.get(id); if (old) return old;
+    const hs = strHash('leaf ' + id) | 0, h = k => hash(hs, k), W = !S || S.wild, red = !W && /cherry|red|strawberr|ruby|pink|watermelon/i.test(id), known = red || !W && /purple|grape|blue|gsc|cookies|biscuit|punch|granddaddy|black|dark/i.test(id), u = h(1), k = W ? 'wild' : known ? 'known' : u < 0.45 ? 'never' : u < 0.75 ? 'rare' : 'some';
+    const some = (L, n, q) => { const o = []; for (let i = 0; i < n; i++) { const x = L[Math.floor(h(q + i) * L.length)]; if (!o.includes(x)) o.push(x); } return o; }, none = k === 'never', all = W;
+    const P = { k, red, n: { never: 0, rare: 1, some: 2, known: 2, wild: 2 }[k], ways: {}, rib: all ? RIBS : none ? [] : some(RIBS, 1 + (h(2) < 0.6), 10), net: all ? RIBS : none ? [] : some(RIBS, 1, 20), edge: all ? EDGES : none ? [] : some(EDGES, 1 + (h(3) < 0.4), 30), path: all ? AUTUMN : none ? [] : some(AUTUMN, 1 + (h(4) < 0.5), 40) };
+    for (const f in FAM) P.ways[f] = all ? FAM[f] : some(FAM[f], 2, 50 + f.length * 5); PALS.set(id, P); return P;
+  }
   function cannaPheno(S, r) {
     const txt = (S.name + ' ' + (S.notes || []).join(' ') + ' ' + (S.traits ? S.traits.type : '')).toLowerCase();
     // v1.02: a seed-bank strain is a stable line, so its seeds keep the strain's known smell. Wild mixes come from breeding.
@@ -45,8 +56,8 @@
     }
     const ty = (S.traits && S.traits.type) || 'Hybrid';
     const lean = pick([{ k: 'i', name: 'broad-leaf, squat (indica-leaning)', w: /Indica/.test(ty) ? 6 : 2 }, { k: 'b', name: 'balanced', w: 4 }, { k: 's', name: 'narrow-leaf, tall (sativa-leaning)', w: /Sativa/.test(ty) ? 6 : 2 }], r(3));
-    const purpleBias = W ? 0.24 : /purple|grape|blue|gsc|cookies|biscuit|punch|granddaddy|black|dark/i.test(S.name) ? 0.6 : 0.14;
-    const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = W ? 0.14 : /cherry|red|strawberr|ruby|pink|watermelon/i.test(S.name) ? 0.45 : 0.08;
+    const pal = strainPal(S), purpleBias = W ? 0.24 : pal.k === 'known' && !pal.red ? 0.6 : [0, 0.08, 0.22][pal.n]; // many strains never colour by themselves: it has to be bred in
+    const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = W ? 0.14 : pal.red ? 0.45 : [0, 0.05, 0.12][pal.n];
     const colour = r(4) < purpleBias ? (r(12) < blackBias ? 'black' : 'purple') : r(13) < redBias ? 'red' : r(5) < 0.22 ? 'lime' : r(6) < 0.33 ? 'frosty' : 'green';
     const dens = pick([{ k: 'dense', name: 'rock-hard, dense', w: lean.k === 'i' ? 5 : 2 }, { k: 'medium', name: 'medium', w: 4 }, { k: 'airy', name: 'airy and foxtailing', w: lean.k === 's' ? 4 : 1 }], r(7));
     const keeper = r(8) < 0.16; // a standout plant
@@ -168,23 +179,31 @@
   // and only some colour right up. Cold nights in bloom bring more of it out. 0 none .. 1 full
   function leafShow(p) {
     const ph = p.ph || {}, sd = Math.floor((ph.seed != null ? ph.seed : (p.id || 1) * 0.0137 % 1) * 4294967295) | 0, u = hash(sd, 811), hx = p.hx, cold = hx && hx.n > 24 ? Math.max(0, Math.min(1.2, hx.cold / (hx.n / 24) * 0.35)) : 0;
-    if (ph.rare) return Math.min(1, 0.8 + cold * 0.2); // the named rare phenos are known for it
-    const e = u < 0.2 ? 0 : u < 0.55 ? 0.2 + (u - 0.2) / 0.35 * 0.2 : u < 0.82 ? 0.42 + (u - 0.55) / 0.27 * 0.3 : 0.75 + (u - 0.82) / 0.18 * 0.25;
+    if (ph.rare && !ph.lk) return Math.min(1, 0.8 + cold * 0.2); // the named rare phenos are known for it
+    const e0 = u < 0.2 ? 0 : u < 0.55 ? 0.2 + (u - 0.2) / 0.35 * 0.2 : u < 0.82 ? 0.42 + (u - 0.55) / 0.27 * 0.3 : 0.75 + (u - 0.82) / 0.18 * 0.25, e = ph.lk ? e0 * 0.5 + ph.lk.show * 0.5 : e0; // a bred plant's parents count for half, its own luck for the rest
     return Math.min(1, e + cold * (u < 0.2 ? 0.2 : 0.35));
   }
   // Where a plant puts its colour, rolled once per seed: some wear it in the flower while the leaves stay mostly green, some the other way round, some all over.
   // leaf, bud: how much shows in each (0..1); fall: how far the old leaves turn through red and orange to gold before harvest (cool nights bring it on);
-  // way: the shades the leaves wear (LEAFPAINT.WAYS); hue: the shade in the flower; bs: how it sits there (0 all over, 1 the calyx tips, 2 some clusters and not others)
-  function colourPlan(p) {
-    const ph = p.ph || {}, f = ph.form || {}, sd = Math.floor((ph.seed != null ? ph.seed : (p.id || 1) * 0.0137 % 1) * 4294967295) | 0, g = k => hash(sd, k), hx = p.hx, cold = hx && hx.n > 24 ? Math.max(0, Math.min(1.2, hx.cold / (hx.n / 24) * 0.35)) : 0;
-    const own = f.leafTone === 'purple' || f.leafTone === 'black' || f.leafTone === 'red', dyed = ph.colour === 'purple' || ph.colour === 'black' || ph.colour === 'red', u = g(821), lead = ph.rare || !(own && dyed) ? 'both' : u < 0.4 ? 'flower' : u < 0.65 ? 'leaf' : 'both';
-    const leaf = leafShow(p) * (lead === 'flower' ? 0.35 : 1), bud = ph.rare ? 1 : Math.min(1, (lead === 'leaf' ? 0.3 : 0.62 + g(822) * 0.38) + cold * 0.15), v = g(823);
-    const fall = Math.min(1, (v < 0.4 ? v * 0.4 : v < 0.75 ? 0.25 + (v - 0.4) : 0.65 + (v - 0.75) * 1.4) + cold * 0.35), W = own ? { purple: [['violet', 2], ['dusk', 3], ['tiger', 1.6], ['slate', 1.8], ['magenta', 0.8]], black: [['ink', 2], ['ember', 2], ['lacquer', 2]], red: [['wine', 2], ['rose', 1.6], ['copper', 1.4]] }[f.leafTone] : dyed || g(824) < 0.25 ? [['blush', 1]] : [['gold', 1]];
-    let q = g(825) * W.reduce((a, w) => a + w[1], 0), way = W[0][0]; for (const w of W) { way = w[0]; if ((q -= w[1]) <= 0) break; }
-    return { leaf, bud, fall, lead, own, way, hue: g(826), bs: Math.floor(g(827) * 3) };
+  // way: the shades the leaves wear (LEAFPAINT.WAYS); hue: the shade in the flower; bs: how it sits there (0 all over, 1 the calyx tips, 2 some clusters and not others, 3 the calyx feet); hue2: a second shade for the tips
+  // The leaf colours a plant's genes give it. A bred plant has them written down (ph.lk, GENES.express); one grown from a bought seed draws from its strain's list
+  function leafGenes(p) {
+    const ph = p.ph || {}, f = ph.form || {}, sd = seedOf(p), g = k => hash(sd, k), S = p.sp && window.SIM ? SIM.species(p.sp) : null, own = !!FAM[f.leafTone], P = strainPal(S), dr = (L, k, none) => { const u = g(k) * (L.length ? 1 : 0); return L.length && u > none ? L[Math.floor(Math.min(0.999, (u - none) / (1 - none)) * L.length)] : null; };
+    const lk = ph.lk || { rib: dr(P.rib, 830, 0.35), net: dr(P.net, 831, 0.5), edge: dr(P.edge, 832, 0.5), path: dr(P.path, 833, 0.3), way: null, fall: (v => v < 0.4 ? v * 0.4 : v < 0.75 ? 0.25 + (v - 0.4) : 0.65 + (v - 0.75) * 1.4)(g(823)) };
+    const W = own ? P.ways[f.leafTone] : null;
+    return { rib: lk.rib, net: lk.net, edge: lk.edge, path: lk.path, fall: lk.fall, way: !own ? null : lk.way && famOf(lk.way) === f.leafTone ? lk.way : W[Math.floor(g(825) * W.length)], pal: P };
   }
-  const WAYT = { violet: 'purple', dusk: 'dusky violet', tiger: 'purple between pale veins', slate: 'slate blue, purple underneath', magenta: 'magenta', ink: 'purple-black', ember: 'near-black with golden edges', lacquer: 'near-black with a lime midrib', wine: 'burgundy', rose: 'dusty rose', copper: 'copper red' };
-  const showTxt = p => { const c = colourPlan(p), w = WAYT[c.way] || 'purple'; return c.leaf < 0.1 ? 'fan leaves staying green this time (the colour is in its genes)' : c.leaf < 0.42 ? `light signs of ${w} in the fan leaves late in flower` : `fan leaves turn ${w} late in flower`; };
+  const seedOf = p => Math.floor((p.ph && p.ph.seed != null ? p.ph.seed : (p.id || 1) * 0.0137 % 1) * 4294967295) | 0;
+  function colourPlan(p) {
+    const ph = p.ph || {}, sd = seedOf(p), g = k => hash(sd, k), hx = p.hx, cold = hx && hx.n > 24 ? Math.max(0, Math.min(1.2, hx.cold / (hx.n / 24) * 0.35)) : 0, L = leafGenes(p);
+    const own = !!L.way, dyed = !!FAM[ph.colour], u = g(821), lead = ph.rare || !(own && dyed) ? 'both' : u < 0.4 ? 'flower' : u < 0.65 ? 'leaf' : 'both';
+    const leaf = leafShow(p) * (lead === 'flower' ? 0.35 : 1), bud = ph.rare ? 1 : Math.min(1, (lead === 'leaf' ? 0.3 : 0.62 + g(822) * 0.38) + cold * 0.15);
+    return { leaf, bud, fall: Math.min(1, L.fall + cold * 0.35), lead, own, way: L.way || (dyed || L.path ? 'blush' : 'gold'), parts: { rib: L.rib, net: L.net, edge: L.edge, path: L.path }, sd, hue: g(826), hue2: g(828), bs: Math.floor(g(827) * 4) };
+  }
+  const WAYT = { violet: 'purple', dusk: 'dusky violet', tiger: 'plum', slate: 'slate blue, purple underneath', magenta: 'magenta', ink: 'purple-black', ember: 'smoky black', lacquer: 'near-black', wine: 'burgundy', rose: 'dusty rose', copper: 'copper red' };
+  // what is drawn on the leaves of this very plant: midrib, veins, edge
+  const partsTxt = c => { const W = window.LEAFPAINT && LEAFPAINT.combo ? LEAFPAINT.combo(c.way, c.sd, c.parts) : null; if (!W) return ''; const o = []; if (W.rib) o.push(`${W.rib} midribs`); if (W.net && W.net !== W.rib) o.push(`${W.net} veins`); if (W.edge) o.push(`${W.edge} edges`); return o.length ? ', with ' + o.join(' and ') : ''; };
+  const showTxt = p => { const c = colourPlan(p), w = WAYT[c.way] || 'purple'; return c.leaf < 0.1 ? 'fan leaves staying green this time (the colour is in its genes)' : c.leaf < 0.42 ? `light signs of ${w} in the fan leaves late in flower` : `fan leaves turn ${w} late in flower${partsTxt(c)}`; };
   const budTxt = p => { const ph = p.ph, c = colourPlan(p), n = { purple: 'purple', black: 'purple-black', red: 'ruby red' }[ph.colour]; return n && c.bud < 0.45 ? `mostly green, only touched with ${n}` : BUDCOL[ph.colour] || BUDCOL.green; };
   const LEAFT = { std: null, dark: 'dark blue-green leaves', emerald: 'rich emerald leaves', lime: 'pale lime leaves', yellow: 'golden yellow-green leaves', blue: 'blue-tinged leaves', grey: 'silvery grey-green leaves', purple: 'fan leaves turn purple late in flower', black: 'very dark leaves that turn purple-black late', red: 'leaves blush red and burgundy late in flower', redstem: 'red-purple stems and leaf stalks' };
   const SHAPES3 = { tree: 'Christmas-tree', candle: 'candelabra (strong side branches racing the top)', bush: 'bushy and even', lanky: 'lanky with long gaps between nodes', spread: 'wide and open' };
@@ -219,8 +238,8 @@
       };
     }
     if (canna && !/hops/.test(S.id)) {
-      const c = p.ph.colour;
-      f.leafTone = pick([{ k: 'std', w: 5 }, { k: 'dark', w: lean === 'i' ? 3 : 1.2 }, { k: 'emerald', w: 1.2 }, { k: 'lime', w: 1 + (c === 'lime' ? 2 : 0) }, { k: 'yellow', w: 0.5 }, { k: 'blue', w: 0.8 }, { k: 'grey', w: 0.4 }, { k: 'purple', w: 0.8 + (c === 'purple' ? 2.5 : 0) }, { k: 'black', w: 0.4 + (c === 'black' ? 2.5 : 0) }, { k: 'red', w: 0.5 + (c === 'red' ? 2 : 0) }, { k: 'redstem', w: 1 + (c === 'red' ? 1.5 : 0) }], g(60)).k;
+      const c = p.ph.colour, pn = strainPal(S).n, lk = [1e-6, 0.7, 1.3][pn];
+      f.leafTone = pick([{ k: 'std', w: 5 }, { k: 'dark', w: lean === 'i' ? 3 : 1.2 }, { k: 'emerald', w: 1.2 }, { k: 'lime', w: 1 + (c === 'lime' ? 2 : 0) }, { k: 'yellow', w: 0.5 }, { k: 'blue', w: 0.8 }, { k: 'grey', w: 0.4 }, { k: 'purple', w: 0.8 * lk + (c === 'purple' ? 6 : 0) }, { k: 'black', w: 0.4 * lk + (c === 'black' ? 6 : 0) }, { k: 'red', w: 0.5 * lk + (c === 'red' ? 5 : 0) }, { k: 'redstem', w: 1 + (c === 'red' ? 1.5 : 0) }], g(60)).k;
       f.toneK = bell(64, 0.6, 1.4); // how strongly the tone shows on this plant
       // leaflet width by type: sativa thin and long, indica broad and short, hybrids in between (a rare needle-leaf on top)
       f.lw = g(61) < 0.05 ? 0.36 : g(61) > 0.96 ? 1.9 : lean === 's' ? bell(62, 0.42, 0.82) : lean === 'i' ? bell(62, 1.1, 1.7) : bell(62, 0.7, 1.25);
@@ -395,7 +414,8 @@
       if (bud) gate(3, `Bud structure: ${bud.typeTxt}, ${bud.calyx > 1.12 ? 'big swollen calyxes' : bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${bud.l2c > 1.2 ? 'leafy (more trimming)' : bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}${bud.fox > 0.4 ? ', foxtails by nature' : ''}`, 'bud structure');
       if (bud) gate(3, `Pistils: ${bud.pistCol}`, 'pistil colour');
       gate(4, `Bud colour: ${budTxt(p)}${f && (f.leafTone === 'purple' || f.leafTone === 'black' || f.leafTone === 'red') ? '; ' + showTxt(p) : ''}`, 'bud colour');
-      if (f && !/hops/.test(S.id) && colourPlan(p).fall > 0.55) gate(5, `Autumn colours: the older leaves turn ${colourPlan(p).way === 'gold' ? 'gold and amber' : 'red, orange and gold'} before harvest`, 'autumn colours');
+      const er = f && S.category === 'Cannabis' && !/hops/.test(S.id) && window.LEAFPAINT && LEAFPAINT.combo ? (c => LEAFPAINT.combo(c.way, c.sd, c.parts))(colourPlan(p)) : null; if (er && LEAFPAINT.early(er)) gate(2, `Leaf veins: ${/purple|ruby|pink/.test(er.rib) ? er.rib + ' midribs' : er.net + ' side veins'} on the green leaves`, 'leaf veins');
+      if (f && S.category === 'Cannabis' && !/hops/.test(S.id) && colourPlan(p).fall > 0.55) gate(5, `Autumn colours: the older leaves turn ${colourPlan(p).way === 'gold' ? 'gold and amber' : 'red, orange and gold'} before harvest`, 'autumn colours');
       const fr = bud ? bud.frost * [0.8, 1, 1.18, 1.36][hidden(p, S).resin == null ? 1 : hidden(p, S).resin] : 0;
       if (bud) gate(4, `Frost: ${fr > 1.75 ? 'diamond-level, buds look sugared' : fr > 1.3 ? 'heavy white frost' : fr > 0.9 ? 'good frost' : 'light frost'}`, 'frost');
       gate(2, `Buds: ${ph.densTxt}`, 'density');
@@ -490,5 +510,5 @@
     if (/basil|mint|oregano|thyme|rosemary|sage|lavender|lemon_balm|dill|cilantro|chamomile/.test(S.id)) return { words: [/basil/.test(S.id) ? 'sweet clove' : /mint/.test(S.id) ? 'cool menthol' : /lavender/.test(S.id) ? 'lavender' : /rosemary/.test(S.id) ? 'pine resin' : /lemon/.test(S.id) ? 'lemon' : /dill/.test(S.id) ? 'dill seed' : /cilantro/.test(S.id) ? 'citrus leaf' : /chamomile/.test(S.id) ? 'apple and hay' : 'warm herb', 'green'], col: '#b9e08f', loud: 0.3 };
     return p.stage === 'flower' || p.stage === 'fruit' ? { words: ['soft green', 'earthy'], col: '#a9c99a', loud: 0.12 } : null;
   }
-  window.PHENO = { leafShow, colourPlan, applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
+  window.PHENO = { leafShow, colourPlan, leafGenes, strainPal, famOf, WAYT, applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();
