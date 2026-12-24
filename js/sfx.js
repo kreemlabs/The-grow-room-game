@@ -186,7 +186,7 @@
 
   /* ---------- the theme song: title screen only, streamed (not in the offline cache), fades out when a game starts ----------
    * A plain <audio> element, so it also works from a folder. If the file is missing or offline, the usual quiet score plays instead. */
-  const THEME = 'audio/theme.mp3';
+  const THEME = 'audio/theme-v171.mp3';
   let th = null, thOn = false, thBad = false, thFade = 0, thLvl = 0;
   const thPlaying = () => !!th && !th.paused && !thBad;
   const thVol = () => Math.min(1, opt.vol * opt.musVol * 0.8);
