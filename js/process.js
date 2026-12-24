@@ -299,12 +299,12 @@
   }
   function market(G, it) { return marketAt(G, marketKey(it), G.hour / H); }
   function hist(G, k, n, step) { const d1 = G.hour / H; step = step || 1; return Array.from({ length: n }, (_, i) => marketAt(G, k, d1 - (n - 1 - i) * step)); }
-  const KEY_NAME = { cannabis: ['Cannabis flower', 'CNB'], hemp: ['Hemp flower', 'HMP'], hops: ['Hops', 'HOP'], tobacco: ['Tobacco leaf', 'TBC'], pepper: ['Peppers', 'PEP'], chili: ['Chillies', 'CHL'], sweetpep: ['Sweet peppers', 'SWP'], tomato: ['Tomatoes', 'TOM'], cuke: ['Cucumbers', 'CUK'], veg: ['Vegetables', 'VEG'], greens: ['Salad greens', 'GRN'], micro: ['Microgreens', 'MCR'], herb: ['Fresh herbs', 'HRB'], mint: ['Mint', 'MNT'], flowerherb: ['Herbal flowers', 'FLH'], root: ['Root veg', 'ROT'], allium: ['Onions & garlic', 'ALM'], garlic: ['Garlic', 'GRL'], spiceroot: ['Ginger & turmeric', 'SPR'], medroot: ['Medicinal roots', 'MDR'], fruit: ['Fruit', 'FRT'], citrus: ['Citrus', 'CIT'], durian: ['Durian', 'DUR'], coffee: ['Coffee', 'COF'], cacao: ['Cacao', 'CAC'], vanilla: ['Vanilla', 'VAN'], tea: ['Tea', 'TEA'], tealeaf: ['Herbal tea leaf', 'HTL'], produce: ['Produce', 'PRD'] };
+  const KEY_NAME = { cannabis: ['Cannabis flower', 'CNB'], hemp: ['Hemp flower', 'HMP'], hops: ['Hops', 'HOP'], tobacco: ['Tobacco leaf', 'TBC'], pepper: ['Peppers', 'PEP'], chili: ['Chillies', 'CHL'], sweetpep: ['Sweet peppers', 'SWP'], tomato: ['Tomatoes', 'TOM'], cuke: ['Cucumbers', 'CUK'], veg: ['Vegetables', 'VEG'], greens: ['Salad greens', 'GRN'], micro: ['Microgreens', 'MCR'], herb: ['Fresh herbs', 'HRB'], mint: ['Mint', 'MNT'], flowerherb: ['Herbal flowers', 'FLH'], root: ['Root veg', 'ROT'], allium: ['Onions & garlic', 'ALM'], garlic: ['Garlic', 'GRL'], spiceroot: ['Ginger & turmeric', 'SPR'], medroot: ['Medicinal roots', 'MDR'], fruit: ['Fruit', 'FRT'], citrus: ['Citrus', 'CIT'], durian: ['Durian', 'DUR'], coffee: ['Coffee', 'COF'], cacao: ['Cacao', 'CAC'], vanilla: ['Vanilla', 'VAN'], tea: ['Tea', 'TEA'], tealeaf: ['Herbal tea leaf', 'HTL'], produce: ['Produce', 'PRD'], blend: ['Your blends', 'BLD'] };
   function keyInfo(k) { const r = R.find(x => x.id === k); if (r) { const w = r.name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean); return [r.name, (w.length > 1 ? w.slice(0, 3).map(x => x[0]).join('') : w[0].slice(0, 3)).toUpperCase()]; } return KEY_NAME[k] || [k, k.slice(0, 3).toUpperCase()]; }
   function keyOfSp(S) { return [...tagsOf(S)].find(x => x !== 'dry' && x !== 'aromatic' && x !== 'nopro') || 'produce'; }
   function keysInPlay(G) {
     const ks = new Set((G.stock || []).map(marketKey));
-    for (const o of G.orders || []) { const S = window.SIM && SIM.species(o.sp); if (S) ks.add(keyOfSp(S)); }
+    for (const o of G.orders || []) { const S = o.sp && window.SIM && SIM.species(o.sp); if (S) ks.add(keyOfSp(S)); }
     for (const w of [G].concat(G.garden ? [G.garden] : [])) for (const p of w.plants || []) ks.add(keyOfSp(SIM.species(p.sp)));
     for (const k of ['tomato', 'chili', 'herb', 'greens', 'fruit', 'pepper']) if (ks.size < 8) ks.add(k);
     ks.delete('nopro'); return [...ks];
@@ -437,7 +437,7 @@
         G.stock = G.stock || [];
         for (const o of b.outs) G.stock.push(newItem(G, o));
         G.batches = G.batches.filter(x => x !== b);
-        G.log.unshift({ h: G.hour, text: `${b.name} ready: ${b.outs.map(o => `${o.g < 10 ? o.g.toFixed(1) : Math.round(o.g)} ${o.unit} ${o.name.split(' · ')[0].toLowerCase()}`).join(' and ')}. It's in your store.`, level: 'good' });
+        G.log.unshift({ h: G.hour, text: `${b.name} ready: ${b.outs.map(o => `${o.unit === 'jars' ? Math.round(o.g) : o.g < 10 ? o.g.toFixed(1) : Math.round(o.g)} ${o.unit} ${o.name.split(' · ')[0].toLowerCase()}`).join(' and ')}. It's in your store.`, level: 'good' });
         G.made = (G.made || 0) + 1;
       }
     }
@@ -478,7 +478,7 @@
   const DRINK = /fruitwine|citruswine|ale|kombucha|juice|brandy|botanical|tea|sleeptea|digesttea|goldenblend|premtea|roastcoffee|tincture/;
   const SMELL = /^(eo|hydrosol|salve|aloegel)$/;
   function tasteMode(it) {
-    if (it.street || it.pre) return null;
+    if (it.street || it.pre || it.prod === 'blend') return null; // blends are tried by people, on the blend bench
     const t = it.tags || [], p = it.prod || '';
     if (SMELL.test(p)) return { v: 'smell', verb: p === 'salve' || p === 'aloegel' ? 'Rub a little on your hand' : 'Smell it', use: p === 'eo' ? 0.2 : p === 'hydrosol' ? 5 : 1 };
     if (/^(cured|kief|rosin|preroll)$/.test(p) || (!p && t.some(x => /cannabis|hemp|tobacco/.test(x)))) return { v: 'smoke', verb: 'Smoke a little', use: p === 'preroll' ? 1 : p === 'rosin' || p === 'kief' ? 0.1 : 0.5 };
