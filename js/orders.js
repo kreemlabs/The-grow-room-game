@@ -160,11 +160,12 @@
     G.orders.push(o); return o;
   }
   // store lots that can fill an order (raw produce of that crop, fresh, good enough)
-  function lots(G, o) { return (G.stock || []).filter(it => (o.type === 'prod' ? it.prod === o.prod : !it.prod) && it.sp === o.sp && it.q >= gradeQ(o.grade) - 0.001 && window.PROC && PROC.fresh(G, it) > 0); }
+  function lots(G, o) { if (o.type === 'blend') return window.BLEND ? BLEND.lots(G, o) : []; return (G.stock || []).filter(it => (o.type === 'prod' ? it.prod === o.prod : !it.prod) && it.sp === o.sp && it.q >= gradeQ(o.grade) - 0.001 && window.PROC && PROC.fresh(G, it) > 0); }
   function have(G, o) { return lots(G, o).reduce((a, it) => a + it.g, 0); }
   function canDeliver(G, o) { return have(G, o) >= o.grams - 0.01; }
   function deliver(G, id) {
     state(G); const o = G.orders.find(x => x.id === id); if (!o) return 'That order is gone.';
+    if (o.type === 'blend') return 'Pick which jar to hand over.';
     if (!canDeliver(G, o)) return `You need ${o.grams} ${o.unit} of grade ${o.grade} or better in the store.`;
     let need = o.grams, qs = 0;
     for (const it of lots(G, o).sort((a, b) => a.q - b.q)) { const take = Math.min(it.g, need); it.g -= take; need -= take; qs += take * it.q; if (need <= 0.01) break; }
@@ -178,16 +179,16 @@
     SIM.log(G, `${o.type === 'favour' ? 'Favour done for' : 'Order delivered to'} ${o.buyer}: ${o.grams} ${o.unit} of ${o.name}. Paid ${'$' + pay}${bonus ? ` (${Math.round(bonus * 100)}% streak bonus)` : ''}. Reputation +${o.rep}.`, 'good');
     return { pay, xp: o.xp, bonus, o, extra, qAvg, grade: qGrade(qAvg), t0, t1: o.type === 'favour' ? 0 : trust(G, o.buyer) };
   }
-  function decline(G, id) { state(G); const o = G.orders.find(x => x.id === id); if (!o) return; G.orders = G.orders.filter(x => x !== o); if (o.type !== 'favour') { G.rep = Math.max(0, G.rep - 1); G.ordStreak = 0; } G.nextOrderH = G.hour + 12; }
+  function decline(G, id) { state(G); const o = G.orders.find(x => x.id === id); if (!o) return; G.orders = G.orders.filter(x => x !== o); if (o.type !== 'favour' && o.type !== 'blend') { G.rep = Math.max(0, G.rep - 1); G.ordStreak = 0; } G.nextOrderH = G.hour + 12; }
   // hourly: expire late orders, offer new ones (up to 3, one every ~2 days)
   function tick(G) {
-    state(G);
+    state(G); if (window.BLEND) BLEND.tick(G);
     if (window.PROC && PROC.newsTick) { const e = PROC.newsTick(G); if (e) { SIM.log(G, `Market news: ${e.txt}. ${e.mul > 1 ? 'Prices up' : 'Prices down'} about ${Math.round(Math.abs(e.mul - 1) * 100)}% for ${e.b - e.a + 1} days.`, e.mul > 1 ? 'good' : 'warn'); G.mkt.fresh = e.id; } }
-    if (G.orders.some(o => backOnly(SIM.species(o.sp)))) G.orders = G.orders.filter(o => !backOnly(SIM.species(o.sp))); // older saves: legal buyers no longer ask for cannabis
+    if (G.orders.some(o => o.sp && backOnly(SIM.species(o.sp)))) G.orders = G.orders.filter(o => !o.sp || !backOnly(SIM.species(o.sp))); // older saves: legal buyers no longer ask for cannabis
     for (const o of G.orders) if (!o.fit) { o.fit = 1; const S = SIM.species(o.sp), need = G.hour + leadDays(G, S, 1.1, 7) * H; if (o.due < need) o.due = need; } // v0.95: older orders get enough time to grow the crop
     for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); if (o.type === 'favour') { SIM.log(G, `${o.buyer} found ${o.name} somewhere else. No hard feelings.`, 'info'); continue; } G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; remember(G, o.buyer, 0, true); SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
     const max = 3 + (G.rep >= 50 ? 1 : 0);
-    if (G.orders.length < max && G.hour >= (G.nextOrderH || 0) && (G.hour % H) === 8) {
+    if (G.orders.filter(o => o.type !== 'blend').length < max && G.hour >= (G.nextOrderH || 0) && (G.hour % H) === 8) {
       const o = make(G); G.nextOrderH = G.hour + H * (1 + Math.floor(hash(G.seedO, G.ordN + 9) * 2));
       if (o) SIM.log(G, `${o.type === 'favour' ? 'Favour asked' : 'New order'}: ${o.buyer} wants ${o.grams} ${o.unit} of ${o.name}, grade ${o.grade} or better, within ${Math.round((o.due - G.hour) / H)} days. Pays $${o.pay}.`, 'info');
     }
