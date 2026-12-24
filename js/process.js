@@ -314,11 +314,11 @@
     return it.price * (0.4 + 0.9 * it.q) * fresh(G, it) * market(G, it) * seal;
   }
   function value(G, it, amt) { return unitValue(G, it) * (amt == null ? it.g : amt); }
-  // no legal buyers: street products, precursors and anything made from cannabis (hemp stays legal)
-  const backOnly = it => !!(it && (it.street || it.pre || (it.sp && window.SIM && /cannabis/i.test((SIM.species(it.sp) || {}).category || ''))));
+  // no open market for anything made from cannabis (hemp stays legal): it goes to patients and the clinic (clinic.js)
+  const clinicOnly = it => !!(it && it.sp && window.SIM && /cannabis/i.test((SIM.species(it.sp) || {}).category || ''));
   function sell(G, u, amt) {
     const it = (G.stock || []).find(x => x.u === u); if (!it) return 0;
-    if (backOnly(it)) return 0; // back-room goods (and cannabis) only move through contacts
+    if (clinicOnly(it)) return 0;
     amt = amt == null ? it.g : Math.min(it.g, amt);
     const v = value(G, it, amt);
     { const k = marketKey(it), d = G.hour / H; G.press = G.press || {}; G.press[k] = [press(G, k, d) + v / 3000, d]; } // selling a lot at once pushes the price down for a while (v0.77: game prices are higher, so it takes more)
@@ -424,7 +424,7 @@
     if (it2) it2.g -= P.g2;
     G.stock = G.stock.filter(x => x.g > 0.01);
     const pid = r.as || r.id, pname = r.as ? recipe(r.as).name : r.name;
-    const outs = [{ aroma: main.aroma || null, scent: main.scent || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
+    const outs = [{ aroma: main.aroma || null, scent: main.scent || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : ''), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0 }];
     if (P.hydro) outs.push({ sp: S.id, src: S.name, prod: 'hydrosol', name: 'Hydrosol · ' + shortSp(S), unit: 'mL', g: P.hydro, q: P.q, shelf: 365, price: 0.012, tags: ['hydrosol'] });
     G.batches = G.batches || [];
     G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name, lots: P.parts.length, score: score == null ? null : Math.round(score * 100) });
@@ -520,5 +520,5 @@
     (G.tastings = G.tastings || []).unshift({ h: G.hour, name: it.name, o: overall }); G.tastings.length = Math.min(G.tastings.length, 40);
     return rec;
   }
-  window.PROC = { news, newsTick, evMul, backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, stacks, stackKey, plan, start, startAll, bulkInfo, taste, tasteMode, count, free, tick, buyEq, owned, txt, yieldOf, rawShelf };
+  window.PROC = { news, newsTick, evMul, clinicOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, stacks, stackKey, plan, start, startAll, bulkInfo, taste, tasteMode, count, free, tick, buyEq, owned, txt, yieldOf, rawShelf };
 })();

@@ -132,6 +132,15 @@
       s += `<path d="M60 177h280" stroke="#ffd9a0" stroke-width="1" opacity=".35"/><rect x="250" y="168" width="22" height="9" rx="2" fill="#c84a3a" stroke="${INK}" stroke-width="1.2"/><rect x="276" y="170" width="10" height="7" fill="#d8d0c0" stroke="${INK}" stroke-width="1"/>`;
       return s;
     },
+    clinic(P, o) { srand(o.seed || 95); // your front room as a small practice: shelves of jars, drying bunches, two chairs, a window full of pots
+      let s = `<rect width="400" height="240" fill="#14201d"/><rect width="400" height="176" fill="#22322c"/><rect y="176" width="400" height="64" fill="#3a281a"/><path d="M0 176h400" stroke="${INK}" stroke-width="2.5"/>`;
+      s += `<rect x="150" y="26" width="112" height="100" fill="#f3e3b8" stroke="${INK}" stroke-width="3"/><rect x="150" y="26" width="112" height="100" fill="url(#${P}lamp)"/><path d="M206 26v100M150 74h112" stroke="${INK}" stroke-width="3"/><rect x="142" y="126" width="128" height="8" fill="#6a4a2e" stroke="${INK}" stroke-width="2"/>`;
+      s += plant(166, 126, .5, '#3f8f3a', '#6fbf5a') + plant(206, 126, .42, '#4a7f48', '#8ac07a') + plant(246, 126, .52, '#3a8a40', '#68c050');
+      for (const [x, w] of [[14, 116], [282, 106]]) for (const y of [48, 90, 132]) { s += `<rect x="${x}" y="${y}" width="${w}" height="6" fill="#6a4a2e" stroke="${INK}" stroke-width="1.6"/>`; for (let i = 0; i < Math.floor(w / 15); i++) { const h = 14 + rnd() * 13, c = ['#c9a24a', '#7f9a4a', '#a8603a', '#8a6fae', '#d8c89a', '#5f8f6a'][Math.floor(rnd() * 6)]; s += `<rect x="${x + 4 + i * 15}" y="${y - h}" width="11" height="${h}" rx="2" fill="${c}" stroke="${INK}" stroke-width="1.3"/><rect x="${x + 5 + i * 15}" y="${y - h - 3}" width="9" height="4" fill="#3a2a1c"/><rect x="${x + 6 + i * 15}" y="${y - h * .62}" width="7" height="5" fill="#f4eedc"/>`; } }
+      for (const x of [40, 74, 312, 348]) s += `<path d="M${x} 0v10" stroke="#8a7a5a" stroke-width="1.5"/><path d="M${x - 7} 26q7-18 14 0l-3 8h-8z" fill="${x > 200 ? '#8a6fae' : '#7f9a4a'}" stroke="${INK}" stroke-width="1.3"/>`;
+      s += `<ellipse cx="200" cy="222" rx="170" ry="18" fill="#5a3a28" stroke="${INK}" stroke-width="1.5"/>`;
+      return s;
+    },
     rain(P) { return `<rect width="400" height="240" fill="#060a14"/><rect width="400" height="240" fill="url(#${P}rain)"/>`; },
     /* home upgrades, one set per step: spare room, rented unit, commercial floor, warehouse */
     spare(P, o) { srand(o.seed || 101); // a spare room with two glowing tents side by side

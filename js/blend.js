@@ -298,11 +298,12 @@
 
   // for other parts of the game: what a blend, or any single product, does. s is how clearly it comes through (0 to 1)
   const SOLO = { calm: ['nerves'], sleepy: ['sleep'], warm: ['stomach'], cool: ['stomach', 'head'], bright: ['focus'], mend: ['throat'], deep: ['nerves'], thc: ['nausea', 'pain'], cbd: ['pain'] };
+  const SLEEPERS = /chamomile|passionflower|lavender/; // calming flowers that people also take for sleep, on their own
   const conc = it => { const B = it && it.bk && window.GAME && GAME.get() ? (S(GAME.get()).book[it.bk] || {}) : null; return B ? B.conc || 0 : it && CONCS.test(it.prod || '') ? 1 : 0; };
   function of(it) {
     if (!it) return []; if (it.prod === 'blend') return (it.fx || []).map((id, i) => ({ id, s: +clamp(it.q * (i ? 0.85 : 1), 0, 1).toFixed(2) }));
     if (it.street || it.pre) return []; const n = noteOf(it.sp), p = it.prod || '';
-    const ids = p === 'salve' || p === 'aloegel' ? (n === 'mend' || n === 'calm' ? ['skin'] : []) : p && !PRODS.test(p) && !/^(sleeptea|digesttea|goldenblend)$/.test(p) ? [] : p === 'sleeptea' ? ['sleep', 'nerves'] : p === 'digesttea' ? ['stomach'] : p === 'eo' ? (n === 'cool' ? ['head'] : n === 'calm' ? ['nerves'] : []) : /pepper/.test(it.sp) ? [] : SOLO[n] || [];
+    const ids = p === 'salve' || p === 'aloegel' ? (n === 'mend' || n === 'calm' ? ['skin'] : []) : p && !PRODS.test(p) && !/^(sleeptea|digesttea|goldenblend)$/.test(p) ? [] : p === 'sleeptea' ? ['sleep', 'nerves'] : p === 'digesttea' ? ['stomach'] : p === 'eo' ? (n === 'cool' ? ['head'] : n === 'calm' ? ['nerves'] : []) : /pepper/.test(it.sp) ? [] : SLEEPERS.test(it.sp) ? ['sleep', 'nerves'] : SOLO[n] || [];
     return ids.map((id, i) => ({ id, s: +clamp(it.q * (i ? 0.4 : 0.6) * (CONCS.test(p) ? 1.2 : 1), 0, 1).toFixed(2) })); // one plant alone is milder than a good blend
   }
   const sides = it => (it && it.prod === 'blend' ? it.side || [] : it && /st_john/.test(it.sp) ? ['medclash'] : []);

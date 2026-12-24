@@ -1,5 +1,5 @@
 /* Competitions: after a few harvests you get invited to shows. Each invite names a class (giant fruit, superhot chilli,
-   sweetest fruit, best plant, herb fair, new variety; the cannabis cup only comes through the underground story),
+   sweetest fruit, best plant, herb fair, new variety; the medical cup opens once you have harvested cannabis),
    a judging day far enough away to grow for it, an entry fee and prize money. You enter, choose the plant type you will
    grow for it, prep the plant (thin to one fruit, dry back for heat, groom), then submit it before judging.
    Scores come from the plant itself: genetics (pheno, breeding, rare traits), care (health) and your prep.
@@ -7,7 +7,7 @@
 (function () {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const hashF = (n) => { let x = (n | 0) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967295; };
-  const back = S => window.ORDERS && ORDERS.backOnly ? ORDERS.backOnly(S) : S.category === 'Cannabis';
+  const back = S => window.ORDERS && ORDERS.clinicOnly ? ORDERS.clinicOnly(S) : S.category === 'Cannabis';
   const fruitSet = p => (p.yieldMass || 0) > 0 && (p.stage === 'fruit' || p.stage === 'flower') && (p.fruitSet || 0) > 0 || p.stage === 'fruit';
   const GROUPS = [['tomato', 'Tomato'], ['pepper', 'Pepper'], ['melon', 'Melon'], ['squash', 'Squash'], ['cucumber', 'Cucumber'], ['eggplant', 'Aubergine'], ['strawberr', 'Strawberry']];
   const SWEET = [['tomato', 'Tomato', 6], ['strawberr', 'Strawberry', 8], ['melon', 'Melon', 11], ['blueberr', 'Blueberry', 12], ['fig', 'Fig', 16], ['grape', 'Grape', 17]];
@@ -65,7 +65,7 @@
       prep: ['groom', 'Trim and mist for the table', 'Pick off tired leaves and mist it before judging. +6 points.'], top: [74, 84, 91], tip: 'Lush, healthy and problem-free wins. A rare leaf pheno helps.' },
     newvar: { name: 'New variety showcase', icon: '✚', host: 'mara', unit: 'pts', minDays: 90, elig: S => !back(S), ready: p => !!(p.ph && p.ph.cross && !p.ph.cross.self) && p.ageH >= 24 * 30, need: 'a plant from your own cross, 30+ days old', metric: p => novelty(p),
       prep: ['notes', 'Write up the breeding notes', 'A clear pedigree and what you selected for. +6 points.'], top: [70, 80, 90], tip: 'Only plants from your own crosses count. Later generations, rare traits and mutations score highest.' },
-    cup: { name: 'Underground Cup', icon: '♛', host: 'kos', unit: 'pts', minDays: 100, under: true, elig: S => S.category === 'Cannabis', ready: p => p.stage === 'flower' && p.stageH >= 24 * 35, need: 'in flower, 5+ weeks in', metric: (p, S) => cup(p, S),
+    cup: { name: 'Medical Cup', icon: '♛', host: 'noor', unit: 'pts', minDays: 100, med: true, elig: S => S.category === 'Cannabis', ready: p => p.stage === 'flower' && p.stageH >= 24 * 35, need: 'in flower, 5+ weeks in', metric: (p, S) => cup(p, S),
       prep: ['cure', 'Hand-trim and slow cure the sample', 'A careful trim and a slow jar cure for the judges\' sample. +7 points.'], top: [72, 82, 91], tip: 'Resin and terpene genetics, full health and a proper finish win cups. Hunt phenos and keep the best mother.' }
   };
   const TIERS = [
@@ -95,9 +95,9 @@
   }
   // which classes can be offered right now, and a judging date far enough out to grow for it
   function offer(M, o) {
-    o = o || {}; const C = S0(M), PL = o.plants || window.PLANTS || [], lv = o.level || 1, und = !!o.under;
+    o = o || {}; const C = S0(M), PL = o.plants || window.PLANTS || [], lv = o.level || 1, und = !!o.med;
     const taken = new Set(C.list.filter(c => !c.done).map(c => c.type + (c.cls || '')));
-    const kinds = Object.keys(TYPES).filter(k => (!TYPES[k].under || und) && !taken.has(k));
+    const kinds = Object.keys(TYPES).filter(k => (!TYPES[k].med || und) && !taken.has(k));
     const pick = o.type || kinds[Math.floor((o.rnd || Math.random)() * kinds.length)]; if (!pick) return null;
     const T = TYPES[pick]; let cls = null;
     if (T.group) { const list = (T.group === 'sweet' ? SWEET : GROUPS).filter(([k]) => PL.some(S => T.elig(S, k)) && !taken.has(pick + k)); if (!list.length) return null; cls = list[Math.floor((o.rnd || Math.random)() * list.length)][0]; }
