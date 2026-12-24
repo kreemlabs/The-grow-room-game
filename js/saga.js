@@ -75,8 +75,10 @@
       intro: (f, A) => [
         L('', 'A knock. Quiet, then not so quiet.', S('door', [], { seed: 2 }), { sfx: 'knock' }),
         L('jun', `Hi. Fourteenth floor. Is that ${A.plant('a plant')} I can smell?`, S('door', [['you', 300, 'surprised', { s: .7 }], ['jun', 130, 'smile', { s: .9 }]], { seed: 2 })),
-        L('you', 'You tell him:', S('door', [['you', 300, 'neutral', { s: .7 }], ['jun', 130, 'neutral', { s: .9 }]], { seed: 2 }), { key: 'jun', choice: [['Come in and see', 'open', 'Jun will remember that'], ['You smelled nothing', 'shut', 'Careful. Jun is curious']],
-          branch: { open: [L('jun', 'You have a real light! Mine is a desk lamp and hope.', duo('hangout', 'you', 'smile', 'jun', 'smile'))], shut: [L('jun', 'Right. Nothing. I grow nothing on my balcony too.', S('door', [['jun', 200, 'smirk', { s: .95 }]], { seed: 2 }))] } }),
+        L('you', 'I\'m a herbalist.', S('door', [['you', 300, 'neutral', { s: .7 }], ['jun', 130, 'smirk', { s: .9 }]], { seed: 2 })),
+        L('jun', 'Is that what they call it now?', S('door', [['you', 300, 'neutral', { s: .7 }], ['jun', 130, 'smirk', { s: .9 }]], { seed: 2 })),
+        L('you', 'I said I\'m a herbalist.', S('door', [['you', 300, 'serious', { s: .8 }], ['jun', 130, 'surprised', { s: .8 }]], { seed: 2 }), { key: 'jun', choice: [['Come in and see', 'open', 'Jun will remember that'], ['Now go home', 'shut', 'Careful. Jun is curious']],
+          branch: { open: [L('jun', 'You have a real light! Mine is a desk lamp and hope.', duo('hangout', 'you', 'smile', 'jun', 'smile'))], shut: [L('jun', 'Okay, okay. Herbalist. I grow herbs on my balcony too.', S('door', [['jun', 200, 'smirk', { s: .95 }]], { seed: 2 }))] } }),
         L('jun', 'My grandad doesn\'t sleep. He says grandma had a plant for it. Do you know plants like that?', solo('hangout', 'jun', 'sad'), { mood: 'sad' }),
         L('jun', 'Take my old seed tray. Learn fast, okay? He\'s eighty-one.', solo('hangout', 'jun', 'smile'), { mood: 'hope' }),
       ],
@@ -230,7 +232,9 @@
         L('mara', 'I\'m tired. Give me a reason to stay.', duo('floor', 'you', 'serious', 'mara', 'neutral', { seed: 6 }), { key: 'mara', choice: [['Make her a partner', 'partner', `Costs $${pay(A.M(), 2000)}, Mara stays`], ['You should take it', 'go', 'Keep the cash, Mara joins Verdant']],
           branch: { partner: [L('mara', 'Partner. I like the sound of that.', solo('floor', 'mara', 'smile', { seed: 6 }), { mood: 'hope' })], go: [L('mara', f.open === 'ask' ? 'You asked about my daughter once. I won\'t forget which side you\'re on.' : 'No hard feelings. Watch your back.', S('city', [['mara', 220, 'sad', { s: .92 }]], { fx: 'rain', seed: 12 }), { fx: 'rain', mood: 'sad' })] } }),
         L('lim', 'Hana Lim, council inspections. Your floor is on my list.', solo('floor', 'lim', 'neutral', { seed: 6 })),
-        L('lim', 'Healthy plants, clean records. That\'s all I check. Truly.', solo('floor', 'lim', 'serious', { seed: 6 })),
+        L('lim', 'The complaint says "strange smell, stranger visitors". What do you do here?', solo('floor', 'lim', 'serious', { seed: 6 })),
+        L('you', 'I\'m a herbalist.', duo('floor', 'you', 'neutral', 'lim', 'neutral', { seed: 6 })),
+        L('lim', 'Healthy plants, clean records. Then I\'ll believe you.', solo('floor', 'lim', 'serious', { seed: 6 })),
       ],
       goals: () => [{ t: 'Pass inspection: 4+ plants, all above 80% health', k: 'inspect', hp: 80, min: 4, go: 'tent' }],
       outro: () => ['lim', ['Clean floor. Healthy plants. You pass.', 'Off the record: you\'re the first room this month with no blight. Why?']],
@@ -399,6 +403,9 @@
     o.push(L('theo', e === 'sold' ? 'Six last month. The old batch ran out. I\'m okay. Mostly.' : 'Forty days. Not one. I burned the lasagne celebrating.', solo('clinic', 'theo', e === 'sold' ? 'sad' : 'smile'), { mood: e === 'sold' ? 'sad' : 'hope' }));
     o.push(L('ines', 'My father\'s cart is on the square. Oranges, Saturdays. Come by.', solo('market', 'ines', 'smile'), { mood: 'hope' }));
     if (f.open === 'ask') o.push(L('mara', 'I called her. She says my bread is terrible. We bake on Sundays.', solo('cafe', 'mara', 'smile')));
+    if (e !== 'sold') o.push(
+      L('', 'A new neighbour knocks. "What are you growing in there?"', S('door', [], { seed: 2 }), { sfx: 'knock' }),
+      L('jun', 'They said they\'re a herbalist.', S('door', [['ruth', 70, 'smile', { s: .72 }], ['jun', 200, 'smile', { s: .95 }], ['koh', 330, 'smile', { s: .72 }]], { seed: 2 }), { mood: 'hope' }));
     return o;
   }
   const ENDINGS = {
