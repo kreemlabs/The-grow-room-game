@@ -24,15 +24,16 @@
   if (window.COMIC && COMIC.LOOK) for (const k in CASTX) COMIC.LOOK[k] = CASTX[k][1];
 
   const THIN = [/ginger|turmeric|ginseng|feverfew|garlic/, 'takes a blood thinner. Ginger, turmeric, ginseng and feverfew can add to it.'];
+  const SJ = [/st_john/, 'takes daily medicine. St John\'s wort stops many medicines from working.'];
   const DRIVE = 'drives for a living. Nothing that leaves the head foggy or dizzy.';
   /* ch: the story chapter (from 0) a patient arrives in. day: earliest day in a free game */
   const P = {
-    koh: { ch: 2, day: 6, t: 'Grandad Koh hasn\'t slept', bg: 'home', avoid: [THIN], v: [
+    koh: { ch: 2, day: 6, t: 'Grandad Koh hasn\'t slept', bg: 'home', avoid: [THIN, SJ], v: [
       { need: 'sleep', say: ['I wake at two. Then three. By four I am talking to the kettle.', 'My wife grew chamomile. I slept like a stone in those days.'], try: 'Chamomile, lemon balm, lavender or passionflower, as a tea or a blend.',
         ok: 'Six hours! Jun checked twice that I was breathing.', some: 'I still woke. But I went back. That is new.' },
       { need: 'nerves', say: ['Now I sleep, and I lie down worrying that I won\'t.', 'Something small for the evening. For the nerves, not the legs.'], try: 'Lemon balm, passionflower or holy basil. Gentle.',
         ok: 'I sat on the balcony and thought about nothing. Lovely nothing.', some: 'A bit quieter in here. The kettle misses me.' },
-      { need: 'muscles', say: ['My knees want to visit the roof garden. The stairs disagree.', 'Something to rub in. My tablets stay as they are.'], try: 'A warming or cooling balm. He is on a blood thinner, so check what goes in.',
+      { need: 'muscles', say: ['My knees want to visit the roof garden. The stairs disagree.', 'Something to rub in. My tablets stay as they are.'], try: 'A warming balm from the blend bench: chilli with calendula, aloe or sage. He is on a blood thinner, so check what goes in.',
         ok: 'I took the stairs. All of them. Tell Jun to stop crying.', some: 'Two floors before I had to sit. Last month it was none.' }],
       end: 'I grew medicine for forty years and forgot I could ask for some. Thank you.' },
     ada: { ch: 3, day: 10, t: 'A baker with burnt hands', bg: 'cafe', v: [
@@ -44,20 +45,20 @@
     gus: { ch: 4, day: 14, t: 'The driver with the headaches', bg: 'cafe', avoid: [[/kava|valerian/, DRIVE]], no: ['foggy', 'dizzy'], thc: 0, v: [
       { need: 'head', say: ['Every Thursday, like a nail behind the eye.', 'Dr Noor ruled out the bad stuff. I drive forty people home. I can\'t be drowsy.'], try: 'Feverfew or peppermint. He drives, so nothing foggy.',
         ok: 'Thursday came. The nail didn\'t.', some: 'Smaller nail. I\'ll take a smaller nail.' },
-      { need: 'throat', say: ['New problem. "Move down inside please", nine hours a night.', 'My voice is gravel.'], try: 'Thyme, sage, peppermint or mullein, for the throat.',
+      { need: 'throat', say: ['New problem. "Move down inside please", nine hours a night.', 'My voice is gravel.'], try: 'Thyme or sage. Ginger or something sweet beside it does more.',
         ok: 'I announced every stop. Somebody clapped.', some: 'Still gravel, but finer gravel.' },
       { need: 'head', g: .65, say: ['The headaches are down to one a month. I want to keep it that way.', 'Same idea, your best batch.'], try: 'The same plants, grade B or better.',
         ok: 'Six weeks clear. My wife says I hum now.', some: 'One slipped through. I pulled over and it passed.' }],
       end: 'Ride free on the 41, any night you like. I mean it.' },
-    ruth: { ch: 5, day: 20, t: 'Ruth can\'t keep food down', bg: 'home', no: ['dizzy', 'strange'], doc: 'Her cancer team knows and agrees. They want a light hand with anything THC-rich.', v: [
+    ruth: { ch: 5, day: 20, t: 'Ruth can\'t keep food down', bg: 'home', avoid: [SJ], no: ['dizzy', 'strange'], doc: 'Her cancer team knows and agrees. They want a light hand with anything THC-rich.', v: [
       { need: 'stomach', say: ['Four rounds done, two to go. I teach nine-year-olds, I\'m tough.', 'But two days after each round, even water comes back up.'], try: 'Ginger and peppermint first. Good evidence, and gentle.',
         ok: 'Toast. I kept toast. I took a photo of the plate.', some: 'Half a slice stayed down. I\'m counting it.' },
       { need: 'nausea', say: ['The last round was worse. My team said to ask you about medical cannabis.', 'I need a clear head. I still mark homework.'], try: 'A cannabis remedy, not concentrated. Calm stomach, clear head.',
         ok: 'I got through round five and marked thirty books.', some: 'It took the edge off. That edge was sharp, so thank you.' },
-      { need: 'appetite', say: ['I\'ve lost nine kilos and all interest in soup.', 'I want to want food again.'], try: 'THC-rich cannabis is the plant with evidence here. Keep it light.',
+      { need: 'appetite', say: ['I\'ve lost nine kilos and all interest in soup.', 'I want to want food again.'], try: 'A blend led by THC-rich cannabis, with something sweet or fresh beside it. Keep it light.',
         ok: 'I ate a whole curry. I cried. It was a very good curry.', some: 'I finished a yoghurt and thought about a second one.' }],
       end: 'The scan is clear. My class made you a card. There are thirty signatures and one drawing of a frog.' },
-    theo: { ch: 6, day: 30, t: 'Eleven seizures in a month', bg: 'home', thc: 0, doc: 'His hospital team is part of this. He keeps taking his medicine; the oil goes beside it, and they watch his bloods.', v: [
+    theo: { ch: 6, day: 30, t: 'Eleven seizures in a month', bg: 'home', avoid: [SJ], thc: 0, doc: 'His hospital team is part of this. He keeps taking his medicine; the oil goes beside it, and they watch his bloods.', v: [
       { need: 'cbd', g: .45, say: ['I had eleven last month. My tablets stop most, not all.', 'The hospital said a CBD-rich plant might help. Almost no THC. It has to be clean.'], try: 'A CBD-rich plant with almost no THC, as an oil, gummies or a mild tincture. Cured flower is not for him.',
         ok: 'Seven. Seven this month. Mum wrote it on the fridge.', some: 'Nine. It\'s going the right way.' },
       { need: 'cbd', g: .65, say: ['Same again? They said keep every batch the same if you can.', 'I want to go back to college.'], try: 'The same kind of remedy, grade B or better. Steady matters most.',
@@ -66,21 +67,21 @@
         ok: 'Two. Small ones. I made you a lasagne.', some: 'Three. And I passed the exam.' }],
       end: 'It didn\'t cure me. It gave me most of my days back. That\'s a lot of days.' },
     greta: { ch: 7, day: 26, t: 'The violin maker\'s hands', bg: 'home', v: [
-      { need: 'muscles', say: ['Forty years carving maple. Now I can\'t open a jam jar.', 'A balm, please. I have enough pills to rattle.'], try: 'A balm. Warming chilli has real evidence for sore hands.',
+      { need: 'muscles', say: ['Forty years carving maple. Now I can\'t open a jam jar.', 'A balm, please. I have enough pills to rattle.'], try: 'A blended balm. Warming chilli has real evidence for sore hands.',
         ok: 'I opened the jam. Then I opened every jar in the house.', some: 'My left hand says yes. The right is thinking about it.' },
       { need: 'pain', say: ['The mornings are the worst. An hour before my fingers bend.', 'My doctor is happy for me to try something stronger than a balm.'], try: 'CBD with a warming plant such as ginger or chilli, or turmeric.',
         ok: 'I held a chisel. I cut one perfect curl of maple.', some: 'Half an hour instead of an hour. I spent it in the garden.' },
       { need: 'nerves', say: ['I finished a violin. The first in three years.', 'They want me to play it in public. My hands are ready. I am not.'], try: 'Something calming that leaves her fingers sharp.', no: ['foggy', 'dizzy'],
         ok: 'I played. Badly. Everybody stood up.', some: 'I shook for the first page. Then the music took over.' }],
       end: 'There is a label inside the violin. It has your name on it, under mine.' },
-    nell: { ch: 8, day: 18, t: 'Exam year', bg: 'cafe', avoid: [[/st_john/, 'takes a daily prescription. St John\'s wort stops many medicines from working.']], v: [
+    nell: { ch: 8, day: 18, t: 'Exam year', bg: 'cafe', avoid: [SJ], v: [
       { need: 'nerves', say: ['I know the anatomy. Then I sit down and forget my own name.', 'I read that St John\'s wort is good? I do take something every day.'], try: 'Lemon balm, passionflower or lavender. Not St John\'s wort: it clashes with her tablets.', no: ['foggy'],
         ok: 'I remembered all twelve cranial nerves. And my name.', some: 'My hands shook but the answers came.' },
-      { need: 'focus', say: ['Night shifts on the ward, lectures at nine.', 'I need awake. Not buzzing. Awake.'], no: ['jitters'], try: 'Tea, rosemary, gotu kola or ginseng. Gentle, no jitters.',
+      { need: 'focus', say: ['Night shifts on the ward, lectures at nine.', 'I need awake. Not buzzing. Awake.'], no: ['jitters'], try: 'Tea, rosemary or ginseng, with something calming or fresh. No jitters.',
         ok: 'I noticed a mistake on a chart. Me! They thanked me.', some: 'I only fell asleep on the bus. Progress.' }],
       end: 'I passed. When I\'m on the ward and someone asks about plants, I\'m sending them to you.' },
-    elias: { ch: 9, day: 36, t: 'The dancer whose legs lock', bg: 'home', no: ['dizzy'], doc: 'His neurologist already uses a cannabis medicine for this. He asked for the gentlest version.', v: [
-      { need: 'spasm', say: ['My calves clench at night like they\'re still doing jumps.', 'I danced for twenty years. Now I count ceiling tiles.'], try: 'Medical cannabis, CBD-rich or balanced. The best evidence of anything here.',
+    elias: { ch: 9, day: 36, t: 'The dancer whose legs lock', bg: 'home', avoid: [SJ], no: ['dizzy'], doc: 'His neurologist already uses a cannabis medicine for this. He asked for the gentlest version.', v: [
+      { need: 'spasm', say: ['My calves clench at night like they\'re still doing jumps.', 'I danced for twenty years. Now I count ceiling tiles.'], try: 'A blend of CBD-rich cannabis and an earthy plant such as ashwagandha. The cannabis part has the best evidence of anything here.',
         ok: 'They let go. I actually felt them let go.', some: 'Fewer. And shorter. I\'ve stopped dreading bedtime.' },
       { need: 'sleep', say: ['Legs are quieter. Now the head won\'t stop choreographing.'], try: 'A sleep remedy that won\'t leave him unsteady.',
         ok: 'Eight hours. I dreamed the whole second act.', some: 'Five hours, then tea, then two more.' },
@@ -103,7 +104,7 @@
   const ORDER = Object.keys(P);
 
   /* ---------- a remedy and a person ---------- */
-  const plantsOf = it => [it.sp].concat((it.mix || it.parts || it.src3 || []).map(x => Array.isArray(x) ? x[0] : x && (x.sp || x.id) || x)).filter(x => typeof x === 'string');
+  const plantsOf = it => [it.sp].concat((it.parts || []).map(x => x.sp)).filter(Boolean);
   const thcOf = id => { const S = window.SIM && SIM.species(id), t = S && S.traits; return S && /cannabis|hemp/i.test(S.id) && t && t.thc != null ? t : null; };
   const isCBD = id => /^hemp/.test(id) || (t => !!t && t.cbd >= 6 && t.thc <= 1.2)(thcOf(id));
   const hasTHC = it => plantsOf(it).some(id => { const t = thcOf(id); return t && !isCBD(id) && t.thc > 1.2; });
@@ -130,8 +131,8 @@
   // great / some / none / strong (too much: the room turns odd for an hour, nobody is hurt)
   function judge(G, id, it) {
     const D = P[id], s = S(G).p[id], v = D.v[s.i]; if (!v) return { r: 'none', k: 0 };
-    const q = it.q * Math.sqrt(PROC.fresh(G, it)), str = strength(it, v.need), k = str * (0.6 + 0.4 * q), no = (D.no || []).concat(v.no || []), sd = sides(it), odd = strangeOf(it);
-    if (!D.wild && (odd.length && odd[0].s >= 0.2 || no.some(x => sd.includes(x)))) return { r: 'strong', k, odd: odd[0], sd };
+    const q = it.q * Math.sqrt(PROC.fresh(G, it)), str = strength(it, v.need), k = str * (0.6 + 0.4 * q), no = (D.no || []).concat(v.no || []), sd = sides(it).filter(x => no.includes(x)), odd = strangeOf(it);
+    if (!D.wild && (odd.length && odd[0].s >= 0.2 || sd.length)) return { r: 'strong', k, odd: odd[0], sd };
     if (k < 0.15) return { r: 'none', k };
     if (v.g && it.q < v.g - 0.001) return { r: 'some', k, low: 1 };
     return { r: k >= 0.34 ? 'great' : 'some', k };
@@ -168,7 +169,7 @@
     if (!it || it.g < course(it) - 0.01) return 'There isn\'t enough of that for a full course.';
     const why = stop(id, it); if (why) return why;
     const j = judge(G, id, it), pay = free ? 0 : fee(G, id, it);
-    s.st = 'try'; s.due = G.hour + 2 * H; s.res = { r: j.r, low: j.low || 0, odd: j.odd ? j.odd.id : '', it: it.name.split(' · ').slice(0, 2).join(' · '), free: free ? 1 : 0 }; delete s.new;
+    s.st = 'try'; s.due = G.hour + 2 * H; s.res = { r: j.r, low: j.low || 0, odd: j.odd ? j.odd.id : '', side: (j.sd || [])[0] || '', it: it.name.split(' · ').slice(0, 2).join(' · '), free: free ? 1 : 0 }; delete s.new;
     it.g -= course(it); G.stock = G.stock.filter(x => x.g > 0.01);
     G.money += pay; G.earned = (G.earned || 0) + pay; G.sold = (G.sold || 0) + pay;
     SIM.log(G, `${CINE.CAST[id].name} took home ${s.res.it}${free ? ', free of charge' : ` for $${pay}`}. They'll tell you how it goes in two days.`, 'good');
