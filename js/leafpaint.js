@@ -8,7 +8,7 @@
  * The brightness of the painting underneath is kept, so veins and grain still show through every colour.
  *
  * fx: y fade, l light bleach, mg, ca, k, p shortages, pm mildew, burn feed burn, ht crisped margins (all 0..1), dead, v variant (which leaf this is),
- *     ps which plant, tone { st pattern (0 margins, 1 centre line, 2 surround, 3 solid, 4 coloured veins, 5 green veins, 6 from the tip, 7 marbled), d deep colour, m the lighter shade toward the centre, g the green underneath, k how far it has spread, soft } */
+ *     ps which plant, tone { st pattern (0 margins, 1 centre line, 2 surround, 3 solid, 4 coloured veins, 5 green veins, 6 from the tip, 7 marbled, 8 dark with gilded edges, 9 pale veins drawn on it, 10 a lime midrib), d deep colour, m the lighter shade toward the centre, g the green (or, on an old leaf, gold) underneath, v the shade of veins left standing, e gilded edge, tp tip, k how far it has spread, soft } */
 (function () {
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x, sm = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
   const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -83,12 +83,19 @@
           else if (st === 5) { s = sm((k * 1.55 + 0.2 * (u - 0.5) + 0.6 * N - (0.55 + 0.8 * n1) * vk * (1.35 - 0.6 * k) - 0.35 * foot - 0.2) / 0.85); deep = sm(s * 1.2 - 0.45 + 0.5 * (n2 - 0.5) + 0.3 * vd); pale = 0; } // the tissue between, with a net of green veins left standing
           else if (st === 6) { s = sm((k * 1.05 + 1.75 * (t - 0.62) + 0.5 * N + 0.15 * (u - 0.5) - 0.12 * vk - 0.05) / 0.75); deep = sm(s * 1.2 - 0.6 + 0.8 * (t - 0.45) + 0.4 * (n2 - 0.5)); } // washed down from the tip
           else if (st === 7) { s = sm((k * 0.8 + 2.3 * (0.42 * vn(x * 3.1 + 5, ya * 2.1 + 40, sd + 12) + 0.4 * n2 + 0.18 * n3 - 0.5) - 0.2 * vk - 0.14) / 0.85); deep = sm(s - 0.45 + 0.9 * (n1 - 0.5) + 0.5 * (n2 - 0.5)); } // marbled: broken patches of every size, held in by the veins
+          else if (st === 8) { const rim = ed - (0.62 * n1 * n1 + 0.22 * n2 - 0.08 + 0.1 * (1 - vd)) * (0.5 + 0.8 * t); s = sm((k * 1.5 + 0.4 * N - 0.2) / 0.7) * sm(rim / 0.3 + 0.5 - 0.4 * (n3 - 0.5)); deep = sm(0.35 + rim * 1.1 + 0.6 * (n2 - 0.5) - 0.3 * (1 - k)); pale = 0.5; } // dark heart, light saw teeth
+          else if (st === 9) { s = sm((k * 1.7 + 0.35 * N - 0.4 * foot - 0.1) / 0.8); deep = sm(0.35 + 0.8 * (vd - 0.35) + 0.7 * (n2 - 0.5) - 0.3 * (1 - k)); pale = 0; } // the tissue is dyed, the veins are not
+          else if (st === 10) { s = sm((k * 1.8 + 0.3 * N - 0.75 * foot - 0.1) / 0.8); deep = sm(0.72 + 0.7 * N - 0.35 * foot - 0.35 * (1 - k)); pale = 0; }
           else { s = sm((k * 1.75 + 0.5 * (u - 0.45) + 0.32 * (t - 0.4) + N + skew * Math.sign(x) * Math.min(1, ax * 6) - 0.32 * vk * (1.3 - k) - core * coreV - 0.42) / (T.soft ? 1.25 : 0.72)); // in from the margins
             deep = sm(s * 1.35 - 0.72 + 0.65 * (u - 0.45) + 0.55 * (n2 - 0.5) + 0.35 * (n1 - 0.5) - 0.22 * vk - 0.45 * core * (1.2 - coreV)); }
           if (T.g) over(T.g, 0.75 * (1 - s) * (T.soft ? 0.95 : 1)); // where the pigment is thin the leaf's own green shows
           over(mix(Tm, Td, deep), s * (0.62 + 0.34 * deep) * (T.soft ? 1 : 0.55 + 0.45 * sm(k * 1.7))); // a leaf that only hints at colour stays a thin blush
+          if (st === 8 && T.e) over(T.e, 0.85 * (1 - s) * sm(k * 1.6) * sm(1.1 - ed * 1.9));
+          if (T.v && st > 7) { const line = Math.max(st === 9 && lv ? (1 - sm(vd / (0.2 + 0.16 * n2))) * (0.95 - 0.35 * u) : 0, 1 - sm(ax / (0.05 + 0.06 * (1 - t) + (st === 10 ? 0.16 * foot : 0)))); over(T.v, line * (st === 8 ? 0.35 : 0.5 + 0.35 * n1) * (0.4 + 0.6 * s)); }
+          if (T.tp) over(T.tp, 0.8 * sm((t - 0.86 + 0.16 * (n1 - 0.5) + 0.05 * u) / 0.16) * sm(k * 1.5));
           if (vk > 0.35 && !T.soft) over(mix(Tm, [226, 214, 190], 0.22), (vk - 0.35) * 0.42 * s * pale); // veins a paler shade of the same colour
         }
+        if (T && !T.soft && a) { const rl = (lv ? 0.8 + 0.3 * sm(vd / 0.8) * (1 - 0.3 * u) : 1) * (0.93 + 0.14 * n3) * (1 - 0.16 * sm((u - 0.7) / 0.3)); r *= rl; gg *= rl; bb *= rl; } // the tissue swells up between the veins: without this a strong colour lies flat as paper
         if (li > 0.03) over(mix(C.gold, C.bleach, sm(li * 1.4 + n2 * 0.4 - 0.2)), 0.84 * sm((li * 1.4 + 0.45 * t + 0.8 * (nn - 0.5) - 0.7 * vk * (1.25 - li) - 0.45 * core - 0.5) / 0.7));
         // dead tissue
         if (dead) over(C.olive, 0.95);
@@ -132,5 +139,27 @@
   }
   // purples lighten to lilac and rose, reds and browns to coral, copper and tan
   function lighter(c) { const [r, g, b] = c, l = r * 0.3 + g * 0.59 + b * 0.11, up = b > r * 0.78 ? [138, 90, 134] : b > g * 1.15 ? [164, 84, 82] : [176, 128, 84]; return mix(c, up, l < 45 ? 0.42 : 0.55); }
-  window.LEAFPAINT = { apply, toneOf, lighter };
+  /* The shades a coloured plant's leaves come in, drawn from photographs. d: the young top leaves, m: the lighter shade of it, mid and old: what it becomes on older leaves as
+     the green underneath goes and yellow is left (purple over green is dusk, over yellow it is red, then orange), st: which patterns suit it, u: the underside */
+  const WAYS = {
+    violet: { d: [84, 32, 92], mid: [132, 46, 66], old: [186, 98, 54] },
+    dusk: { d: [66, 46, 84], m: [122, 100, 136], mid: [146, 58, 62], old: [196, 110, 48], st: [3, 5, 6, 0] },
+    tiger: { d: [74, 36, 66], m: [124, 84, 116], mid: [104, 46, 50], old: [150, 84, 50], v: [172, 178, 104], st: [9, 9, 5, 10] },
+    slate: { d: [40, 46, 72], m: [82, 90, 112], mid: [92, 52, 72], old: [172, 104, 62], v: [112, 144, 92], u: [88, 56, 84], st: [9, 10, 3, 5] },
+    magenta: { d: [122, 38, 86], m: [164, 96, 134], mid: [136, 44, 62], old: [196, 98, 62], tp: [158, 148, 132], st: [3, 6, 0, 3] },
+    ink: { d: [36, 18, 42], m: [92, 58, 100], mid: [88, 34, 42], old: [158, 82, 44] },
+    ember: { d: [44, 24, 38], m: [96, 54, 62], mid: [102, 44, 38], old: [176, 92, 40], v: [150, 104, 62], e: [200, 160, 58], st: [8, 8, 9, 3] },
+    lacquer: { d: [26, 22, 30], m: [62, 56, 70], mid: [74, 40, 42], old: [152, 92, 46], v: [128, 160, 72], tp: [150, 130, 62], u: [74, 44, 60], st: [10, 3, 10, 9] },
+    wine: { d: [96, 32, 32], mid: [142, 52, 38], old: [188, 104, 48] },
+    rose: { d: [128, 58, 76], m: [172, 118, 124], mid: [150, 72, 62], old: [196, 122, 62], tp: [184, 104, 52], v: [186, 164, 112], st: [3, 9, 0, 6] },
+    copper: { d: [118, 56, 34], m: [168, 112, 70], mid: [164, 78, 36], old: [196, 126, 50], v: [160, 164, 84], e: [190, 158, 66], st: [9, 8, 0, 5] },
+    blush: { d: [118, 48, 62], mid: [156, 66, 46], old: [192, 116, 52], e: [196, 164, 66], st: [0, 8, 6, 5] },
+    gold: { d: [156, 132, 52], m: [186, 166, 84], mid: [176, 140, 52], old: [190, 134, 54], st: [0, 6, 5, 2] },
+  }, GOLD = [138, 116, 44], dim = (c, k) => c.map(v => v * k); // Inspect's lamps lift every colour a good deal, so the older shades are laid on darker than they should look
+  // a leaf of that plant: way, how much colour it shows (k), how far it has turned (l 0..1), its own green
+  function wayTone(way, k, l, green) {
+    const W = WAYS[way], q = { mid: dim(W.mid, 0.74), old: dim(W.old, 0.72) }, W0 = dim(W.d, 0.9), d = l < 0.5 ? mix(W0, q.mid, l * 2) : mix(q.mid, q.old, l * 2 - 1), m = mix(dim(W.m || lighter(W.d), 0.76), mix(d, [160, 126, 58], 0.45), Math.min(1, l * 1.6)), t = { d, m, g: mix(green, GOLD, Math.min(1, l * 1.5)), k, w: way };
+    if (W.v) t.v = dim(mix(W.v, [206, 182, 104], l * 0.8), 0.86); if (W.e) t.e = dim(W.e, 0.74); if (W.tp) t.tp = dim(W.tp, 0.76); if (W.u) t.u = mix(W.u, d, l * 0.7); return t;
+  }
+  window.LEAFPAINT = { apply, toneOf, lighter, WAYS, wayTone };
 })();
