@@ -164,6 +164,15 @@
   };
   const PISTIL = { orange: [214, 104, 34], rust: [168, 64, 30], pink: [226, 118, 150], cream: [236, 214, 170], amber: [200, 130, 52], red: [196, 38, 34], magenta: [196, 44, 130], purple: [128, 56, 168], white: [246, 242, 232] };
   const BUDCOL = { green: 'deep green', lime: 'bright lime green, turning gold late', frosty: 'pale, frost-white', purple: 'purple: calyxes and sugar leaves turn violet as it ripens (deeper with cool nights)', black: 'near-black: deep purple calyxes that go almost black in the last weeks', red: 'ruby red: calyxes blush red-pink as it ripens', ghost: 'ghostly pale cream-green, almost white' };
+  // Purple, black or red leaf genes are only a chance of colour: about a fifth of the plants that carry them stay green, a third show light signs,
+  // and only some colour right up. Cold nights in bloom bring more of it out. 0 none .. 1 full
+  function leafShow(p) {
+    const ph = p.ph || {}, sd = Math.floor((ph.seed != null ? ph.seed : (p.id || 1) * 0.0137 % 1) * 4294967295) | 0, u = hash(sd, 811), hx = p.hx, cold = hx && hx.n > 24 ? Math.max(0, Math.min(1.2, hx.cold / (hx.n / 24) * 0.35)) : 0;
+    if (ph.rare) return Math.min(1, 0.8 + cold * 0.2); // the named rare phenos are known for it
+    const e = u < 0.2 ? 0 : u < 0.55 ? 0.2 + (u - 0.2) / 0.35 * 0.2 : u < 0.82 ? 0.42 + (u - 0.55) / 0.27 * 0.3 : 0.75 + (u - 0.82) / 0.18 * 0.25;
+    return Math.min(1, e + cold * (u < 0.2 ? 0.2 : 0.35));
+  }
+  const showTxt = p => { const t = p.ph.form.leafTone, e = leafShow(p), w = t === 'red' ? 'red' : t === 'black' ? 'purple-black' : 'purple'; return e < 0.1 ? 'fan leaves staying green this time (the colour is in its genes)' : e < 0.42 ? `light signs of ${w} in the fan leaves late in flower` : LEAFT[t]; };
   const LEAFT = { std: null, dark: 'dark blue-green leaves', emerald: 'rich emerald leaves', lime: 'pale lime leaves', yellow: 'golden yellow-green leaves', blue: 'blue-tinged leaves', grey: 'silvery grey-green leaves', purple: 'fan leaves turn purple late in flower', black: 'very dark leaves that turn purple-black late', red: 'leaves blush red and burgundy late in flower', redstem: 'red-purple stems and leaf stalks' };
   const SHAPES3 = { tree: 'Christmas-tree', candle: 'candelabra (strong side branches racing the top)', bush: 'bushy and even', lanky: 'lanky with long gaps between nodes', spread: 'wide and open' };
   function rollForm(p, S, drift) {
@@ -372,7 +381,7 @@
       gate(2, sc ? `Aroma: ${SCENT.line(sc)}${sc.blend ? ` (reads like ${sc.blend})` : ''}` : `Aroma: ${a.note}, with a background of ${b.note}`, 'aroma');
       if (bud) gate(3, `Bud structure: ${bud.typeTxt}, ${bud.calyx > 1.12 ? 'big swollen calyxes' : bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${bud.l2c > 1.2 ? 'leafy (more trimming)' : bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}${bud.fox > 0.4 ? ', foxtails by nature' : ''}`, 'bud structure');
       if (bud) gate(3, `Pistils: ${bud.pistCol}`, 'pistil colour');
-      gate(4, `Bud colour: ${BUDCOL[ph.colour] || BUDCOL.green}${f && (f.leafTone === 'purple' || f.leafTone === 'black' || f.leafTone === 'red') ? '; ' + LEAFT[f.leafTone] : ''}`, 'bud colour');
+      gate(4, `Bud colour: ${BUDCOL[ph.colour] || BUDCOL.green}${f && (f.leafTone === 'purple' || f.leafTone === 'black' || f.leafTone === 'red') ? '; ' + showTxt(p) : ''}`, 'bud colour');
       const fr = bud ? bud.frost * [0.8, 1, 1.18, 1.36][hidden(p, S).resin == null ? 1 : hidden(p, S).resin] : 0;
       if (bud) gate(4, `Frost: ${fr > 1.75 ? 'diamond-level, buds look sugared' : fr > 1.3 ? 'heavy white frost' : fr > 0.9 ? 'good frost' : 'light frost'}`, 'frost');
       gate(2, `Buds: ${ph.densTxt}`, 'density');
@@ -467,5 +476,5 @@
     if (/basil|mint|oregano|thyme|rosemary|sage|lavender|lemon_balm|dill|cilantro|chamomile/.test(S.id)) return { words: [/basil/.test(S.id) ? 'sweet clove' : /mint/.test(S.id) ? 'cool menthol' : /lavender/.test(S.id) ? 'lavender' : /rosemary/.test(S.id) ? 'pine resin' : /lemon/.test(S.id) ? 'lemon' : /dill/.test(S.id) ? 'dill seed' : /cilantro/.test(S.id) ? 'citrus leaf' : /chamomile/.test(S.id) ? 'apple and hay' : 'warm herb', 'green'], col: '#b9e08f', loud: 0.3 };
     return p.stage === 'flower' || p.stage === 'fruit' ? { words: ['soft green', 'earthy'], col: '#a9c99a', loud: 0.12 } : null;
   }
-  window.PHENO = { applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
+  window.PHENO = { leafShow, applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();
