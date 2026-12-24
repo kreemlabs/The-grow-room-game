@@ -15,12 +15,12 @@
   // raw plant material that holds value on its own; everything else sells to businesses as a made product
   const VALUABLE = /cannabis|hemp|kratom|kava|tobacco|mapacho|coca|saffron|vanilla|ginseng|hops|coffee|cacao/;
   const valuable = S => VALUABLE.test(S.id) || (S.yield && (S.yield.real != null ? S.yield.real : S.yield.price) >= 0.5);
-  // cannabis has no legal buyers here: only the back-room contacts (street.js) ask for it
-  const backOnly = S => !!S && /cannabis/i.test(S.category || '');
+  // cannabis never goes to ordinary buyers: only patients and Dr Noor's clinic (clinic.js) ask for it
+  const clinicOnly = S => !!S && /cannabis/i.test(S.category || '');
   function prodRecipes(S) {
     if (!window.PROC || !PROC.R) return [];
     const fake = { sp: S.id, prod: null, tags: [...PROC.tagsOf(S)], q: 0.8, g: 1000 };
-    return PROC.R.filter(r => { if (r.street) return false; try { return !!r.in(fake); } catch (e) { return false; } });
+    return PROC.R.filter(r => { try { return !!r.in(fake); } catch (e) { return false; } });
   }
   const yOf = (r, S) => { const y = typeof r.y === 'function' ? r.y(S) : r.y; return y > 0 ? y : 0.2; };
   const kindOf = S => /cannabis/i.test(S.category) ? 'cannabis' : S.category === 'Herbs' || S.category === 'Medicinal & ethnobotanical' || S.yield.part === 'leaf' && S.category !== 'Leafy greens' ? 'herb' : 'food';
@@ -91,10 +91,10 @@
     const W = [G].concat(G.garden ? [G.garden] : []);
     const growing = W.flatMap(w => w.plants || []).filter(p => p.health > 0).map(p => p.sp);
     const grown = (G.harvests || []).map(h => h.id).filter(Boolean);
-    const pool = [...new Set(growing.concat(grown))].filter(id => !backOnly(SIM.species(id)));
+    const pool = [...new Set(growing.concat(grown))].filter(id => !clinicOnly(SIM.species(id)));
     const r = hash(G.seedO || 1, n);
     if (pool.length && r < 0.75) return pool[Math.floor(hash(G.seedO || 1, n + 7) * pool.length)];
-    const all = window.PLANTS.filter(S => S.lifecycle !== 'micro' && S.yield && S.yield.price > 0 && !backOnly(S));
+    const all = window.PLANTS.filter(S => S.lifecycle !== 'micro' && S.yield && S.yield.price > 0 && !clinicOnly(S));
     return all[Math.floor(hash(G.seedO || 1, n + 13) * all.length)].id;
   }
   /* ---------- buyers remember you: every delivery, its quality and every missed deadline ---------- */
@@ -110,7 +110,7 @@
   }
   function make(G) {
     state(G); G.seedO = G.seedO || Math.floor(Math.random() * 1e9);
-    const n = ++G.ordN, S = SIM.species(pickSpecies(G, n)); if (!S || backOnly(S)) return null;
+    const n = ++G.ordN, S = SIM.species(pickSpecies(G, n)); if (!S || clinicOnly(S)) return null;
     const kind = kindOf(S), list = BUYERS[kind].filter(b => b[1] <= G.rep);
     const recs = prodRecipes(S), rt = hash(G.seedO, n + 21), val = valuable(S);
     const type = val ? (recs.length && rt > 0.6 ? 'prod' : 'raw') : (recs.length && rt > 0.55 ? 'prod' : 'favour');
@@ -184,7 +184,7 @@
   function tick(G) {
     state(G); if (window.BLEND) BLEND.tick(G);
     if (window.PROC && PROC.newsTick) { const e = PROC.newsTick(G); if (e) { SIM.log(G, `Market news: ${e.txt}. ${e.mul > 1 ? 'Prices up' : 'Prices down'} about ${Math.round(Math.abs(e.mul - 1) * 100)}% for ${e.b - e.a + 1} days.`, e.mul > 1 ? 'good' : 'warn'); G.mkt.fresh = e.id; } }
-    if (G.orders.some(o => o.sp && backOnly(SIM.species(o.sp)))) G.orders = G.orders.filter(o => !o.sp || !backOnly(SIM.species(o.sp))); // older saves: legal buyers no longer ask for cannabis
+    if (G.orders.some(o => o.sp && clinicOnly(SIM.species(o.sp)))) G.orders = G.orders.filter(o => !o.sp || !clinicOnly(SIM.species(o.sp))); // older saves: legal buyers no longer ask for cannabis
     for (const o of G.orders) if (!o.fit) { o.fit = 1; const S = SIM.species(o.sp), need = G.hour + leadDays(G, S, 1.1, 7) * H; if (o.due < need) o.due = need; } // v0.95: older orders get enough time to grow the crop
     for (const o of G.orders.slice()) if (G.hour >= o.due) { G.orders = G.orders.filter(x => x !== o); if (o.type === 'favour') { SIM.log(G, `${o.buyer} found ${o.name} somewhere else. No hard feelings.`, 'info'); continue; } G.rep = Math.max(0, G.rep - 3); G.ordStreak = 0; remember(G, o.buyer, 0, true); SIM.log(G, `Order from ${o.buyer} expired: ${o.grams} ${o.unit} of ${o.name} not delivered. Reputation −3.`, 'warn'); }
     const max = 3 + (G.rep >= 50 ? 1 : 0);
@@ -230,5 +230,5 @@
     return fresh;
   }
 
-  window.ORDERS = { plan, growing, daysToCrop, leadDays, trust, trustTier, qGrade, remember, makeFavour, backOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
+  window.ORDERS = { plan, growing, daysToCrop, leadDays, trust, trustTier, qGrade, remember, makeFavour, clinicOnly, FRIENDS, valuable, prodRecipes, BUYERS, GRADES, gradeQ, repTier, state, make, lots, have, canDeliver, deliver, decline, tick, daily, BADGES, badges, cropDays };
 })();
