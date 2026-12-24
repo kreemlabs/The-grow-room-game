@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.70';
+  const APP_VERSION = 'v1.71';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -1805,7 +1805,7 @@
       <div class="ssec"><h4>Sound</h4></div>
       <div class="list">${tog('nofx', 'Sound effects', 'Snips, bends, ties, watering, spraying, planting', true)}
       ${tog('noamb', 'Ambience', 'Fan rush, clip fan, wind, rain, birds and crickets outdoors', true)}
-      ${tog('nomus', 'Music', 'A slow, very quiet ambient score', true)}
+      ${tog('nomus', 'Music', 'The theme song on the title screen, then a slow, very quiet score', true)}
       ${slider('sndvol', 'Master volume', 'Sound starts after your first tap', vol)}
       ${slider('musvol', 'Music volume', 'Relative to the master volume', mv)}</div>
       <div class="ssec"><h4>Gameplay</h4></div>
@@ -5507,9 +5507,9 @@
   function showTitle(from) {
     titleFrom = from || 'boot'; titleOn = true; tPane = 'main'; tDel = 0; speed = 0; markSpeed(); closeSheet(); setDrawer(false);
     let el = $('#title'); if (!el) { el = document.createElement('div'); el.id = 'title'; document.body.appendChild(el); el.addEventListener('click', onTitle); }
-    drawTitle(); el.hidden = false; document.body.classList.add('title-on'); requestAnimationFrame(() => el.classList.add('on'));
+    drawTitle(); el.hidden = false; document.body.classList.add('title-on'); requestAnimationFrame(() => el.classList.add('on')); if (window.SFX && SFX.theme) SFX.theme(true);
   }
-  function hideTitle() { const el = $('#title'); titleOn = false; document.body.classList.remove('title-on'); if (!el) return; el.classList.remove('on'); setTimeout(() => { if (!titleOn) el.hidden = true; }, 500); }
+  function hideTitle() { const el = $('#title'); titleOn = false; if (window.SFX && SFX.theme) SFX.theme(false); document.body.classList.remove('title-on'); if (!el) return; el.classList.remove('on'); setTimeout(() => { if (!titleOn) el.hidden = true; }, 500); }
   function drawTitle() {
     const el = $('#title'); if (!el) return; const cur = slotInfo(curSlot), any = [1, 2, 3].some(i => slotInfo(i));
     const slotRow = (i, act) => { const s = slotInfo(i); return `<div class="tslot ${i === curSlot ? 'cur' : ''} ${act === 'new' && tNew.slot === i ? 'pick' : ''}"><button class="tsl" data-t="${act === 'new' ? 'nslot' : 'load'}" data-i="${i}"><b>Slot ${i}${i === curSlot ? ' · current' : ''}${s && s.dev ? ' <em class="devtag">TEST</em>' : ''}</b><small>${s ? `Day ${s.day} · ${esc(s.st)} · ${s.live} plant${s.live === 1 ? '' : 's'} · ${money(s.money)}${s.agoT ? ' · ' + s.agoT : ''}` : 'Empty'}</small></button>${act === 'load' && s ? (tDel === i ? `<button class="tdel sure" data-t="del" data-i="${i}">Delete?</button>` : `<button class="tdel" data-t="askdel" data-i="${i}" aria-label="Delete slot ${i}">✕</button>`) : ''}</div>`; };
