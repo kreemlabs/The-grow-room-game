@@ -34,6 +34,7 @@ const fails = [], check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') +
   const steps = n => pg.evaluate(n => { const M = GAME.get(); for (let i = 0; i < n; i++) SIM.step(M); }, n);
   await steps(25); await wait(600); await tap('[data-blm="jars"]'); await wait(400); await shot('4-jars'); await tap('[data-info^="blj:"]'); await wait(400); await shot('5-jar');
   await pg.evaluate(() => { document.querySelector('#blname').value = 'Goodnight Moon'; }); await tap('[data-blname]'); await wait(300); check(await pg.evaluate(() => GAME.get().stock.some(i => i.name === 'Goodnight Moon')), 'blend named');
+  check(await pg.evaluate(() => { const p = GAME.get().stock.find(i => i.prod === 'blend').parts; return p.length === 2 && p[0].sp === 'flower_herb_chamomile_german' && p[0].g > 0; }), 'jar remembers what went in');
   check(await tap('[data-bltaste$=":you"]'), 'tasting offered'); await wait(500); check(await pg.evaluate(() => GAME.get().bl.seen.sleep === 1 && GAME.get().stock.some(i => i.name === 'Goodnight Moon')), 'tasting finds Sound sleep and keeps the name'); await shot('6-tasted');
   await steps(30); check(await pg.evaluate(() => Object.values(GAME.get().bl.book)[0].sideK === 1), 'side effects known the morning after');
   await pg.evaluate(() => { const M = GAME.get(); M.orders = []; const o = BLEND.offer(M, 'n1'); o.grams = 1; const q = BLEND.offer(M, 'l1'); q.grams = 1; delete M.bl.newAsk; });

@@ -133,7 +133,7 @@
   const stacks = M => PROC.stacks(M, (M.stock || []).filter(it => fits(M, it)));
   const dryIt = it => !!(it.dry || (it.prod && it.prod !== 'freezefruit'));
   // grams of each plant in one jar. Heavy, watery produce goes in fresh by the handful; dried plants by the spoon.
-  const perJar = (it, lead) => (CONCS.test(it.prod || '') ? ({ tincture: 5, eo: 0.5, kief: 0.5, rosin: 0.4, hash: 0.5 })[it.prod] || 0.2 : dryIt(it) ? 5 : 18) * (lead ? 2 : 1);
+  const perJar = (it, lead) => (CONCS.test(it.prod || '') ? ({ tincture: 2, eo: 0.2, kief: 0.4, rosin: 0.3, hash: 0.4 })[it.prod] || 0.2 : dryIt(it) ? 2 : 6) * (lead ? 2 : 1);
   const keyOf = (form, lead, helpers, rest, sig, conc) => [form, lead, helpers.slice().sort().join('+'), rest ? 1 : 0, conc || 0, sig || ''].join('|');
   const shortSp = id => SIM.species(id).name.replace(/\s*\(.*\)$/, '');
   function maxJars(M, sel) {
@@ -152,7 +152,7 @@
     const parts = [q(ls, 2)].concat(hs.map(h => q(h, 1))), str = clamp(parts.reduce((a, p) => a + p[0] * p[1], 0) / parts.reduce((a, p) => a + p[1], 0) * (1 + 0.08 * conc), 0, 1);
     const need = [[ls, perJar(lead, true) * (1 + red)]].concat(hs.map(h => [h, perJar(h.lots[0], false) * (1 + red)]));
     const raw = need.reduce((a, [s, g]) => { const i = s.lots[0]; return a + PROC.unitValue(M, i) * g; }, 0);
-    return Object.assign(r, { ns, sps, lead, sig, conc, ext, str, need, jars, price: raw * 1.5 + 1 + 1.2 * r.fx.length, key: keyOf(sel.form, lead.sp, sps, sel.rest, sig, conc), hours: (sel.rest ? 96 : 24) + 12 * red });
+    return Object.assign(r, { ns, sps, lead, sig, conc, ext, str, need, jars, price: raw * 1.25 + 1 + 1.2 * r.fx.length, key: keyOf(sel.form, lead.sp, sps, sel.rest, sig, conc), hours: (sel.rest ? 96 : 24) + 12 * red });
   }
   const eqOf = (M, form) => FORMS[form].eq.find(id => PROC.owned(M, id) && !PROC.busy(M, id)) || FORMS[form].eq.find(id => PROC.owned(M, id)) || null;
 
@@ -171,7 +171,7 @@
     const all = [P.lead.sp].concat(P.sps), canna = all.find(id => /^(thc|cbd)$/.test(noteOf(id)));
     const B = b.book[P.key] || (b.book[P.key] = { key: P.key, id: ++b.n, name: 'New blend', form: sel.form, lead: P.lead.sp, helpers: P.sps, rest: sel.rest ? 1 : 0, red: sel.red || 0, conc: P.conc, sig: P.sig || null, fx: P.fx, side: P.side, tried: 0, sideK: 0, made: 0 });
     b.made++; B.made += jars; B.last = M.hour;
-    const it = { sp: canna || P.lead.sp, src: 'Blend', prod: 'blend', bk: P.key, fx: P.fx, side: P.side, name: B.name, unit: 'jars', g: jars, q, shelf: 365, price: P.price, dry: 0, tags: ['blend'], game: 0 };
+    const it = { sp: canna || P.lead.sp, src: 'Blend', prod: 'blend', bk: P.key, fx: P.fx, side: P.side, parts: P.need.map(([s, g]) => ({ sp: s.lots[0].sp, g: +g.toFixed(2) })), name: B.name, unit: 'jars', g: jars, q, shelf: 365, price: P.price, dry: 0, tags: ['blend'], game: 0 };
     (M.batches = M.batches || []).push({ id: (M.stockUid = (M.stockUid || 0) + 1), rid: 'blend', name: `${FORMS[sel.form].n} blend`, eq: [eq], start: M.hour, done: M.hour + P.hours, outs: [it], g1, from: shortSp(P.lead.sp), lots: 1, score: score == null ? null : Math.round(score * 100) });
     return { B, P };
   }
@@ -261,12 +261,14 @@
     (M.orders = M.orders || []).push(o); b.lastAsk = A[1];
     return o;
   }
+  // what they pay: the agreed sum, or 30% over the market when the jars are worth more than that, so helping always beats selling
+  const worth = (M, o, it) => Math.max(o.pay, PROC.unitValue(M, it) * o.grams * 1.3);
   // hand over a jar. The person tries it and you see what happens.
   function serve(M, id, u) {
     const o = (M.orders || []).find(x => x.id === id), it = (M.stock || []).find(x => x.u === u), B = recOf(M, it); if (!o || !B) return 'That is no longer available.';
     if (it.g < o.grams - 0.01) return `${o.buyer} needs ${o.grams} jars.`;
     const b = S(M), J = judgeB(o, B, it.q), take = J.v === 'miss' ? 1 : o.grams, fan = b.fans[o.who] || 0;
-    const k = { hit: 1 + Math.max(0, it.q - 0.5) * 0.5, weak: 0.7, part: 0.6, side: 0.5, miss: 0 }[J.v], pay = Math.round(o.pay * k);
+    const k = { hit: 1 + Math.max(0, it.q - 0.5) * 0.5, weak: 0.7, part: 0.6, side: 0.5, miss: 0 }[J.v], pay = Math.round(worth(M, o, it) * k);
     it.g -= take; if (it.g < 0.5) M.stock = M.stock.filter(x => x !== it);
     const fresh = learn(M, B, true);
     M.money += pay; M.earned = (M.earned || 0) + pay; M.sold = (M.sold || 0) + pay;
@@ -306,5 +308,5 @@
   const sides = it => (it && it.prod === 'blend' ? it.side || [] : it && /st_john/.test(it.sp) ? ['medclash'] : []);
   const EFFECTS = Object.fromEntries(Object.entries(FX).map(([k, v]) => [k, { name: v.n, kind: v.k === 's' ? 'strange' : 'help', real: v.real || '' }]));
 
-  window.BLEND = { EFFECTS, SIDES: SIDE, of, sides, conc, CONC, CONCS, TIP, NOTES, FX, SIDE, FORMS, LINK, FIX, PEOPLE, ASK, AVOID, askOf, noteOf, mix, plan, maxJars, perJar, stacks, start, S, recOf, rename, learn, canTaste, taste, judge, judgeB, lots, offer, serve, tick, hint, eqOf, sigOf, solvable, shortSp, dryIt };
+  window.BLEND = { EFFECTS, SIDES: SIDE, of, sides, conc, CONC, CONCS, TIP, NOTES, FX, SIDE, FORMS, LINK, FIX, PEOPLE, ASK, AVOID, askOf, noteOf, mix, plan, maxJars, perJar, stacks, start, S, recOf, rename, learn, canTaste, taste, judge, judgeB, worth, lots, offer, serve, tick, hint, eqOf, sigOf, solvable, shortSp, dryIt };
 })();

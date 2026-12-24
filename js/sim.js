@@ -957,7 +957,7 @@
     if (window.PROC) PROC.tick(G);
     if (window.ORDERS && !G.outdoor && !G.nurs && !(G.story && G.story.ch === 'lab')) ORDERS.tick(G);
     if (window.STREET) STREET.tick(G);
-    if (window.ESHOP && G.web) ESHOP.tick(G);
+    if (window.ESHOP && G.web && !G.web.folded) ESHOP.fold(G); // v1.67: a shop from an older save, e.g. a co-op game
   }
 
   /* ---------- diagnosis text for the plant panel ---------- */

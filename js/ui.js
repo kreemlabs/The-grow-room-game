@@ -299,7 +299,7 @@
   const SLOTS = 3, slotKey = i => i === 1 ? SAVE_KEY : SAVE_KEY + '.s' + i;
   let curSlot = (() => { try { return Math.min(SLOTS, Math.max(1, +localStorage.getItem('growroom.slot') || 1)); } catch (e) { return 1; } })();
   function load() {
-    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) { if (!g.keepFix) { g.opt.autosell = false; g.keepFix = 1; } if (window.ECON && (g.econ || 0) < ECON.v) { g.xp = xpV76(g.xp || 0); ECON.migrate(g); } return g; } } } catch (e) { }
+    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) { if (!g.keepFix) { g.opt.autosell = false; g.keepFix = 1; } if (window.ECON && (g.econ || 0) < ECON.v) { g.xp = xpV76(g.xp || 0); ECON.migrate(g); } if (window.ESHOP) ESHOP.fold(g); return g; } } } catch (e) { }
     return null;
   }
   let holdSave = false, coopPend = false; // coopPend: rejoining a co-op room, so saves must not touch this phone's own slots
@@ -2095,8 +2095,6 @@
     if (kind === 'blx') return sheetBlFx(a);
     if (kind === 'dia') return sheetDia(a);
     if (kind === 'bh') return sheetBH(a);
-    if (kind === 'wl') return sheetWL(a);
-    if (kind === 'wadd') return sheetWAdd();
     if (kind === 'wdesign') return sheetWDesign();
     if (kind === 'rec') return sheetRec(a, b);
     if (kind === 'nut') return sheetNut(a);
@@ -2161,11 +2159,11 @@
     return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W - 40}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><path d="${d}L${W - 40} ${H}L0 ${H}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/><text x="${W - 36}" y="${y(hi) }" class="ax">${(hi * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(lo)}" class="ax">${(lo * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(avg)}" class="ax">avg</text></svg><div class="pcx"><span>${days} d ago</span><span>today</span></div></div>`;
   }
   // v1.07: the Kitchen and the Market are two separate menus. The Kitchen makes things (Make, Machines); the Market sells
-  // them (Overview, Orders, Sell, My stuff, Web shop, Back room). Which one is open follows procTab.
+  // them (Overview, Orders, Sell, My stuff, Back room). Which one is open follows procTab.
   const KTABS = ['make', 'blend', 'gear'], procKit = () => KTABS.includes(procTab);
   const backOn = () => !!(window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench')));
   function procView() {
-    const kit = procKit(), tabs = kit ? [['make', 'Make'], ['blend', 'Blends'], ['gear', 'Machines']] : [['home', 'Overview'], ['orders', 'Orders'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
+    const kit = procKit(), tabs = kit ? [['make', 'Make'], ['blend', 'Blends'], ['gear', 'Machines']] : [['home', 'Overview'], ['orders', 'Orders'], ['store', 'Sell'], ['inv', 'My stuff']];
     if (!kit && backOn()) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
     return `${kit ? '' : ticker()}<div class="subtabs${kit ? '' : ' many'}">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
   }
@@ -2241,14 +2239,10 @@
     // v1.07: making things lives in the Kitchen now; Next up still points there when a recipe is ready
     // sell
     const st = (G.stock || []).filter(i => i.g > 0.01 && !PROC.backOnly(i)), sv = stockVal();
-    t.push({ k: 'store', ic: 'gauge', n: 'Sell', d: "Cash in at today's price", tone: '', s: st.length ? `${st.length} item${st.length > 1 ? 's' : ''} · ${money$(sv)}` : 'Store is empty' });
+    t.push({ k: 'store', ic: 'gauge', n: 'Sell', d: 'Goods, plants, cuttings, seeds', tone: M.web && M.web.back ? 'go' : '', s: M.web && M.web.back ? 'Your shop moved here' : st.length ? `${st.length} item${st.length > 1 ? 's' : ''} · ${money$(sv)}` : 'Store is empty' });
     // my stuff
     const seeds = (M.seeds || []).reduce((a, e) => a + (e.n > 0 ? e.n : 0), 0);
     t.push({ k: 'inv', ic: 'layers', n: 'My stuff', d: 'Everything you own', tone: '', s: `${money$(M.money)} cash${seeds ? ` · ${seeds} seeds` : ''}` });
-    // web shop
-    if (window.ESHOP) { const w = ESHOP.W(M), last = w.daily[0], rt = ESHOP.rating(w);
-      t.push({ k: 'web', ic: 'star', n: 'Web shop', d: 'Sell direct to the public', tone: w.open && !w.list.some(L => L.n > 0) ? 'warn' : '',
-        s: !w.open ? `Open for ${money$(ESHOP.OPEN_COST)}` : !w.list.some(L => L.n > 0) ? 'Shelf is empty' : `${rt ? rt.toFixed(1) + ' ★ · ' : ''}${last ? `${money$(last.$)} last night` : `${w.list.length} listed`}` }); }
     // back room
     if (window.STREET && (STREET.on(M) || STREET.visible(M) || PROC.owned(M, 'backbench'))) { const S = STREET.S(M), dl = S.deals || [], dReady = dl.filter(d => STREET.have(M, d) >= d.amt - 0.01).length, ht = Math.round(S.heat || 0);
       t.push({ k: 'back', ic: 'lock', n: 'Back room', d: 'Fictional side deals', tone: dReady ? 'go' : ht >= 50 ? 'bad' : '', back: 1,
@@ -2268,15 +2262,15 @@
     if (procTab === 'orders' && window.ORDERS) return ordersBody();
     if (procTab === 'back' && window.STREET) return backBody();
     if (procTab === 'inv') return invBody();
-    if (procTab === 'web' && window.ESHOP) return webBody();
     if (procTab === 'make') return makeBody();
     if (procTab === 'blend') return blendBody();
     if (procTab === 'store') {
+      const head = shopNote() + sellSeg(); if (sellT !== 'goods') return head + liveBody();
       const st = (G.stock || []).slice().sort((a, b) => (a.prod ? 1 : 0) - (b.prod ? 1 : 0) || PROC.value(G, b) - PROC.value(G, a));
       const raw = st.filter(i => !i.prod), prod = st.filter(i => i.prod);
       const rowOf = it => { const k = PROC.marketKey(it), h = PROC.hist(G, k, 14), c = chg(h[h.length - 2], h[h.length - 1]), uv = PROC.unitValue(G, it), [, sym] = PROC.keyInfo(k);
         return `<div class="trow ${PROC.fresh(G, it) < 1 ? 'aging' : ''}"><button class="tmain" data-info="stk:${it.u}"><b>${esc(it.name)}</b><small><em class="sym">${sym}</em> ${amt(it.g, it.unit)} · <span class="grade g${gradeOf(it.q).replace('+', 'p')}">${gradeOf(it.q)}</span> · ${freshTxt(it)}</small></button>${spark(h, 64, 26)}<span class="tpx"><b class="num">${uv < 0.1 ? '$' + uv.toFixed(3) : uv < 100 ? '$' + uv.toFixed(2) : money(uv)}<small>/${esc(it.unit.split(' ')[0])}</small></b>${chgTxt(c)}</span>${PROC.backOnly(it) ? `<button class="btn sm tsell" data-proctab="back"><span class="num">—</span><small>Contacts</small></button>` : `<button class="btn sm tsell" data-psell="${it.u}:1"><span class="num">${money(PROC.value(G, it))}</span><small>Sell</small></button>`}</div>`; };
-      return `<div class="mixsum"><div class="mstat"><b>${money(stockVal())}</b><span>store value today</span></div><div class="mstat"><b>${money(G.sold || 0)}</b><span>sold so far</span></div><div class="mstat"><b>${(G.batches || []).length}</b><span>batches running</span></div></div>
+      return head + `<div class="mixsum"><div class="mstat"><b>${money(stockVal())}</b><span>store value today</span></div><div class="mstat"><b>${money(G.sold || 0)}</b><span>sold so far</span></div><div class="mstat"><b>${(G.batches || []).length}</b><span>batches running</span></div></div>
         ${st.length ? `<div class="row" style="justify-content:space-between;align-items:center;margin:12px 0 4px"><h3 style="margin:0">In store</h3><button class="btn sm" data-psellall="1">Sell everything · ${money(stockVal())}</button></div>` : ''}
         ${raw.length ? `<div class="thead"><span>Produce</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${raw.map(rowOf).join('')}</div>` : ''}
         ${prod.length ? `<div class="thead"><span>Products</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${prod.map(rowOf).join('')}</div>` : ''}
@@ -2286,8 +2280,8 @@
     const tiers = ['Budget', 'Mid-range', 'Pro'];
     return `<p class="sub">Each machine runs one batch at a time. Tap for what it makes.</p>` + tiers.map(t => `<h4 class="lh">${t}</h4><div class="list">${PROC.EQ.filter(e => e.tier === t && (!e.street || (window.STREET && STREET.visible(MAIN)))).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name), sub: esc(e.desc.split('. ')[0]), right: own ? pill(PROC.count(G, e.id) > 1 ? `Owned ×${PROC.count(G, e.id)}` : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('')}</div>`).join('');
   }
-  /* ---------- v0.95 market: what you can make now, order plans, everything you own, your web shop ---------- */
-  let makeAll = false, webAdd = 'store', webEdit = false;
+  /* ---------- v0.95 market: what you can make now, order plans, everything you own ---------- */
+  let makeAll = false, sellT = 'goods', sellArm = null;
   const planTxt = (o, P) => {
     const nm = esc(shortName(P.S)), L = Math.max(0, Math.round(P.left));
     if (P.st === 'ready') return ['good', 'Ready: deliver it from your store'];
@@ -2370,12 +2364,12 @@
     const s6 = sect('Nursery', ng.length, ng.map(g => ir('tray', esc(g.name), esc((g.desc || '').split('.')[0]), g.slot === 'gel' ? `${N.gel} left` : '')).join(''));
     const eq = PROC.EQ.filter(e => PROC.owned(M, e.id));
     const s7 = sect('Kitchen machines', eq.length, eq.map(e => ir('flask', esc(e.name), `${e.tier}${PROC.busy(M, e.id) ? ' · busy' : ' · free'}`, '', { info: 'peq:' + e.id })).join(''));
-    const w = M.web, s8 = w && w.open && w.list.length ? sect('On your web shop', w.list.length, w.list.slice(0, 12).map(x => ir('box', esc(x.name), `${x.n} × ${esc(x.unit)}`, money(ESHOP.baseOf(M, x) * x.mul), { info: 'wl:' + x.id })).join('')) : '';
+    const w = M.web, s8 = w && w.name ? `<h3>Your label</h3><div class="list tight">${row({ icon: 'star', title: esc(w.name), sub: esc(w.tag || 'Name, look and colours'), data: { info: 'wdesign' } })}</div>` : '';
     const all = s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8;
     return `<div class="mixsum"><div class="mstat"><b>${money(M.money)}</b><span>cash</span></div><div class="mstat"><b>${money(stockVal())}</b><span>store value</span></div><div class="mstat"><b>${seeds.reduce((a, e) => a + e.n, 0)}</b><span>seeds saved</span></div></div>${all || '<p class="sub">Nothing yet.</p>'}<p class="sub">Nutrients are paid for as you feed, so they are not stocked.</p>`;
   }
 
-  /* ---------- web shop ---------- */
+  /* ---------- your label (from the old web shop): name, look and colours for what you make ---------- */
   const PAL = k => (ESHOP.PALETTES.find(p => p.k === k) || ESHOP.PALETTES[0]).c;
   function wArt(L, c) {
     const S = L.sp ? SIM.species(L.sp) : null, col = S && S.look && S.look.col ? `rgb(${S.look.col.join(',')})` : '#5f9a4a', k = L.kind, pr = L.it && L.it.prod || '';
@@ -2392,71 +2386,37 @@
     else g = `<circle cx="26" cy="38" r="12" fill="${col}"/><circle cx="39" cy="40" r="10" fill="${col}" opacity=".85"/><circle cx="32" cy="28" r="9" fill="${col}" opacity=".7"/>${leaf(33, 18, 6, -20)}`;
     return `<svg viewBox="0 0 64 64" class="wart">${g}</svg>`;
   }
-  const stars = r => `<span class="wstars">${[1, 2, 3, 4, 5].map(i => `<i class="${r >= i - 0.25 ? 'on' : r >= i - 0.75 ? 'half' : ''}">★</i>`).join('')}</span>`;
-  function wPreview(w, demo) {
-    const c = PAL(w.pal), st = w.style, items = w.list.length ? w.list.slice(0, 8) : demo ? [{ kind: 'plant', sp: 'basil_genovese', name: 'Basil · potted', unit: 'plant', n: 4, base: 9, mul: 1.2 }, { kind: 'stock', it: { prod: 'soap' }, sp: 'lavender', name: 'Lavender soap bar', unit: '1 pcs', n: 12, base: 6.5, mul: 1.2 }, { kind: 'seed', sp: 'tomato_cherry', name: 'Cherry tomato seeds', unit: 'pack of 5', n: 6, base: 5, mul: 1.2 }, { kind: 'stock', it: { prod: 'hotsauce' }, sp: 'pepper_habanero', name: 'Habanero hot sauce', unit: '150 g', n: 8, base: 8, mul: 1.2 }] : [];
-    const price = L => L.it && L.it.u != null ? ESHOP.baseOf(MAIN, L) * L.mul : (L.base || 0) * L.mul, rt = ESHOP.rating(w);
-    const cards = items.map(L => `<button class="wcard" ${L.id ? `data-info="wl:${L.id}"` : ''}>${wArt(L, c)}<b>${esc(L.name)}</b><small>${esc(L.unit)}${L.n ? ` · ${L.n} left` : ''}</small><em>${money(price(L))}</em></button>`).join('');
-    const nm = esc(w.name || 'Your shop name'), tag = esc(w.tag || 'Grown by hand, sold from home');
-    return `<div class="wsite ws-${st}" style="--w0:${c[0]};--w1:${c[1]};--w2:${c[2]};--w3:${c[3]}"><div class="wbar"><i></i><i></i><i></i><span>${(w.name || 'yourshop').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'yourshop'}.shop</span></div><div class="whero"><h1>${nm}</h1><p>${tag}</p>${rt ? `<div class="wrt">${stars(rt)} <small>${rt.toFixed(1)} · ${w.rev.length} reviews</small></div>` : ''}</div><div class="wgrid">${cards || '<p class="wempty">Nothing on the shelf yet.</p>'}</div></div>`;
+  function wPreview(w) {
+    const c = PAL(w.pal), jar = { kind: 'stock', it: { prod: 'tea' }, sp: 'flower_herb_lavender_munstead' };
+    return `<div class="wsite ws-${w.style}" style="--w0:${c[0]};--w1:${c[1]};--w2:${c[2]};--w3:${c[3]}"><div class="whero"><h1>${esc(w.name || 'Your label')}</h1><p>${esc(w.tag || LABEL_TAG)}</p></div><div class="wgrid one"><div class="wcard">${wArt(jar, c)}</div></div></div>`;
   }
+  const LABEL_TAG = 'Grown by hand';
   function wDesign(w) {
-    return `<label class="f">Shop name</label><input id="wname" class="search" maxlength="28" placeholder="e.g. Rooftop Botanica" value="${esc(w.name)}" autocomplete="off">
-      <label class="f">Tagline</label><input id="wtag" class="search" maxlength="48" placeholder="Grown by hand, sold from home" value="${esc(w.tag || '')}" autocomplete="off">
-      <h4 class="lh">Look</h4><div class="wstyles">${ESHOP.STYLES.map(s => `<button data-wstyle="${s.k}" class="${w.style === s.k ? 'on' : ''}"><b>${esc(s.name)}</b><small>${esc(s.sub)}</small><em>Suits ${s.fit.map(k => ESHOP.CATS.find(c => c[0] === k)[1].toLowerCase()).slice(0, 3).join(', ')}</em></button>`).join('')}</div>
-      <h4 class="lh">Colours</h4><div class="wpals">${ESHOP.PALETTES.map(p => `<button data-wpal="${p.k}" class="${w.pal === p.k ? 'on' : ''}" title="${esc(p.name)}">${p.c.map(x => `<i style="background:${x}"></i>`).join('')}<small>${esc(p.name)}</small></button>`).join('')}</div>
-      <h4 class="lh">What you sell</h4><div class="list tight"><div class="lrow sw"><span class="ltx"><b>General store</b><small>Sell anything legal you grow or make</small></span><button class="tog ${w.general ? 'on' : ''}" data-wgen="1" aria-label="Toggle"></button></div>${w.general ? '' : ESHOP.CATS.map(([k, n, d]) => `<div class="lrow sw"><span class="ltx"><b>${esc(n)}</b><small>${esc(d)}</small></span><button class="tog ${w.cats[k] ? 'on' : ''}" data-wcat="${k}" aria-label="Toggle"></button></div>`).join('')}</div>
-      <p class="sub">A focused shop with a look that suits it converts better. Cannabis and back-room goods are never sold here.</p>`;
+    return `<label class="f">Name</label><input id="wname" class="search" maxlength="28" placeholder="e.g. Rooftop Botanica" value="${esc(w.name)}" autocomplete="off">
+      <label class="f">Tagline</label><input id="wtag" class="search" maxlength="48" placeholder="${LABEL_TAG}" value="${esc(w.tag || '')}" autocomplete="off">
+      <h4 class="lh">Look</h4><div class="wstyles">${ESHOP.STYLES.map(s => `<button data-wstyle="${s.k}" class="${w.style === s.k ? 'on' : ''}"><b>${esc(s.name)}</b><small>${esc(s.sub)}</small></button>`).join('')}</div>
+      <h4 class="lh">Colours</h4><div class="wpals">${ESHOP.PALETTES.map(p => `<button data-wpal="${p.k}" class="${w.pal === p.k ? 'on' : ''}" title="${esc(p.name)}">${p.c.map(x => `<i style="background:${x}"></i>`).join('')}<small>${esc(p.name)}</small></button>`).join('')}</div>`;
   }
-  function webBody() {
-    const M = MAIN, w = ESHOP.W(M);
-    if (!w.open) return `<div class="step info"><b>Sell direct to the public</b><p>Design your own web shop: pick a name, a look, colours and what you sell. Then put soaps, drinks, preserves, whole plants, cuttings and seed packs on the shelf. Orders come in every evening. Sending whole plants to the shop frees their space in the tent or garden.</p></div>${wPreview(w, true)}<h3>Design your shop</h3>${wDesign(w)}<button class="btn pri wide" data-wopen="1" ${M.money >= ESHOP.OPEN_COST ? '' : 'disabled'}>Launch it · ${money(ESHOP.OPEN_COST)}</button>${M.money < ESHOP.OPEN_COST ? `<p class="sub">You need ${money(ESHOP.OPEN_COST - M.money)} more.</p>` : '<p class="sub">Domain, hosting and product photos. A one-off cost.</p>'}`;
-    const rt = ESHOP.rating(w), dd = w.daily.slice(0, 14).reverse(), f = ESHOP.fit(w);
-    const chart = dd.length > 1 ? spark(dd.map(x => x.$), 120, 30, { area: 1 }) : '';
-    const stats = `<div class="mixsum"><div class="mstat"><b>${rt ? rt.toFixed(1) + ' ★' : '—'}</b><span>${w.rev.length} reviews</span></div><div class="mstat"><b>${w.orders}</b><span>orders</span></div><div class="mstat"><b>${money(w.sold)}</b><span>earned ${chart}</span></div></div>`;
-    const fitTxt = f >= 1.1 ? ['good', 'Your look suits what you sell'] : f <= 0.9 ? ['warn', `Your ${ESHOP.STYLES.find(s => s.k === w.style).name.toLowerCase()} look doesn't suit most of your shelf: fewer buyers`] : ['', 'Your look is a fair fit for what you sell'];
-    const shelf = w.list.length ? `<div class="list tight">${w.list.map(L => row({ title: esc(L.name), sub: `${L.n} × ${esc(L.unit)} · ${L.mul >= 1.5 ? 'premium price' : L.mul <= 0.9 ? 'bargain price' : 'fair price'}${L.kind === 'stock' && L.it && PROC.fresh(M, L.it) < 1 ? ' · ageing' : ''}`, right: money(ESHOP.baseOf(M, L) * L.mul), data: { info: 'wl:' + L.id } })).join('')}</div>` : '<p class="sub">Your shelf is empty. Add products, plants, cuttings or seeds.</p>';
-    const rev = w.rev.slice(0, 3).map(r => `<div class="wrev">${stars(r.s)}<p>“${esc(r.t)}”</p><small>${esc(r.who)} · ${esc(r.item)} · day ${day(r.h)}</small></div>`).join('');
-    const today = w.daily[0];
-    return `${stats}<div class="row" style="gap:8px;margin:4px 0 10px"><button class="btn pri" style="flex:1" data-info="wadd">${ic('box')} Add to the shelf</button><button class="btn ghost" style="flex:1" data-info="wdesign">Edit design</button></div>
-      <p class="sub wfit ${fitTxt[0]}">${fitTxt[1]}.${today ? ` Last evening: ${today.v} visitors, ${today.o} orders.` : ' Orders come in at 20:00 each day.'}</p>
-      ${wPreview(w)}<h3>On the shelf <small>${w.list.reduce((a, L) => a + L.n, 0)}</small></h3>${shelf}
-      ${rev ? `<h3>Reviews</h3>${rev}` : ''}${w.log.length ? `<h3>Shop log</h3><div class="list tight">${w.log.slice(0, 5).map(x => `<div class="lrow static"><span class="ltx"><small>day ${day(x.h)} · ${esc(x.t)}</small></span></div>`).join('')}</div>` : ''}`;
+  function sheetWDesign() { const w = ESHOP.W(MAIN); return `${sheetHead('star', 'Your label', 'Changes show at once')}${wPreview(w)}${wDesign(w)}`; }
+
+  /* ---------- v1.67 Sell: store goods, whole plants, cuttings and seeds in one place, paid on the spot ---------- */
+  const SELL_T = [['goods', 'Goods'], ['plants', 'Plants'], ['cut', 'Cuttings'], ['seed', 'Seeds']];
+  const sellSeg = () => `<div class="seg sellseg">${SELL_T.map(([k, n]) => `<button data-sellt="${k}" class="${sellT === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const shopNote = () => MAIN.web && MAIN.web.back ? `<div class="step info"><b>Your web shop is now part of Sell</b><p class="full">${esc(ESHOP.backTxt(MAIN.web))}</p><button class="btn sm" data-wback="1">OK</button></div>` : '';
+  function liveBody() {
+    const M = MAIN, low = sp => ESHOP.demand(M, sp) < 0.85 ? ' · price down, you sold a lot' : '';
+    if (sellT === 'seed') {
+      const ss = (M.seeds || []).filter(e => e.n >= 5 && !ESHOP.banned(e.sp));
+      return ss.length ? `<div class="list tight">${ss.map(e => { const k = Math.floor(e.n / 5); return `<div class="lrow static"><span class="ltx"><b>${esc(e.name)}</b><small class="full">${e.n} seeds · ${e.gen ? 'your F' + e.gen : 'shop seed'}${low(e.sp)}</small></span><button class="btn sm" data-sellseed="${e.id}:1">1 pack · ${money(ESHOP.packPrice(M, e))}</button>${k > 1 ? `<button class="btn sm" data-sellseed="${e.id}:99">All ${k}</button>` : ''}</div>`; }).join('')}</div><p class="sub">Packs of 5. Your own crosses sell for more.</p>`
+        : `<div class="empty">${ic('sprout', 'huge')}<h2>No seeds to sell</h2><p class="sub">You need 5 or more of one kind in your vault. Save seed from your plants, or breed your own.</p></div>`;
+    }
+    const cut = sellT === 'cut', ps = worldsList().flatMap(([k, W, n]) => W.plants.filter(p => p.health > 0 && !ESHOP.banned(p.sp)).map(p => [k, W, n, p]));
+    if (!ps.length) return `<div class="empty">${ic('sprout', 'huge')}<h2>No plants to sell</h2><p class="sub">${cut ? 'Cuttings come from' : 'Sell'} living plants in your tent, garden or nursery.</p></div>`;
+    return `<div class="list tight">${ps.map(([k, W, n, p]) => { const S = SIM.species(p.sp), id = `${k}:${p.id}`, why = cut ? ESHOP.cutState(p, S) : ESHOP.plantState(p), v = cut ? ESHOP.cutPrice(M, p) * ESHOP.cutCount(p) : ESHOP.plantPrice(M, p), arm = !cut && sellArm === id;
+      return `<div class="lrow static"><span class="ltx"><b>${esc(pName(p, S))}</b><small class="full">${n} ${W.outdoor ? 'spot' : W.nurs ? 'cell' : 'site'} ${p.slot + 1} · ${why ? esc(why) : `day ${Math.floor(p.ageH / 24) + 1} · ${Math.round(p.height)} cm · ${Math.round(p.health)}%${low(p.sp)}`}</small></span>${why ? '' : `<button class="btn sm${arm ? ' warnb' : ''}" data-${cut ? 'sellcut' : 'sellplant'}="${id}">${arm ? 'Sure? ' : cut ? `${ESHOP.cutCount(p)} for ` : ''}${money(v)}</button>`}</div>`; }).join('')}</div><p class="sub">${cut ? 'Takes 2 to 4 tips. The plant recovers in a few days; next round in two weeks.' : 'The whole plant goes, and its spot is free. A full harvest usually earns more.'}</p>`;
   }
   const worldsList = () => [['t', MAIN, 'Tent'], ['g', MAIN.garden, 'Garden'], ['n', MAIN.nursery, 'Nursery']].filter(x => x[1] && x[1].plants);
   const wpById = key => { const [k, id] = key.split(':'), W = (worldsList().find(x => x[0] === k) || [])[1]; return W ? [W, W.plants.find(p => p.id === +id)] : [null, null]; };
-  function sheetWAdd() {
-    const M = MAIN, w = ESHOP.W(M);
-    const seg = `<div class="seg">${[['store', 'Store'], ['plants', 'Plants'], ['cut', 'Cuttings'], ['seed', 'Seeds']].map(([k, n]) => `<button data-wadd="${k}" class="${webAdd === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-    const off = cat => ESHOP.allowed(w, cat) ? '' : `<div class="step info"><b>Not in your range yet</b><p>Turn on ${esc(ESHOP.CATS.find(c => c[0] === cat)[1])} in Edit design to sell these.</p><button class="btn sm" data-info="wdesign">Edit design</button></div>`;
-    let body = '';
-    if (webAdd === 'store') {
-      const st = (M.stock || []).filter(it => it.g > 0.01 && PROC.fresh(M, it) > 0).map(it => [it, ESHOP.catOf(it)]).filter(x => x[1]);
-      body = st.length ? `<div class="list tight">${st.map(([it, cat]) => { const pk = ESHOP.packOf(it), n = Math.floor(it.g / pk + 0.001), ok = ESHOP.allowed(w, cat); return `<div class="lrow"><span class="ltx"><b>${esc(it.name)}</b><small>${amt(it.g, it.unit)} · grade ${gradeOf(it.q)} · ${n} × ${pk} ${esc(String(it.unit).split(' ')[0])} packs · ${esc(ESHOP.CATS.find(c => c[0] === cat)[1])}</small></span>${!ok ? pill('off', '') : n < 1 ? pill('too little', '') : `<button class="btn sm pri" data-wlist="${it.u}">List ${n}</button>`}</div>`; }).join('')}</div><p class="sub">Listed goods leave the store. Fresh produce keeps ageing on the shelf.</p>` : '<p class="sub">Nothing in your store can go online. Make products in the kitchen, or keep a harvest instead of selling it.</p>';
-    } else if (webAdd === 'plants' || webAdd === 'cut') {
-      const cut = webAdd === 'cut', ps = worldsList().flatMap(([k, W, n]) => W.plants.filter(p => p.health > 0).map(p => [k, W, n, p]));
-      body = off(cut ? 'cuttings' : 'plants') + (ps.length ? `<div class="list tight">${ps.map(([k, W, n, p]) => { const S = SIM.species(p.sp), ban = ESHOP.banned(p.sp), why = cut ? ESHOP.cutState(p, S) : (p.germ != null && p.germ < 1 ? 'not sprouted yet' : null), nm = window.PHENO ? PHENO.nameOf(p, S) : S.name;
-        return `<div class="lrow"><span class="ltx"><b>${esc(nm)}</b><small>${n} ${W.outdoor ? 'spot' : W.nurs ? 'cell' : 'site'} ${p.slot + 1} · ${Math.floor(p.ageH / 24)} d old · ${Math.round(p.height)} cm · ${Math.round(p.health)}%${ban ? ' · can\'t sell online' : why ? ' · ' + esc(why) : cut ? '' : ` · about ${money(ESHOP.plantBase(p, S) * 1.2)}`}</small></span>${ban || why ? '' : `<button class="btn sm ${cut ? '' : 'pri'}" data-${cut ? 'wcut' : 'wplant'}="${k}:${p.id}">${cut ? 'Take cuttings' : 'Send to shop'}</button>`}</div>`; }).join('')}</div><p class="sub">${cut ? 'Takes 2 to 4 tips from a healthy plant in veg. It recovers in a few days; next round in two weeks. Cuttings wilt if unsold after 10 days.' : 'The plant leaves your grow space for good and waits on the shelf. Same crop and size stack into one listing. It goes into your grow diary.'}</p>` : '<p class="sub">No living plants.</p>');
-    } else {
-      const ss = (M.seeds || []).filter(e => e.n >= 5);
-      body = off('seeds') + (ss.length ? `<div class="list tight">${ss.map(e => ESHOP.banned(e.sp) ? '' : `<div class="lrow"><span class="ltx"><b>${esc(e.name)}</b><small>${e.n} seeds · ${e.gen ? 'F' + e.gen + ' · your own line' : 'shop seed'}${e.fem ? ' · feminized' : ''}</small></span><button class="btn sm pri" data-wseed="${e.id}:1">1 pack</button>${e.n >= 10 ? `<button class="btn sm" data-wseed="${e.id}:99">All ${Math.floor(e.n / 5)}</button>` : ''}</div>`).join('')}</div><p class="sub">Packs of 5. Your own crosses sell for more.</p>` : '<p class="sub">You need lots of 5 or more seeds in your vault. Save seed from your plants, or breed your own.</p>');
-    }
-    return `${sheetHead('box', 'Add to the shelf', `${esc(w.name || 'Your shop')} · ${money(M.money)}`)}${seg}${body}`;
-  }
-  function sheetWL(id) {
-    const M = MAIN, w = ESHOP.W(M), L = w.list.find(x => x.id === +id); if (!L) return `${sheetHead('box', 'Sold out')}<p class="sub">This listing is gone.</p>`;
-    const base = ESHOP.baseOf(M, L), conv = Math.min(1, Math.pow(1.25 / Math.max(0.5, L.mul), 2.2));
-    const sp = L.sp ? SIM.species(L.sp) : null;
-    return `${sheetHead('box', esc(L.name), `${L.n} × ${esc(L.unit)} on the shelf`)}<div class="wone">${wArt(L, PAL(w.pal))}</div>
-      <div class="specs"><div><span>Fair price</span><b>${money(base)}</b></div><div><span>Your price</span><b>${money(base * L.mul)}</b></div><div><span>Shelf value</span><b>${money(base * L.mul * L.n * (1 - ESHOP.FEE))}</b></div><div><span>Quality</span><b>${Math.round(L.q * 100)}%</b></div></div>
-      <div class="row" style="gap:8px;align-items:center;margin:8px 0"><button class="btn" data-wmul="${L.id}:-0.1">− 10%</button><b style="flex:1;text-align:center">${Math.round(L.mul * 100)}% of fair</b><button class="btn" data-wmul="${L.id}:0.1">+ 10%</button></div>
-      <p class="sub">${conv > 0.9 ? 'Priced to move: sells fast, less per sale.' : conv > 0.6 ? 'Balanced: steady sales.' : conv > 0.35 ? 'Premium: sells slowly, but every sale earns more. Good reviews help.' : 'Very expensive: few people will buy.'} The shop takes ${Math.round(ESHOP.FEE * 100)}% in card and platform fees.</p>
-      ${L.kind === 'plant' ? sec('The plants', `${esc(L.sz || 'Potted plant')}, about ${L.cm} cm, day ${L.ageD} when listed. They wait on the shelf, watered by your packer.`) : ''}
-      ${L.kind === 'stock' && L.it ? sec('Freshness', freshTxt(L.it)) : ''}
-      ${sp ? `<button class="btn ghost wide" data-info="plant:${sp.id}">About ${esc(shortName(sp))}</button>` : ''}
-      <button class="btn ghost wide warnb" data-wunlist="${L.id}">${L.kind === 'stock' ? 'Take it back to the store' : L.kind === 'seed' ? 'Put the seeds back in the vault' : 'Take it off the shelf (it is given away)'}</button>`;
-  }
-  function sheetWDesign() { const w = ESHOP.W(MAIN); return `${sheetHead('star', 'Shop design', 'Changes show at once')}${wPreview(w, !w.list.length)}${wDesign(w)}`; }
 
   /* ---------- back room: buy a clue spelled out ---------- */
   function sheetBH(id) {
@@ -2647,7 +2607,7 @@
   function sheetJar(u) {
     const it = (MAIN.stock || []).find(x => x.u === +u), B = BLEND.recOf(MAIN, it); if (!B) return `${sheetHead('drop', 'All gone')}<p class="sub">This blend is finished.</p>`;
     const asks = (MAIN.orders || []).filter(o => o.type === 'blend');
-    return `${sheetHead('drop', esc(it.name), `${jarsTx(Math.round(it.g))} · clarity ${gradeOf(it.q)}`)}${blLabel(B)}${window.ESHOP ? '<button class="link" data-info="wdesign">Your brand</button>' : ''}
+    return `${sheetHead('drop', esc(it.name), `${jarsTx(Math.round(it.g))} · clarity ${gradeOf(it.q)}`)}${blLabel(B)}${window.ESHOP ? '<button class="link" data-info="wdesign">Your label</button>' : ''}
       <div class="bl-name"><input id="blname" class="search" maxlength="22" value="${esc(B.name)}" aria-label="Blend name"><button class="btn sm" data-blname="${esc(B.key)}">Name it</button></div>
       ${blFacts(B)}
       <div class="ssec"><h4>${B.tried && B.sideK ? 'Taste it again' : 'Who tries it?'}</h4></div><div class="bl-who">${blTasters().map(w => { const ok = BLEND.canTaste(MAIN, w), c = CINE.CAST[w]; return `<button data-bltaste="${it.u}:${w}" ${ok ? '' : 'disabled'} style="--ck:${c.col}"><span class="vpt">${CINE.portrait(w)}</span><b>${w === 'you' ? 'Me' : esc(c.name.split(' ')[0])}</b>${ok ? '' : '<small>tomorrow</small>'}</button>`; }).join('')}</div>
@@ -2671,7 +2631,7 @@
   function sheetBlOrd(o) {
     const A = BLEND.askOf(o.ask), c = CINE.CAST[o.who], js = blendJars(), fan = BLEND.S(MAIN).fans[o.who] || 0;
     return `${sheetHead('heart', esc(c.name), esc(c.role))}<div class="bl-big"><span class="vpt" style="--ck:${c.col}">${CINE.portrait(o.who)}</span><p>“${esc(A[5])}”</p></div>${blWant(A)}
-      <div class="specs"><div><span>Pays</span><b>${money(o.pay)}</b></div><div><span>Needs</span><b>${jarsTx(o.grams)}</b></div><div><span>Time left</span><b>${Math.max(0, Math.ceil((o.due - MAIN.hour) / 24))} days</b></div><div><span>Helped before</span><b>${fan ? `${fan}×` : 'New'}</b></div></div>
+      <div class="specs"><div><span>Pays from</span><b>${money(o.pay)}</b></div><div><span>Needs</span><b>${jarsTx(o.grams)}</b></div><div><span>Time left</span><b>${Math.max(0, Math.ceil((o.due - MAIN.hour) / 24))} days</b></div><div><span>Helped before</span><b>${fan ? `${fan}×` : 'New'}</b></div></div>
       <div class="ssec"><h4>Hand over</h4></div>${js.length ? `<div class="list">${js.map(it => { const B = BLEND.recOf(MAIN, it), en = it.g >= o.grams - 0.01, m = !hard() && B.tried && B.sideK ? BLEND.judgeB(o, B, it.q).v : ''; return `<button class="lrow" data-blserve="${o.id}:${it.u}" ${en ? '' : 'disabled'}><span class="lic ${m === 'hit' ? 'good' : ''}">${ic(BLEND.FORMS[B.form].ic)}</span><span class="ltx"><b>${esc(it.name)}</b><small>${B.tried ? B.fx.map(fxChip).join('') || 'does nothing' : 'Untested: a gamble'}${B.sideK ? B.side.map(sideChip).join('') : B.tried ? 'side effects unknown' : ''}</small></span><span class="lrt">${en ? (m === 'hit' ? pill('Good match', 'good') : 'Give') : `only ${Math.round(it.g)}`}</span></button>`; }).join('')}</div>` : '<p class="sub">You have no blends yet.</p>'}
       <button class="btn wide" data-proctab="blend">Go to the bench</button>${hard() || !A[3].length ? '' : `<p class="sub">Side effects can be tempered with the right helper, or rested away.</p>`}<button class="btn ghost wide" data-odecline="${o.id}">Not this time</button>`;
   }
@@ -2683,7 +2643,7 @@
     giggles: 'Why is it called a spoon? Spooooon.', float: 'Is my hair… doing something?', trails: 'Wave your hand again. Slower. There\'s a whole rainbow in it.', slow: 'I blinked. That was about an hour ago, right?', melt: 'Your wall is dripping. It\'s fine. It looks happier.', echo: 'Hello… hello… oh, that\'s good… that\'s good.', whisper: 'Your basil says you talk too much.', glow: 'Someone turn off that light. Oh. It\'s me.', dream: 'I\'m here, and I\'m also on a boat.',
     foggy: 'Morning. Is it morning? Who put soup in my head?', jitters: 'I\'m f-f-fine. I cleaned your gutters.', flushed: 'Is it hot in here, or am I the heater?', hiccups: 'I\'m hic. Perfectly hic. Oh no.', dizzy: 'I\'ll stand up in a minute. Or on Thursday.', medclash: 'My pharmacist saw the label and went very quiet.',
   };
-  const PLACE = { nadia: 'city', omar: 'cafe', bea: 'market', lim: 'cafe', kit: 'spare' };
+  const PLACE = { nadia: 'city', omar: 'cafe', bea: 'market', quan: 'cafe', kit: 'spare' };
   const rxOf = (fx, side) => [...new Set(fx.map(k => RX[k] || 'good').concat((side || []).map(k => RXS[k]).filter(Boolean)).join('+').split('+').filter(Boolean))].join('+');
   function blBeats(who, B, fresh, o) { // o: { bg, side: show side effects now }
     const bs = [], bg = o.bg, solo = who === 'you', ch = (e, s) => solo ? [['you', 200, e, { s: 1 }]] : [['you', 74, 'neutral', { s: .62 }], [who, 270, e, { s: s || .96 }]];
@@ -4011,7 +3971,7 @@
     if (t.id === 'sndvol') { G.opt.vol = (+t.value) / 100; applySound(); return; }
     if (t.id === 'musvol') { G.opt.musVol = (+t.value) / 100; applySound(); return; }
     if (t.id === 'recg' && recSel) { recSel.g = +t.value; const o = document.getElementById('recgo'); if (o) o.textContent = t.value + ' g'; const pv = document.getElementById('recprev'); if (pv) pv.innerHTML = recPreview(); return; }
-    if (t.id === 'wname' || t.id === 'wtag') { const w = ESHOP.W(MAIN); if (t.id === 'wname') w.name = t.value.slice(0, 28); else w.tag = t.value.slice(0, 48); const pv = t.closest('#sheetbody, #view'), h1 = pv && pv.querySelector('.wsite h1'), tg = pv && pv.querySelector('.wsite .whero p'); if (h1 && t.id === 'wname') h1.textContent = w.name || 'Your shop name'; if (tg && t.id === 'wtag') tg.textContent = w.tag || 'Grown by hand, sold from home'; save(); return; }
+    if (t.id === 'wname' || t.id === 'wtag') { const w = ESHOP.W(MAIN); if (t.id === 'wname') w.name = t.value.slice(0, 28); else w.tag = t.value.slice(0, 48); const pv = t.closest('#sheetbody, #view'), h1 = pv && pv.querySelector('.wsite h1'), tg = pv && pv.querySelector('.wsite .whero p'); if (h1 && t.id === 'wname') h1.textContent = w.name || 'Your label'; if (tg && t.id === 'wtag') tg.textContent = w.tag || LABEL_TAG; save(); return; }
     if (t.id === 'pickq' || t.id === 'dbq') {
       if (t.id === 'pickq') pickQ = t.value; else dbQ = t.value;
       const pos = t.selectionStart; view(); const n = document.getElementById(t.id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return;
@@ -4814,14 +4774,15 @@
     if (d.mkall) { makeAll = d.mkall === '1'; procLive(); return; }
     if (d.diaf != null && b.closest('.chipbar')) { diaF = d.diaf; view(); return; }
     if (d.bhint) { const e = STREET.buyHint(MAIN, d.bhint); if (e) { toast(e, 'bad'); return; } snd('tap'); toast(STREET.hintLv(MAIN, d.bhint) >= 2 ? 'Rico spells it out. It is in your known combinations now.' : 'Rico gives you a clearer clue.', 'good'); save(); renderSheet(true); procLive(); return; }
-    if (d.wstyle || d.wpal || d.wcat || d.wgen) { const w = ESHOP.W(MAIN); if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); if (d.wstyle) w.style = d.wstyle; if (d.wpal) w.pal = d.wpal; if (d.wcat) w.cats[d.wcat] = w.cats[d.wcat] ? 0 : 1; if (d.wgen) w.general = !w.general; snd('tap'); save(); if (sheetFn) renderSheet(true); procLive(); return; }
-    if (d.wopen) { const e = ESHOP.open(MAIN); if (e) { toast(e, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${ESHOP.W(MAIN).name} is live`, sub: 'Put goods on the shelf. Orders come in every evening.' })); gainXP(20); save(); view(); return; }
-    if (d.wadd) { webAdd = d.wadd; renderSheet(true); return; }
-    if (d.wlist) { const r = ESHOP.listStock(MAIN, +d.wlist); if (typeof r === 'string') { toast(r, 'bad'); return; } toast(`${r.name} is on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
-    if (d.wplant || d.wcut) { const [W, q] = wpById(d.wplant || d.wcut); if (!q) { toast('That plant is gone.', 'bad'); return; } const r = d.wplant ? ESHOP.listPlant(MAIN, W, q) : ESHOP.listCuttings(MAIN, W, q); if (typeof r === 'string') { toast(r, 'bad'); return; } snd('tap'); toast(d.wplant ? `${r.name} is on the shelf. Its spot is free.` : `Cuttings of ${r.name} are on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
-    if (d.wseed) { const [id, n] = d.wseed.split(':').map(Number), r = ESHOP.listSeeds(MAIN, id, n); if (typeof r === 'string') { toast(r, 'bad'); return; } toast(`${r.name} seeds are on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
-    if (d.wmul) { const [id, dv] = d.wmul.split(':'), L = ESHOP.W(MAIN).list.find(x => x.id === +id); if (L) L.mul = Math.round(Math.max(0.6, Math.min(2.5, L.mul + +dv)) * 100) / 100; save(); renderSheet(true); procLive(); return; }
-    if (d.wunlist) { const L = ESHOP.unlist(MAIN, +d.wunlist); if (L) toast(L.kind === 'stock' ? 'Back in your store.' : L.kind === 'seed' ? 'Back in your seed vault.' : 'Taken off the shelf.'); save(); closeSheet(); procLive(); return; }
+    if (d.wstyle || d.wpal) { const w = ESHOP.W(MAIN); if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); if (d.wstyle) w.style = d.wstyle; if (d.wpal) w.pal = d.wpal; snd('tap'); save(); if (sheetFn) renderSheet(true); procLive(); return; }
+    if (d.wback) { delete MAIN.web.back; save(); procLive(); return; }
+    if (d.sellt) { sellT = d.sellt; sellArm = null; procLive(); return; }
+    if (d.sellplant) { // it can't be undone, so the first tap asks
+      if (sellArm !== d.sellplant) { const id = sellArm = d.sellplant; procLive(); setTimeout(() => { if (sellArm === id) { sellArm = null; procLive(); } }, 5000); return; }
+      sellArm = null; const [W, q] = wpById(d.sellplant), r = q ? ESHOP.sellPlant(MAIN, W, q) : 'That plant is gone.';
+      if (typeof r === 'string') toast(r, 'bad'); else { snd('tap'); toast(`Sold ${pName(q, SIM.species(q.sp))} for ${money(r.v)}. Its spot is free.`, 'good'); } save(); view(); return; }
+    if (d.sellcut) { const [W, q] = wpById(d.sellcut), r = q ? ESHOP.sellCuttings(MAIN, W, q) : 'That plant is gone.'; if (typeof r === 'string') toast(r, 'bad'); else { snd('tap'); toast(`Sold ${r.n} cuttings of ${pName(q, SIM.species(q.sp))} for ${money(r.v)}.`, 'good'); } save(); procLive(); return; }
+    if (d.sellseed) { const [id, n] = d.sellseed.split(':').map(Number), r = ESHOP.sellSeeds(MAIN, id, n); if (typeof r === 'string') toast(r, 'bad'); else { snd('tap'); toast(`Sold ${r.n} pack${r.n > 1 ? 's' : ''} of ${r.name} for ${money(r.v)}.`, 'good'); } save(); procLive(); return; }
     if (d.pbuy) { if (PROC.buyEq(G, d.pbuy)) { toast(`Bought ${PROC.eq(d.pbuy).name}. It's in your processing room.`, 'good'); renderSheet(true); view(); } return; }
     if (d.psell) { const [u, f] = d.psell.split(':'), it = (G.stock || []).find(x => x.u === +u); if (it) { const v = PROC.sell(G, +u, it.g * +f); toast(`Sold for ${money(v)}.`, 'good'); renderSheet(true); procLive(); } return; }
     if (d.psellall) { let v = 0; for (const it of (G.stock || []).slice()) v += PROC.sell(G, it.u); toast(`Sold everything for ${money(v)}.`, 'good'); procLive(); return; }
@@ -5153,7 +5114,7 @@
     if (k === 'breed') return [['mother', 'Mother room', 'sprout'], ['hunt', 'Pheno hunt', 'search'], window.HUNT && HUNT.shelf(MAIN).length ? ['finds', 'Pheno finds', 'star', `${HUNT.shelf(MAIN).length}`] : null, ['sow', 'Seed vault', 'dna']];
     if (k === 'kitchen') { const b = (MAIN.batches || []).length; return [['make', 'Make', 'flask', b ? `${b} on` : ''], window.BLEND ? ['blend', 'Blends', 'drop'] : null, ['machines', 'Machines', 'gauge'], ['book', 'Recipes', 'star'], ['gear', 'Buy machines', 'box']]; }
     if (k === 'market') { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
-      return [['home', 'Overview', 'layers'], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers'], window.ESHOP ? ['web', 'Web shop', 'star'] : null, backOn() ? ['back', 'Back room', 'lock'] : null]; }
+      return [['home', 'Overview', 'layers'], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers'], backOn() ? ['back', 'Back room', 'lock'] : null]; }
     if (k === 'shop') return SHOP_PLACES.map(([id, nm, icn]) => [id, nm, icn]);
     if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], areaLock('crew') ? null : ['crew', 'Helper', 'user'], areaLock('shows') ? null : ['shows', 'Shows', 'cup']];
     return [];
@@ -5294,7 +5255,7 @@
     { const bs = MAIN.batches || [], stock = n(MAIN.stock, it => !it.prod && it.g > 0.5);
       tile('kitchen', bs.length ? `${bs.length} batch${bs.length > 1 ? 'es' : ''} on` : stock ? 'Turn crops into products' : 'Dry · cure · make', 0); }
     { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
-      tile('market', d ? `${d} ready to deliver` : os.length ? `${os.length} order${os.length > 1 ? 's' : ''} open` : 'Orders · sell · web shop', d); }
+      tile('market', d ? `${d} ready to deliver` : os.length ? `${os.length} order${os.length > 1 ? 's' : ''} open` : 'Orders · sell · my stuff', d); }
     tile('shop', 'Gear · seeds · feed', 0);
     tile('notes', `Level ${level()} · diary · guide`, 0);
     return out;
