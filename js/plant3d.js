@@ -225,13 +225,13 @@
     if (g) { warm.delete(id); return g; }
     const seen = new Set(); w.jobs = jobs.filter(j => !seen.has(j.key) && seen.add(j.key)); return null;
   }
-  function leafTex(k, col, frac, sig, burn, gloss, lk) {
+  function leafTex(k, col, frac, sig, fx, gloss, lk) { // fx: what goes on inside the leaf (leafpaint.js), with its key
     lk = lk || {};
     // coarse key: tiny colour shifts from day to day reuse the same texture instead of making a new one (each is several MB of GPU memory)
-    const key = [HI ? 'H' : 'L', k, col.map(v => Math.round(v / 14) * 14).join(','), (Math.round(frac * 10) / 10).toFixed(1), sig, Math.round(burn * 4), lk.id || '', lk.cn ? (LEAF_HD ? 'cni' : 'cn') : ''].join('|');
+    const key = [HI ? 'H' : 'L', k, col.map(v => Math.round(v / 14) * 14).join(','), /\|mut:/.test(sig) ? (Math.round(frac * 10) / 10).toFixed(1) : '', sig, fx ? fx.key : '', lk.id || '', lk.cn ? (LEAF_HD ? 'cni' : 'cn') : ''].join('|');
     let t = texCache.get(key);
     if (t) { t.used = performance.now(); return t; }
-    if (DRY) { const hi = HI, hd = LEAF_HD, far = FAR; DRY.push(() => { const o = [HI, LEAF_HD, FAR]; HI = hi; LEAF_HD = hd; FAR = far; try { return leafTex(k, col, frac, sig, burn, gloss, lk); } finally { [HI, LEAF_HD, FAR] = o; } }); DRY[DRY.length - 1].key = key; return stubTex(key, SHAPES[k].a * 2.25); }
+    if (DRY) { const hi = HI, hd = LEAF_HD, far = FAR; DRY.push(() => { const o = [HI, LEAF_HD, FAR]; HI = hi; LEAF_HD = hd; FAR = far; try { return leafTex(k, col, frac, sig, fx, gloss, lk); } finally { [HI, LEAF_HD, FAR] = o; } }); DRY[DRY.length - 1].key = key; return stubTex(key, SHAPES[k].a * 2.25); }
     const S = SHAPES[k], Hh = HI ? (LOWMEM ? 512 : COARSE_DEVICE ? 768 : 1024) : (LOWMEM ? 256 : COARSE_DEVICE ? 384 : 512), Ww = Math.max(48, Math.round(Hh * S.a * 2.25 / 8) * 8), sc = Hh / 512;
     const cv = document.createElement('canvas'); cv.width = Ww; cv.height = Hh;
     const bv = document.createElement('canvas'); bv.width = Ww; bv.height = Hh;
@@ -286,9 +286,9 @@
     b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; vein(b, '#6a6a6a', '#888888', Math.max(2.4, Wd * 0.06), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore();
     }
     g.restore();
-    // symptoms painted by the flat renderer's own routine, so both views agree
-    outline(g, k, L, Wd);
-    { const sm = /\|s([a-z]+)(\d)$/.exec(sig); if (window.RENDER && RENDER.leafPaint) RENDER.leafPaint(g, L, Wd, frac, 7 + Math.round(frac * 13), burn, sm ? { k: sm[1], l: +sm[2] } : null); }
+    // pigment, fading and damage recolour the painted leaf from within, before the resin goes on top
+    if (fx && window.LEAFPAINT) LEAFPAINT.apply(g, b, { L, Wd, Ww, Hh, col, prof: S.prof ? t => S.prof(t) * (1 + (S.serr || 0) * 0.5) : null, seed: k.length * 11 + Math.round(S.a * 100), step: fx.tone && fx.tone.soft && !fx.hurt ? 4 : HI ? 2 : 1.5,
+      lat: S.fern || S.lobed || !S.prof ? null : cn ? { n: S.teeth, slope: Wd / L * (k === 'bleaf' ? 1 : 1.25), off: -0.8 } : { n: (k === 'rosette' ? 6 : k === 'ovate' || k === 'cotyl' ? 7 : Math.round(clamp(L / 34, 6, 16) * (k === 'lance' || k === 'bleaf' ? 1.4 : 1))) + 1, slope: 0.1, off: 0 } }, fx);
     // Mutation patterns are painted within each blade, not as a whole-leaf colour swap.
     // This gives variegated/albino plants recognisable sectoring and webbed leaves their fused tissue detail.
     const mm = /\|mut:([^|]+)/.exec(sig), muts = new Set(mm ? mm[1].split(',') : []);
@@ -1688,16 +1688,42 @@
       else if (tn === 'red') c = m(c, [130, 36, 40], late * 0.65);
       return c.map(v => Math.round(v / 6) * 6);
     };
+    /* What one leaf shows (leafpaint.js), from where it sits on the plant, what the plant is short of now, old scars, and its own luck: neighbours are never
+       hit equally hard. Everything is rounded to a few steps, and leaves with nothing to show share one texture whatever their height. */
+    const VAR = FAR > 2 ? 1 : LOWMEM || (COARSE_DEVICE && !INSP) ? 2 : 3, tnF = FM.leafTone, tnMix = clamp(FM.toneK || 1, 0.6, 1.3);
+    let dmg = 0; // how much of the last leaf asked for is dead, so blade() can let it curl
+    const leafFx = (k, frac, top, c, pat, sc, tone) => {
+      const v = Math.min((k === 'bleaf' ? Math.min(2, VAR) : VAR) - 1, Math.floor((leafKey != null ? 0.55 * R(47, strN(leafKey)) + 0.45 * R(49, leafN) : R(49, leafN)) * VAR)), luck = VAR > 1 ? [0.72, 1.18, 1][v] : 1, low = 1 - frac, up = clamp((frac - 0.55) * 3, 0, 1), s = sc ? sc.l / 3 : 0, was = n => sc && sc.k === n ? s : 0;
+      const q = (x, m) => Math.min(1, Math.round(clamp(x * (m || 1), 0, 1) * 4) / 4), sy = n => sym[n] || 0;
+      if (dead) { dmg = 1; return { key: 'dead' + v, dead: 1, v }; }
+      const f = { v, y: q(Math.max(pat ? pat.y : 0, 0) + was('n') * 0.2, luck), l: q(Math.max(pat && top ? pat.l : 0, was('light') * 0.85), 1), mg: q(Math.max(sy('ca') * clamp(low * 1.6 - 0.2, 0, 1), was('mg') * 0.8), luck), ca: q(Math.max(sy('ca') * up, was('ca') * 0.9), luck),
+        k: q(Math.max(sy('k') * clamp(low * 1.5 - 0.1, 0, 1), was('k') * 0.85), luck), p: q(Math.max(sy('p') * clamp(low * 1.8 - 0.4, 0, 1), was('p')), luck), pm: q(sy('pm'), luck), burn: q(Math.max(burn * (top ? 0.6 : 1), was('salt') * 0.8), luck), ht: q(Math.max(was('heat') * 0.7, M.leaf === 'rosette' ? (p.tipburn || 0) * (frac > 0.5 ? 1 : 0.3) : 0), luck) };
+      dmg = Math.max(f.burn, f.k, f.ht, f.ca * 0.6, f.p * 0.6, f.y > 0.6 ? f.y - 0.3 : 0);
+      if (tone) f.tone = tone; const hurt = f.hurt = f.y + f.l + f.mg + f.ca + f.k + f.p + f.pm + f.burn + f.ht; if (!tone && !hurt) return null;
+      if (!hurt && COARSE_DEVICE) f.v = v % 2; // phones: a healthy leaf makes do with two paintings
+      f.key = f.v + '.' + [f.y, f.l, f.mg, f.ca, f.k, f.p, f.pm, f.burn, f.ht].map(x => Math.round(x * 4)).join('') + (tone ? '|' + [tone.d, tone.g || []].map(c => c.map(x => Math.round(x / 14)).join('.')).join('/') + '/' + Math.round(tone.k * 5) + (tone.soft ? 's' : '') : ''); if (tone) tone.k = Math.round(tone.k * 5) / 5;
+      return f; };
+    const strN = s => { let h = 0; s = String(s); for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h & 65535; };
     const leafMat = (k, frac, top) => {
-      const fb = Math.round(clamp(frac, 0, 1) * 4) / 4;
-      let c = colOver || (window.RENDER ? RENDER.leafColor(S, p, fb, top) : M.leafColor);
-      if (!colOver && PD0 && PD0.pf && k !== 'cotyl') c = mix(c, [38, 20, 44], 0.74).map(v => Math.round(v / 6) * 6);
-      if (!colOver && M.flower === 'cola') { c = mix(c, [30, 50, 18], 0.68); c = mix(c, [54, 64, 46], 0.08); if (k !== 'cotyl') c = leafTone(c); } // real fan leaves are a deep, matte green
+      const fb = Math.round(clamp(frac, 0, 1) * 4) / 4, r6 = c => c.map(v => Math.round(v / 6) * 6);
+      const lc = !colOver && window.RENDER ? RENDER.leafColor(S, p, fb, top) : null, pat = lc && lc.pat; let c = colOver || (pat ? pat.c : lc) || M.leafColor, tone = null;
+      if (!colOver && PD0 && PD0.pf && k !== 'cotyl') { const g0 = c; c = r6(mix(c, [38, 20, 44], 0.74)); tone = { d: c, m: [104, 66, 104], g: mix(g0, c, 0.25), k: 0.84 }; }
+      if (!colOver && M.flower === 'cola') { // real fan leaves are a deep, matte green
+        c = mix(c, [30, 50, 18], 0.68); c = mix(c, [54, 64, 46], 0.08);
+        if (k !== 'cotyl') {
+          const g0 = c, late = clamp((flP - 0.45) * 2.2, 0, 1) * clamp(0.75 + CARE.cold * 0.5, 0, 1.2) * (fb > 0.4 ? 1.06 : 0.9), cp = GP && (GP.colour === 'purple' || GP.colour === 'black') ? 1 : 0; c = leafTone(c);
+          if (tnF === 'purple' || tnF === 'black' || tnF === 'red') { // the colour comes in from the margins as the plant ripens (late), over the leaf's own green
+            const d = tnF === 'purple' ? [84, 32, 92] : tnF === 'black' ? [36, 18, 42] : [104, 28, 32], g1 = tnF === 'black' ? mix(g0, [20, 30, 26], 0.4) : g0; if (late > 0.05) { tone = { d, m: tnF === 'black' ? [92, 58, 100] : LEAFPAINT.lighter(d), g: g1, k: clamp(late * tnMix * 0.86, 0, 1) }; c = r6(mix(g1, d, tone.k * 0.6)); } else c = r6(g1);
+          } else {
+            const cold = pat ? pat.cold : 0, tinge = Math.max(cold * 0.8, cp * late * (top || fb > 0.6 ? 0.36 : 0.2)); // cold nights, or purple buds nearby, flush the margins of a green leaf
+            tone = tinge > 0.12 ? { d: [92, 46, 98], m: [148, 100, 140], g: g0, k: tinge } : { d: mix(c, [16, 34, 20], 0.3), m: c, g: mix(mix(c, g0, 0.35), [128, 156, 66], tnF === 'lime' || tnF === 'yellow' ? 0.4 : 0.44), k: 0.58, soft: 1 }; // green leaves: fresher in the middle, deeper at the margins
+          }
+        }
+      } else if (!tone && window.LEAFPAINT && !dead) { tone = LEAFPAINT.toneOf(c, k === 'bleaf' ? 0.74 : 0.62, colOver ? null : pat && pat.g); if (!tone && pat && pat.cold > 0.15) tone = { d: [92, 52, 104], m: [146, 104, 140], g: c, k: pat.cold * 0.8 }; }
       const fr = k === 'bleaf' ? Math.round(clamp(leafFrost * 1.1, 0, 1.5) * 4) / 4 : !colOver && leafFrost > 0 && (top || frac > 0.55) ? Math.round(Math.min(1.5, leafFrost * 1.5 * clamp((frac - 0.45) * 2.2, 0, 1)) * 4) / 4 : 0; // leaves up among the colas carry real resin
       const sc = k === 'cotyl' || !window.SIM || !SIM.scarAt ? null : SIM.scarAt(p, frac); // old damage that has not healed: only leaves that were there at the time
-      if (sc && sc.k === 'n') c = mix(c, [190, 184, 84], 0.16 * sc.l).map(v => Math.round(v / 6) * 6); // nitrogen yellowing greens back only part-way
-      const mutMark = CN && !young ? [...MU].sort().join(',') : '';
-      return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + Object.keys(sym).map(x => Math.round((sym[x] || 0) * 8)).join('') + (sc ? '|s' + sc.k + sc.l : '') + (mutMark ? '|mut:' + mutMark : ''), burn * (top ? 0.6 : 1), gloss, k === 'cotyl' ? null : CN ? LKC : LKT);
+      const mutMark = CN && !young ? [...MU].sort().join(',') : '', fx = window.LEAFPAINT ? leafFx(k, fb, top, c, pat, sc, tone) : null;
+      return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + (mutMark ? '|mut:' + mutMark : ''), fx, gloss, k === 'cotyl' ? null : CN ? LKC : LKT);
     };
     let leafN = 0, leafKey = null; // leafKey: the name of the fan leaf being drawn, so one leaf can be taken off by hand
     // Cannabis leaves wait here until everything they could touch stands; layLeaves then lays them down one by one, the lowest first
@@ -1714,8 +1740,8 @@
       const vg = !young && ((MU.has('variegated') && R(67, leafN) < 0.42) || (MU.has('albino') && R(68, (leafN / 9) | 0) < 0.16)), prevC = colOver;
       if (vg) { const base = window.RENDER ? RENDER.leafColor(S, p, Math.round(clamp(frac, 0, 1) * 4) / 4, top) : M.leafColor; colOver = mix(base, MU.has('variegated') ? [232, 226, 160] : [240, 240, 220], MU.has('variegated') ? 0.45 + R(69, leafN % 3) * 0.2 : 0.8).map(v => Math.round(v / 6) * 6); }
       const t = leafMat(k, frac, top); colOver = prevC;
-      const hot = heat * clamp((frac - 0.55) * 3, 0, 1);
-      const fk = !young && MU.has('freak') && R(61, leafN) < 0.82, wm = !young && MU.has('webbed'), morph = fk ? 'freak' : wm ? 'webbed' : '', g = own || leafGeo(t.aspect * (fk ? 0.62 + R(62, leafN) * 0.9 : wm ? 1.12 : 1), clamp((fold || 0.22) + hot * 1.1 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0) + (wm ? 0.12 : 0), -1.2, 1.6), clamp((bend || 0.2) + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + (fk ? 0.75 : wm ? 0.16 : 0), CN && k === 'lance', morph);
+      const hot = heat * clamp((frac - 0.55) * 3, 0, 1), dry = own ? 0 : Math.round(dmg * 3) / 3 * (0.5 + 0.5 * Math.round(R(48, leafN) * 2) / 2); // dead margins shrink, so the leaf folds, curls down and crimps
+      const fk = !young && MU.has('freak') && R(61, leafN) < 0.82, wm = !young && MU.has('webbed'), morph = fk ? 'freak' : wm ? 'webbed' : '', g = own || leafGeo(t.aspect * (fk ? 0.62 + R(62, leafN) * 0.9 : wm ? 1.12 : 1), clamp((fold || 0.22) + hot * 1.1 + dry * 0.35 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0) + (wm ? 0.12 : 0), -1.2, 1.6), clamp((bend || 0.2) + dry * 0.38 + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + dry * 0.35 + (fk ? 0.75 : wm ? 0.16 : 0), CN && k === 'lance', morph);
       const rxz = Math.hypot(O.x, O.z) + L * 0.5, ao = clamp(0.42 + 0.45 * rxz / Math.max(6, H * 0.4) + 0.3 * O.y / H, 0.42, 1.04);
       const ln = leafN, tn = tints(40, leafN++);
       STAT.n++; STAT.a += L * L * (t.aspect || 0.5);
@@ -2802,6 +2828,7 @@
       // Under the resin a bract is a soft mid green, lighter than the leaves. The white comes from the heads standing on it, never from the skin.
       let brC = mix([92, 114, 66], [116, 122, 74], clamp(rip - 0.75, 0, 0.5));
       if (bc) brC = mix(brC, bc, clamp(ccAmt, 0, 1) * (gcol === 'ghost' ? 0.7 : gcol === 'frosty' ? 0.4 : 0.6)); if (gcol === 'lime') brC = mix(brC, [206, 184, 84], clamp((rip - 0.75) * 1.6, 0, 0.45));
+      if (dead) { brC = mix(brC, [104, 84, 56], 0.75); calBase = mix(calBase, [112, 92, 62], 0.75); } // a dead plant's flower dries brown with its leaves
       brC = brC.map(v => Math.round(v / 4) * 4); if (!hop) B.tint = bc ? mix(brC, bc, 0.5 * clamp(ccAmt, 0, 1)) : brC;
       // the frostiest plants wear their resin in pale ridges over a dark skin (bandAt): 0 none .. 1 every bract outlined from across the room
       const band = hop || dead ? 0 : Math.round(clamp((frostK - 1.1) / 0.65, 0, 1) * clamp((rip - 0.35) / 0.45, 0, 1) * 4) / 4, bt = bc ? mix([1, 1, 1], bc.map(v => v / Math.max(...bc)), 0.42 * clamp(ccAmt, 0, 1)) : [1, 1, 1];

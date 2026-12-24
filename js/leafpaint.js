@@ -1,0 +1,126 @@
+/* What happens inside a leaf: how colour spreads through it, how it fades, and how it gets hurt.
+ *
+ * plant3d.js paints the healthy leaf (veins, grain, sheen); LEAFPAINT.apply then recolours that painting pixel by pixel. Each pixel knows how far it
+ * is from the margin, from the midrib and from the nearest side vein, and noise bends every boundary, so nothing is ever a clean band or a round dot:
+ *   - pigment (purple, red, near black) gathers at the margins and between the veins and thins out to a lighter shade, then green, in the leaf's centre
+ *   - fading yellows from the margins and between the veins; the midrib, the veins and the foot of the leaf hold their green longest
+ *   - dead tissue is papery tan inside with a dark, uneven rim and a yellowing halo, and grows in from the tips and margins or out from small flecks
+ * The brightness of the painting underneath is kept, so veins and grain still show through every colour.
+ *
+ * fx: y fade, l light bleach, mg, ca, k, p shortages, pm mildew, burn feed burn, ht crisped margins (all 0..1), dead, v variant (which leaf this is),
+ *     tone { d deep colour, m the lighter shade toward the centre, g the green underneath, k how far it has spread, soft } */
+(function () {
+  const clamp = (x, a, b) => x < a ? a : x > b ? b : x, sm = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+  const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const LAT = new Float32Array(4096); for (let i = 0; i < 4096; i++) LAT[i] = hash(i, 71);
+  const vn = (x, y, s) => { // smooth value noise, 0..1
+    const xi = Math.floor(x), yi = Math.floor(y); let u = x - xi, v = y - yi; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+    const a = (yi * 67 + xi + s * 131) & 4095, b = a + 67 & 4095, p = LAT[a], q = LAT[b];
+    return p + (LAT[a + 1 & 4095] - p) * u + (q + (LAT[b + 1 & 4095] - q) * u - p - (LAT[a + 1 & 4095] - p) * u) * v;
+  };
+  const cvOf = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const C = { lime: [142, 154, 70], gold: [176, 164, 84], amber: [146, 122, 68], bleach: [212, 206, 164], rim: [56, 40, 30], rust: [100, 72, 50], tan: [134, 112, 84], paper: [172, 156, 128], dark: [74, 56, 44], pm: [230, 233, 226], bronze: [86, 58, 62], olive: [92, 96, 62] };
+
+  // g: the painted leaf (origin at its foot, tip at -L), b: its bump map. o: { L, Wd, Ww, Hh, prof(t) or null, lat: veins { n, slope } , col, seed }
+  function apply(g, b, o, fx) { 
+    const { L, Wd, Ww, Hh, col } = o, q = o.step || 2, w = Math.ceil(Ww / q), h = Math.ceil(Hh / q), n = w * h, sd = (o.seed || 0) + (fx.v || 0) * 37 + 5, T = fx.tone;
+    const R = k => hash(sd * 7 + 3, k), asp = L / Wd, y = fx.y || 0, mg = fx.mg || 0, ca = fx.ca || 0, kk = fx.k || 0, ps = fx.p || 0, pm = fx.pm || 0, burn = fx.burn || 0, ht = fx.ht || 0, li = fx.l || 0, dead = !!fx.dead;
+    const nec = new Float32Array(n).fill(-9), wht = pm > 0.02 ? new Float32Array(n) : null; // nec: how deep inside dead tissue, in half leaf widths (below 0: how far outside)
+    const wAt = t => t <= 0 || t >= 1 ? 0 : o.prof ? o.prof(t) : Math.sin(Math.PI * Math.pow(t, 0.7));
+    const each = (cx, cy, r, f) => { // pixels within r (in half widths) of a point given in half widths from the midrib and along the leaf
+      const px = (cx * Wd + Ww / 2) / q, py = (Hh - 4 - cy * Wd) / q, pr = r * Wd / q;
+      for (let j = Math.max(0, Math.floor(py - pr)); j < Math.min(h, py + pr + 1); j++) for (let i = Math.max(0, Math.floor(px - pr)); i < Math.min(w, px + pr + 1); i++) f(j * w + i, (i + 0.5 - px) * q / Wd, (j + 0.5 - py) * q / Wd);
+    };
+    // flecks: a few clusters of many small ones and the odd big one, each with a ragged outline of its own
+    const flecks = (amt, count, r0, r1, sk, low) => {
+      const m = Math.round(count * amt), nc = 2 + Math.floor(R(sk) * 3);
+      for (let i = 0; i < m; i++) {
+        const c = Math.floor(R(sk + 9 + i) * nc), free = R(sk + 60 + i) < 0.4, t = clamp(free ? 0.08 + R(sk + 120 + i) * 0.86 : (low ? 0.15 : 0.2) + R(sk + c * 3 + 400) * 0.65 + (R(sk + 180 + i) + R(sk + 240 + i) - 1) * 0.24, 0.05, 0.96), ww = wAt(t);
+        const x = (free ? R(sk + 300 + i) * 2 - 1 : clamp((R(sk + c * 3 + 401) * 1.5 - 0.75) + (R(sk + 360 + i) - 0.5) * 0.9, -0.97, 0.97)) * ww, r = (r0 + (r1 - r0) * Math.pow(R(sk + 420 + i), 3)) * (0.55 + 0.6 * amt), el = 0.65 + R(sk + 480 + i) * 0.7, an = R(sk + 540 + i) * 3.1, ca1 = Math.cos(an), sa1 = Math.sin(an), s2 = sd + i * 3;
+        each(x, t * asp, r * 1.4 + 0.36, (id, dx, dy) => { const e1 = (dx * ca1 + dy * sa1) * el, e2 = (dy * ca1 - dx * sa1) / el, d = r * (0.62 + 0.76 * vn(dx / r * 1.7 + 9, dy / r * 1.7 + 9, s2)) - Math.hypot(e1, e2); if (d > nec[id]) nec[id] = d; });
+      }
+    };
+    if (ca > 0.04) flecks(ca, 46, 0.03, 0.24, 1000, false);
+    if (mg > 0.45) flecks((mg - 0.4) * 1.2, 22, 0.03, 0.14, 2000, true);
+    if (ps > 0.3) flecks((ps - 0.2) * 1.1, 13, 0.08, 0.42, 3000, true);
+    if (y > 0.5) flecks((y - 0.45) * 1.4, 16, 0.025, 0.13, 5000, true); // an old leaf freckles before it dries
+    if (kk > 0.4) flecks((kk - 0.35), 14, 0.03, 0.12, 6000, true);
+    if (wht) { // mildew: round, soft colonies of white dust that run into each other
+      const m = 3 + Math.round(pm * 11);
+      for (let i = 0; i < m; i++) { const t = 0.08 + R(4000 + i) * 0.8, x = (R(4050 + i) * 1.8 - 0.9) * wAt(t), r = (0.12 + 0.34 * R(4100 + i)) * (0.55 + pm * 0.9); each(x, t * asp, r * 1.5, (id, dx, dy) => { const d = 1 - Math.hypot(dx, dy) / r * (0.75 + 0.5 * vn(dx / r * 2 + 5, dy / r * 2 + 5, sd + i)); if (d > 0) wht[id] = 1 - (1 - wht[id]) * (1 - sm(d * 1.3)); }); }
+    }
+    // the pigment's own habits differ from leaf to leaf: a clear green centre, a pale flush all through, or one half further along than the other
+    const vv = (fx.v || 0) % 3, coreV = vv === 0 ? 0.85 : vv === 1 ? 0.3 : 0.6, skew = vv === 2 ? (R(1) < 0.5 ? -0.3 : 0.3) : (R(1) - 0.5) * 0.16, sideY = (R(2) - 0.5) * 0.3;
+    const lv = o.lat, cv = cvOf(w, h), cx = cv.getContext('2d'), id = cx.createImageData(w, h), D = id.data;
+    const bv = cvOf(w, h), bx = bv.getContext('2d'), ib = bx.createImageData(w, h), E = ib.data; let anyNec = false;
+    const tipK = burn * 0.44, edgeK = kk * 0.62, edgeB = burn * 0.3, edgeH = ht * 0.5;
+    for (let j = 0; j < h; j++) {
+      const t = (Hh - 4 - (j + 0.5) * q) / L; if (t < -0.02 || t > 1.02) continue; const ww = Math.max(0.02, wAt(t));
+      for (let i = 0; i < w; i++) {
+        const x = ((i + 0.5) * q - Ww / 2) / Wd, ax = Math.abs(x); if (ax > ww * 1.25 + 0.04) continue; const p = j * w + i, u = Math.min(1, ax / ww), ya = t * asp, ed = Math.max(0, ww - ax);
+        const n1 = vn(x * 1.7 + 11, ya * 1.1 + 3, sd), n2 = vn(x * 5 + 31, ya * 4 + 7, sd + 1), n3 = vn(x * 17 + 51, ya * 14 + 17, sd + 2), nn = n1 * 0.6 + n2 * 0.4;
+        // the nearest side vein: they leave the midrib and climb outward, so a pixel's place among them slides with its distance from the midrib
+        let vd = 1; if (lv) { const f = (t - lv.slope * u * (1 - 0.18 * u) * ww) * lv.n + lv.off, fr = f - Math.floor(f); vd = clamp(Math.min(fr, 1 - fr) * 2 + (n2 - 0.5) * 0.35, 0, 1); }
+        const vk = Math.max(lv ? (1 - sm(vd / 0.55)) * (1 - 0.45 * u) : 0, 1 - sm(ax / 0.13)); // 1 on a vein
+        const core = (1 - u * u) * (1 - 0.75 * sm(t * 1.15)); // the middle and foot of the leaf
+        let r = col[0], gg = col[1], bb = col[2], a = 0;
+        const over = (c, k) => { if (k <= 0) return; if (k > 1) k = 1; const a2 = k + a * (1 - k); r = (c[0] * k + r * a * (1 - k)) / a2; gg = (c[1] * k + gg * a * (1 - k)) / a2; bb = (c[2] * k + bb * a * (1 - k)) / a2; a = a2; };
+        if (ps > 0.03) { over([58, 80, 66], ps * 0.4); over(C.bronze, 0.78 * sm((ps * 0.95 + (nn - 0.5) * 2 + u * 0.25 - vk * 0.2 - 0.62) / 0.6)); }
+        if (mg > 0.03) { const s = sm((mg * 1.5 + 0.35 * u + 0.3 * t + 0.5 * nn - 0.95 * vk - 0.62) / 0.5); over(mix(C.lime, C.gold, sm(mg * 1.3 - 0.4 + n2 * 0.5)), s * 0.88); }
+        if (y > 0.03) {
+          const s = sm((y * 2.05 + 0.3 * u + 0.18 * t + 0.75 * (n1 - 0.5) + sideY * Math.sign(x) * u + 0.35 * (n2 - 0.5) - 0.34 * vk * (1.25 - y) - 0.6 * core * (1.15 - y) - 0.34) / 0.95);
+          over(mix(mix(C.lime, C.gold, sm(s * 1.4 - 0.35 + (n2 - 0.5) * 0.5)), C.amber, sm(y * 1.5 + u * 0.5 + n1 * 0.7 + n2 * 0.4 - 1.65)), s * (0.7 + 0.22 * y));
+        }
+        if (T) {
+          const k = T.k, soft = T.soft ? 1.25 : 0.72, s = sm((k * 1.75 + 0.5 * (u - 0.45) + 0.32 * (t - 0.4) + 0.85 * (n1 - 0.5) + 0.25 * (n2 - 0.5) + skew * Math.sign(x) * Math.min(1, ax * 6) - 0.32 * vk * (1.3 - k) - core * coreV - 0.42) / soft);
+          if (T.g) over(T.g, 0.75 * (1 - s) * (T.soft ? 0.95 : 1)); // where the pigment is thin the leaf's own green shows
+          const deep = sm(s * 1.35 - 0.72 + 0.65 * (u - 0.45) + 0.55 * (n2 - 0.5) + 0.35 * (n1 - 0.5) - 0.22 * vk - 0.45 * core * (1.2 - coreV));
+          over(mix(T.m, T.d, deep), s * (0.62 + 0.34 * deep));
+          if (vk > 0.35 && !T.soft) over(mix(T.m, [226, 214, 190], 0.22), (vk - 0.35) * 0.42 * s); // veins a paler shade of the same colour
+        }
+        if (li > 0.03) over(mix(C.gold, C.bleach, sm(li * 1.4 + n2 * 0.4 - 0.2)), 0.84 * sm((li * 1.4 + 0.45 * t + 0.8 * (nn - 0.5) - 0.7 * vk * (1.25 - li) - 0.45 * core - 0.5) / 0.7));
+        // dead tissue
+        if (dead) over(C.olive, 0.95);
+        let s = nec[p]; const bite = vn(ya * 1.3 + 77, x > 0 ? 3.5 : 9.5, sd + 4), fr = (n2 - 0.5) * 0.18 + (n3 - 0.5) * 0.07;
+        if (tipK > 0.01) s = Math.max(s, (tipK * (0.55 + 0.9 * vn(x * 3.2 + 60, 1.5, sd + 6)) - (1 - t)) * asp * 0.42 + fr * 0.8);
+        const edge = edgeK * (0.35 + 1.1 * bite) * (0.12 + 1.05 * sm(t * 1.3)) + edgeB * (0.1 + 1.1 * bite * bite) * sm(t * 1.8 - 0.55) + edgeH * (0.15 + bite) * sm(t * 1.6 - 0.2);
+        if (edge > 0.02) s = Math.max(s, (edge * (0.75 + 0.5 * n2) - ed * 1.25) * 0.8 + fr * 0.7 - 0.05);
+        if (y > 0.62) s = Math.max(s, ((y - 0.6) * 1.25 * (0.3 + bite) - (1 - t) * 1.6 * (0.4 + n1) - ed * 0.25) * 0.8 + fr);
+        if (dead) s = Math.max(s, (nn - 0.24) * 0.9 + 0.25 * u);
+        if (s > -0.42 && !dead) { const hw = Math.min(0.34, 0.13 + 0.3 * (edge + tipK + ca * 0.12)), hk = sm(1 + s / hw); if (hk > 0) over(mix(C.gold, C.amber, sm(1.6 + s / hw * 2 - 0.8)), hk * (0.5 + 0.35 * n2) * (1 - 0.3 * vk) * (T && !T.soft ? 0.45 : 1)); } // the yellowing that runs ahead of it
+        if (s > -0.012) {
+          const din = s < 0 ? 0 : s, rim = 1 - sm((din - 0.012) / 0.05), pale = sm((din - 0.05) / 0.22) * (0.4 + 0.75 * n2), stk = 0.5 + 0.5 * vn(x * 9 + 4, ya * 2.2, sd + 8);
+          let c = mix(mix(C.rust, C.tan, clamp(pale + (stk - 0.5) * 0.5, 0, 1)), C.paper, sm(pale * 1.3 - 0.55)); if (ps > 0.3 && ps >= ca && ps >= kk) c = mix(c, C.dark, 0.6);
+          if (dead) c = mix(c, C.olive, 0.6 * sm(1.4 - nn * 2.2 + core * 0.5)); c = mix(c, C.rim, rim * (dead ? 0.35 : 0.72)); c = mix(c, C.rim, sm((n3 - 0.72) * 5) * 0.35);
+          over(c, sm((s + 0.012) / 0.026) * 0.97); anyNec = true; const e = p * 4, z = 118 + (n3 - 0.5) * 150 + (n2 - 0.5) * 80 - rim * 40; E[e] = E[e + 1] = E[e + 2] = z; E[e + 3] = 170 * sm(s / 0.04);
+        }
+        if (wht && wht[p] > 0.01) { const gn = hash(p, sd); over(C.pm, wht[p] * (0.42 + 0.5 * pm) * (0.35 + 0.75 * n3 + 0.4 * (gn - 0.5))); }
+        const e = p * 4; D[e] = r; D[e + 1] = gg; D[e + 2] = bb; D[e + 3] = a * 255;
+      }
+    }
+    cx.putImageData(id, 0, 0);
+    if (T && T.soft && !(y + mg + ca + kk + ps + pm + burn + ht + li) && !dead) { // a healthy green leaf: a light wash is enough, and it saves reading the painting back from the graphics chip
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.9; g.imageSmoothingEnabled = true; g.drawImage(cv, 0, 0, w * q, h * q); g.restore(); cv.width = cv.height = bv.width = bv.height = 0; return;
+    }
+    // lay it on: the new colour takes over, the light and dark of the painted veins and grain stay
+    const up = cvOf(Ww, Hh), ux = up.getContext('2d', { willReadFrequently: true }); ux.imageSmoothingEnabled = true; ux.imageSmoothingQuality = 'high'; ux.drawImage(cv, 0, 0, w * q, h * q);
+    const O = ux.getImageData(0, 0, Ww, Hh).data, im = g.getImageData(0, 0, Ww, Hh), I = im.data; let lum0 = 0, ln = 0; for (let e = 0; e < I.length; e += 52) if (I[e + 3] > 200) { lum0 += I[e] * 0.3 + I[e + 1] * 0.59 + I[e + 2] * 0.11; ln++; } lum0 = Math.max(12, lum0 / Math.max(1, ln));
+    for (let e = 0; e < I.length; e += 4) {
+      const a = O[e + 3] / 255; if (!a || !I[e + 3]) continue; const lr = clamp((I[e] * 0.3 + I[e + 1] * 0.59 + I[e + 2] * 0.11) / lum0, 0.5, 2.2), k = lr < 1 ? 1 + (lr - 1) * 0.75 : 1 + 0.42 * (1 - Math.exp((1 - lr) * 1.5)); // a pale rib stays pale, but never glows
+      I[e] = I[e] + (O[e] * k - I[e]) * a; I[e + 1] = I[e + 1] + (O[e + 1] * k - I[e + 1]) * a; I[e + 2] = I[e + 2] + (O[e + 2] * k - I[e + 2]) * a;
+    }
+    g.putImageData(im, 0, 0);
+    if (anyNec) { bx.putImageData(ib, 0, 0); b.save(); b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-atop'; b.drawImage(bv, 0, 0, w * q, h * q); b.restore(); }
+    for (const c of [cv, bv, up]) c.width = c.height = 0;
+  }
+
+  // a leaf colour that is not green (purple basil, red flush, plum bud leaves): the green it sits on and the lighter shade it passes through
+  function toneOf(c, k, green) {
+    const [r, g, b] = c, l = r * 0.3 + g * 0.59 + b * 0.11; if (l > 165 || !(r > g * 1.16 && (b > g * 0.62 || r > g * 1.4) || b > g * 1.06 && r > g * 0.85)) return null;
+    return { d: c, m: lighter(c), g: green || mix([78, 108, 50], [l * 0.9, l * 1.2, l * 0.55], 0.45), k };
+  }
+  // purples lighten to lilac and rose, reds and browns to coral, copper and tan
+  function lighter(c) { const [r, g, b] = c, l = r * 0.3 + g * 0.59 + b * 0.11, up = b > r * 0.78 ? [164, 108, 158] : b > g * 1.15 ? [164, 84, 82] : [176, 128, 84]; return mix(c, up, l < 45 ? 0.42 : 0.55); }
+  window.LEAFPAINT = { apply, toneOf, lighter };
+})();
