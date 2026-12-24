@@ -750,7 +750,7 @@ html body .podinfo .ltx small { display: block; white-space: normal; overflow: v
 .podinfo .chev { display: none; }
 .podinfo .lrow { cursor: default; }
 
-/* v1.68 the name: "I said I'm a" is half the joke, so it reads as a line of its own; the tagline takes the bottle's amber */
+/* v1.69 the name: "I said I'm a" is half the joke, so it reads as a line of its own; the tagline takes the bottle's amber */
 #title .tlogo h1 em{gap:12px;font:600 clamp(15px,4.6vw,19px)/1 'Chakra Petch',sans-serif;letter-spacing:.3em;padding-left:0;white-space:nowrap}
 #title .tlogo h1 em::before,#title .tlogo h1 em::after{width:30px;flex:none}
 #title .tlogo p{color:#ffc46b;letter-spacing:.06em}
