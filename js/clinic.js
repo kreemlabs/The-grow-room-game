@@ -148,6 +148,7 @@
   }
   const active = G => Object.entries(S(G).p).filter(([, s]) => s.st !== 'done');
   function tick(G) {
+    if (G.street) migrate(G); // a co-op game that began before v1.69
     if (!open(G)) return; const c = S(G), h = G.hour % H;
     for (const [id, s] of active(G)) {
       if (s.st === 'try' && G.hour >= s.due && h >= 9 && h <= 20) { s.st = 'back'; c.q.push(['res', id]); }
@@ -216,7 +217,7 @@
     G.batches = (G.batches || []).filter(b => !gone.test(b.rid));
     const E = G.procEq || {}; for (const [k, v] of [['backbench', 600], ['tabpress', 1800]]) if (E[k]) { $ += v; delete E[k]; }
     const had = G.street && (G.street.stage > 0 || (G.street.deals || []).length); delete G.street; if (G.opt) delete G.opt.nostreet;
-    if (G.comps && G.comps.list) G.comps.list = G.comps.list.filter(c => c.type !== 'cup' || c.done);
+    if (G.comps && G.comps.list) G.comps.list = G.comps.list.filter(c => c.type !== 'cup' || c.done || c.med);
     $ = Math.round($); if ($ > 0) { G.money += $; } if ($ > 0 || had) SIM.log(G, `The back room is closed for good.${$ > 0 ? ` You were paid $${$} for what was in it.` : ''} Dr Noor's patients need you more: Market › Patients.`, 'info');
     return $;
   }

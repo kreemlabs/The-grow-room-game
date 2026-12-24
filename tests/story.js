@@ -29,10 +29,11 @@ const fails = []; const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAI
         for (const x of need()) { const k = x.g.k;
           if (k === 'plant' && !G.plants.length) SIM.plant(G, 'basil_genovese', 'coco', 0);
           if (k === 'harvest') G.harvests.unshift({ h: G.hour, id: 'basil_genovese', sp: 'Basil', grade: 'A', grams: 20, unit: 'g' });
+          if (k === 'care') CLINIC.S(G).help++;
           if (k === 'orders') G.ordDone = (G.ordDone || 0) + 1; if (k === 'sale') G.sold = (G.sold || 0) + 10;
           if (k === 'gplant') { if (!G.garden) GARDEN.create(G); G.garden.plants.push({ id: 9e5 + t, sp: 'basil_genovese', slot: 0, health: 95, ageH: 100, stage: 'veg', rz: {}, st: {}, stress: {} }); }
           if (k === 'nine') { const p = SAGA.nineOf(G); if (p) { p.ageH = 24 * 22; out.nine = GAME.pName(p); } }
-          if (k === 'nineh') G.harvests.unshift({ h: G.hour, id: 'tomato_cherry', sp: 'Cherry tomato', grade: 'A', grams: 100, unit: 'g', nine: 1 });
+          if (k === 'nineh') G.harvests.unshift({ h: G.hour, id: 'cannabis_auto_cbd_charlotte_auto', sp: 'Halcyon Nine', grade: 'A', grams: 60, unit: 'g', nine: 1 });
           if (k === 'clone') G.nursery.plants.push(Object.assign(JSON.parse(JSON.stringify(G.plants[0] || G.nursery.plants[0])), { id: 8e5, motherId: 1, cut: false }));
           if (k === 'inspect' || k === 'keep') for (let s = G.plants.length; s < 4; s++) SIM.plant(G, 'basil_genovese', 'coco', s);
           if (k === 'friends') G.friends = { jun: 5, priya: 5, ines: 5 }; if (k === 'meet') G.meetN = (G.meetN || 0) + 1; }
