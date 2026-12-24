@@ -201,6 +201,11 @@
     jun: { skin: '#e0b48a', hair: '#0d0d0d', style: 'bangs', top: 'tee', c1: '#3c7a3a', c2: '#2a2a2a', acc: '#7dff6a', phones: 1 },
     priya: { skin: '#9a6440', hair: '#120c0a', style: 'braid', top: 'tee', c1: '#e06a2a', c2: '#2a1a14', acc: '#ff8a3d', fem: 1 },
     sam: { skin: '#d7a77f', hair: '#3a2414', style: 'curly', top: 'flannel', c1: '#2f5f9a', c2: '#1a2a40', acc: '#5cc6ff' },
+    nadia: { skin: '#c08a64', hair: '#1a1210', style: 'bun', top: 'jacket', c1: '#26405a', c2: '#d8dee4', acc: '#7f9cff', fem: 1 },
+    omar: { skin: '#8a5a3c', hair: '#15100c', style: 'slick', top: 'tee', c1: '#e8e2d4', c2: '#8a6a4a', acc: '#ffb86b', stubble: 1 },
+    bea: { skin: '#5e3a28', hair: '#b0305a', style: 'curly', top: 'hoodie', c1: '#5a2a7a', c2: '#1a1020', acc: '#ff7ac0', fem: 1 },
+    quan: { skin: '#e6c4a0', hair: '#d8d8d4', style: 'slick', top: 'blazer', c1: '#5a5f4a', c2: '#efe9d8', acc: '#c9d48a' },
+    kit: { skin: '#edc9ac', hair: '#2a8a8a', style: 'messy', top: 'flannel', c1: '#b0482e', c2: '#efe4d2', acc: '#4ff0d8' },
   };
   const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, f = v => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k))); return '#' + [f(r), f(g), f(b)].map(v => v.toString(16).padStart(2, '0')).join(''); };
   function hairBack(L) {
@@ -252,13 +257,39 @@
       <path d="M101 98l-4 14 6 2" fill="none" stroke="${shade(sk, -.45)}" stroke-width="1.8" stroke-linecap="round"/>
       <g class="mc">${mouth}</g><g class="mo"><path d="M91 122q9-3 18 0q-2 9-9 9t-9-9z" fill="#3a0e0e" stroke="${INK}" stroke-width="2"/><path d="M93 123q7-2 14 0" stroke="#fff" stroke-width="1.6" fill="none"/></g>${L.fem ? `<ellipse cx="80" cy="114" rx="6" ry="3" fill="#ff7a7a" opacity=".18"/><ellipse cx="120" cy="114" rx="6" ry="3" fill="#ff7a7a" opacity=".18"/>` : ''}`;
   }
+  /* reactions to a blend: hair that lifts, cheeks that glow, eyes shut, colour trails and so on. Animated in css/hud.css (.rx-*). */
+  function hairUp(L) { // loose strands drifting up off the head
+    let s = '<g class="rx-hair">'; const k = shade(L.hair, .18);
+    for (let i = 0; i < 13; i++) { const x = 66 + i * 5.7, t = (x - 100) / 34, h = 46 - Math.abs(t) * 12 + (i % 3) * 7, e = x + t * 26; s += `<path d="M${x.toFixed(1)} 70C${(x + t * 4 - 6).toFixed(1)} ${(66 - h * .4).toFixed(1)} ${(e + 8).toFixed(1)} ${(66 - h * .6).toFixed(1)} ${e.toFixed(1)} ${(60 - h).toFixed(1)}" fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="M${x.toFixed(1)} 70C${(x + t * 4 - 6).toFixed(1)} ${(66 - h * .4).toFixed(1)} ${(e + 8).toFixed(1)} ${(66 - h * .6).toFixed(1)} ${e.toFixed(1)} ${(60 - h).toFixed(1)}" fill="none" stroke="${i % 2 ? L.hair : k}" stroke-width="5" stroke-linecap="round"/>`; }
+    return s + '</g>';
+  }
+  function faceFx(L, has) {
+    let s = '';
+    if (has('glow')) s += `<g class="rx-glow" filter="url(#__GLOW__)"><ellipse cx="80" cy="112" rx="10" ry="7" fill="#ffb347"/><ellipse cx="120" cy="112" rx="10" ry="7" fill="#ffb347"/><ellipse cx="80" cy="112" rx="5" ry="3.4" fill="#fff3c4"/><ellipse cx="120" cy="112" rx="5" ry="3.4" fill="#fff3c4"/></g>`;
+    if (has('flushed')) s += '<path d="M70 104q12 14 24 6M106 110q12 8 24-6" stroke="#ff3b30" stroke-width="13" opacity=".42" fill="none" stroke-linecap="round"/><ellipse cx="100" cy="112" rx="7" ry="5" fill="#ff3b30" opacity=".5"/>';
+    if (has('sleep') || has('dream')) s += [86, 114].map(x => `<path d="M${x - 11} 86h22v18h-22z" fill="${L.skin}"/><path d="M${x - 9} 95q9 8 18 0" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`).join('');
+    if (has('wide')) s += [86, 114].map(x => `<circle cx="${x}" cy="94" r="10" fill="#fbf8f0" stroke="${INK}" stroke-width="2"/><circle cx="${x}" cy="94" r="6.6" fill="#120c08"/><circle cx="${x + 2}" cy="91.6" r="2" fill="#fff"/><circle class="rx-iris" cx="${x}" cy="94" r="7.6" fill="none" stroke="#ff7ad9" stroke-width="1.6"/>`).join('');
+    return s;
+  }
+  function airFx(L, has) {
+    let s = '';
+    if (has('sleep')) s += [[140, 60, 20], [156, 40, 26], [174, 16, 33]].map(([x, y, z], i) => `<text class="rx-z" style="--i:${i}" x="${x}" y="${y}" font-family="Chakra Petch,sans-serif" font-weight="700" font-size="${z}" fill="#cfe6ff" stroke="${INK}" stroke-width="3" paint-order="stroke">z</text>`).join('');
+    if (has('dream')) s += `<g class="rx-drift"><circle cx="146" cy="62" r="4" fill="#e9dcff"/><circle cx="156" cy="48" r="6" fill="#e9dcff"/><path d="M150 30c-8-14 10-26 20-18 8-12 28-6 26 8 12 4 8 20-4 20h-30c-8 0-14-4-12-10z" fill="#e9dcff" stroke="${INK}" stroke-width="2"/><circle cx="168" cy="25" r="6" fill="#ffd84a"/><path d="M178 34l8-13 8 13z" fill="#7f8cff"/></g>`;
+    if (has('foggy') || has('dizzy')) s += has('foggy') ? `<g class="rx-drift"><path d="M58 50c-14-20 12-36 26-24 10-18 38-14 40 4 20-4 26 22 8 26H70c-8 0-12-2-12-6z" fill="#aeb9c2" stroke="${INK}" stroke-width="2" opacity=".96"/><path d="M72 46q10-8 20 0t20 0" stroke="#7c8994" stroke-width="3" fill="none"/></g>` : `<g class="rx-orbit">${[0, 1, 2, 3].map(i => { const a = i * 1.57; return `<path transform="translate(${(100 + Math.cos(a) * 46).toFixed(1)} ${(40 + Math.sin(a) * 11).toFixed(1)})" d="M0-8l2.4 5 5.6.8-4 3.8 1 5.4-5-2.6-5 2.6 1-5.4-4-3.8 5.6-.8z" fill="#ffd84a" stroke="${INK}" stroke-width="1.4"/>`; }).join('')}</g>`;
+    if (has('echo')) s += [0, 1, 2].map(i => `<path class="rx-wave" style="--i:${i}" d="M${142 + i * 13} ${106 - i * 7}q${10 + i * 4} ${16 + i * 7} 0 ${32 + i * 14}" fill="none" stroke="#5fd8ff" stroke-width="4" stroke-linecap="round"/>`).join('');
+    if (has('whisper')) s += `<g class="rx-drift"><path d="M150 150c-4-26 2-40 14-52" stroke="#2f6a2c" stroke-width="4" fill="none"/><path d="M164 98c-2-18 14-28 30-26 0 16-12 28-30 26zM152 124c-14-2-20-14-18-26 12 2 20 12 18 26z" fill="#5fb84a" stroke="${INK}" stroke-width="2"/><path d="M174 90q6-2 10-8" stroke="${INK}" stroke-width="1.8" fill="none"/><path d="M150 72l-16 6 8-14z" fill="#fff" stroke="${INK}" stroke-width="1.4"/><rect x="104" y="36" width="42" height="28" rx="9" fill="#fff" stroke="${INK}" stroke-width="2"/><path d="M113 46h24M113 54h15" stroke="#5fb84a" stroke-width="3" stroke-linecap="round"/></g>`;
+    if (has('good')) s += [[44, 70], [158, 54], [150, 100]].map(([x, y], i) => `<path class="rx-pop" style="--i:${i}" transform="translate(${x} ${y})" d="M0-11l2.6 8.4L11 0 2.6 2.6 0 11l-2.6-8.4L-11 0l8.4-2.6z" fill="${L.acc}"/>`).join('');
+    return s;
+  }
+  const RXC = expr => String(expr || '').split('+').slice(1).map(k => ' x-' + k).join('');
   // a head-and-shoulders figure, 200 x 240 units, bottom centre at its anchor
+  // expr can carry reactions after a plus, e.g. 'smile+float+glow' (what a blend does to someone; js/blend.js)
   function bust(who, expr, P) {
-    const L = LOOK[who] || LOOK.you, id = P + 'b' + (uid++);
-    let s = `<g class="hb">${hairBack(L)}</g><g class="tor">${torso(L)}</g><g class="hd">${face(L, expr || 'neutral')}${hairFront(L)}`;
+    const L = LOOK[who] || LOOK.you, id = P + 'b' + (uid++), [ex, ...rx] = String(expr || 'neutral').split('+'), has = k => rx.includes(k); expr = ex;
+    let s = `${has('float') ? hairUp(L) : ''}<g class="hb">${hairBack(L)}</g><g class="tor">${torso(L)}</g><g class="hd">${face(L, expr || 'neutral')}${hairFront(L)}`;
     if (L.phones) s += `<path d="M62 92c0-44 76-44 76 0" fill="none" stroke="#222" stroke-width="6"/><rect x="56" y="88" width="12" height="20" rx="4" fill="#333" stroke="${INK}" stroke-width="1.6"/><rect x="132" y="88" width="12" height="20" rx="4" fill="#333" stroke="${INK}" stroke-width="1.6"/>`;
-    s += '</g>';
-    return s.replace(/__HT__/g, P + 'ht').replace(/__FHL__/g, P + 'fhl').replace(/__TSH__/g, P + 'tsh').replace(/__ACC__/g, L.acc).replace('id="__FACE__"', `id="${id}"`);
+    s += faceFx(L, has) + '</g>' + airFx(L, has);
+    return s.replace(/__HT__/g, P + 'ht').replace(/__FHL__/g, P + 'fhl').replace(/__TSH__/g, P + 'tsh').replace(/__GLOW__/g, P + 'glow').replace(/__ACC__/g, L.acc).replace('id="__FACE__"', `id="${id}"`);
   }
   // small full-length figure for wide shots: dark silhouette with a rim of colour
   function figure(who, x, y, h, P, umbrella) {
@@ -270,7 +301,7 @@
   // one character group; CSS transform (user units) so cine.js can slide it to a new spot
   function charG(who, x, expr, o, P, i) {
     o = o || {}; const sc = o.s || 0.86, y = 240 - 240 * sc + (o.dy || 0), fl = o.flip ? -1 : 1;
-    return `<g class="ch" data-who="${who}" style="transform:translate(${(x - 100 * sc * fl).toFixed(1)}px,${y.toFixed(1)}px) scale(${(sc * fl).toFixed(3)},${sc.toFixed(3)});--bd:${(i * 1.3 + (who.length % 3) * .7).toFixed(1)}s"><g class="brt">${bust(who, expr, P)}</g></g>`;
+    return `<g class="ch" data-who="${who}" style="transform:translate(${(x - 100 * sc * fl).toFixed(1)}px,${y.toFixed(1)}px) scale(${(sc * fl).toFixed(3)},${sc.toFixed(3)});--bd:${(i * 1.3 + (who.length % 3) * .7).toFixed(1)}s"><g class="brt${RXC(expr)}">${bust(who, expr, P)}</g></g>`;
   }
   const charsSVG = (pan, P) => (pan.chars || []).map(([who, x, expr, o], i) => charG(who, x, expr, o, P, i)).join('');
   // props: real images (plant sprites) standing on the set, with a soft shadow
@@ -286,7 +317,7 @@
     return s + '</svg>';
   }
   // a head crop for the subtitle portrait
-  function headSVG(who, expr) { if (!LOOK[who]) return ''; const P = 'f' + (uid++) + '_'; return `<svg viewBox="46 28 108 118" class="pt pf" xmlns="http://www.w3.org/2000/svg">${defs(P)}<g class="ch spk"><g class="brt">${bust(who, expr || 'neutral', P)}</g></g></svg>`; }
+  function headSVG(who, expr) { if (!LOOK[who]) return ''; const P = 'f' + (uid++) + '_'; return `<svg viewBox="46 28 108 118" class="pt pf" xmlns="http://www.w3.org/2000/svg">${defs(P)}<g class="ch spk"><g class="brt${RXC(expr)}">${bust(who, expr || 'neutral', P)}</g></g></svg>`; }
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // speech balloon placed near the speaker's head inside the panel (positions in %)
   function balloon(pan, who, line, CAST) {
