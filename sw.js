@@ -10,6 +10,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url), same = url.origin === location.origin;
   if (/firebaseio\.com$|firebasedatabase\.app$/.test(url.hostname) || /event-stream/.test(e.request.headers.get('accept') || '')) return; // co-op room traffic goes straight to the network
+  if (/\/audio\//.test(url.pathname)) return; // the theme song streams in byte ranges, which the cache cannot store
   const fresh = same && (e.request.mode === 'navigate' || /\.(html|js|css|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/')) && !/vendor\//.test(url.pathname);
   const put = res => { if (res.ok && same) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); } return res; };
   if (fresh) {

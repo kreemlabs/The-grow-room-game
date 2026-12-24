@@ -1,4 +1,4 @@
-/* Sound: everything is synthesised live with WebAudio, so there are no audio files to download.
+/* Sound: everything is synthesised live with WebAudio, apart from the title screen's theme song.
  * Ambience follows what is on screen: the inline fan's rush scales with its speed, the clip fan whirs,
  * the garden has wind, birds by day, crickets at night, rain and thunder; the kitchen hums.
  * Actions make their own sounds (snips, bends, ties, watering, spraying, planting, buying).
@@ -173,7 +173,7 @@
   }
   function pluck(at, m) { const o = ac.createOscillator(), g = ac.createGain(), f = filt('lowpass', 2600, 0.3); o.type = 'triangle'; o.frequency.value = mtof(m); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.022, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 3); o.connect(f); f.connect(g); g.connect(musBus); g.connect(revIn); o.start(at); o.stop(at + 3.1); }
   function tickMusic() {
-    if (!ac || !opt.mus || ac.state !== 'running') return;
+    if (!ac || !opt.mus || ac.state !== 'running' || thPlaying()) return; // the theme song has the title screen to itself
     const t = ac.currentTime;
     if (moodNow) { const M = MOODS[moodNow];
       if (t > nextChord - 0.5) { pad(M.ch[ci++ % M.ch.length], Math.max(t, nextChord), 8); nextChord = Math.max(t, nextChord) + 6.5; }
@@ -184,9 +184,32 @@
     if (t > nextPluck) { nextPluck = t + rnd(2.5, 7); const ch = CHORDS[(ci - 1 + CHORDS.length) % CHORDS.length]; const pool = PENTA.filter(m => ch.some(c => (m - c) % 12 === 0) || Math.random() < 0.35); pluck(t + 0.05, pool[Math.floor(Math.random() * pool.length)] || 76); if (Math.random() < 0.3) pluck(t + rnd(0.3, 0.6), PENTA[Math.floor(Math.random() * PENTA.length)]); }
   }
 
-  function set(o) { Object.assign(opt, o); if (!ac) return; ramp(master.gain, opt.vol, 0.1); ramp(fxBus.gain, opt.fx ? 1 : 0, 0.1); ramp(ambBus.gain, opt.amb ? 1 : 0, 0.3); ramp(musBus.gain, opt.mus ? 0.9 * opt.musVol : 0, 0.8); }
+  /* ---------- the theme song: title screen only, streamed (not in the offline cache), fades out when a game starts ----------
+   * A plain <audio> element, so it also works from a folder. If the file is missing or offline, the usual quiet score plays instead. */
+  const THEME = 'audio/theme.mp3';
+  let th = null, thOn = false, thBad = false, thFade = 0, thLvl = 0;
+  const thPlaying = () => !!th && !th.paused && !thBad;
+  const thVol = () => Math.min(1, opt.vol * opt.musVol * 0.8);
+  function themeKick() { // browsers only allow this after a tap, so it is tried again on each one until it plays
+    if (!thOn || !opt.mus || thBad || document.hidden) return;
+    if (!th) { th = new Audio(); th.preload = 'none'; th.loop = true; th.onerror = () => { thBad = true; }; th.src = THEME; }
+    if (!th.paused) return;
+    th.volume = 0; thLvl = 0; const p = th.play(); if (p) p.then(themeRamp).catch(() => { });
+  }
+  function themeRamp() {
+    clearInterval(thFade); if (!th) return;
+    thFade = setInterval(() => {
+      const up = thOn && opt.mus; thLvl = Math.max(0, Math.min(1, thLvl + (up ? 0.08 : -0.04))); th.volume = thVol() * thLvl;
+      if (up ? thLvl >= 1 : thLvl <= 0) { clearInterval(thFade); if (!up) { th.pause(); if (!thOn) th.currentTime = 0; } }
+    }, 60);
+  }
+  function theme(on) { thOn = !!on; if (thOn) themeKick(); if (th && !th.paused) themeRamp(); }
+  for (const ev of ['pointerup', 'keydown']) document.addEventListener(ev, themeKick, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (th) th.pause(); } else themeKick(); });
+
+  function set(o) { Object.assign(opt, o); if (thOn) themeKick(); if (th && !th.paused) themeRamp(); if (!ac) return; ramp(master.gain, opt.vol, 0.1); ramp(fxBus.gain, opt.fx ? 1 : 0, 0.1); ramp(ambBus.gain, opt.amb ? 1 : 0, 0.3); ramp(musBus.gain, opt.mus ? 0.9 * opt.musVol : 0, 0.8); }
   function update(s) { const before = JSON.stringify(st); Object.assign(st, s); if (JSON.stringify(st) !== before) apply(); }
   document.addEventListener('pointerdown', () => start(), { once: false, passive: true });
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
-  window.SFX = { start, play, voice, mood, scene, set, update, opt, _s: SOUNDS, _ac: () => ac };
+  window.SFX = { start, play, voice, mood, scene, set, update, theme, opt, _th: () => th, _s: SOUNDS, _ac: () => ac };
 })();
