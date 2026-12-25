@@ -921,8 +921,8 @@
     spear: { c: [22, 23, 24, 22], o: [15], k: 0.1, sz: 0.92, len: 1.56, wid: 0.8, h: 1.4, ln: -0.24 },
     claw: { c: [25, 26, 27, 25], o: [14], k: 0.06, sz: 1.08, len: 1.44, wid: 0.92, n: 0.95, ln: 0.5 },
     onion: { c: [19, 20, 21, 19], o: [9], k: 0.1, sz: 1.14, len: 1.32, wid: 0.94, n: 0.9, ln: 0.1 },
-    hood: { c: [28, 29, 30, 28], o: [11], k: 0.06, sz: 1.12, len: 1.24, wid: 1.04, n: 1, h: 1.2, ln: -0.1 },
-    scale: { c: [43, 44, 45, 43], o: [], k: 0, sz: 1.12, len: 1.06, wid: 1.2, n: 1.1, h: 1.5, ln: -0.28, roll: 0.3 },
+    hood: { c: [28, 29, 30, 28], o: [11], k: 0.06, sz: 1.08, len: 1.16, wid: 1.04, n: 1, h: 1.2, ln: -0.1 },
+    scale: { c: [43, 44, 45, 43], o: [], k: 0, sz: 1.06, len: 1.02, wid: 1.12, n: 1.15, h: 1.5, ln: -0.28, roll: 0.3 },
     whisker: { c: [40, 41, 42, 40], o: [15], k: 0.06, sz: 0.98, len: 2.15, wid: 0.54, ln: 0.16 },
     trumpet: { c: [0, 7], o: [31, 32, 33, 31], k: 0.88, sz: 1.2, len: 1.16, wid: 1, n: 0.92, ln: 0.34 },
     ridged: { c: [34, 35, 36, 34], o: [9], k: 0.06, sz: 1.18, len: 1.14, wid: 1.08, n: 1 },
@@ -3057,7 +3057,7 @@
         const BC2 = dyed ? mix(bc, [[96, 34, 142], [158, 24, 130], [128, 62, 160], [178, 44, 70], [62, 44, 122], [34, 14, 44], [186, 74, 96]][Math.floor(CPL.hue2 * 6.999)], gcol === 'black' ? 0.45 : 0.75) : null, rOf = c => [0, 1, 2].map(i => clamp(Math.pow(c[i] / Math.max(10, brC[i]), 2.2), 0.06, 3.2)), dyT = dyed ? rOf(BC2) : null;
         const dyR = dyed ? [0, 1, 2].map(i => clamp(Math.pow(bc[i] / Math.max(10, brC[i]), 2.2), 0.06, 3.2)) : null, dyA = clamp(ccAmt, 0, 1);
         const dye = (c, id, bi) => { if (!dyR) return c; const cu = R(123, id), a = bStyle === 0 ? [0, 0.6 * R(125, bi)] : bStyle === 3 ? [0.9, 0.1 + 0.3 * cu] : bStyle === 1 ? [0.3 * cu, 0.75 + 0.25 * R(125, bi)] : (x => [x * 0.75, x])(clamp((cu - 0.38) * 5, 0, 1) * (0.75 + 0.25 * R(125, bi))); return c.map((x, q) => x * (1 + ((q < 3 ? dyR : dyT)[q % 3] - 1) * a[q < 3 ? 0 : 1] * dyA)); };
-        const sizeOf = cl => clamp(cl.wid * 0.075, 0.34, 0.62) * clamp(clamp(BF.calyx, 0.75, 1.3) * cF.sz, 0.6, 1.36) * grow; // a real bract is five to seven millimetres long however big the cola: a bigger cola has more of them
+        const sizeOf = cl => clamp(cl.wid * 0.075, 0.34, 0.62) * clamp(clamp(BF.calyx, 0.75, 1.3) * cF.sz, 0.6, Math.max(1.2, clamp(BF.calyx, 0.75, 1.3))) * grow; // a real bract is five to seven millimetres long however big the cola: a bigger cola has more of them
         const perNug = (ng, bl, cl) => Math.max(ng.sat ? 2 : 3, Math.round(4 * Math.PI * ng.r * ng.r * Math.pow(ng.e, 0.6) / (Math.PI * bl * bl * 0.56) * (0.62 + 0.4 * cl.dens) * (ng.sat ? 0.85 : 1)));
         let want = 0; colas.forEach(cl => cl.nugs.forEach(ng => { want += perNug(ng, sizeOf(cl), cl) * 5.5 * Math.max(1, cost); }));
         const cap = INSP ? (LOWMEM ? 11000 : COARSE_DEVICE ? 27000 : 52000) : (BH ? (LOWMEM ? 3600 : 5200) : 1800) * ROOM_BUDGET_SCALE, over = want * (1 / (FC.br * FC.br)) / cap;
@@ -3092,7 +3092,7 @@
               const inside = o => o && P.distanceTo(o.c) < o.r * Math.max(1, o.e * 0.8) * 0.72; if (inside(ng.pv) || inside(ng.nx) || (!ng.sat && sats.some(o => P.distanceTo(o.c) < o.r * Math.max(1, o.e * 0.8) * 0.5))) continue; // buried in its neighbour
               const out = radial.clone().multiplyScalar(rad).addScaledVector(dir, y / ng.e).normalize(), ax = out.clone().multiplyScalar(0.95).addScaledVector(dir, 0.72 + (R(113, id) - 0.5) * 0.5).addScaledVector(side0.clone().applyAxisAngle(dir, az + 1.57), (R(103, id) - 0.5) * 0.7).normalize();
               const top = ng.crown && q === 0, spire = fox > 0.1 && ng.t > 0.15 && y > -0.2 && R(102, id) < fox * (curlFox ? 0.42 : 0.3) * (0.5 + ng.t);
-              cluster({ P: P.addScaledVector(ax, -bl * 0.45), brush: brushOf(ng), ax, out, bl: bl * (0.78 + 0.62 * R(114, id) * R(114, id)), id, key, airy, top, spire, dir });
+              cluster({ P: P.addScaledVector(ax, -bl * 0.45), brush: brushOf(ng), ax, out, bl: bl * (0.78 + 0.62 * Math.min(1, Math.pow(cF.len * cF.wid * cF.sz, -2)) * R(114, id) * R(114, id)), id, key, airy, top, spire, dir });
               // bud leaves
               const foot = clamp(1 - ng.t * 3.5, 0, 1), dl = leafD * (BF.l2c * 0.8 + airy * 0.4 + cl.larf * 0.5) * (0.7 + 0.6 * (1 - Math.abs(y))) * (1 + foot);
               if (!top && R(99, id) < clamp(0.075 * dl, 0, 0.5)) budLeaf(P, dir, out, bl, id, key, ng, false, cl.wid * (1 + foot * 0.5)); // a long one, reaching well past the flower
