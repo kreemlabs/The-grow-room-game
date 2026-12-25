@@ -1592,7 +1592,7 @@
     const GS = window.SIM && SIM.growthStage ? SIM.growthStage(p) : p.stage; // seed, germ, sprout or the sim stage
     // training takes time to show: a cut tip leaves a stub and the new shoots grow out over about two weeks; tied-down
     // limbs turn their tips back up to the light over a few days. Old saves without the times show as fully grown.
-    const TRG = (() => { const t = p.train || {}, hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, cutH = t.cutH != null ? t.cutH : t.topAt ? t.topAt.h : t.lastPinch != null ? t.lastPinch : null;
+    const TRG = (() => { const t = p.train || {}, hr = p.hrNow != null ? p.hrNow : (window.GAME && GAME.get && GAME.get().hour) || p.ageH, cutH = t.cutH != null ? t.cutH : t.topAt ? t.topAt.h : t.lastPinch != null ? t.lastPinch : null;
       const g = cutH == null ? 1 : clamp((hr - cutH) / 24 / 14, 0, 1); return { cut: g * g * (3 - 2 * g), lst: t.lstH == null ? 1 : clamp((hr - t.lstH) / 24 / 4, 0, 1) }; })();
     const colas0 = p.train && p.train.hand && p.train.hand.c0 != null ? p.train.hand.c0 : p.colas; // once shaped by hand, new tops are real stems of their own
     const colasV = colas0 > 1 ? Math.max(1, Math.round(colas0 * (0.5 + 0.5 * TRG.cut))) : colas0;
@@ -1614,7 +1614,7 @@
     // and height grown by then). Leaves on that old growth stay stripped for good, whatever training reshapes later;
     // only growth made since then is leafy. Small axillary leaves push back over about two weeks, as real side shoots do.
     const DEFOLS = (() => {
-      const T0 = p.train || {}, hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH;
+      const T0 = p.train || {}, hr = p.hrNow != null ? p.hrNow : (window.GAME && GAME.get && GAME.get().hour) || p.ageH;
       let L = T0.defols; if (!L && T0.defolH != null && T0.defolH > -900) L = [{ h: T0.defolH }]; // saves from before v0.70
       if (!L) return [];
       const nH = Math.max(1.2, p.natH || p.height);
@@ -2980,6 +2980,7 @@
         sats.forEach(sg => { sg.pv = sg.par; sg.nx = null; });
         return { tp, j, len, wid, cal, gap, dir, side0, base, nugs: nugs.concat(sats), est, larf, dens, top: tip };
       });
+      B.colas = colas.map(c => { const n = c.nugs.find(q => q.crown) || c.nugs[0]; return { c: (n ? n.c.clone().addScaledVector(n.d, n.r * n.e + 0.6) : c.top).toArray(), d: c.dir.toArray(), w: c.wid, l: c.len, main: !!c.tp.main }; }); // where the flowers are, for the film camera
       const total = colas.reduce((a, c) => a + c.est, 0), budget = (INSP ? (LOWMEM ? 9000 : 17000) : BH ? (LOWMEM ? 2600 : 3400) : 900) * (INSP ? clamp(Math.sqrt(total / 9000), 1, LOWMEM ? 1.5 : 2.2) : ROOM_BUDGET_SCALE), kS = Math.min(1, budget / Math.max(1, total)), cScale = Math.min(1.2, 1 / Math.sqrt(kS));
       // pass 2: build them
       if (hop) colas.forEach(cl => { // hop cones: papery scales shingled over a round heart
@@ -3567,7 +3568,7 @@
     if (FR3 && !SKEL) FR3.declip(B, FAR ? FAR + 1 : INSP ? 0 : 1, { p, H, shoots, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), LK });
     const grp = B.toGroup();
     if (p.health <= 0) grp.traverse(o => { if (o.isPoints || o.isLineSegments) o.visible = false; }); // dead resin is dull, no glints
-    grp.userData.shoots = shoots; grp.userData.H = H; grp.userData.tint = B.tint || LK.col || null; // the colour Inspect's backdrop picks up
+    grp.userData.shoots = shoots; grp.userData.H = H; grp.userData.tint = B.tint || LK.col || null; grp.userData.colas = B.colas || null; // the colour Inspect's backdrop picks up
     return grp;
   }
 
@@ -3699,17 +3700,17 @@
   function dofInit() {
     const rt = (o) => new T.WebGLRenderTarget(4, 4, Object.assign({ depthBuffer: false, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter }, o));
     const full = rt({ depthBuffer: true, samples: LOWMEM ? 0 : 4, encoding: T.sRGBEncoding }); full.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
-    const half = rt({}), soft = rt({}), U = { tC: { value: full.texture }, tD: { value: full.depthTexture }, tB: { value: null }, uNF: { value: new T.Vector2() }, uF: { value: new T.Vector2() }, uD: { value: 1 }, uK: { value: 1 }, uDz: { value: 0.12 }, uM: { value: 1 }, uPx: { value: new T.Vector2() }, uBl: { value: 0 } };
+    const half = rt({}), soft = rt({}), U = { tC: { value: full.texture }, tD: { value: full.depthTexture }, tB: { value: null }, uNF: { value: new T.Vector2() }, uF: { value: new T.Vector2() }, uD: { value: 1 }, uK: { value: 1 }, uDz: { value: 0.12 }, uM: { value: 1 }, uPx: { value: new T.Vector2() }, uBl: { value: 0 }, uRk: { value: 1 } };
     // focus: the nearest surface around the point the camera is looking at; if there is only air there, the distance to that point
-    const vs = `uniform sampler2D tD; uniform vec2 uNF; uniform vec2 uF; uniform vec2 uPx; uniform float uD; varying vec2 vUv; varying float vF;
+    const vs = `uniform sampler2D tD; uniform vec2 uNF; uniform vec2 uF; uniform vec2 uPx; uniform float uD; uniform float uRk; varying vec2 vUv; varying float vF;
       float lz(float d) { return uNF.x * uNF.y / (uNF.y - (uNF.y - uNF.x) * d); }
       void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); float a = 0.0, w = 0.0;
         for (int i = 0; i < 24; i++) { float f = float(i), r = 0.055 * sqrt((f + 0.5) / 24.0), t = f * 2.39996; float z = lz(texture2D(tD, uF + r * vec2(cos(t) * uPx.x / uPx.y, sin(t))).r); if (z < uD * 1.6) { float k = exp(-3.0 * z / uD); a += z * k; w += k; } }
-        vF = w > 0.0 ? a / w : uD; }`;
+        vF = (w > 0.0 ? a / w : uD) * uRk; }`;
     const fc = `uniform sampler2D tC; uniform sampler2D tD; uniform sampler2D tB; uniform vec2 uNF; uniform vec2 uPx; uniform float uK; uniform float uDz; uniform float uM; uniform float uBl; varying vec2 vUv; varying float vF;
       float coc(vec2 u) { float d = texture2D(tD, u).r, z = uNF.x * uNF.y / (uNF.y - (uNF.y - uNF.x) * d), e = abs(z - vF); return min(uM, uK * max(0.0, e - vF * uDz) / (z * vF)) / uM; }`;
     const mk = f => new T.ShaderMaterial({ uniforms: U, vertexShader: vs, fragmentShader: fc + f, depthTest: false, depthWrite: false, toneMapped: false });
-    DF = { full, half, soft, U, mA: mk(`void main() { gl_FragColor = vec4(pow(texture2D(tC, vUv).rgb, vec3(0.4545)), coc(vUv)); }`),
+    DF = { full, half, soft, U, mA: mk(`void main() { vec2 o = uPx * 0.8; float m = min(coc(vUv), min(min(coc(vUv + o), coc(vUv - o)), min(coc(vUv + vec2(o.x, -o.y)), coc(vUv + vec2(-o.x, o.y))))); gl_FragColor = vec4(pow(texture2D(tC, vUv).rgb, vec3(0.4545)), m); }`),
       mB: mk(`void main() { vec4 c = texture2D(tB, vUv); vec3 s = pow(c.rgb, vec3(2.2)); float w = 1.0, a = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 0.25;
         for (int i = 0; i < 40; i++) { float f = float(i), r = sqrt((f + 0.5) / 40.0), t = f * 2.39996 + a; vec4 q = texture2D(tB, vUv + vec2(cos(t), sin(t)) * r * uM * uPx); vec3 p = pow(q.rgb, vec3(2.2)); float k = smoothstep(r - 0.12, r + 0.05, q.a) * smoothstep(r - 0.12, r + 0.05, max(c.a, q.a)) * smoothstep(0.1, 0.3, q.a) * (1.0 + 0.8 * dot(p, vec3(0.333))); s += p * k; w += k; }
         gl_FragColor = vec4(pow(s / w, vec3(0.4545)), c.a); }`),
@@ -3726,6 +3727,7 @@
     if (!DF) dofInit(); if (DF.full.width !== W || DF.full.height !== H) { DF.full.setSize(W, H); DF.half.setSize(hw, hh); DF.soft.setSize(hw, hh); }
     const U = DF.U, f = _ld.copy(s.target).project(icam); U.uF.value.set(clamp((f.x + 1) / 2, 0.05, 0.95), clamp((f.y + 1) / 2, 0.05, 0.95)); U.uD.value = icam.position.distanceTo(s.target); U.uNF.value.set(icam.near, icam.far);
     U.uK.value = 0.5 * H / 2 / Math.tan(icam.fov * Math.PI / 360) / 2; U.uM.value = Math.max(4, H * 0.007); U.uPx.value.set(1 / hw, 1 / hh); U.uBl.value = s.dof; U.uDz.value = 0.12 + 0.3 * clamp((s.dist / ((s.home && s.home.d) || s.dist) - 0.35) / 0.5, 0, 1); // uDz: how much stays sharp around the focus; standing back, that is the whole plant. uK: the lens opening (0.5 cm) turned into half-size pixels; uM: the widest blur
+    U.uRk.value = s.rack || 1; if (s.lens) U.uM.value *= s.lens;
     const pass = (m, src, to) => { U.tB.value = src; DF.quad.material = m; IR.setRenderTarget(to); IR.render(DF.sc, DF.cam); };
     IR.setRenderTarget(DF.full); drawInspect(); pass(DF.mA, null, DF.half); pass(DF.mB, DF.half.texture, DF.soft); pass(DF.mC, DF.soft.texture, null);
   }
@@ -3853,7 +3855,7 @@
     if (k === s.tk && !moving) return; s.tk = k;
     s.track({ w, h, up: s.p.height >= 1.5, yaw: s.yaw, zoom: s.home.d / s.dist, top: proj(M.top), leaf: proj(M.leaf || M.top), pot: proj(cd.clone().multiplyScalar(M.rad * 0.92).addScaledVector(rt, -M.rad * 0.35).setY(-M.potH * 0.22)), base: proj(V(0, 0, 0)), crown: proj(V(0, M.crown, 0)), side: proj(rt.clone().multiplyScalar(-M.hr)), pick: s.pick ? proj(s.pick) : null, box: inspectBox() });
   }
-  function inspectOpen(host, p, S, onPick, opt) {
+  function inspectInit() {
     if (IR && IR.getContext().isContextLost()) { try { IR.dispose(); } catch (e) { } IR = null; dofFree(); }
     if (!IR) {
       try { IR = new T.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { return false; }
@@ -3863,6 +3865,10 @@
       icam = new T.PerspectiveCamera(35, 1, 0.5, 1500);
       iplat = holoStage(); iscene.add(iplat);
     }
+    return true;
+  }
+  function inspectOpen(host, p, S, onPick, opt) {
+    if (!inspectInit()) return false;
     host.appendChild(IR.domElement);
     IR.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
     state = { p, S, host, onPick, yaw: 0.5, pitch: 0.28, dist: 0, target: V(0, 0, 0), key: '', pointers: new Map(), moved: 0, ptsDist: 0, anim: null, sx: 0, sy: 0, sx1: 0, sy1: 0, pick: null, trk: null, still: !!(opt && opt.still), rv: look.reveal && !(opt && opt.still) ? 0 : 1, now: 0, dof: 0, held: 0 };
@@ -4068,6 +4074,61 @@
     if (x0 > x1) return null;
     return { x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(w, x1), y1: Math.min(h, y1), w, h };
   }
+
+  /* ---------- the film camera (js/reel.js): Inspect's stage, lights and lens, but every frame is asked for by hand at its own time,
+     so a shared video is smooth however slow the device is ---------- */
+  let FILM = null;
+  function filmOpen(o) {
+    if (state && !FILM) inspectClose(); if (!inspectInit()) return false; cancelAnimationFrame(raf);
+    if (!FILM) FILM = { look }; look = Object.assign({}, FILM.look, { rim: true, back: true, spark: true, reveal: false, blur: 'on', mood: MOODS[o.mood] ? o.mood : 'studio' });
+    const w = o.w, h = o.h, keep = state && state.film && igrp && state.w === w && state.h === h;
+    IR.setPixelRatio(1); IR.setSize(w, h, false); icam.aspect = w / h; icam.clearViewOffset(); icam.updateProjectionMatrix(); FILM.w = w; FILM.h = h;
+    if (!keep) state = { film: 1, w, h, p: null, S: null, host: { clientWidth: w, clientHeight: h }, yaw: 0, pitch: 0, dist: 1, target: V(0, 0, 0), pointers: new Map(), anim: null, sx: 0, sy: 0, sx1: 0, sy1: 0, pick: null, trk: null, still: true, rv: 1, now: 0, dof: 1, held: 0 };
+    handClear(true); lookApply(); return true;
+  }
+  async function filmLoad(p, S) { // builds the plant a slice at a time and answers with what there is to point the camera at
+    if (!FILM || !state) return null; const s = state, sig = 'film' + Math.random(); s.p = p; s.S = S; let g = null, bad = 0;
+    while (!g) { try { g = softBuild('film', sig, p, S, { hi: true, inspect: true }, IR); } catch (e) { if (++bad > 2) throw e; } if (!g) await new Promise(q => setTimeout(q, 0)); if (state !== s) return null; }
+    for (const m of g.children) if (m.userData.key === 'post' && p.stage === 'seedling' && p.height < 45) m.visible = false; // the seedling's plastic name tag would fill the frame
+    rebuildInspect(true, g); iplat.visible = true; iplat.userData.scan = -1; iplat.userData.ring.visible = false; igrp.updateMatrixWorld(true);
+    const M = s.trk, arr = v => v.toArray(), H = igrp.userData.H || 10, bb = new T.Box3().setFromObject(igrp), out = { H, top: arr(M.top), leaves: M.leaves.map(arr), crown: M.crown, wide: M.hr, potH: M.potH, home: { t: arr(s.home.t), d: s.home.d }, box: [arr(bb.min), arr(bb.max)], hero: [] };
+    const cl = (igrp.userData.colas || []).slice().sort((a, b) => b.c[1] - a.c[1] || b.w - a.w), hi = cl.length ? cl[0].c[1] : 0;
+    out.hero = cl.filter(c => c.c[1] > hi * 0.55).sort((a, b) => (b.main - a.main) || b.w * b.l - a.w * a.l).slice(0, 4).map(c => ({ k: 'cola', c: [c.c[0], c.c[1] - 1.7, c.c[2]], d: c.d, r: c.w / 2, l: c.l }));
+    if (!out.hero.length) out.hero = filmFruit(); if (!out.hero.length) out.hero = filmFlower();
+    return out;
+  }
+  // loose parts of a mesh: every fruit is its own island of triangles. Best seen from the front first
+  function filmFruit() {
+    const L = [], ms = [], v = V(0, 0, 0);
+    igrp.traverse(o => {
+      if (!o.isMesh || !o.geometry.index) return; ms.push(o); if (!o.userData.fruit) return; const P = o.geometry.attributes.position, I = o.geometry.index, p = new Int32Array(P.count); for (let i = 0; i < p.length; i++) p[i] = i;
+      const f = x => { while (p[x] !== x) x = p[x] = p[p[x]]; return x; }; for (let q = 0; q < I.count; q += 3) { const a = f(I.getX(q)); p[f(I.getX(q + 1))] = a; p[f(I.getX(q + 2))] = a; }
+      const M = new Map(); for (let i = 0; i < P.count; i++) { const k = f(i); let m = M.get(k); if (!m) M.set(k, m = { b: new T.Box3(), n: 0 }); m.n++; m.b.expandByPoint(v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld)); }
+      for (const m of M.values()) if (m.n > 20) L.push({ c: m.b.getCenter(V(0, 0, 0)), r: m.b.getSize(V(0, 0, 0)).length() / 2 });
+    });
+    if (!L.length) return []; const R = Math.max(...L.map(f => f.r)), d = V(Math.sin(0.6), 0.1, Math.cos(0.6)).normalize(), rc = new T.Raycaster();
+    const C = L.filter(f => f.r > R * 0.6).sort((a, b) => b.c.dot(d) + b.r - a.c.dot(d) - a.r).slice(0, 10);
+    C.forEach(f => { rc.set(f.c.clone().addScaledVector(d, f.r * 14), d.clone().negate()); rc.far = f.r * 12.6; f.s = rc.intersectObjects(ms, false).length ? 0 : 1; });
+    return C.sort((a, b) => b.s - a.s || b.r - a.r).slice(0, 4).map(f => ({ k: 'fruit', c: f.c.toArray(), r: f.r }));
+  }
+  function filmFlower() { // petals: the flower heads that sit highest and nearest the camera
+    const pts = [], v = V(0, 0, 0); igrp.traverse(o => { if (!o.isMesh || !/^(petal|fp_petal|flw|floret|dcenter|cat|fcalyx|msac)/.test(o.userData.key || '')) return; const P = o.geometry.attributes.position, st = Math.max(1, Math.floor(P.count / 1500)); for (let i = 0; i < P.count; i += st) pts.push(v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).clone()); });
+    if (pts.length < 12) return []; const H = igrp.userData.H || 20, d = V(Math.sin(0.6) * 0.5, 1, Math.cos(0.6) * 0.5), out = [], R = clamp(H * 0.06, 1.2, 4);
+    let left = pts.sort((a, b) => b.dot(d) - a.dot(d)); while (left.length > 8 && out.length < 4) { const s = left[0], near = left.filter(q => q.distanceTo(s) < R * 1.8), b = new T.Box3().setFromPoints(near), c = b.getCenter(V(0, 0, 0)); out.push({ k: 'flower', c: c.toArray(), r: Math.max(0.8, b.getSize(V(0, 0, 0)).length() / 2) }); left = left.filter(q => q.distanceTo(c) > R * 3); }
+    return out;
+  }
+  // one frame: t seconds; at [x,y,z]; dist, yaw, pitch; rack: focus distance (1 = on the subject); lens: blur size; rv: how far the lights are up; grow: size of the plant against its built size
+  function filmFrame(o, pins) {
+    const s = state; if (!s || !s.film || !igrp) return null;
+    if (o.grow && igrp.scale.x !== o.grow) { igrp.scale.setScalar(o.grow); IR.shadowMap.needsUpdate = true; } igrp.updateMatrixWorld(true);
+    s.yaw = o.yaw; s.pitch = o.pitch; s.dist = o.dist; s.target.set(...o.at); s.rv = o.rv == null ? 1 : o.rv; s.rack = o.rack || 1; s.lens = o.lens || 1.4;
+    const cp = Math.cos(s.pitch); icam.position.set(s.target.x + Math.sin(s.yaw) * cp * s.dist, s.target.y + Math.sin(s.pitch) * s.dist, s.target.z + Math.cos(s.yaw) * cp * s.dist); icam.lookAt(s.target);
+    icam.near = clamp(s.dist * 0.04, 0.4, 2); icam.updateProjectionMatrix(); icam.updateMatrixWorld();
+    iplat.userData.disc.rotation.z = o.t / 26; WIND.t.value = 40 + o.t; WIND.amp.value = clamp(s.dist / s.home.d, 0.2, 1) * 0.8;
+    lookLights(s); iplat.visible = o.dial !== false; if (igrp.userData.frostG) frostStep(igrp.userData.frostG, icam, s.h); lookRender(s, IR.domElement, 1000);
+    return (pins || []).map(a => { const q = V(...a).multiplyScalar(1).project(icam); return { x: (q.x + 1) / 2, y: (1 - q.y) / 2, on: q.z < 1 && Math.abs(q.x) < 0.96 && Math.abs(q.y) < 0.96 }; });
+  }
+  function filmClose() { if (!FILM) return; look = FILM.look; FILM = null; if (state) { state.rack = 1; } inspectClose(); }
   function inspectHome(turn) { if (!state || !state.home) return; const a = turn && state.anim; flyTo(state.home.t.clone(), state.home.d); if (a) Object.assign(state.anim, { y0: a.y0, y1: a.y1, p0: a.p0, p1: a.p1 }); }
 
   // camera control for scripted views: dist is a fraction of the home distance, ty a fraction of plant height
@@ -5925,5 +5986,5 @@
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
   // where each main stem of an untouched plant goes from paired to single branches: kept when hand training starts, so the first leaf or cut never rearranges the plant
   function altOf(p) { const alt = {}; try { build(Object.assign({}, p, { train: Object.assign({}, p.train, { hand: null }) }), SIM.species(p.sp), { skel: true, alt }); } catch (e) { return null; } return alt; }
-  window.PLANT3D = { ok: true, altOf, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { shape: podShape, calA: () => 40, renderTo: podRender, podSpec, podGeo, podCol, podLoose, podPreview: podLoose, skinTex, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, visitOpen, visitShot, visitClose, handInfo, inspectHand, inspectHandBusy, inspectHandCancel, _hand: () => state && state.hand && { job: !!state.job, marks: state.hand.marks.map(m => ({ id: m.q.id, s: m.s, tie: m.tie, at: scr(m.P) })), stem: (id, u) => { const q = state.hand.sh.find(x => x.id === id); return q && scr(q.c.getPointAt(u)); }, ids: state.hand.sh.map(q => q.id), ms: lightMs } };
+  window.PLANT3D = { ok: true, altOf, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { shape: podShape, calA: () => 40, renderTo: podRender, podSpec, podGeo, podCol, podLoose, podPreview: podLoose, skinTex, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, filmOpen, filmLoad, filmFrame, filmClose, filmCanvas: () => IR && IR.domElement, visitOpen, visitShot, visitClose, handInfo, inspectHand, inspectHandBusy, inspectHandCancel, _hand: () => state && state.hand && { job: !!state.job, marks: state.hand.marks.map(m => ({ id: m.q.id, s: m.s, tie: m.tie, at: scr(m.P) })), stem: (id, u) => { const q = state.hand.sh.find(x => x.id === id); return q && scr(q.c.getPointAt(u)); }, ids: state.hand.sh.map(q => q.id), ms: lightMs } };
 })();

@@ -272,7 +272,7 @@
   function tlHour(G, p) {
     const seen = p.tlS || (p.tlS = {});
     for (const k in p.stress) if (p.stress[k] > 0) { if (seen[k] == null || G.hour - seen[k] > 48) tlEv(G, p, TL_STRESS[k] || k, 'bad'); seen[k] = G.hour; }
-    if (p.ageH % 24 === 0) { const t = p.tl || (p.tl = []); t.push([Math.floor(p.ageH / 24), Math.round(p.height), Math.round(p.health), Math.round(p.yieldMass || 0), p.stage]); if (t.length > 500) t.splice(0, t.length - 500); }
+    if (p.ageH % 24 === 0) { const t = p.tl || (p.tl = []); t.push([Math.floor(p.ageH / 24), Math.round(p.height), Math.round(p.health), Math.round(p.yieldMass || 0), p.stage]); if (t.length > 500) t.splice(0, t.length - 500); if (window.REEL) REEL.log(G, p); }
   }
 
   /* ---------- hardy perennials: outdoors they go dormant for winter and come back in spring ---------- */
