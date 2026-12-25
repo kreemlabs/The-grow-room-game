@@ -56,7 +56,7 @@
     return gn;
   }
   // the kind of calyx (PHENO.CALYX): two copies on a ladder like the leaf shades, the everyday kinds on top
-  const cxOf = gn => gn.cx ? PHENO.calyxDom(gn.cx[0], gn.cx[1]) : 'classic', cxIn = (gn, p) => { if (gn && (!gn.cx || gn.cxv !== 2 && !p.ph.cx) && p.ph && window.PHENO && PHENO.calyxForm) { const c = PHENO.calyxForm(p); gn.cx = [c.k, c.k2 || c.k]; gn.cxv = 2; } return gn; /* cxv: v1.75 has more kinds, so a bought seed is read again once */ };
+  const cxOf = gn => gn.cx ? PHENO.calyxDom(gn.cx[0], gn.cx[1]) : 'classic', cxIn = (gn, p) => { if (gn && (!gn.cx || gn.cxv !== 3 && !p.ph.cx) && p.ph && window.PHENO && PHENO.calyxKind) { const c = PHENO.calyxKind(p); gn.cx = [c.k, c.k2 || c.k]; gn.cxv = 3; } return gn; /* cxv: raised when kinds are added or dealt again (v1.76), so a bought seed is read again once */ };
   // rare phenos: most are recessive (need a copy from both parents); a few show with one copy
   const RDOM = { diamond: 'semi', gasbomb: 'dom', champion: 'dom', monster: 'rec', potent: 'rec', obsidian: 'rec', ruby: 'rec', rainbow: 'rec', ghost: 'rec' };
   const RDOM_TXT = { rec: 'recessive: it shows only with a copy from both parents', dom: 'dominant: one copy is enough', semi: 'partly dominant: one copy gives a taste of it, two copies give the full effect' };
