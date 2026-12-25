@@ -78,7 +78,7 @@
     const k = !S || S.wild || u > 0.94 ? any : u < 0.78 ? C.main : C.alt, b = hash(sd, 852) < 0.35 ? (k === C.main ? C.alt : C.main) : null;
     return { k, k2: b && b !== k && calyxDom(k, b) === k ? b : null };
   }
-  function cannaPheno(S, r) {
+  function cannaPheno(S, r, old) {
     const txt = (S.name + ' ' + (S.notes || []).join(' ') + ' ' + (S.traits ? S.traits.type : '')).toLowerCase();
     // v1.02: a seed-bank strain is a stable line, so its seeds keep the strain's known smell. Wild mixes come from breeding.
     const [hk, hk2, alt] = house(S, (S.name + ' ' + ((S.notes || [])[0] || '')).replace(/_/g, ' ')), byK = k => TERP.find(t => t.k === k);
@@ -91,8 +91,8 @@
     }
     const ty = (S.traits && S.traits.type) || 'Hybrid';
     const lean = pick([{ k: 'i', name: 'broad-leaf, squat (indica-leaning)', w: /Indica/.test(ty) ? 6 : 2 }, { k: 'b', name: 'balanced', w: 4 }, { k: 's', name: 'narrow-leaf, tall (sativa-leaning)', w: /Sativa/.test(ty) ? 6 : 2 }], r(3));
-    const pal = strainPal(S), purpleBias = W ? 0.24 : pal.k === 'known' && !pal.red ? 0.6 : [0, 0.08, 0.22][pal.n]; // many strains never colour by themselves: it has to be bred in
-    const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = W ? 0.14 : pal.red ? 0.45 : [0, 0.05, 0.12][pal.n];
+    const pal = strainPal(S), purpleBias = old ? (W ? 0.24 : pal.k === 'known' && !pal.red ? 0.6 : [0, 0.08, 0.22][pal.n]) : W ? 0.14 : pal.k === 'known' && !pal.red ? (/purple|grape|granddaddy|black/i.test(S.name) ? 0.6 : 0.25) : [0, 0.03, 0.08][pal.n]; // many strains never colour by themselves: it has to be bred in. old: the odds before v1.77
+    const blackBias = /black|dark|obsidian|night/i.test(S.name) ? 0.55 : 0.2, redBias = old ? (W ? 0.14 : pal.red ? 0.45 : [0, 0.05, 0.12][pal.n]) : W ? 0.08 : pal.red ? 0.3 : [0, 0.02, 0.05][pal.n];
     const colour = r(4) < purpleBias ? (r(12) < blackBias ? 'black' : 'purple') : r(13) < redBias ? 'red' : r(5) < 0.22 ? 'lime' : r(6) < 0.33 ? 'frosty' : 'green';
     const dens = pick([{ k: 'dense', name: 'rock-hard, dense', w: lean.k === 'i' ? 5 : 2 }, { k: 'medium', name: 'medium', w: 4 }, { k: 'airy', name: 'airy and foxtailing', w: lean.k === 's' ? 4 : 1 }], r(7));
     const keeper = r(8) < 0.16; // a standout plant
@@ -176,8 +176,9 @@
   ];
   const mr = (p, i) => { let h = Math.imul((p.id * 2654435761 + 97) ^ (i * 40503 + 0x9e3779b9), 2246822519); h ^= h >>> 15; h = Math.imul(h, 3266489917); h ^= h >>> 16; h = Math.imul(h ^ ((p.seed || 0) * 1e6 | 0), 668265263); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
   function rollMut(p, S, r) {
-    const out = []; let sh = 0; for (const ch of S.id) sh = (sh * 31 + ch.charCodeAt(0)) % 100003;
-    MUT.forEach((m, i) => { if (m.who(S) && mr(p, i + sh * 13) < m.p * (S.category === 'Cannabis' ? 2.2 : 1.4)) out.push(m.k); });
+    const out = [], k = S.category !== 'Cannabis' ? 1.4 : p.od ? 2.2 : S.wild ? 1.2 : 0.6; // about one bought cannabis seed in fifteen, twice that in a wild lot
+    let sh = 0; for (const ch of S.id) sh = (sh * 31 + ch.charCodeAt(0)) % 100003;
+    MUT.forEach((m, i) => { if (m.who(S) && mr(p, i + sh * 13) < m.p * k) out.push(m.k); });
     if (out.includes('mono')) { const j = out.indexOf('webbed'); if (j >= 0) out.splice(j, 1); }
     return out;
   }
@@ -302,7 +303,7 @@
   function rollRare(p, S, pr) {
     if (pr.drift === 'none' && !pr.canna) return null;
     const r = k => hash(Math.floor(p.seed * 4294967295) | 0, 700 + k * 29);
-    const chance = pr.canna ? (pr.wild ? 0.2 : 0.16) : ({ low: 0.04, moderate: 0.07, high: 0.1 }[pr.drift] || 0.04);
+    const chance = pr.canna ? (p.od ? (pr.wild ? 0.2 : 0.16) : pr.wild ? 0.1 : 0.05) : ({ low: 0.04, moderate: 0.07, high: 0.1 }[pr.drift] || 0.04);
     if (r(1) >= chance) return null;
     return pick(RARE.filter(x => (!!x.canna === !!pr.canna || (pr.canna && x.k === 'champion')) && (!x.who || x.who(S))), r(2)).k;
   }
@@ -316,11 +317,12 @@
     if (b) { if (fx.pist) { b.pistCol = fx.pist; b.pistRGB = PISTIL[fx.pist]; } if (fx.frost) b.frost = Math.max(b.frost, fx.frost); if (fx.bud) { b.type = fx.bud; b.typeTxt = BUDS[fx.bud].name; } if (fx.wid) b.wid *= fx.wid; }
     if (R0.yieldMul) ph.yieldMul = (ph.yieldMul || 1) * R0.yieldMul;
   }
+  // p.od: roll with the odds from before v1.77 (a hunt that was already on the bench keeps the seedlings it had)
   function assign(p, S) {
     if (p.seed == null) p.seed = Math.random();
     const r = k => hash(Math.floor(p.seed * 4294967295) | 0, k * 17 + 11);
     const pr = profile(S);
-    if (pr.canna) { p.ph = Object.assign({ drift: pr.drift, seed: p.seed }, cannaPheno(S, r)); p.ph.aroma = p.ph.aroma.map(a => a.k); p.ph.mut = rollMut(p, S, r); p.ph.form = rollForm(p, S, pr.drift); p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S); return p.ph; }
+    if (pr.canna) { p.ph = Object.assign({ drift: pr.drift, seed: p.seed }, cannaPheno(S, r, p.od)); p.ph.aroma = p.ph.aroma.map(a => a.k); p.ph.mut = rollMut(p, S, r); p.ph.form = rollForm(p, S, pr.drift); p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S); return p.ph; }
     const [name, , fx] = pick(pr.list.map(x => Object.assign([x[0], x[1], x[2]], { w: x[1] })), r(1));
     p.ph = { drift: pr.drift, name, leafW: fx.leafW || 1, tint: fx.tint || null, petal: fx.petal || null, fruitCol: fx.fruitCol || null, yieldMul: (fx.yieldMul || 1) * (pr.drift === 'none' ? 1 : 0.95 + r(2) * 0.1), heat: fx.heat || 1, smell: fx.aroma || null, mut: rollMut(p, S, r), seed: p.seed };
     p.ph.form = rollForm(p, S, pr.drift); p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S);

@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.76';
+  const APP_VERSION = 'v1.77';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -4506,7 +4506,7 @@
     const shown = (c.items || []).map(x => ({ key: 'tr:' + x.k, title: x.t.split(':')[0], txt: x.t.includes(':') ? x.t.slice(x.t.indexOf(':') + 1).trim() : x.t, why: x.k === 'aroma' && S.category !== 'Cannabis' ? 'Smell and flavour chemistry (sugars, acids and aroma compounds) differs from seedling to seedling.' : phExpl(x.k), kind: 'tr' }))
       .concat(hl.filter(t => t.seen).map(t => ({ key: 'hd:' + t.k, title: t.k, txt: t.v, why: 'A hidden trait: you only find out by growing it. ' + (t.k === 'Vigour' ? 'It sets how fast it grows next to its siblings, so a slow plant stays smaller at the same age.' : t.k === 'Size' ? 'It sets how tall it wants to get and how many nodes it stacks.' : 'It decides how this plant copes compared with its sisters.'), kind: 'hd', tone: t.tone })));
     const muts = mutOk ? (c.muts || []).map(m => ({ key: 'mu:' + m.k, title: m.name, txt: m.seen, why: m.why, kind: 'mu' })) : [];
-    const rare = c.rare ? [{ key: 'ra:' + c.rare.k, title: c.rare.name, txt: c.rare.txt, why: `A rare phenotype: about one plant in ${S.category === 'Cannabis' ? 40 : 100} shows it. Its harvest sells for about ${Math.round((c.rare.val - 1) * 100)}% more, and cuttings keep it.`, kind: 'ra' }] : [];
+    const rare = c.rare ? [{ key: 'ra:' + c.rare.k, title: c.rare.name, txt: c.rare.txt, why: `A rare phenotype: about one ${S.category === 'Cannabis' ? (S.wild ? 'seed in 10 from a wild lot' : 'bought seed in 20') : 'plant in 20'} shows it. Its harvest sells for about ${Math.round((c.rare.val - 1) * 100)}% more, and cuttings keep it.`, kind: 'ra' }] : [];
     const locked = (c.lock || []).map(l => ({ title: l.k, when: l.when })).concat(hl.filter(t => !t.seen).map(t => ({ title: t.k, when: t.when })));
     return { c, S, shown, muts, rare, locked, all: rare.concat(muts, shown) };
   }
