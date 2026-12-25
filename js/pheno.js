@@ -43,6 +43,26 @@
     const P = { k, red, n: { never: 0, rare: 1, some: 2, known: 2, wild: 2 }[k], ways: {}, rib: all ? RIBS : none ? [] : some(RIBS, 1 + (h(2) < 0.6), 10), net: all ? RIBS : none ? [] : some(RIBS, 1, 20), edge: all ? EDGES : none ? [] : some(EDGES, 1 + (h(3) < 0.4), 30), path: all ? AUTUMN : none ? [] : some(AUTUMN, 1 + (h(4) < 0.5), 40) };
     for (const f in FAM) P.ways[f] = all ? FAM[f] : some(FAM[f], 2, 50 + f.length * 5); PALS.set(id, P); return P;
   }
+  /* What kind of calyx a plant grows. It is in the genes: a strain has a kind of its own (and a second one that turns up in some of its seeds), so one plant's calyxes match and two strains'
+     don't. Listed from the most dominant copy down: the first three are what most cannabis shows, the odd ones further down need a copy from both parents. w: how common, s and i: in sativas and indicas */
+  const CALYX = [
+    { k: 'classic', name: 'plump teardrop calyxes', w: 7 }, { k: 'plump', name: 'fat, swollen calyxes', w: 5, i: 9, s: 1.5 }, { k: 'spear', name: 'long, slim, spear-shaped calyxes', w: 4, s: 9, i: 0.8 },
+    { k: 'claw', name: 'hooked calyxes, tips curled out like claws', w: 2.5 }, { k: 'scale', name: 'broad, flat calyxes laid like roof tiles', w: 2, i: 3.5 }, { k: 'onion', name: 'onion-shaped calyxes with a thin neck', w: 2 },
+    { k: 'hood', name: 'keeled calyxes bowed over like hoods', w: 2 }, { k: 'whisker', name: 'small calyxes with long, wandering tips', w: 1.5, s: 3 }, { k: 'trumpet', name: 'open calyxes with flared, trumpet lips', w: 1.6 },
+    { k: 'ridged', name: 'deeply ridged, pod-like calyxes', w: 1.3 }, { k: 'grain', name: 'tiny, tightly packed calyxes, like grain', w: 1.1 }, { k: 'twist', name: 'calyxes twisted like barley sugar', w: 0.9 }, { k: 'twin', name: 'twin calyxes, grown together in pairs', w: 0.9 }];
+  const calyxOf = k => CALYX.find(c => c.k === k) || CALYX[0], calyxDom = (a, b) => CALYX.indexOf(calyxOf(a)) <= CALYX.indexOf(calyxOf(b)) ? a : b, CLXS = new Map();
+  function strainCalyx(S) {
+    const id = S ? S.name.replace(/ \(?auto(flower)?\)?$/i, '') : '', old = CLXS.get(id); if (old) return old;
+    const hs = strHash('calyx ' + id) | 0, ty = (S && S.traits && S.traits.type) || '', t = /sativa/i.test(ty) ? 's' : /indica/i.test(ty) ? 'i' : 'w', roll = (u, not) => { const L = CALYX.filter(c => c.k !== not); u *= L.reduce((a, c) => a + (c[t] || c.w), 0); for (const c of L) if ((u -= c[t] || c.w) <= 0) return c.k; return L[0].k; };
+    const main = roll(hash(hs, 1)), o = { main, alt: roll(hash(hs, 2), main) }; CLXS.set(id, o); return o;
+  }
+  // k: the kind this plant shows; k2: a second kind that turns up on a few of its calyxes (the hidden copy leaking through), or null
+  function calyxForm(p) {
+    const ph = p.ph || {}; if (ph.cx) return ph.cx;
+    const S = p.sp && window.SIM ? SIM.species(p.sp) : null, sd = seedOf(p), u = hash(sd, 850), any = CALYX[Math.floor(hash(sd, 851) * CALYX.length)].k, C = strainCalyx(S);
+    const k = !S || S.wild || u > 0.92 ? any : u < 0.66 ? C.main : C.alt, b = hash(sd, 852) < 0.35 ? (k === C.main ? C.alt : C.main) : null;
+    return { k, k2: b && b !== k && calyxDom(k, b) === k ? b : null };
+  }
   function cannaPheno(S, r) {
     const txt = (S.name + ' ' + (S.notes || []).join(' ') + ' ' + (S.traits ? S.traits.type : '')).toLowerCase();
     // v1.02: a seed-bank strain is a stable line, so its seeds keep the strain's known smell. Wild mixes come from breeding.
@@ -411,7 +431,7 @@
       if (f && f.leafTone) gate(1, `Leaves: ${f.lw < 0.55 ? 'needle-thin leaflets' : f.lw < 0.8 ? 'narrow leaflets' : f.lw > 1.2 ? 'broad, paddle leaflets' : 'medium leaflets'}${f.leafMax ? `, up to ${f.leafMax} fingers` : ''}${f.leafSz > 1.25 ? ', huge fans' : f.leafSz < 0.8 ? ', small fans' : ''}${f.leafTone !== 'std' && f.leafTone !== 'purple' && f.leafTone !== 'black' && f.leafTone !== 'red' ? ', ' + LEAFT[f.leafTone] : ''}`, 'leaves');
       const tF = p.stage === 'flower' && S.photo && S.photo.flowerDays ? p.stageH / (S.photo.flowerDays * 24) : 1, sc = window.SCENT ? SCENT.live(SCENT.of(p, S), tF) : null;
       gate(2, sc ? `Aroma: ${SCENT.line(sc)}${sc.blend ? ` (reads like ${sc.blend})` : ''}` : `Aroma: ${a.note}, with a background of ${b.note}`, 'aroma');
-      if (bud) gate(3, `Bud structure: ${bud.typeTxt}, ${bud.calyx > 1.12 ? 'big swollen calyxes' : bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${bud.l2c > 1.2 ? 'leafy (more trimming)' : bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}${bud.fox > 0.4 ? ', foxtails by nature' : ''}`, 'bud structure');
+      if (bud) gate(3, `Bud structure: ${bud.typeTxt}, ${calyxOf(calyxForm(p).k).name}, ${bud.calyx > 1.12 ? 'big swollen calyxes' : bud.calyx < 0.88 ? 'small tight calyxes' : 'medium calyxes'}, ${bud.l2c > 1.2 ? 'leafy (more trimming)' : bud.l2c < 0.7 ? 'low leaf-to-calyx (easy trim)' : 'average leaf-to-calyx'}${bud.fox > 0.4 ? ', foxtails by nature' : ''}`, 'bud structure');
       if (bud) gate(3, `Pistils: ${bud.pistCol}`, 'pistil colour');
       gate(4, `Bud colour: ${budTxt(p)}${f && (f.leafTone === 'purple' || f.leafTone === 'black' || f.leafTone === 'red') ? '; ' + showTxt(p) : ''}`, 'bud colour');
       const er = f && S.category === 'Cannabis' && !/hops/.test(S.id) && window.LEAFPAINT && LEAFPAINT.combo ? (c => LEAFPAINT.combo(c.way, c.sd, c.parts))(colourPlan(p)) : null; if (er && LEAFPAINT.early(er)) gate(2, `Leaf veins: ${/purple|ruby|pink/.test(er.rib) ? er.rib + ' midribs' : er.net + ' side veins'} on the green leaves`, 'leaf veins');
@@ -510,5 +530,5 @@
     if (/basil|mint|oregano|thyme|rosemary|sage|lavender|lemon_balm|dill|cilantro|chamomile/.test(S.id)) return { words: [/basil/.test(S.id) ? 'sweet clove' : /mint/.test(S.id) ? 'cool menthol' : /lavender/.test(S.id) ? 'lavender' : /rosemary/.test(S.id) ? 'pine resin' : /lemon/.test(S.id) ? 'lemon' : /dill/.test(S.id) ? 'dill seed' : /cilantro/.test(S.id) ? 'citrus leaf' : /chamomile/.test(S.id) ? 'apple and hay' : 'warm herb', 'green'], col: '#b9e08f', loud: 0.3 };
     return p.stage === 'flower' || p.stage === 'fruit' ? { words: ['soft green', 'earthy'], col: '#a9c99a', loud: 0.12 } : null;
   }
-  window.PHENO = { leafShow, colourPlan, leafGenes, strainPal, famOf, WAYT, applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
+  window.PHENO = { CALYX, calyxOf, calyxDom, calyxForm, strainCalyx, leafShow, colourPlan, leafGenes, strainPal, famOf, WAYT, applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();

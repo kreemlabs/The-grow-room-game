@@ -55,6 +55,8 @@
     const near = (v, a) => { const d = a * (R() - 0.5); return [r3(clamp(v + d, 0, 1)), r3(clamp(v - d, 0, 1))]; }; gn.q.fall = near(X.fall, 0.3); gn.q.show = near(X.way ? PHENO.leafShow(p) : 0.2 + R() * 0.5, 0.3);
     return gn;
   }
+  // the kind of calyx (PHENO.CALYX): two copies on a ladder like the leaf shades, the everyday kinds on top
+  const cxOf = gn => gn.cx ? PHENO.calyxDom(gn.cx[0], gn.cx[1]) : 'classic', cxIn = (gn, p) => { if (gn && !gn.cx && p.ph && window.PHENO && PHENO.calyxForm) { const c = PHENO.calyxForm(p); gn.cx = [c.k, c.k2 || c.k]; } return gn; };
   // rare phenos: most are recessive (need a copy from both parents); a few show with one copy
   const RDOM = { diamond: 'semi', gasbomb: 'dom', champion: 'dom', monster: 'rec', potent: 'rec', obsidian: 'rec', ruby: 'rec', rainbow: 'rec', ghost: 'rec' };
   const RDOM_TXT = { rec: 'recessive: it shows only with a copy from both parents', dom: 'dominant: one copy is enough', semi: 'partly dominant: one copy gives a taste of it, two copies give the full effect' };
@@ -89,6 +91,7 @@
   // old saves: genomes made before the minor genes
   function upgrade(gn, p, S) {
     if (gn && !gn.lc) leafIn(gn, p);
+    cxIn(gn, p);
     if (!gn || gn.g.VR) return gn;
     const R = rng((p.seed || 0.5) * 0.531 + 0.07), q = {};
     minorGenes(S, p.ph || {}, R, gn.g, q, gn.base.thc, gn.base.cbd);
@@ -153,7 +156,7 @@
     const vfs = vf || VBASE[0] * mean(q0.tv), cut = poolCut(vfs), cbgB = (S.traits && S.traits.cbg) || 0;
     ph.gn = { g, q, ar, ar2, pc, bt, ra, VA, base: { thc: r3(thc / (1 - vfs) / cut), cbd: r3(cbd / (1 - vfs) / cut), cbg: cbgB, strain: S.name }, gen: (ph.cross && ph.cross.gen) || 0 };
     if (W) ph.gn.wild = 1;
-    leafIn(ph.gn, p);
+    leafIn(ph.gn, p); cxIn(ph.gn, p);
     return ph.gn;
   }
   function under2(L, top, R) { const i = Math.max(0, L.indexOf(top)), pool = L.slice(i); return pool[Math.floor(R() * pool.length)]; }
@@ -164,7 +167,7 @@
     const o = { g: {}, q: {} };
     for (const k in gn.g) o.g[k] = gn.g[k][R() < 0.5 ? 0 : 1];
     for (const k of QK) { const v = gn.q[k] || QDEF[k] || [1, 1]; o.q[k] = pick2(v, R) * (1 + (R() - 0.5) * 0.04); } // a little new variation every generation
-    o.ar = pick2(gn.ar, R); o.ar2 = pick2(gn.ar2, R); o.pc = pick2(gn.pc, R); o.bt = pick2(gn.bt, R); o.ra = pick2(gn.ra, R); for (const k of LGK) o[k] = pick2(gn[k] || ['+', '+'], R);
+    o.ar = pick2(gn.ar, R); o.ar2 = pick2(gn.ar2, R); o.pc = pick2(gn.pc, R); o.bt = pick2(gn.bt, R); o.ra = pick2(gn.ra, R); for (const k of LGK) o[k] = pick2(gn[k] || ['+', '+'], R); o.cx = pick2(gn.cx || ['classic', 'classic'], R);
     return o;
   }
   const ord = (a, b, first) => first.includes(b) && !first.includes(a) ? b + a : a + b; // keep the dominant/marked allele first for display
@@ -177,7 +180,7 @@
     for (const k of QK) q[k] = [r3(m.q[k]), r3(d.q[k])];
     const base = { thc: r3((momGn.base.thc + dadGn.base.thc) / 2), cbd: r3((momGn.base.cbd + dadGn.base.cbd) / 2), cbg: r3(((momGn.base.cbg || 0) + (dadGn.base.cbg || 0)) / 2), strain: momGn.base.strain === dadGn.base.strain ? momGn.base.strain : momGn.base.strain + ' × ' + dadGn.base.strain };
     const lf = {}; for (const k of LGK) lf[k] = [m[k], d[k]];
-    return { g, q, ...lf, ar: [m.ar, d.ar], ar2: [m.ar2, d.ar2], pc: [m.pc, d.pc], bt: [m.bt, d.bt], ra: [m.ra, d.ra], VA: momGn.VA || 0, base, gen: Math.max(momGn.gen || 0, dadGn.gen || 0) + 1, unrelated: momGn.base.strain !== dadGn.base.strain, wild: momGn.wild || dadGn.wild ? 1 : 0 };
+    return { g, q, ...lf, cx: [m.cx, d.cx], ar: [m.ar, d.ar], ar2: [m.ar2, d.ar2], pc: [m.pc, d.pc], bt: [m.bt, d.bt], ra: [m.ra, d.ra], VA: momGn.VA || 0, base, gen: Math.max(momGn.gen || 0, dadGn.gen || 0) + 1, unrelated: momGn.base.strain !== dadGn.base.strain, wild: momGn.wild || dadGn.wild ? 1 : 0 };
   }
 
   /* ---------- reading a genome: what the plant shows ---------- */
@@ -188,7 +191,7 @@
     let n = 0, h = 0;
     for (const k in gn.g) { n++; if (gn.g[k][0] !== gn.g[k][1]) h++; }
     for (const k of QK) { const v = gn.q[k]; if (!v) continue; n++; if (Math.abs(v[0] - v[1]) / Math.max(0.05, Math.abs(mean(v))) > 0.05) h++; }
-    for (const k of ['ar', 'ar2', 'pc', 'bt', 'ra', ...LGK]) { if (!gn[k]) continue; n++; if (gn[k][0] !== gn[k][1]) h++; }
+    for (const k of ['ar', 'ar2', 'pc', 'bt', 'ra', 'cx', ...LGK]) { if (!gn[k]) continue; n++; if (gn[k][0] !== gn[k][1]) h++; }
     return n ? h / n : 0;
   }
   const stability = gn => 1 - het(gn);
@@ -249,6 +252,7 @@
     // leaves: their own genes, apart from the flower's
     const way = leafOf(gn, 'lc'), fam = way && PHENO.famOf(way); if (fam) f.leafTone = fam; else if (PHENO.famOf && /^(purple|black|red)$/.test(f.leafTone)) f.leafTone = has(g.BK, 'B') ? 'dark' : 'std';
     ph.lk = { way, rib: leafOf(gn, 'mr'), net: leafOf(gn, 'vn'), edge: leafOf(gn, 'eg'), path: leafOf(gn, 'au'), fall: r3(clamp(mean(gn.q.fall || QDEF.fall), 0, 1)), show: r3(clamp(mean(gn.q.show || QDEF.show), 0, 1)) };
+    if (gn.cx) { const k = cxOf(gn), o = gn.cx.find(x => x !== k); ph.cx = { k, k2: o || null }; }
     if (b) {
       const bt = domOf(BUD_DOM, gn.bt[0], gn.bt[1]), old = B[b.type] || B.tower, nw = B[bt] || B.tower;
       b.len = r3(b.len / old.len * nw.len); b.wid = r3(b.wid / old.wid * nw.wid); b.gap = r3(b.gap / old.gap * nw.gap);
@@ -284,7 +288,7 @@
   /* ---------- a short summary of a parent for the lineage card ---------- */
   function sumOf(ph, strain, name, fem) {
     const gn = ph.gn, b = ph.form && ph.form.bud;
-    return { strain, name, fem: fem !== false, colour: ph.colour || 'green', aroma: (ph.aroma || [])[0] || null, aroma2: (ph.aroma || [])[1] || null, lean: ph.lean || 'b', density: ph.density || 'medium', bud: b && b.type, pist: b && b.pistCol, rare: ph.rare || null, mut: (ph.mut || []).slice(), chemo: gn && gn.tested ? chemo(gn).name : null, leaf: gn ? leafOf(gn, 'lc') || 'green' : null, rib: gn ? leafOf(gn, 'mr') || 'plain' : null, vig: ph.hid && ph.hid.vig, size: ph.hid && ph.hid.size, gen: (ph.cross && ph.cross.gen) || 0, tested: !!(gn && gn.tested) };
+    return { strain, name, fem: fem !== false, colour: ph.colour || 'green', aroma: (ph.aroma || [])[0] || null, aroma2: (ph.aroma || [])[1] || null, lean: ph.lean || 'b', density: ph.density || 'medium', bud: b && b.type, cx: gn && gn.cx ? cxOf(gn) : null, pist: b && b.pistCol, rare: ph.rare || null, mut: (ph.mut || []).slice(), chemo: gn && gn.tested ? chemo(gn).name : null, leaf: gn ? leafOf(gn, 'lc') || 'green' : null, rib: gn ? leafOf(gn, 'mr') || 'plain' : null, vig: ph.hid && ph.hid.vig, size: ph.hid && ph.hid.size, gen: (ph.cross && ph.cross.gen) || 0, tested: !!(gn && gn.tested) };
   }
   // planting a vault seed: the child gets its genome from the two parents and shows what the genes say
   function child(p, S, e) {
@@ -312,6 +316,7 @@
     for (const L of COL) fix(L.k, L.a);
     for (const M of MUTG.filter(M => M.rec)) fix(M.k, M.a);
     for (const k of LGK) if (o[k] && o[k][0] !== o[k][1]) { const d = leafOf(o, k) || '+'; o[k] = [d, LEAFG[k].L.indexOf(d) < LEAFG[k].L.indexOf('+') ? '+' : d]; } // hidden leaf copies stay unknown too
+    if (o.cx) o.cx = [cxOf(o), cxOf(o)];
     if (g.CH && /o/.test(g.CH) && g.CH !== 'oo') g.CH = g.CH.replace('o', g.CH[0]); // a broken copy hides behind a working one
     if (mode === 'high' && g.CH && !/o/.test(g.CH) && g.CH[0] === g.CH[1]) g.CH = g.CH[0] + 'o';
     if (!gn.coaSeen) { if (g.VR) g.VR = mode === 'high' && g.VR !== 'vv' ? 'v+' : mode === 'high' ? 'vv' : '++'; if (g.VP) g.VP = mode === 'high' && g.VP !== 'bb' ? 'b+' : mode === 'high' ? 'bb' : '++'; }
@@ -396,6 +401,7 @@
     const b = ph.form && ph.form.bud;
     if (b) {
       add(3, 'Bud shape', b.typeTxt, b.type === M.bud || b.type === D.bud ? `From ${b.type === M.bud && b.type === D.bud ? 'both parents' : b.type === M.bud ? 'Mom' : 'Dad'}.` : 'A shape neither parent showed: it came from a hidden copy.');
+      if (gn.cx) { const k = cxOf(gn), n = PHENO.calyxOf(k).name, same = gn.cx[0] === gn.cx[1]; add(3, 'Calyxes', n, `${M.cx === k || D.cx === k ? `From ${M.cx === k && D.cx === k ? 'both parents' : M.cx === k ? 'Mom' : 'Dad'}.` : 'Neither parent showed this shape: it came from hidden copies.'} ${/classic|plump|spear/.test(k) ? 'Everyday calyx shapes dominate the odd ones, so one copy is enough.' : same ? 'An odd shape like this needs a copy from both parents.' : 'It wins over the even rarer shape it hides.'}`); }
       add(3, 'Pistils', b.pistCol, b.pistCol === M.pist || b.pistCol === D.pist ? `From ${b.pistCol === M.pist && b.pistCol === D.pist ? 'both parents' : b.pistCol === M.pist ? 'Mom' : 'Dad'}. Orange and rust pistils dominate the rarer pink, white and purple.` : 'Neither parent had this pistil colour: a hidden recessive copy showed up.');
       const mf = mean(gn.q.frost);
       add(4, 'Frost', mf > 1.3 ? 'heavy' : mf > 0.9 ? 'good' : 'light', 'Frost is polygenic: many genes add up, so it lands near the parents\' average, with some luck either way.');
@@ -560,7 +566,7 @@
     out.push([cap(BK.name), hom(g.BK, 'B') ? '2 copies' : has(g.BK, 'B') ? '1 copy' : 'no copy']);
     if (g.VR) { const n = varCopies(gn); out.push(['Varin genes (THCV)', `${n.n ? n.n + ' cop' + (n.n > 1 ? 'ies' : 'y') : 'no copy'}${n.b ? ` · booster ${n.b === 2 ? '2 copies' : '1 hidden copy'}` : ''}`]); }
     out.push(['Aroma copies', gn.ar.map(TN).join(' / ') + ' · ' + gn.ar2.map(TN).join(' / ')]);
-    out.push(['Pistil copies', gn.pc.join(' / ')]); out.push(['Bud-shape copies', gn.bt.map(k => (PHENO.BUDS[k] || {}).name || k).join(' / ')]);
+    out.push(['Pistil copies', gn.pc.join(' / ')]); out.push(['Bud-shape copies', gn.bt.map(k => (PHENO.BUDS[k] || {}).name || k).join(' / ')]); if (gn.cx) out.push(['Calyx copies', gn.cx.map(k => PHENO.calyxOf(k).name).join(' / ')]);
     const rr = gn.ra.filter(x => x !== '+'); out.push(['Rare genes', rr.length ? rr.map(k => (PHENO.rareOf(k) || {}).name || k).join(' + ') + (gn.ra[0] === gn.ra[1] ? ' (2 copies)' : ' (1 copy)') : 'none']);
     for (const k of LGK) if (gn[k]) out.push([LEAFG[k].name + ' copies', gn[k].map(v => copyW(k, v)).join(' / ')]);
     const ms = MUTG.filter(M => has(g[M.k], M.a)); out.push(['Mutation genes', ms.length ? ms.map(M => `${M.name} (${hom(g[M.k], M.a) ? '2 copies' : '1 copy'})`).join(', ') : 'none']);
@@ -573,6 +579,7 @@
     for (const M of MUTG.filter(M => M.rec)) if (has(g[M.k], M.a) && !hom(g[M.k], M.a)) out.push(M.name);
     const rr = rareOf(gn.ra); for (const x of gn.ra) if (x !== '+' && !(rr && rr.k === x)) out.push((PHENO.rareOf(x) || {}).name || x);
     if (gn.lc) for (const v of gn.lc) if (v !== '+' && leafOf(gn, 'lc') !== v) out.push(wayW(v) + ' leaves');
+    if (gn.cx) for (const k of gn.cx) if (k !== cxOf(gn)) out.push(PHENO.calyxOf(k).name);
     if (/o/.test(g.CH) && g.CH !== 'oo') out.push('CBG (broken synthase)');
     if (has(g.VR, 'v')) out.push(hom(g.VR, 'v') ? 'varin x2 (THCV)' : 'varin (THCV)');
     if (has(g.VP, 'b') && !hom(g.VP, 'b')) out.push('varin booster');
