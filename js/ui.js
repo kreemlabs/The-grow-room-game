@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.72';
+  const APP_VERSION = 'v1.73';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -1792,7 +1792,7 @@
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
     const slider = (id, title, sub, v) => `<div class="lrow"><span class="ltx"><b>${title}</b><small>${sub}</small></span><input type="range" id="${id}" min="0" max="100" step="5" value="${v}" style="width:42%"></div>`;
     return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
-      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: `${APP_BUILD} · ${verMsg || 'Tap to check for updates'}`, data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
+      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: `${APP_BUILD} · ${verMsg || 'Tap to check for updates'}`, data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}${row({ icon: 'cam', title: 'Share a montage', sub: 'A short video or picture of your plants, made on this device', data: { reel: '' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).filter(([k]) => k !== 'relaxed' || !hard()).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Reading</h4></div>
@@ -2480,7 +2480,7 @@
     const cats = [...new Set(B.map(e => e.cat))].filter(Boolean);
     const list = B.filter(e => !diaF || e.cat === diaF);
     const coll = weeklyHTML() + collectionHTML(B);
-    return `${coll}<p class="sub">Every plant you have brought in, with its whole story: phenotype, parents, how you grew it, and any seeds it left behind.</p>${famed}
+    return `<button class="btn wide" data-reel="">${ic('cam')} Share a montage</button>${coll}<p class="sub">Every plant you have brought in, with its whole story: phenotype, parents, how you grew it, and any seeds it left behind.</p>${famed}
       ${cats.length > 1 ? `<div class="chipbar"><button data-diaf="" class="${diaF ? '' : 'on'}">All · ${B.length}</button>${cats.map(c => `<button data-diaf="${esc(c)}" class="${diaF === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
       ${list.length ? `<div class="list">${list.slice(0, 80).map(e => row({ icon: e.rare || (e.muts && e.muts.length) ? 'star' : 'leaf', tone: e.best === 'A+' ? 'good' : '', title: `${esc(e.name)}${e.live ? ' ' + pill('still growing', 'good') : ''}`, sub: `${esc(e.w)} · ${e.ageD} days · ${e.hv.length ? `${fmt(e.g, e.g < 10 ? 1 : 0)} ${esc(e.unit || 'g')} · best ${e.best}` : esc(e.how)}${e.seeds && e.seeds.length ? ` · ${ic('sprout')} seeds` : ''}`, right: `day ${day(e.h)}`, data: { info: 'dia:' + e.k } })).join('')}</div>` : `<div class="empty">${ic('leaf', 'huge')}<h2>No plants yet</h2><p class="sub">Harvest a plant and it lands here, with every fact about it.</p></div>`}`;
   }
@@ -2505,7 +2505,7 @@
       ${sec('How it was grown', `${esc(e.medium || '')}${e.potL ? `, ${fmt(e.potL)} L pot` : ''}${e.sex ? ` · ${esc(e.sex)}` : ''}${e.train && e.train.length ? ` · ${esc(e.train.join(', '))}` : ' · no training'}`)}
       ${curveSVG(e.curve)}${hv}
       ${e.events && e.events.length ? `<div class="ssec"><h4>Moments</h4></div><ul class="osteps">${e.events.map(x => `<li>day ${x[0]}: ${esc(x[1])}</li>`).join('')}</ul>` : ''}
-      ${seeds}<button class="btn ghost wide" data-oplant="${e.sp}">Grow ${esc(shortName(S))} again</button>`;
+      ${(M.reels || []).some(x => x.k === e.k) ? `<button class="btn wide" data-reel="h${e.k}_${M.reels.find(x => x.k === e.k).h}">${ic('cam')} Make its montage</button>` : ''}${seeds}<button class="btn ghost wide" data-oplant="${e.sp}">Grow ${esc(shortName(S))} again</button>`;
   }
   function procLive() { const el = $('#procbody'); if (!el || sheetHold) return; const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae.type !== 'range' && el.contains(ae)) return; const h = procBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
   // what a machine is doing right now (tap a machine in the kitchen)
@@ -3859,6 +3859,30 @@
     if (!photoLogoImg) { photoLogoImg = new Image(); photoLogoImg.onerror = () => { if (!/png$/.test(photoLogoImg.src)) photoLogoImg.src = 'icons/herbalist-logo-v168.png'; }; photoLogoImg.src = 'icons/herbalist-logo-v168.webp'; }
     return photoLogoImg.complete && photoLogoImg.naturalWidth ? photoLogoImg : null;
   }
+  /* ---------- v1.73 share your grow (js/reel.js): what the film may say about a plant. Only traits Inspect already shows, in a few words each ---------- */
+  function reelFacts(p, W) {
+    const g0 = G, S = SIM.species(p.sp), o = { name: pName(p, S), kick: S.traits && S.traits.type && S.category === 'Cannabis' ? S.traits.type : S.category === 'Medicinal & ethnobotanical' ? 'Medicinal' : S.category || '', cross: '', pheno: '', tier: '', rare: '', nose: [], traits: [], calls: [] };
+    const cut = (t, n) => { t = String(t).replace(/\s*\([^)]*\)/g, '').split(/[,:;·]| with | turning /)[0].replace(/^about /, '').trim(); if (t.length > n) t = t.slice(0, n).replace(/\s+\S*$/, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
+    try {
+      G = W || G; const X = p.ph && p.ph.cross; if (X && X.mom && X.dad) { const nm = q => String(q.name || q.strain || q); o.cross = `${nm(X.mom)} × ${nm(X.dad)}`; o.kick = X.gen ? `Own cross · F${X.gen}` : 'Own cross'; }
+      const I = phInfo(p); if (I) {
+        const [cls, tier] = phTier(I), has = k => { const x = (I.shown || []).find(q => q.key === 'tr:' + k); return x && x.txt; }; o.pheno = /^(Pheno #|True to type)/.test(I.c.name) ? '' : I.c.name.replace(/\s*\([^)]*\)/g, ''); o.tier = tier.replace('★ ', '').replace(/\s*\([^)]*\)/g, ''); o.rare = cls === 'rare' ? I.rare[0].title : '';
+        const Lo = loudNow(p, S), A = PHENO.airNotes(p, S), sc = scentNow(p, S); if (sc && A) o.nose = A.words.slice(0, 3);
+        const C = [], T = (k, t, i, v) => { const x = has(k); if (x && x !== 'mixed sizes') C.push({ t, x: cut(x, 30), i, v }); };
+        if (o.rare) C.push({ t: 'Rare find', x: cut(I.rare[0].txt, 30), i: 'star', v: 1, gold: 1 });
+        if (o.nose.length) { const n = o.nose.slice(0, 2).join(', '); C.push({ t: Lo ? `${Lo.word} nose` : 'Nose', x: n.charAt(0).toUpperCase() + n.slice(1), i: 'nose', v: Lo ? (Lo.lv + 1) / 5 : 0.5 }); }
+        T('heat', 'Heat', 'heat', 0.8); T('bud colour', 'Colour', 'drop', 0.7); T('ripe colour', 'Ripe colour', 'drop', 0.8); T('frost', 'Frost', 'frost', p.ph.form && p.ph.form.bud ? Math.min(1, 0.2 + p.ph.form.bud.frost * 0.45) : 0.6); T('pistil colour', 'Hairs', 'look', 0.6); T('flavour', 'Flavour', 'nose', 0.6); T('bud structure', 'Build', 'shape', 0.7); T('pod shape', 'Shape', 'shape', 0.7); T('leaf veins', 'Veins', 'look', 0.5); T('fruit shape', 'Fruit', 'shape', 0.6); T('leaf form', 'Leaf', 'look', 0.6); T('growth habit', 'Habit', 'shape', 0.5);
+        for (const m of I.muts.slice(0, 1)) C.splice(Math.min(C.length, o.rare ? 1 : 2), 0, { t: 'Mutation', x: cut(m.title, 30), i: 'star', v: 1, gold: 1 }); o.calls = C.slice(0, 4); o.traits = C.slice(1, 6).map(c => ({ t: c.t, x: c.x }));
+      }
+    } catch (e) { console.warn('Film facts', e); } finally { G = g0; } return o;
+  }
+  let reelHold = null; // while the studio is open the grow waits and the game is quiet
+  const REELAPI = {
+    facts: reelFacts, name: p => pName(p, SIM.species(p.sp)), toast: (t, k) => toast(t, k), snd: k => { if (window.SFX && k === 'tap') SFX.play('tick'); },
+    hold: on => { if (on && !reelHold) { reelHold = { sp: speed, vol: window.SFX ? SFX.opt.vol : 0 }; speed = 0; markSpeed(); if (window.SFX) SFX.set({ vol: 0 }); } else if (!on && reelHold) { speed = reelHold.sp; if (window.SFX) SFX.set({ vol: reelHold.vol }); reelHold = null; markSpeed(); looksApply(); } },
+    back: id => { const p = G.plants.find(x => x.id === id) || (MAIN.nursery && nStart(id)); if (p) openInspect(p); },
+  };
+  function reelOpen(id, fmt) { if (!window.REEL) return; closeSheet(); if (photo) photoClose(); if (insp) closeInspect(); setHome(false); snd('open'); REEL.open(id, fmt); }
   function photoShoot() {
     const src = $('#scene'); if (!src) return; const W = src.width, H = src.height;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
@@ -3897,7 +3921,7 @@
     else if (a === 'again') { const pv = $('#photomode .pprev'); if (pv) pv.remove(); }
   }
   $('#photobtn').addEventListener('click', () => photoOpen());
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && photo) photoClose(); });
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (window.REEL && REEL.busy()) { const b = $('#reel [data-rl=close]'); if (b) b.click(); e.stopImmediatePropagation(); } else if (photo) photoClose(); });
   $('#setbtn').addEventListener('click', () => openSettings());
   $('#coopbtn').addEventListener('click', () => { snd('open'); openSheet(coopView); });
   $('#phd').addEventListener('click', e => { if (e.target.closest('[data-act=drawerclose]')) setDrawer(false); });
@@ -4866,6 +4890,8 @@
     if (d.inspect) { const q = G.plants.find(x => x.id === +d.inspect); if (q) { snd('open'); openInspect(q); } return; }
     if (d.act === 'inspclose') { if (insp && insp.hand) handTool(null); else closeInspect(); return; }
     if (d.hand) { if (d.hand === 'start') { if (p) { sheetBack = null; closeSheet(); handOpen(p, d.htool); } } else if (insp) handClick(d.hand); return; }
+    if (d.act === 'inspshare') { if (insp && insp.hand) handTool(null); if (insp) reelOpen(insp.id, 'pheno'); return; }
+    if (d.reel != null) { reelOpen(d.reel ? (isNaN(d.reel) ? d.reel : +d.reel) : null, d.reelf || 'journey'); return; }
     if (d.act === 'inspmood') { const ks = Object.keys(LOOKM), k = ks[(ks.indexOf(looksNow().mood) + 1) % ks.length]; looksSet({ mood: k }); snd('tap'); toast(`Light: ${LOOKM[k]}`); return; }
     if (d.iview) { const v = IVIEWS[d.iview]; insp.view = d.iview; snd('tap'); inspCard(false); if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .hx-nd').forEach(c => c.classList.toggle('on', c === b)); return; }
     if (d.iphen || d.itime || d.isoil || d.ihealth) { const m = d.iphen ? 'pheno' : d.itime ? 'time' : d.isoil ? 'soil' : d.ihealth === '1' ? 'health' : null; if (m) snd('tap'); inspPanel(m); return; }
@@ -5130,7 +5156,7 @@
     if (k === 'market') { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
       return [['home', 'Overview', 'layers'], ['care', 'Patients', 'heart', careN() ? `${careN()} waiting` : ''], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers']]; }
     if (k === 'shop') return SHOP_PLACES.map(([id, nm, icn]) => [id, nm, icn]);
-    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], areaLock('crew') ? null : ['crew', 'Helper', 'user'], areaLock('shows') ? null : ['shows', 'Shows', 'cup']];
+    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'book'], ['reel', 'Share a montage', 'cam'], guide, ['book', 'Recipes', 'star'], areaLock('crew') ? null : ['crew', 'Helper', 'user'], areaLock('shows') ? null : ['shows', 'Shows', 'cup']];
     return [];
   }
   const qaList = k => qaItems(k).filter(Boolean).map(([id, nm, icn, s]) => `<button class="qa-i" data-qa="${k}:${id}">${ic(icn)}<b>${nm}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('');
@@ -5161,6 +5187,7 @@
     if (sheetFn) closeSheet(); setHome(false); qaPop(false); plantingSlot = null; $('#view').scrollTop = 0;
     const notes = t => { tab = 'notes'; notesTab = t; drawer = true; view(); };
     if (id === 'guide') { notes('plants'); return; }
+    if (id === 'reel') { reelOpen(null, 'journey'); return; }
     if (k === 'tent' || k === 'garden') {
       if (id === 'gear') { openShop(k); return; }
       world = k === 'garden' ? 'garden' : 'room'; place = k === 'garden' ? 'garden' : 'grow'; drawer = true;
@@ -5797,7 +5824,7 @@
   // automatic graphics: if the room renders slowly for a while, step detail down once (Settings can turn this off)
   let fpsT = 0, fpsSlow = 0, fpsStep = 0;
   function autoGfx(rawDt) {
-    const o = MAIN.opt || {}; if (o.noAutoGfx || document.hidden || insp || rawDt > 0.5) return;
+    const o = MAIN.opt || {}; if (o.noAutoGfx || document.hidden || insp || (window.REEL && REEL.busy()) || rawDt > 0.5) return;
     fpsT += rawDt; if (rawDt > 1 / 22) fpsSlow += rawDt;
     if (fpsT < 8) return;
     const slow = fpsSlow / fpsT > 0.6; fpsT = fpsSlow = 0;
@@ -5824,7 +5851,7 @@
       }
       if (n) checkAlerts();
     }
-    const covered = !!(window.CINE && CINE.cover && CINE.cover()) || !!insp; /* a full-screen illustrated scene or Inspect hides the room: don't draw the 3D under it */
+    const covered = !!(window.CINE && CINE.cover && CINE.cover()) || !!insp || !!(window.REEL && REEL.busy()); /* a full-screen illustrated scene or Inspect hides the room: don't draw the 3D under it */
     if (!visitOn && !covered) { const g0 = G; G = SW(); try { RENDER.render($('#scene'), G, now, { animate: true, focus: cam === 'pot' ? focus : null, place: place === 'garden' ? 'grow' : place }); } finally { G = g0; } }
     if (!visitOn) { const g0 = G; G = SW(); try { reticle(); } catch (e) { } finally { G = g0; } }
     if (now - lastUi > 300) { lastUi = now; if (MAIN) devApply(); if (window.SFX) { const w = SW(), wx = w.wx || {}; SFX.update({ place: place === 'lab' ? 'lab' : 'grow', outdoor: !!w.outdoor, fan: (MAIN.room && MAIN.room.fan) || 0.4, air: (MAIN.C && MAIN.C.air) ? 1 : 0, wind: wx.wind || 0, rain: wx.mm || 0, storm: !!wx.storm, day: w.outdoor ? (wx.el || 0) > 0 : true, batches: (MAIN.batches || []).length }); } live(); try { dailyTick(); } catch (e) { } if (!(G._gc = (G._gc || 0) + 1) || G._gc % 3 === 0) checkGoals(); }
@@ -5971,5 +5998,5 @@
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, storyEnd, campTick, campObj, areaLock, pName: p => pName(p, SIM.species(p.sp)), msgPush, campFinish: () => campFinish(), campTab: t => { sttab = t; campSheet(); }, dev: () => openSheet(devView), info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), med: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet, huntSheet: () => openSheet(huntSheet), openSow: (cat) => { if (cat) pickCat = cat; openSow(); } };
+  window.GAME = { get: () => MAIN, reel: REELAPI, storyEnd, campTick, campObj, areaLock, pName: p => pName(p, SIM.species(p.sp)), msgPush, campFinish: () => campFinish(), campTab: t => { sttab = t; campSheet(); }, dev: () => openSheet(devView), info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), med: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet, huntSheet: () => openSheet(huntSheet), openSow: (cat) => { if (cat) pickCat = cat; openSow(); } };
 }

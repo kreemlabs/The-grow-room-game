@@ -838,3 +838,27 @@ html body .podinfo .ltx small { display: block; white-space: normal; overflow: v
 @media (max-height:620px){#title .tmark{width:76px}}
 /* phones: the Install app sticker sits above the logo, never on it */
 @media (max-width:899px){#title .tmark{width:clamp(84px,16vh,150px)}#title .tin{gap:clamp(14px,3.2vh,30px)}#title:has(~ #inststk:not([hidden])) .tin:not(.sub){padding-top:62px!important}}
+/* v1.73 share your grow (js/reel.js): the picture in the middle, choices under it; beside it on wide screens */
+#reel{position:fixed;inset:0;z-index:185;display:grid;grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr);background:radial-gradient(120% 70% at 50% 28%,#0b2027,#05090c 70%);color:var(--ink);font-family:'Chakra Petch',system-ui,sans-serif;--hue:var(--holo);padding-bottom:env(safe-area-inset-bottom)}
+#reel[hidden]{display:none}
+#reel button,#reel a,#reel input{font-family:'Chakra Petch',sans-serif}
+.rl-top{display:flex;align-items:center;gap:4px;padding:max(4px,env(safe-area-inset-top)) 10px 2px 4px}.rl-top b{font:700 20px/1 'Chakra Petch',sans-serif}
+.rl-top .hx-b{width:44px;height:44px;display:grid;place-items:center;background:none;border:0;color:var(--holo);cursor:pointer}
+.rl-stage{position:relative;min-height:0;display:grid;place-items:center;padding:2px 12px 8px}
+.rl-stage canvas,.rl-stage video,.rl-stage img{display:block;max-width:100%;max-height:100%;min-height:0;aspect-ratio:9/16;height:100%;width:auto;object-fit:contain;background:#05090c;box-shadow:0 0 0 1px rgba(63,243,255,.22),0 18px 60px -20px #000}
+#reel.st-set canvas{cursor:grab;transition:opacity .25s}#reel.load canvas{opacity:.35}
+.rl-ctl{overflow:auto;max-height:43dvh;padding:2px 12px 4px;display:grid;gap:9px;align-content:start}
+.rl-ctl .seg{flex-wrap:nowrap}.rl-f button{padding:11px 4px;min-width:0;white-space:nowrap;font-size:14px}
+.rl-h{margin:0;font:500 13.5px/1.35 'Chakra Petch',sans-serif;color:var(--dim)}
+.rl-pl{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;margin:0 -12px;padding-inline:12px}.rl-pl::-webkit-scrollbar{display:none}
+.rl-pl button{position:relative;flex:none;max-width:190px;min-height:48px;text-align:left;padding:8px 12px;color:var(--ink);background:rgba(63,243,255,.05);border:1px solid var(--ln);cursor:pointer}
+.rl-pl button b{display:block;font:600 14.5px/1.15 'Chakra Petch',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rl-pl button small{display:block;margin-top:3px;font:500 12px/1.1 'Chakra Petch',sans-serif;color:var(--dim)}
+.rl-pl button.on{border-color:var(--holo);background:rgba(63,243,255,.15)}.rl-pl button i{position:absolute;right:0;top:0;min-width:18px;text-align:center;font:700 12px/18px 'Chakra Petch',sans-serif;background:var(--holo);color:#031216}.rl-pl button:has(i){padding-right:26px}
+.rl-row{display:flex;align-items:center;gap:8px}.rl-row>span{font:600 14px/1 'Chakra Petch',sans-serif;color:var(--dim);flex:none}.rl-row .seg{flex:1}.rl-row .seg button{padding:10px 4px;white-space:nowrap}
+.rl-t button{flex:none;min-height:42px;padding:0 11px;font-weight:600;font-size:13.5px;color:var(--dim);background:rgba(63,243,255,.05);border:1px solid var(--ln);cursor:pointer;white-space:nowrap}.rl-t button.on{color:var(--ink);border-color:var(--holo);background:rgba(63,243,255,.15)}
+#rlby{flex:1;min-width:0;height:42px;padding:0 10px;font-size:16px;color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--ln)}#rlby::placeholder{color:var(--faint);font-size:13px}
+.rl-go{padding:8px 12px 12px;display:grid;gap:10px}.rl-go .btn{min-height:50px;font-size:17px;text-decoration:none}.rl-go .btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2}.rl-2{display:flex;gap:10px}.rl-2 .btn{flex:1}
+.rl-go .rl-h{text-align:center}.rl-bar{height:5px;background:rgba(120,170,182,.25)}.rl-bar i{display:block;height:100%;width:0;background:var(--holo);box-shadow:0 0 12px var(--holo)}
+@media (min-width:860px),(max-height:519px){#reel{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) minmax(300px,430px);column-gap:8px}.rl-top{grid-column:1/-1}.rl-stage{grid-row:2/4;padding-bottom:16px}.rl-ctl{grid-column:2;max-height:none;align-content:end;padding-right:20px}.rl-pl{flex-wrap:wrap;overflow:visible}.rl-go{grid-column:2;grid-row:3;padding:12px 20px 20px 12px}}
+@media (max-width:480px){.inspect [data-act=insphome]{display:none}}
+@media (max-width:480px){.inspect .ititle b{font-size:18px}}
