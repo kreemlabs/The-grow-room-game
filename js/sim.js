@@ -272,7 +272,7 @@
   function tlHour(G, p) {
     const seen = p.tlS || (p.tlS = {});
     for (const k in p.stress) if (p.stress[k] > 0) { if (seen[k] == null || G.hour - seen[k] > 48) tlEv(G, p, TL_STRESS[k] || k, 'bad'); seen[k] = G.hour; }
-    if (p.ageH % 24 === 0) { const t = p.tl || (p.tl = []); t.push([Math.floor(p.ageH / 24), Math.round(p.height), Math.round(p.health), Math.round(p.yieldMass || 0), p.stage]); if (t.length > 500) t.splice(0, t.length - 500); }
+    if (p.ageH % 24 === 0) { const t = p.tl || (p.tl = []); t.push([Math.floor(p.ageH / 24), Math.round(p.height), Math.round(p.health), Math.round(p.yieldMass || 0), p.stage]); if (t.length > 500) t.splice(0, t.length - 500); if (window.REEL) REEL.log(G, p); }
   }
 
   /* ---------- hardy perennials: outdoors they go dormant for winter and come back in spring ---------- */
@@ -956,8 +956,8 @@
     if (G.garden && window.GARDEN) GARDEN.refresh(G);
     if (window.PROC) PROC.tick(G);
     if (window.ORDERS && !G.outdoor && !G.nurs && !(G.story && G.story.ch === 'lab')) ORDERS.tick(G);
-    if (window.STREET) STREET.tick(G);
-    if (window.ESHOP && G.web) ESHOP.tick(G);
+    if (window.CLINIC && !G.outdoor && !G.nurs) CLINIC.tick(G);
+    if (window.ESHOP && G.web && !G.web.folded) ESHOP.fold(G); // v1.67: a shop from an older save, e.g. a co-op game
   }
 
   /* ---------- diagnosis text for the plant panel ---------- */

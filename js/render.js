@@ -425,17 +425,20 @@
     const lower = 1 - frac;
     const fade = (p.stage === 'flower' && S.yield.part === 'flower') ? clamp(p.stageH / (S.photo.flowerDays * 24) - 0.6, 0, 0.6) : 0;
     // N is mobile: oldest leaves go evenly pale-yellow first, the line climbs as it worsens
-    const nReach = clamp(lower - (1 - SYM.n * 1.15), 0, 1) * 2.2;
-    c = mix(c, [206, 198, 84], clamp(SYM.n * 0.6 * lower + nReach * 0.6 + lower * fade * 1.2, 0, 0.88));
-    if (SYM.p) c = mix(c, [44, 74, 70], SYM.p * 0.45);                       // P: dark, dull blue-green
-    if (SYM.salt) c = mix(c, [36, 84, 40], SYM.salt * 0.3);                  // excess feed: very dark glossy green first
-    if (SYM.over) c = mix(c, [40, 70, 38], SYM.over * 0.3);                  // soggy: dark, heavy leaves
-    if (SYM.wilt) c = mix(c, [120, 136, 80], SYM.wilt * 0.2);               // thirsty: dull, greyish
-    if (SYM.cold) c = mix(c, [92, 52, 104], SYM.cold * 0.3 * (0.4 + lower)); // cold: purple cast
-    if (top && SYM.light) c = mix(c, [238, 236, 196], clamp(SYM.light * 0.8, 0, 0.85)); // bleached tops
-    if (p.health < 60) c = mix(c, [130, 120, 70], (60 - p.health) / 100);
-    if (p.health <= 0) c = [120, 98, 60];
-    if (S.id === 'cannabis_photo' && p.stage === 'flower' && G_coldNights) c = mix(c, [90, 50, 110], 0.25 * frac);
+    const nReach = clamp(lower - (1 - SYM.n * 1.15), 0, 1) * 2.2, y = clamp(SYM.n * 0.6 * lower + nReach * 0.6 + lower * fade * 1.2, 0, 0.88), li = top && SYM.light ? clamp(SYM.light * 0.8, 0, 0.85) : 0, cold = SYM.cold ? SYM.cold * 0.3 * (0.4 + lower) : 0;
+    const nights = S.id === 'cannabis_photo' && p.stage === 'flower' && G_coldNights ? 0.25 * frac : 0;
+    const rest = (c, pat) => { // pat: the leaf without its fade, bleach and cold flush, which the 3D leaves paint as patterns (leafpaint.js)
+      if (!pat) c = mix(c, [206, 198, 84], y);
+      if (SYM.p) c = mix(c, [44, 74, 70], SYM.p * 0.45);                       // P: dark, dull blue-green
+      if (SYM.salt) c = mix(c, [36, 84, 40], SYM.salt * 0.3);                  // excess feed: very dark glossy green first
+      if (SYM.over) c = mix(c, [40, 70, 38], SYM.over * 0.3);                  // soggy: dark, heavy leaves
+      if (SYM.wilt) c = mix(c, [120, 136, 80], SYM.wilt * 0.2);               // thirsty: dull, greyish
+      if (cold && !pat) c = mix(c, [92, 52, 104], cold);                       // cold: purple cast
+      if (li && !pat) c = mix(c, [238, 236, 196], li);                         // bleached tops
+      if (p.health < 60) c = mix(c, [130, 120, 70], (60 - p.health) / 100);
+      if (p.health <= 0) c = [120, 98, 60];
+      return nights && !pat ? mix(c, [90, 50, 110], nights) : c; };
+    const c0 = c; c = rest(c0, false); c.pat = { c: rest(c0, true), y, l: li, cold: Math.min(1, (cold + nights) * 1.8) };
     c.frac = frac;
     return c;
   }

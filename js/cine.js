@@ -5,14 +5,19 @@
    A beat: { who, line, cam: { focus, zoom, x, y }, fx: 'rain' | 'flash' | 'glitch', choice: [[label, value], ...] } */
 (function () {
   const CAST = {
-    mara: { name: 'Mara Okafor', role: 'Head grower', col: '#38ffb0', hair: 'bun' },
+    mara: { name: 'Mara Okafor', role: 'Medical horticulturist', col: '#38ffb0', hair: 'bun' },
     dex: { name: 'Dex Varga', role: 'Rival grower', col: '#ff3d5e', hair: 'short' },
-    ines: { name: 'Ines Halloran', role: 'Produce broker', col: '#ffc23d', hair: 'long' },
-    verdant: { name: 'R. Kessler', role: 'Verdant Corp', col: '#b78bff', hair: 'slick' },
+    ines: { name: 'Ines Halloran', role: 'Herb and produce broker', col: '#ffc23d', hair: 'long' },
+    verdant: { name: 'R. Kessler', role: 'Verdant Pharma', col: '#b78bff', hair: 'slick' },
     you: { name: 'You', role: '', col: '#3ff3ff', hair: 'short' },
     jun: { name: 'Jun', role: 'Neighbour · balcony grower', col: '#7dff6a', hair: 'short' },
     priya: { name: 'Priya', role: 'Friend · chili fanatic', col: '#ff8a3d', hair: 'long' },
     sam: { name: 'Sam', role: 'Cousin · weekend grower', col: '#5cc6ff', hair: 'slick' },
+    nadia: { name: 'Nadia', role: 'Night-shift driver', col: '#7f9cff', hair: 'bun' },
+    omar: { name: 'Omar', role: 'Baker · up at three', col: '#ffb86b', hair: 'short' },
+    bea: { name: 'Bea', role: 'Street singer', col: '#ff7ac0', hair: 'long' },
+    quan: { name: 'Mr Quan', role: 'Retired · chess in the park', col: '#c9d48a', hair: 'slick' },
+    kit: { name: 'Kit', role: 'Painter · odd hours', col: '#4ff0d8', hair: 'short' },
     sys: { name: 'HALCYON OS', role: 'System', col: '#3ff3ff', hair: 'none' },
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

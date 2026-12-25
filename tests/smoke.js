@@ -1,4 +1,4 @@
-/* Smoke test for The Grow Room Game. Serves the repo folder, opens it in headless Chromium at phone and desktop
+/* Smoke test for I Said I'm a Herbalist. Serves the repo folder, opens it in headless Chromium at phone and desktop
    sizes, and checks: no script errors, the title loads, a developer-sandbox game starts, a plant can be sown and
    grown 30 days, Inspect opens, and every Home tile opens its area.
    Run from the repo root:  node tests/smoke.js        (needs playwright: npm i playwright)

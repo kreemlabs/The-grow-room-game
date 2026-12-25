@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.65';
+  const APP_VERSION = 'v1.73';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -299,7 +299,7 @@
   const SLOTS = 3, slotKey = i => i === 1 ? SAVE_KEY : SAVE_KEY + '.s' + i;
   let curSlot = (() => { try { return Math.min(SLOTS, Math.max(1, +localStorage.getItem('growroom.slot') || 1)); } catch (e) { return 1; } })();
   function load() {
-    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) { if (!g.keepFix) { g.opt.autosell = false; g.keepFix = 1; } if (window.ECON && (g.econ || 0) < ECON.v) { g.xp = xpV76(g.xp || 0); ECON.migrate(g); } return g; } } } catch (e) { }
+    try { const raw = localStorage.getItem(slotKey(curSlot)); if (raw) { const g = JSON.parse(raw); if (g && g.v === 3 && g.opt) { if (!g.keepFix) { g.opt.autosell = false; g.keepFix = 1; } if (window.ECON && (g.econ || 0) < ECON.v) { g.xp = xpV76(g.xp || 0); ECON.migrate(g); } if (window.ESHOP) ESHOP.fold(g); if (window.CLINIC && !g.noStreet) { CLINIC.migrate(g); g.noStreet = 1; } return g; } } } catch (e) { }
     return null;
   }
   let holdSave = false, coopPend = false; // coopPend: rejoining a co-op room, so saves must not touch this phone's own slots
@@ -520,7 +520,7 @@
   }
   function live() {
     inspLive();
-    storyTick(); campTick(); objLine(); if (!campBusy) { if (storyPast(4)) meetTick(); if (storyPast(5)) { consultTick(); if (!(campF().sam === 'cut' && MAIN.street && !MAIN.street.stage)) streetTick(); evTick(); } if (storyPast(3)) { reqTick(); favTick(); } if (!areaLock('crew')) crewTick(); if (!areaLock('shows')) compTick(); }
+    storyTick(); campTick(); objLine(); if (!campBusy) { careTick(); if (storyPast(4)) meetTick(); if (storyPast(5)) { consultTick(); evTick(); } if (storyPast(3)) { reqTick(); favTick(); } blendTick(); if (!areaLock('crew')) crewTick(); if (!areaLock('shows')) compTick(); }
     hud();
     if (tab === 'plant' && plantingSlot == null && sel()) { const sp = $('#stagepill'), p = sel(); if (sp) { if (sp.dataset.info !== 'stage:' + p.stage || (ptab === 'train' && +sp.dataset.nodes !== p.nodes)) { view(); return; } sp.textContent = `${stName(p)} · day ${Math.floor(p.stageH / 24) + 1}`; } }
     if (tab === 'plant' && plantingSlot == null && sel()) { const qb = $('#qbar'); if (qb) { const h = qbarHTML(sel()); if (qb._h !== h) { qb.innerHTML = h; qb._h = h; } } }
@@ -547,7 +547,7 @@
   }
   // new players opened the list on 90 peppers that take four months: lead with crops that come in within about six weeks
   const QUICK = 'Quick starts';
-  function quickStarts() { const T = window.TIMING || {}; let mg = 0; return PLANTS.filter(s => T[s.id] && T[s.id] <= 50 && !s.start && !(window.ORDERS && ORDERS.backOnly(s)) && s.category !== 'Cannabis').sort((a, b) => T[a.id] - T[b.id]).filter(s => s.lifecycle !== 'micro' || ++mg <= 3); } // a taste of microgreens, then herbs, greens and roots
+  function quickStarts() { const T = window.TIMING || {}; let mg = 0; return PLANTS.filter(s => T[s.id] && T[s.id] <= 50 && !s.start && !(window.ORDERS && ORDERS.clinicOnly(s)) && s.category !== 'Cannabis').sort((a, b) => T[a.id] - T[b.id]).filter(s => s.lifecycle !== 'micro' || ++mg <= 3); } // a taste of microgreens, then herbs, greens and roots
   function catBar(cur, attr) { const qn = quickStarts().length; return `<div class="chipbar">${qn ? `<button data-${attr}="${QUICK}" class="${cur === QUICK ? 'on' : ''}">${QUICK} <small>${qn}</small></button>` : ''}${PLANT_CATEGORIES.filter(c => PLANTS.some(p => p.category === c)).map(c => `<button data-${attr}="${esc(c)}" class="${cur === c ? 'on' : ''}">${esc(c)} <small>${PLANTS.filter(p => p.category === c).length}</small></button>`).join('')}</div>`; }
   function vaultRows(ok, attr) {
     const B = BREED.bank(MAIN); if (!B.length) return '';
@@ -1570,7 +1570,7 @@
     if (shopCat === 'fans') return EQUIPMENT.fans.filter(tierOk).map(f => it('f', f, `${f.cfm} CFM · ${fmt(f.cfm * 1.699 / (SIM.area(G) * SIM.tent(G).h / 100))} air changes/hour${f.ec ? ' · quiet EC' : ''}`, f.cost, G.ownedFans.includes(f.id))).join('');
     if (GEAR_CATS.some(x => x[0] === shopCat)) return EQUIPMENT.gear.filter(g => gearCat(g) === shopCat).map(g => it('g', g, esc(g.desc.split('.')[0]), g.cost, g.id in G.gear)).join('');
     if (shopCat === 'pots') return `<p class="sub">Containers and media are paid for when you plant.</p>` + EQUIPMENT.pots.map(p => row({ title: esc(p.name), sub: `${p.L} L${p.fabric ? ' · breathable fabric' : p.tray ? ' · shallow tray' : ''}`, right: '$' + p.cost, data: { info: 'pot:' + p.id } })).join('') + EQUIPMENT.media.map(m => row({ title: esc(m.name), sub: m.kind === 'hydro' ? `${m.res} L reservoir` : `holds ${fmt(m.whc * 100)}% water`, right: '$' + m.cost, data: { info: 'med:' + m.id } })).join('');
-    if (shopCat === 'process') return `<p class="sub">Each machine runs one batch at a time. Tap for what it makes.</p>` + PROC.EQ.filter(e => (shopTier === 'All' || e.tier === shopTier) && (!e.street || (window.STREET && STREET.visible(MAIN)))).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name) + (e.tier !== 'Budget' ? ' ' + pill(e.tier, e.tier === 'Pro' ? 'pro' : 'mid') : ''), sub: esc(e.desc.split('. ')[0]), right: own ? pill(PROC.count(G, e.id) > 1 ? `Owned ×${PROC.count(G, e.id)}` : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('');
+    if (shopCat === 'process') return `<p class="sub">Each machine runs one batch at a time. Tap for what it makes.</p>` + PROC.EQ.filter(e => (shopTier === 'All' || e.tier === shopTier)).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name) + (e.tier !== 'Budget' ? ' ' + pill(e.tier, e.tier === 'Pro' ? 'pro' : 'mid') : ''), sub: esc(e.desc.split('. ')[0]), right: own ? pill(PROC.count(G, e.id) > 1 ? `Owned ×${PROC.count(G, e.id)}` : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('');
     if (shopCat === 'garden') return gardenShop();
     if (shopCat === 'nurs') return nursGear(false);
     if (shopCat === 'nutrients') {
@@ -1718,7 +1718,7 @@
         return row({ title: esc(r.name) + (r.in2 ? ' ' + pill('combo', 'mid') : ''), sub: `${esc(eqN)} · ${hrsTxt(r.hrs)} · keeps ${r.shelf >= 60 ? Math.round(r.shelf / 30) + ' months' : r.shelf + ' days'}${uses ? `<br>${ic('leaf')} ${esc(uses)}${r.in2 ? ` + ${esc(r.in2.label)}` : ''}` : ''}`, right: st[0] === 'good' ? pill('Make now', 'good') : st[2] === 'lock' ? pill(ic('lock') + ' machine', '') : '', cls: 'brow', data: { info: 'rec:' + r.id } }); }).join('')}</div>`;
     }).join('');
     const n = PROC.R.filter(r => !r.as && !hidR(r)).length;
-    return `${seg}<input id="bookq" class="search" type="search" placeholder="Search ${n} recipes: jam, chilli, tea, wine…" value="${esc(bookQ)}" autocomplete="off"><div id="bookl">${list || '<p class="sub">No match.</p>'}</div>${window.STREET && STREET.on(MAIN) ? (() => { const all = STREET.RX.filter(r => r.st && !r.as), k = all.filter(r => STREET.known(MAIN, r.id)).length; return `<div class="list" style="margin-top:12px">${row({ icon: 'search', title: 'Back-room recipes', sub: `${k} of ${all.length} street products known. Fictional side story.`, right: pill('Open', 'mid'), data: { proctab: 'back' } })}</div>`; })() : ''}`;
+    return `${seg}<input id="bookq" class="search" type="search" placeholder="Search ${n} recipes: jam, chilli, tea, wine…" value="${esc(bookQ)}" autocomplete="off"><div id="bookl">${list || '<p class="sub">No match.</p>'}</div>`;
   }
   function sheetMix(key) {
     const [k, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
@@ -1792,7 +1792,7 @@
     const tog = (key, title, sub, inv) => `<div class="lrow sw"><span class="ltx"><b>${title}</b><small>${sub}</small></span><button class="tog ${(inv ? !o[key] : !!o[key]) ? 'on' : ''}" data-opt="${key}"${inv ? ' data-inv="1"' : ''} aria-label="Toggle"></button></div>`;
     const slider = (id, title, sub, v) => `<div class="lrow"><span class="ltx"><b>${title}</b><small>${sub}</small></span><input type="range" id="${id}" min="0" max="100" step="5" value="${v}" style="width:42%"></div>`;
     return `${sheetHead('gear', 'Settings', 'Graphics, sound and how the game plays')}
-      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: `${APP_BUILD} · ${verMsg || 'Tap to check for updates'}`, data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}</div>
+      <div class="list">${row({ icon: 'info', title: `Version ${APP_VERSION}`, sub: `${APP_BUILD} · ${verMsg || 'Tap to check for updates'}`, data: { act: 'ver' } })}${row({ icon: 'eye', title: 'Photo mode', sub: 'Hide the interface and save a picture of your grow', data: { act: 'photomode' } })}${row({ icon: 'cam', title: 'Share a montage', sub: 'A short video or picture of your plants, made on this device', data: { reel: '' } })}</div>
       <div class="ssec"><h4>Difficulty</h4></div>
       <div class="list"><div class="lrow"><span class="lic">${ic('heart')}</span><span class="ltx"><b>${SIM.DIFF[G.opt.diff || 'real'].name}</b><small>${SIM.DIFF[G.opt.diff || 'real'].desc}</small></span><span class="seg">${Object.entries(SIM.DIFF).filter(([k]) => k !== 'relaxed' || !hard()).map(([k, v]) => `<button class="${(G.opt.diff || 'real') === k ? 'on' : ''}" data-diff="${k}">${v.name}</button>`).join('')}</span></div></div>
       <div class="ssec"><h4>Reading</h4></div>
@@ -1805,11 +1805,11 @@
       <div class="ssec"><h4>Sound</h4></div>
       <div class="list">${tog('nofx', 'Sound effects', 'Snips, bends, ties, watering, spraying, planting', true)}
       ${tog('noamb', 'Ambience', 'Fan rush, clip fan, wind, rain, birds and crickets outdoors', true)}
-      ${tog('nomus', 'Music', 'A slow, very quiet ambient score', true)}
+      ${tog('nomus', 'Music', 'The theme song on the title screen, then a slow, very quiet score', true)}
       ${slider('sndvol', 'Master volume', 'Sound starts after your first tap', vol)}
       ${slider('musvol', 'Music volume', 'Relative to the master volume', mv)}</div>
       <div class="ssec"><h4>Gameplay</h4></div>
-      <div class="list">${tog('live', 'Real-time clock', 'Time keeps running while the app is closed. Forget your plants and they suffer')}${tog('remind', 'Care reminders', hard() ? 'One nudge a day to look in. It never says why' : 'A notification before a plant needs water or help')}${hard() ? '' : tog('autopause', 'Pause when a plant needs me', 'Stops time on new problems, dry pots, or a crop that\'s ready')}${tog('nostreet', 'Underground side story', 'Fictional back-room deals from friends and contacts', true)}
+      <div class="list">${tog('live', 'Real-time clock', 'Time keeps running while the app is closed. Forget your plants and they suffer')}${tog('remind', 'Care reminders', hard() ? 'One nudge a day to look in. It never says why' : 'A notification before a plant needs water or help')}${hard() ? '' : tog('autopause', 'Pause when a plant needs me', 'Stops time on new problems, dry pots, or a crop that\'s ready')}${''}
       ${isStory(MAIN) ? `<div class="lrow"><span class="ltx"><b>Story</b><small>${guided() ? 'Played with full guidance' : 'Ideal ranges hidden'}. Guided and Hardcore are for Free play.</small></span></div>` : `<div class="lrow"><span class="ltx"><b>Free play: ${guided() ? 'Guided' : 'Hardcore'}</b><small>${guided() ? 'Ideal ranges, early warnings and advice' : 'Readings only. Nothing tells you what is wrong'}</small></span><span class="seg">${[['guided', 'Guided'], ['grower', 'Hardcore']].map(([k, n]) => `<button class="${(guided() ? 'guided' : 'grower') === k ? 'on' : ''}" data-setmode="${k}">${n}</button>`).join('')}</span></div>`}</div>
       ${devUnlocked() ? `<div class="ssec"><h4>Developer</h4></div><div class="list">${row({ icon: 'bolt', title: 'Developer tools', sub: devOn() ? 'On for this save: money, levels, time skip, instant lab' : MAIN.devEver ? 'Off · this is a test save' : 'Off · turning it on marks this save as a test save', data: { act: 'devtools' } })}</div>` : ''}
       <div class="ssec"><h4>Help</h4></div>
@@ -1819,7 +1819,7 @@
       ${row({ icon: 'plus', title: 'Load a save file', sub: 'Replaces the current game with a backup', data: { act: 'importsave' } })}
       ${row({ icon: 'leaf', title: 'Copy save as text', sub: 'For pasting into a message or note', data: { act: 'copysave' } })}
       <div class="lrow col"><span class="ltx"><b>Paste a save</b><small>Paste the text from "Copy save as text" and tap Load</small></span><div class="pastebox"><input id="savepaste" placeholder="Paste save text here" autocomplete="off"><button class="btn sm" data-act="pastesave">Load</button></div></div>
-      ${row({ icon: 'leaf', title: 'Share The Grow Room Game', sub: 'Send the game link to a friend', data: { act: 'share' } })}
+      ${row({ icon: 'leaf', title: 'Share I Said I\'m a Herbalist', sub: 'Send the game link to a friend', data: { act: 'share' } })}
       ${installable() ? row({ icon: 'sprout', title: 'Install the app', sub: installHint(), data: { act: 'install' } }) : ''}</div>
       <div class="actions"><button class="btn warnb" data-act="reset">Start a new room</button></div>`;
   }
@@ -1829,10 +1829,10 @@
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function installable() { return !standalone() && (installEvt || isIOS() || /Android/.test(navigator.userAgent)); }
-  function installHint() { return installEvt ? 'Adds The Grow Room Game to your home screen; it then opens full screen and works offline' : isIOS() ? 'In Safari: tap Share, then "Add to Home Screen"' : 'In Chrome: open the ⋮ menu, then "Add to Home screen" or "Install app"'; }
+  function installHint() { return installEvt ? 'Adds I Said I\'m a Herbalist to your home screen; it then opens full screen and works offline' : isIOS() ? 'In Safari: tap Share, then "Add to Home Screen"' : 'In Chrome: open the ⋮ menu, then "Add to Home screen" or "Install app"'; }
   function saveText() { save(); return 'GROWROOM1:' + btoa(unescape(encodeURIComponent(JSON.stringify(MAIN)))); }
   function loadSaveObj(g) {
-    if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a Grow Room Game save.', 'bad'); return false; }
+    if (!g || g.v !== 3 || !g.opt || !Array.isArray(g.plants)) { toast('That is not a save from this game.', 'bad'); return false; }
     try { localStorage.setItem(slotKey(curSlot), JSON.stringify(g)); sessionStorage.setItem('growroom.enter', '1'); } catch (e) { toast('Could not store the save on this device.', 'bad'); return false; }
     holdSave = true; toast(`Loading day ${day(g.hour)}…`, 'good'); setTimeout(() => location.reload(), 300); return true;
   }
@@ -1842,7 +1842,7 @@
   }
   function exportSave() {
     const blob = new Blob([JSON.stringify(MAIN)], { type: 'application/json' }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `tgrg-day${day(MAIN.hour)}.json`; document.body.appendChild(a); a.click();
+    a.href = URL.createObjectURL(blob); a.download = `herbalist-day${day(MAIN.hour)}.json`; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('Save file downloaded.', 'good');
   }
   function importSave() {
@@ -2089,10 +2089,12 @@
     if (kind === 'peq') return sheetPeq(a);
     if (kind === 'stk') return sheetStk(a);
     if (kind === 'ord') return sheetOrd(a);
+    if (kind === 'blp') return sheetBlPick(a);
+    if (kind === 'blj') return sheetJar(a);
+    if (kind === 'blk') return sheetBlRec(a);
+    if (kind === 'blx') return sheetBlFx(a);
     if (kind === 'dia') return sheetDia(a);
-    if (kind === 'bh') return sheetBH(a);
-    if (kind === 'wl') return sheetWL(a);
-    if (kind === 'wadd') return sheetWAdd();
+    if (kind === 'pat') return sheetPat(a);
     if (kind === 'wdesign') return sheetWDesign();
     if (kind === 'rec') return sheetRec(a, b);
     if (kind === 'nut') return sheetNut(a);
@@ -2120,12 +2122,12 @@
 
   /* ---------- processing room: store, recipes, equipment, selling ---------- */
   const gradeOf = q => q > 0.9 ? 'A+' : q > 0.8 ? 'A' : q > 0.65 ? 'B' : q > 0.45 ? 'C' : 'D';
-  const amt = (v, u) => `${v < 10 ? fmt(v, 1) : fmt(v)} ${u}`;
+  const amt = (v, u) => u === 'jars' ? `${Math.round(v)} jar${Math.round(v) === 1 ? '' : 's'}` : `${v < 10 ? fmt(v, 1) : fmt(v)} ${u}`;
   const pct = v => (v >= 1 ? '+' : '−') + fmt(Math.abs(v - 1) * 100) + '%';
   function daysLeft(it) { const sh = it.shelf * (it.dry && PROC.owned(G, 'sealer') ? 2 : 1); return Math.max(0, sh - (G.hour - it.made) / 24); }
   function freshTxt(it) { const d = daysLeft(it), f = PROC.fresh(G, it); return d < 1 ? `${ic('clock')} spoils today` : f < 1 ? `losing freshness · ${fmt(d)} d left` : d > 400 ? 'keeps for years' : `fresh · ${fmt(d)} d left`; }
-  const stockVal = () => (G.stock || []).reduce((a, it) => a + (PROC.backOnly(it) ? 0 : PROC.value(G, it)), 0);
-  const hidR = r => window.STREET && STREET.hidden(MAIN, r);
+  const stockVal = () => (G.stock || []).reduce((a, it) => a + (PROC.clinicOnly(it) ? 0 : PROC.value(G, it)), 0);
+  const hidR = r => !!r.hid;
   function recState(r) {
     const ids = PROC.eqFor(G, r), miss = r.eq.filter((g, i) => !ids[i]).map(g => PROC.eq(g[0]).name);
     const ins = PROC.inputs(G, r), ins2 = PROC.inputs2(G, r);
@@ -2157,23 +2159,22 @@
     return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W - 40}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><path d="${d}L${W - 40} ${H}L0 ${H}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/><text x="${W - 36}" y="${y(hi) }" class="ax">${(hi * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(lo)}" class="ax">${(lo * 100).toFixed(0)}</text><text x="${W - 36}" y="${y(avg)}" class="ax">avg</text></svg><div class="pcx"><span>${days} d ago</span><span>today</span></div></div>`;
   }
   // v1.07: the Kitchen and the Market are two separate menus. The Kitchen makes things (Make, Machines); the Market sells
-  // them (Overview, Orders, Sell, My stuff, Web shop, Back room). Which one is open follows procTab.
-  const KTABS = ['make', 'gear'], procKit = () => KTABS.includes(procTab);
-  const backOn = () => !!(window.STREET && (STREET.on(MAIN) || STREET.visible(MAIN) || PROC.owned(MAIN, 'backbench')));
+  // them (Overview, Patients, Orders, Sell, My stuff). Which one is open follows procTab.
+  const KTABS = ['make', 'blend', 'gear'], procKit = () => KTABS.includes(procTab);
   function procView() {
-    const kit = procKit(), tabs = kit ? [['make', 'Make'], ['gear', 'Machines']] : [['home', 'Overview'], ['orders', 'Orders'], ['store', 'Sell'], ['inv', 'My stuff'], ['web', 'Web shop']];
-    if (!kit && backOn()) tabs.push(['back', 'Back room']); // v0.75: always there while the side story is on, so the recipes can be browsed
+    const kit = procKit(), tabs = kit ? [['make', 'Make'], ['blend', 'Blends'], ['gear', 'Machines']] : [['home', 'Overview'], ['orders', 'Orders'], ['store', 'Sell'], ['inv', 'My stuff']];
+    if (!kit) tabs.splice(1, 0, ['care', 'Patients']);
     return `${kit ? '' : ticker()}<div class="subtabs${kit ? '' : ' many'}">${tabs.map(([k, n]) => `<button data-proctab="${k}" class="${procTab === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="procbody"></div>`;
   }
-  function batchCards() {
-    return (G.batches || []).map(b => { const f = Math.min(1, (G.hour - b.start) / Math.max(1, b.done - b.start)), left = b.done - G.hour; return `<div class="batch"><div class="bhd"><b>${esc(b.name)}</b><small>${left > 48 ? fmt(left / 24, 1) + ' days' : left + ' h'} left</small></div><div class="bbar"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small class="sub">${amt(b.g1, 'g')} of ${esc(b.from.split(' · ')[0].toLowerCase())} · ${esc(b.eq.map(id => PROC.eq(id).name).join(' + '))}</small></div>`; }).join('');
+  function batchCards(list) {
+    return (list || G.batches || []).map(b => { const f = Math.min(1, (G.hour - b.start) / Math.max(1, b.done - b.start)), left = b.done - G.hour; return `<div class="batch"><div class="bhd"><b>${esc(b.name)}</b><small>${left > 48 ? fmt(left / 24, 1) + ' days' : left + ' h'} left</small></div><div class="bbar"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small class="sub">${amt(b.g1, 'g')} of ${esc(b.from.split(' · ')[0].toLowerCase())} · ${esc(b.eq.map(id => PROC.eq(id).name).join(' + '))}</small></div>`; }).join('');
   }
   function ordersBody() {
     const M = ORDERS.state(MAIN), os = M.orders.slice().sort((a, b) => (ORDERS.canDeliver(M, b) - ORDERS.canDeliver(M, a)) || a.due - b.due);
     const rep = M.rep, tier = ORDERS.repTier(rep), nextAt = [10, 30, 55, 80, 100].find(x => x > rep) || 100, prevAt = [0, 10, 30, 55, 80].filter(x => x <= rep).pop();
     const card = `<div class="repcard"><div><small>Reputation</small><b>${tier}</b><span class="repbar"><i style="width:${Math.min(100, (rep - prevAt) / Math.max(1, nextAt - prevAt) * 100).toFixed(0)}%"></i></span><small>${rep} / ${nextAt}${rep < 100 ? ' to next tier' : ''}</small></div><div class="repst"><b>${M.ordStreak || 0}</b><small>on-time streak${M.ordStreak > 1 ? ` · +${Math.min(25, (M.ordStreak - 1) * 5)}% pay` : ''}</small></div></div>`;
     const auto = MAIN.opt.autosell ? `<div class="step warn"><b>Harvests are being sold straight away</b><p>Orders are filled from your store. Turn off instant selling to keep crops for buyers.</p><button class="btn sm" data-opt="autosell">Keep harvests in the store</button></div>` : '';
-    const oc = o => { const have = ORDERS.have(M, o), ok = have >= o.grams - 0.01, left = (o.due - M.hour) / 24, f = Math.min(1, have / o.grams);
+    const oc = o => { if (o.type === 'blend') return blOrdCard(o); const have = ORDERS.have(M, o), ok = have >= o.grams - 0.01, left = (o.due - M.hour) / 24, f = Math.min(1, have / o.grams);
       const S = SIM.species(o.sp), mk = PROC.keyOfSp(S), fav = o.type === 'favour', pr = o.type === 'prod', spot = o.grams * (pr ? o.unitP : S.yield.price) * (0.4 + 0.9 * ORDERS.gradeQ(o.grade)) * PROC.marketAt(M, mk, M.hour / 24), prem = chg(Math.max(1, spot), o.pay);
       const P = ORDERS.plan(M, o), [ptn, ptx] = planTxt(o, P);
       return `<div class="ocard ${ok ? 'ready' : left < 3 ? 'late' : ''} ${o.type || 'raw'}"><span class="otype">${o.friend ? 'FRIEND REQUEST' : fav ? 'FRIEND FAVOUR' : pr ? 'PRODUCT ORDER' : 'RAW ORDER'}</span><button class="ohd ohit" data-info="ord:${o.id}">${o.friend ? `<span class="vpt ofr" style="--ck:${CINE.CAST[o.friend].col}">${CINE.portrait(o.friend)}</span>` : ''}<span><small>${esc(o.buyer)}${o.friend ? ` ${hearts(o.friend)} · friendship +2` : ''}${o.trust ? ` · <i class="otrust">${ORDERS.trustTier(o.trust)}</i>` : ''}</small><b>${o.grams} ${esc(o.unit)} ${pr ? esc(o.prodName) + ' · ' : ''}${esc(shortName(SIM.species(o.sp)))}</b></span><em class="num">${money(o.pay)}<small>${fav ? 'a favour' : prem > 250 ? 'well above spot' : (prem >= 0 ? '+' : '') + prem.toFixed(0) + '% vs spot'}</small></em></button><button class="oplan ${ptn}" data-info="ord:${o.id}">${ptx}<span>How ›</span></button>
@@ -2188,40 +2189,68 @@
     if (!bs.length) return '';
     return `<h3>Your buyers</h3><div class="list tight">${bs.map(([n, b, t]) => row({ icon: 'heart', tone: t >= 45 ? 'good' : b.late ? 'warn' : '', title: `${esc(n)} <small>${ORDERS.trustTier(t)}</small>`, sub: `${b.n} deliver${b.n === 1 ? 'y' : 'ies'} · usually grade ${ORDERS.qGrade(b.q)}${b.late ? ` · ${b.late} missed` : ''}${t ? ` · orders ${Math.round(t / 2)}% bigger, pays +${Math.round(t / 4)}%` : ''}`, right: `<span class="tbar"><i style="width:${t}%"></i></span>` })).join('')}</div><p class="sub">Buyers remember. Deliver on time and above the grade they ask for, and they come back with bigger, better-paid orders. A missed deadline sets them back.</p>`;
   }
-  function backBody() {
-    const M = MAIN, s = STREET.S(M), L = STREET.LADDER, ht = Math.round(s.heat), hc = ht >= 50 ? 'dn' : ht >= 25 ? 'warn' : 'up';
-    const who = w => (CINE.CAST[w] || {}).name || w;
-    const ppl = ['sam', 'rico', 'kos', 'vee'], cur = (L[s.stage] || { who: 'vee' }).who;
-    const ladder = `<div class="stl">${ppl.map((w, i) => { const done = ppl.indexOf(cur) > i || s.stage >= L.length && w !== 'vee', on = w === cur; return `<span class="${done ? 'done' : on ? 'on' : ''}"><b>${esc(who(w))}</b><small>${esc((CINE.CAST[w] || {}).role || '')}</small></span>`; }).join('<i>›</i>')}</div>`;
-    const heat = `<div class="repcard heat"><div><small>Heat</small><b class="${hc}">${ht} / 100</b><span class="repbar"><i style="width:${ht}%;background:var(--${hc === 'warn' ? 'warn' : hc})"></i></span><small>${ht >= 50 ? 'Police may come knocking. Lie low.' : 'Cools a little every day you lie low.'}</small></div><div class="repst"><b>${money(s.dealt || 0)}</b><small>cash made</small></div></div>`;
-    const deals = s.deals.map(d => { const h = STREET.have(M, d), ok = h >= d.amt - 0.01, left = (d.due - M.hour) / 24;
-      return `<div class="ocard deal ${ok ? 'ready' : left < 3 ? 'late' : ''}"><span class="otype">UNDERGROUND DEAL</span><div class="ohd"><span><small>${esc(who(d.who))}</small><b>${d.amt} ${esc(d.unit)} ${esc(d.name)}</b></span><em class="num">${money(d.pay)}<small>cash</small></em></div>
-        <div class="otags"><span class="grade g${d.grade}">${d.grade}</span><span>or better</span><span>${ic('clock')} ${Math.max(0, Math.round(left))} days</span><span>+${d.heat} heat</span></div>
-        <div class="obar"><i style="width:${Math.min(100, h / d.amt * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to hand over.' : `You have ${fmt(h)} of ${d.amt} ${esc(d.unit)}.`}</small>
-        <div class="oact">${ok ? `<button class="btn pri" data-sdeal="${d.id}">Hand over · ${money(d.pay)}</button>` : d.prod === 'cured' ? `<button class="btn" data-info="peq:curejars">Curing jars</button>` : `<button class="btn" data-info="rec:${d.prod}">How to make it</button>`}<button class="btn ghost sm" data-sdecline="${d.id}">Back out</button></div></div>`; }).join('');
-    const st = (M.stock || []).filter(i => i.g > 0 && PROC.fresh(M, i) > 0), opt = (sel) => st.map(i => `<option value="${i.u}" ${i.u === sel ? 'selected' : ''}>${esc(i.name)} · ${amt(i.g, i.unit)}</option>`).join('');
-    const bench = PROC.owned(M, 'backbench') ? `<h3>Experiment</h3><p class="sub">Mix two things on the bench. Uses a little of each. Find the hidden combinations.</p>${st.length > 1 ? `<div class="sexp"><select id="sx1">${opt(st[0].u)}</select><span>+</span><select id="sx2">${opt(st[1].u)}</select><button class="btn pri" data-sexp="1">Mix</button></div>` : '<p class="sub">You need at least two things in your store.</p>'}`
-      : `<div class="step info"><b>You need a hidden bench</b><p>A back-room mixing bench lets you experiment and make what your contacts want.</p><button class="btn sm" data-info="peq:backbench">See the bench · ${money(PROC.eq('backbench').cost)}</button></div>`;
-    const cl = STREET.clues(M), clue = cl.length ? `<h3>What you've heard</h3><div class="list tight">${cl.map(([n, h, id]) => row({ icon: 'search', title: esc(n) + ' ' + pill(STREET.hintLv(M, id) ? 'clue' : 'unknown', STREET.hintLv(M, id) ? 'mid' : ''), sub: esc(h) + ' · tap for a clearer clue', data: { info: 'bh:' + id } })).join('')}</div>` : '';
-    const kn = STREET.RX.filter(r => s.known[r.id]), known = kn.length ? `<h3>Known combinations</h3><div class="list tight">${kn.map(r => { const k = recState(r); return row({ title: esc(r.name) + (r.skip ? ' ' + pill('shortcut', 'mid') : ''), sub: esc(r.in2 ? r.in2.label ? k[1] : '' : k[1]), right: k[0] === 'good' ? pill('Make', 'good') : '', tone: k[0], data: { info: 'rec:' + r.id } }); }).join('')}</div>` : '';
-    const mine = st.filter(i => i.street), stock = mine.length ? `<h3>Back-room stock</h3>${mine.map(i => { const ls = STREET.lacers(M, i); return `<div class="srow"><b>${esc(i.name)}</b><small>${amt(i.g, i.unit)} · grade ${gradeOf(i.q)}${i.cut ? ` · cut ×${i.cut}` : ''}</small><div class="row">${!i.laced && ls.length ? `<select id="sl${i.u}">${ls.map(x => `<option value="${x.u}">${esc(x.name.split(' · ')[0])}</option>`).join('')}</select><button class="btn sm" data-slace="${i.u}">Lace</button>` : ''}<button class="btn sm ghost" data-scut="${i.u}">Cut +30%</button></div></div>`; }).join('')}<p class="sub">Lacing raises grade and pay but adds heat and risk. Cutting stretches it, but buyers notice a second cut.</p>` : '';
-    const cats = [...new Set(STREET.RX.filter(r => r.st && !r.as).map(r => r.cat))];
-    const cat = `<h3>Street catalogue</h3><div class="list tight">${cats.map(c => STREET.RX.filter(r => r.st && !r.as && r.cat === c).map(r => { const k = s.known[r.id]; return row({ title: (k ? esc(r.name) : '???') + ' ' + pill(esc(c), k ? 'mid' : ''), sub: esc(r.hintS || '') + (k ? '' : ' · tap for clues'), right: `<span class="num">$${r.pf() < 1 ? r.pf().toFixed(2) : Math.round(r.pf())}/${esc(r.unit)}</span>`, data: { info: k ? 'rec:' + r.id : 'bh:' + r.id } }); }).join('')).join('')}</div><p class="sub">Everything here is fictional. Contacts tell you what goes into a product when they first ask for it.</p>`;
-    if (!STREET.visible(M) && !PROC.owned(M, 'backbench')) {
-      const hv = (M.harvests || []).length > 0;
-      const how = M.story && M.story.ch === 'lab' ? 'Finish your apprenticeship first. It starts once you have your own tent.' : s.stop ? 'You told Sam no. Sam asks again in a few weeks.' : !hv ? 'Harvest a crop in the tent. A few days later, Sam drops by one evening.' : 'Sam drops by one evening soon. Say yes to unlock deals and recipes.';
-      return `<div class="bkhd"><small>FICTIONAL SIDE STORY</small></div><div class="step info"><b>Nobody has called yet</b><p>${how}</p><p class="sub">You can turn this side story off in Settings.</p></div>${cat}`;
-    }
-    return `<div class="bkhd"><small>FICTIONAL SIDE STORY</small></div>${heat}${ladder}${deals || `<p class="sub">No deals open. ${s.stage >= L.length ? 'Your contacts will call with more work.' : s.stop ? 'You are out, for now.' : 'Someone will be in touch.'}</p>`}${bench}${clue}${known}${stock}${cat}`;
+  /* ---------- patients (js/clinic.js): people who come to you for help, what they need, what you gave and how it went ---------- */
+  const careOn = () => !!window.CLINIC && CLINIC.open(MAIN);
+  const careWait = () => careOn() ? CLINIC.active(MAIN).filter(([, s]) => s.st === 'ask').map(([k]) => k) : [];
+  const careN = () => careOn() ? careWait().length + CLINIC.S(MAIN).ord.filter(o => CLINIC.ordHave(MAIN, o) >= o.amt - 0.01).length : 0;
+  const careFace = k => `<span class="vpt">${CINE.portrait(k)}</span>`;
+  const relBar = (k, s) => { const n = CLINIC.P[k].v.length; return `<span class="crel" title="Visits helped">${Array.from({ length: n }, (_, i) => { const l = s.log.find(x => x.i === i && (x.r === 'great' || x.r === 'some')); return `<i class="${l ? l.r : i === s.i && s.st !== 'done' ? 'now' : ''}"></i>`; }).join('')}</span>`; };
+  function careBody() {
+    const M = MAIN, c = CLINIC.S(M), nm = k => CINE.CAST[k].name;
+    if (!careOn()) return `<div class="empty">${ic('heart', 'huge')}<h2>Nobody at the door yet</h2><p class="sub">${CLINIC.storyCh(M) != null ? 'Dr Noor sends the first patient in chapter 3.' : 'Settle in for a few days. Dr Noor sends her first patient soon.'}</p></div>`;
+    const A = CLINIC.active(M), rank = { ask: 0, back: 0, try: 1, rest: 2 }, left = s => Math.max(1, Math.ceil((s.due - M.hour) / 24));
+    const card = ([k, s]) => { const D = CLINIC.P[k], v = D.v[s.i], C = CINE.CAST[k], ask = s.st === 'ask', can = ask && CLINIC.lots(M).some(it => !CLINIC.stop(k, it) && CLINIC.judge(M, k, it).k >= 0.15);
+      return `<button class="pcard ${ask ? 'ask' : ''} ${can && !hard() ? 'can' : ''}" style="--ck:${C.col}" data-info="pat:${k}">${careFace(k)}<span class="pctx"><b>${esc(C.name)}</b><small>${esc(C.role)}</small><em>${ask ? esc(CLINIC.needName(v.need)) : s.st === 'try' ? `Trying it at home · back in ${left(s)} d` : s.st === 'back' ? 'On the way back to you' : `Doing better · next visit in ${left(s)} d`}</em>${relBar(k, s)}</span><i class="pcgo">${ask ? (can && !hard() ? 'Help' : 'See') : '›'}</i></button>`; };
+    const list = A.slice().sort((a, b) => rank[a[1].st] - rank[b[1].st]).map(card).join('') || '<p class="sub">Nobody is waiting. Dr Noor sends someone new every few days.</p>';
+    const ords = c.ord.map(o => { const [pn, u] = CLINIC.OPROD[o.prod], h = CLINIC.ordHave(M, o), ok = h >= o.amt - 0.01;
+      return `<div class="ocard ${ok ? 'ready' : ''}"><span class="otype">CLINIC SUPPLY</span><div class="ohd"><span><small>Harbour Street Clinic</small><b>${o.amt} ${esc(u)} ${esc(pn)}</b></span><em class="num">${money(o.pay)}</em></div><div class="otags"><span>${esc(CLINIC.KIND[o.kind][0])}</span><span class="grade g${o.grade}">${o.grade}</span><span>or better</span><span>${ic('clock')} ${Math.max(0, Math.round((o.due - M.hour) / 24))} days</span></div><div class="obar"><i style="width:${Math.min(100, h / o.amt * 100).toFixed(0)}%"></i></div><small class="sub">${ok ? 'Ready to deliver.' : `In store: ${fmt(h)} of ${o.amt} ${esc(u)}.`}</small><div class="oact">${ok ? `<button class="btn pri" data-cord="${o.id}">Deliver · ${money(o.pay)}</button>` : ''}<button class="btn ghost sm" data-cdrop="${o.id}">Pass</button></div></div>`; }).join('');
+    const dn = Object.entries(c.p).filter(([, s]) => s.st === 'done');
+    const wall = dn.length ? `<h3>Wall of thanks · ${dn.length} of ${CLINIC.ORDER.length}</h3><div class="pwall">${dn.map(([k]) => `<div style="--ck:${CINE.CAST[k].col}">${careFace(k)}<p>"${esc(CLINIC.P[k].end)}"<small>${esc(nm(k))}</small></p></div>`).join('')}</div>` : '';
+    return `<div class="repcard"><div><small>Your practice</small><b>${c.help} visit${c.help === 1 ? '' : 's'} helped</b><small>${c.free ? `${c.free} free of charge · ` : ''}${dn.length} ${dn.length === 1 ? 'person' : 'people'} doing well</small></div><div class="repst"><b>${A.length}</b><small>in your care</small></div></div>${list}${ords ? `<h3>For the clinic</h3>${ords}` : ''}${wall}<p class="sub">Plants ease things beside a doctor's care. In real life, ask a doctor or pharmacist before you mix plants with medicine.</p>`;
   }
-  let streetBusy = false;
-  function streetTick() {
-    if (!window.STREET || streetBusy || campBusy || (window.CINE && CINE.busy()) || sheetFn || !MAIN || !MAIN.street || !MAIN.street.pending) return;
-    if (MAIN.story && MAIN.story.ch !== 'own') return;
-    const key = MAIN.street.pending, beats = STREET.talk(MAIN, key === 'stage' ? 'stage' : key); if (!beats) { MAIN.street.pending = null; return; }
-    streetBusy = true;
-    cut(beats, r => { streetBusy = false; const ch = (r && r.choice) || (key === 'raid' ? 'bluff' : 'yes'); const res = STREET.answer(MAIN, key, ch);
-      if (key === 'raid') toast(res, 'warn'); else if (res === 'deal') { toast('New underground deal. See Market › Back room.'); procTab = 'back'; } save(); view(); });
+  let patFree = false;
+  function sheetPat(k) {
+    const M = MAIN, s = CLINIC.S(M).p[k], D = CLINIC.P[k]; if (!s) return ''; const C = CINE.CAST[k], v = D.v[s.i];
+    const hist = s.log.length ? `<h3>So far</h3><div class="list tight">${s.log.slice(0, 6).map(l => row({ icon: l.r === 'great' || l.r === 'some' ? 'heart' : 'info', tone: l.r === 'great' ? 'good' : l.r === 'strong' ? 'warn' : '', title: esc(l.it || 'Remedy'), sub: `${esc(CLINIC.needName(D.v[l.i].need))} · ${{ great: 'helped a lot', some: 'helped a little', none: 'made no difference', strong: 'far too strong' }[l.r]}` })).join('')}</div>` : '';
+    const head = `<div class="cahead" style="--ck:${C.col}">${careFace(k)}<div><b>${esc(C.name)}</b><small>${esc(C.role)}</small>${relBar(k, s)}</div></div>`;
+    if (s.st === 'done') return `${head}<p class="pquote">"${esc(D.end)}"</p>${hist}`;
+    if (s.st !== 'ask') return `${head}<div class="step info"><b>${s.st === 'try' ? 'Trying it at home' : s.st === 'back' ? 'On the way back' : 'Doing better'}</b><p>${s.st === 'try' ? `${esc(s.res.it)}. You'll hear how it went soon.` : 'You will see them again in a day or two.'}</p></div>${hist}`;
+    const E = window.BLEND && BLEND.EFFECTS[v.need], doc = [D.doc, ...(D.avoid || []).map(a => `${C.name.split(' ')[0]} ${a[1]}`), v.no && v.no.includes('foggy') || (D.no || []).includes('dizzy') ? 'Clear head needed: nothing foggy or dizzy.' : ''].filter(Boolean);
+    const cand = CLINIC.lots(M).map(it => ({ it, why: CLINIC.stop(k, it), j: CLINIC.judge(M, k, it) })).sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0) || b.j.k - a.j.k);
+    const good = cand.filter(x => hard() || x.why || x.j.k >= 0.15 || x.j.r === 'strong').slice(0, 14);
+    const say = x => x.why ? ['stop', 'bad'] : hard() ? ['', ''] : x.j.r === 'great' ? ['good match', 'good'] : x.j.r === 'strong' ? ['too strong', 'warn'] : x.j.r === 'some' ? [x.j.low ? 'grade too low' : 'mild', 'mid'] : ['no match', ''];
+    return `${head}${v.say.map(t => `<p class="pquote">"${esc(t)}"</p>`).join('')}
+      <div class="step info"><b>${esc(CLINIC.needName(v.need))}${v.g && !hard() ? ` · grade ${ORDERS.qGrade(v.g + 0.01)} or better` : ''}</b><p class="full">${esc(v.try)}</p>${E && E.real ? `<p class="sub full">${esc(E.real)}</p>` : ''}</div>
+      ${doc.length ? `<div class="step warn"><b>Dr Noor's note</b>${doc.map(t => `<p class="full">${esc(t)}</p>`).join('')}</div>` : ''}
+      <h3>Choose a remedy</h3>${good.length ? `<div class="list tight">${good.map(x => { const [t, tn] = say(x); return `<div class="lrow ptry ${x.why ? 'no' : ''}"><span class="ltx"><b>${esc(x.it.name)}</b><small>${x.why ? esc(x.why) : `Uses ${amt(CLINIC.course(x.it), x.it.prod === 'blend' ? 'jar' : x.it.unit)} · grade ${gradeOf(x.it.q)}`}${t ? ' ' + pill(t, tn) : ''}</small></span>${x.why ? '' : `<button class="btn sm pri" data-cgive="${k}:${x.it.u}">${patFree ? 'Give' : money(CLINIC.fee(M, k, x.it))}</button>`}</div>`; }).join('')}</div>
+      <div class="lrow sw"><span class="ltx"><b>No charge</b><small>Better for your name in the district than for your wallet</small></span><button class="tog ${patFree ? 'on' : ''}" data-cfree="1" aria-label="Toggle"></button></div>` : `<p class="sub">Nothing in your store fits yet. Grow the plant, then make a tea, tincture, oil, balm or blend in the Kitchen.</p>`}
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-proctab="make">Kitchen</button><button class="btn" data-goarea="nurs">Sow something</button></div>${hist}`;
+  }
+  const ODD = { giggles: 'Everything became very funny. The kettle most of all.', float: 'The floor was a suggestion for about an hour.', trails: 'My hands left ribbons in the air. Pretty ones.', slow: 'One song lasted a week.', melt: 'The clock went soft and slid down the wall.', echo: 'I heard myself say things before I said them.', whisper: 'The houseplants had opinions.', glow: 'Everything had a little light around it. Even the bin.', dream: 'I was asleep and awake and also a heron.' };
+  let careBusy = false;
+  function careTick() { // new faces and people coming back, one scene at a time
+    if (!window.CLINIC || careBusy || campBusy || (window.CINE && CINE.busy()) || (window.SETP && SETP.busy()) || sheetFn || titleOn || mornBusy || liveBusy || !(MAIN.opt || {}).welcomed || (window.COOP && COOP.guest())) return;
+    const c = MAIN.clinic; if (!c || !c.q.length || (MAIN.story && MAIN.story.ch !== 'own')) return;
+    const [k, id] = c.q.shift(), D = CLINIC.P[id], s = c.p[id]; if (!s || !D) return;
+    const C = CINE.CAST[id], bg = D.bg === 'home' ? 'clinic' : D.bg, sc = (e, x) => Object.assign({ bg, seed: 5, chars: [['you', 95, 'neutral', { s: .72 }], [id, 280, e, { s: .92 }]] }, x || {});
+    careBusy = true; const done = f => { careBusy = false; if (f) f(); save(); hud(); view(); };
+    if (k === 'new') { const v = D.v[0], first = CLINIC.storyCh(MAIN) == null && Object.keys(c.p).length === 1;
+      const b = (first ? [{ scene: { bg: 'clinic', seed: 5, chars: [['noor', 200, 'smile', { s: .95 }]] }, who: 'noor', line: 'I\'m Dr Noor, from Harbour Street. My patients keep asking me about plants.', mood: 'hope' }, { who: 'noor', line: 'I do the medicine. You grow the rest, and we check each other. Deal?' }] : [])
+        .concat(v.say.map((t, i) => Object.assign({ who: id, line: t }, i ? {} : { scene: sc(D.wild ? 'smirk' : 'sad'), mood: D.wild ? 'mystery' : 'sad' })), D.doc ? [{ scene: { bg, seed: 5, chars: [['noor', 200, 'serious', { s: .95 }]] }, who: 'noor', line: D.doc }] : [])
+        .concat([{ scene: sc('neutral'), who: id, line: 'Can you make me something?', show: { who: id, kicker: 'NEW PATIENT', title: C.name, rows: [['Needs', CLINIC.needName(v.need)], ['Visits', String(D.v.length)]], note: v.try } }]);
+      cut(b, () => done(() => toast(`${C.name} is waiting. Market › Patients.`))); return; }
+    const R = CLINIC.settle(MAIN, id); if (!R) { done(); return; }
+    const r = R.R.r, b = [];
+    if (r === 'strong') {
+      const o = R.R.odd, sd = R.R.side, face = 'surprised+' + rxOf(o ? [o] : [], sd ? [sd] : []), line = o ? ODD[o] : (SAY[sd] || 'It worked. The rest of it was a surprise.');
+      b.push({ scene: sc(face), who: id, line, fx: o === 'melt' ? 'trip melt' : o ? 'trip' : '', mood: 'mystery' }, { who: id, line: (D.no || []).length || sd ? 'Interesting. But I need my head clear.' : 'Next time, a bit less universe, please.', fx: o ? 'trip' : '' },
+        { scene: { bg, seed: 5, chars: [['noor', 200, 'smirk', { s: .95 }]] }, who: 'noor', line: o ? 'It has worn off, no harm done. Make it gentler: fewer passes, or a different pair.' : 'No harm done. Let it rest four nights, or add a plant that evens it out.', fx: '', mood: 'hope' });
+    } else if (r === 'none') b.push({ scene: sc('sad'), who: id, line: 'I gave it two days. Nothing. Not even a small nothing.', mood: 'sad' }, { who: id, line: 'I\'d like to try again, if you would.' });
+    else { b.push(Object.assign({ scene: sc(D.wild && R.R.odd ? 'smile+' + rxOf([R.R.odd]) : 'smile+good'), who: id, line: r === 'great' ? R.v.ok : R.v.some, mood: 'hope' }, D.wild ? { fx: 'trip' } : {}));
+      if (R.R.low) b.push({ who: id, line: 'I think a better batch would do more.' });
+      if (R.done) b.push({ scene: sc('smile'), who: id, line: D.end, show: { who: id, kicker: 'DOING WELL', title: C.name, rows: [['Visits', `${R.i + 1} of ${D.v.length}`], ['Reputation', `+${R.rep}`]] } }); }
+    cut(b, () => done(() => { gainXP(R.xp + (R.done ? 40 : 0)); SIM.log(MAIN, `${C.name}: ${{ great: 'it helped a lot', some: 'it helped a little', none: 'it made no difference, they will try again', strong: 'far too strong, they need something gentler' }[r]}.`, R.good ? 'good' : 'warn');
+      toast(R.done ? `${C.name} is doing well. +${R.rep} reputation` : R.good ? `${C.name} feels better. +${R.rep} reputation` : `${C.name} needs a different remedy.`, R.good ? 'good' : 'warn'); }));
   }
   /* ---------- v0.99 market front page: one tile per tab, what it's for and what's waiting there ---------- */
   function mktHome() {
@@ -2233,22 +2262,16 @@
       s: oReady.length ? `${oReady.length} ready · ${money$(oPay)}` : oLate.length ? `${oLate.length} due soon` : O.length ? `${O.length} open` : 'None yet' });
     // make
     const vis = PROC.R.filter(r => !hidR(r) && !r.as), canMake = vis.filter(r => recState(r)[0] === 'good').length, bat = (G.batches || []).length;
-    const ownEq = PROC.EQ.some(e => PROC.owned(G, e.id) && !e.street);
+    const ownEq = PROC.EQ.some(e => PROC.owned(G, e.id));
     // v1.07: making things lives in the Kitchen now; Next up still points there when a recipe is ready
     // sell
-    const st = (G.stock || []).filter(i => i.g > 0.01 && !PROC.backOnly(i)), sv = stockVal();
-    t.push({ k: 'store', ic: 'gauge', n: 'Sell', d: "Cash in at today's price", tone: '', s: st.length ? `${st.length} item${st.length > 1 ? 's' : ''} · ${money$(sv)}` : 'Store is empty' });
+    const st = (G.stock || []).filter(i => i.g > 0.01 && !PROC.clinicOnly(i)), sv = stockVal();
+    t.push({ k: 'store', ic: 'gauge', n: 'Sell', d: 'Goods, plants, cuttings, seeds', tone: M.web && M.web.back ? 'go' : '', s: M.web && M.web.back ? 'Your shop moved here' : st.length ? `${st.length} item${st.length > 1 ? 's' : ''} · ${money$(sv)}` : 'Store is empty' });
     // my stuff
     const seeds = (M.seeds || []).reduce((a, e) => a + (e.n > 0 ? e.n : 0), 0);
     t.push({ k: 'inv', ic: 'layers', n: 'My stuff', d: 'Everything you own', tone: '', s: `${money$(M.money)} cash${seeds ? ` · ${seeds} seeds` : ''}` });
-    // web shop
-    if (window.ESHOP) { const w = ESHOP.W(M), last = w.daily[0], rt = ESHOP.rating(w);
-      t.push({ k: 'web', ic: 'star', n: 'Web shop', d: 'Sell direct to the public', tone: w.open && !w.list.some(L => L.n > 0) ? 'warn' : '',
-        s: !w.open ? `Open for ${money$(ESHOP.OPEN_COST)}` : !w.list.some(L => L.n > 0) ? 'Shelf is empty' : `${rt ? rt.toFixed(1) + ' ★ · ' : ''}${last ? `${money$(last.$)} last night` : `${w.list.length} listed`}` }); }
-    // back room
-    if (window.STREET && (STREET.on(M) || STREET.visible(M) || PROC.owned(M, 'backbench'))) { const S = STREET.S(M), dl = S.deals || [], dReady = dl.filter(d => STREET.have(M, d) >= d.amt - 0.01).length, ht = Math.round(S.heat || 0);
-      t.push({ k: 'back', ic: 'lock', n: 'Back room', d: 'Fictional side deals', tone: dReady ? 'go' : ht >= 50 ? 'bad' : '', back: 1,
-        s: !STREET.visible(M) && !PROC.owned(M, 'backbench') ? 'Nobody has called' : `${dl.length ? `${dl.length} deal${dl.length > 1 ? 's' : ''}` : 'No deals'} · heat ${ht}` }); }
+    // patients first: helping people is the point of the place
+    if (window.CLINIC) { const w = careWait(), cn = CLINIC.active(M).length; t.unshift({ k: 'care', ic: 'heart', n: 'Patients', d: 'People who need your help', tone: w.length ? 'go' : '', s: !careOn() ? 'Nobody yet' : w.length ? `${w.length} waiting` : cn ? `${cn} in your care` : 'All quiet' }); }
     // one clear next step
     const nx = oReady.length ? ['orders', `Deliver ${oReady.length} order${oReady.length > 1 ? 's' : ''}`, money(oPay)]
       : canMake && st.length ? ['make', `Make something in the Kitchen`, `${canMake} recipe${canMake > 1 ? 's' : ''}`]
@@ -2262,16 +2285,17 @@
   function procBody() {
     if (procTab === 'home') return mktHome();
     if (procTab === 'orders' && window.ORDERS) return ordersBody();
-    if (procTab === 'back' && window.STREET) return backBody();
+    if (procTab === 'care') return careBody();
     if (procTab === 'inv') return invBody();
-    if (procTab === 'web' && window.ESHOP) return webBody();
     if (procTab === 'make') return makeBody();
+    if (procTab === 'blend') return blendBody();
     if (procTab === 'store') {
+      const head = shopNote() + sellSeg(); if (sellT !== 'goods') return head + liveBody();
       const st = (G.stock || []).slice().sort((a, b) => (a.prod ? 1 : 0) - (b.prod ? 1 : 0) || PROC.value(G, b) - PROC.value(G, a));
       const raw = st.filter(i => !i.prod), prod = st.filter(i => i.prod);
       const rowOf = it => { const k = PROC.marketKey(it), h = PROC.hist(G, k, 14), c = chg(h[h.length - 2], h[h.length - 1]), uv = PROC.unitValue(G, it), [, sym] = PROC.keyInfo(k);
-        return `<div class="trow ${PROC.fresh(G, it) < 1 ? 'aging' : ''}"><button class="tmain" data-info="stk:${it.u}"><b>${esc(it.name)}</b><small><em class="sym">${sym}</em> ${amt(it.g, it.unit)} · <span class="grade g${gradeOf(it.q).replace('+', 'p')}">${gradeOf(it.q)}</span> · ${freshTxt(it)}</small></button>${spark(h, 64, 26)}<span class="tpx"><b class="num">${uv < 0.1 ? '$' + uv.toFixed(3) : uv < 100 ? '$' + uv.toFixed(2) : money(uv)}<small>/${esc(it.unit.split(' ')[0])}</small></b>${chgTxt(c)}</span>${PROC.backOnly(it) ? `<button class="btn sm tsell" data-proctab="back"><span class="num">—</span><small>Contacts</small></button>` : `<button class="btn sm tsell" data-psell="${it.u}:1"><span class="num">${money(PROC.value(G, it))}</span><small>Sell</small></button>`}</div>`; };
-      return `<div class="mixsum"><div class="mstat"><b>${money(stockVal())}</b><span>store value today</span></div><div class="mstat"><b>${money(G.sold || 0)}</b><span>sold so far</span></div><div class="mstat"><b>${(G.batches || []).length}</b><span>batches running</span></div></div>
+        return `<div class="trow ${PROC.fresh(G, it) < 1 ? 'aging' : ''}"><button class="tmain" data-info="stk:${it.u}"><b>${esc(it.name)}</b><small><em class="sym">${sym}</em> ${amt(it.g, it.unit)} · <span class="grade g${gradeOf(it.q).replace('+', 'p')}">${gradeOf(it.q)}</span> · ${freshTxt(it)}</small></button>${spark(h, 64, 26)}<span class="tpx"><b class="num">${uv < 0.1 ? '$' + uv.toFixed(3) : uv < 100 ? '$' + uv.toFixed(2) : money(uv)}<small>/${esc(it.unit.split(' ')[0])}</small></b>${chgTxt(c)}</span>${PROC.clinicOnly(it) ? `<button class="btn sm tsell" data-proctab="care"><span class="num">—</span><small>Patients</small></button>` : `<button class="btn sm tsell" data-psell="${it.u}:1"><span class="num">${money(PROC.value(G, it))}</span><small>Sell</small></button>`}</div>`; };
+      return head + `<div class="mixsum"><div class="mstat"><b>${money(stockVal())}</b><span>store value today</span></div><div class="mstat"><b>${money(G.sold || 0)}</b><span>sold so far</span></div><div class="mstat"><b>${(G.batches || []).length}</b><span>batches running</span></div></div>
         ${st.length ? `<div class="row" style="justify-content:space-between;align-items:center;margin:12px 0 4px"><h3 style="margin:0">In store</h3><button class="btn sm" data-psellall="1">Sell everything · ${money(stockVal())}</button></div>` : ''}
         ${raw.length ? `<div class="thead"><span>Produce</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${raw.map(rowOf).join('')}</div>` : ''}
         ${prod.length ? `<div class="thead"><span>Products</span><span>14 d</span><span>Price</span><span>Value</span></div><div class="tlist">${prod.map(rowOf).join('')}</div>` : ''}
@@ -2279,10 +2303,10 @@
         <div class="list" style="margin-top:14px"><div class="lrow sw"><span class="ltx"><b>Sell harvests straight away</b><small>Skip the store and sell every harvest at today's price</small></span><button class="tog ${G.opt.autosell ? 'on' : ''}" data-opt="autosell" aria-label="Toggle"></button></div></div>`;
     }
     const tiers = ['Budget', 'Mid-range', 'Pro'];
-    return `<p class="sub">Each machine runs one batch at a time. Tap for what it makes.</p>` + tiers.map(t => `<h4 class="lh">${t}</h4><div class="list">${PROC.EQ.filter(e => e.tier === t && (!e.street || (window.STREET && STREET.visible(MAIN)))).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name), sub: esc(e.desc.split('. ')[0]), right: own ? pill(PROC.count(G, e.id) > 1 ? `Owned ×${PROC.count(G, e.id)}` : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('')}</div>`).join('');
+    return `<p class="sub">Each machine runs one batch at a time. Tap for what it makes.</p>` + tiers.map(t => `<h4 class="lh">${t}</h4><div class="list">${PROC.EQ.filter(e => e.tier === t).map(e => { const own = PROC.owned(G, e.id), lk = !G.opt.sandbox && PROC.lvlFor(e) > level(); return row({ title: esc(e.name), sub: esc(e.desc.split('. ')[0]), right: own ? pill(PROC.count(G, e.id) > 1 ? `Owned ×${PROC.count(G, e.id)}` : 'Owned', 'good') : lk ? pill(`${ic('lock')} Level ${PROC.lvlFor(e)}`, '') : money(e.cost), rtone: own ? '' : G.money >= e.cost ? 'price' : 'price dim', data: { info: 'peq:' + e.id } }); }).join('')}</div>`).join('');
   }
-  /* ---------- v0.95 market: what you can make now, order plans, everything you own, your web shop ---------- */
-  let makeAll = false, webAdd = 'store', webEdit = false;
+  /* ---------- v0.95 market: what you can make now, order plans, everything you own ---------- */
+  let makeAll = false, sellT = 'goods', sellArm = null;
   const planTxt = (o, P) => {
     const nm = esc(shortName(P.S)), L = Math.max(0, Math.round(P.left));
     if (P.st === 'ready') return ['good', 'Ready: deliver it from your store'];
@@ -2294,6 +2318,7 @@
   };
   function sheetOrd(id) {
     const M = ORDERS.state(MAIN), o = M.orders.find(x => x.id === +id); if (!o) return `${sheetHead('box', 'Order gone')}<p class="sub">This order was delivered, declined or ran out.</p>`;
+    if (o.type === 'blend') return sheetBlOrd(o);
     const P = ORDERS.plan(M, o), S = P.S, fav = o.type === 'favour', pr = o.type === 'prod', [tn, tx] = planTxt(o, P), L = Math.max(0, Math.round(P.left));
     const kind = o.friend ? 'Friend request' : fav ? 'Friend favour' : pr ? 'Product order' : 'Raw crop order';
     const why = fav ? 'A friend or neighbour wants a little of your everyday produce. It pays a little, builds goodwill and reputation, and there is no penalty if you let it go.' : pr ? `A business wants a made product, not the raw crop. You grow ${esc(shortName(S))}, then turn it into ${esc(o.prodName)} in your kitchen.` : `A business wants raw ${esc(shortName(S))} straight from harvest, graded ${o.grade} or better. High-value crops sell raw.`;
@@ -2324,7 +2349,7 @@
     const eqN = r => r.eq.map(g => PROC.eq(g.find(x => PROC.owned(G, x)) || g[0]).name.split(',')[0]).join(' + ');
     const needs = r => { const w = recWorks(r); return (w.raw.length ? w.raw.slice(0, 3).join(', ') + (w.raw.length > 3 ? '…' : '') : w.prods.slice(0, 2).join(' or ')) + (r.in2 ? ` + ${r.in2.label}` : ''); };
     const rr = ([r, s]) => row({ title: esc(r.name) + (r.in2 ? ' ' + pill('combo', 'mid') : ''), sub: s[0] ? `${esc(s[1])} · ${esc(eqN(r))}` : `Needs ${esc(needs(r))}`, right: s[0] === 'good' ? pill('Make', 'good') : s[0] === 'warn' ? pill('Busy', 'warn') : '', tone: s[0], data: { info: 'rec:' + r.id } });
-    const stock = (G.stock || []).filter(it => it.g > 0.01 && PROC.fresh(G, it) > 0 && !PROC.backOnly(it));
+    const stock = (G.stock || []).filter(it => it.g > 0.01 && PROC.fresh(G, it) > 0 && !PROC.clinicOnly(it));
     const becomes = stock.map(it => [it, vis.filter(r => { try { return r.in(it); } catch (e) { return false; } })]).filter(x => x[1].length).slice(0, 8);
     const bc = becomes.length ? `<h3>Your store could become</h3>${becomes.map(([it, rs]) => `<div class="becomes"><div><b>${esc(it.name)}</b><small>${amt(it.g, it.unit)} · grade ${gradeOf(it.q)}</small></div><div class="bchips">${rs.slice(0, 6).map(r => { const s = recState(r); return `<button data-info="rec:${r.id}" class="${s[0] === 'good' ? 'ok' : s[2] === 'lock' ? 'lk' : ''}">${s[2] === 'lock' ? ic('lock') : ''}${esc(r.name)}</button>`; }).join('')}</div></div>`).join('')}<p class="sub">Green: you can make it now. Lock: you need the machine first.</p>` : '';
     const head = `${(G.batches || []).length ? `<h3>In progress</h3>${batchCards()}` : ''}<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" data-shopat="kitchen">${ic('box')} Machines · ${PROC.EQ.filter(e => PROC.owned(G, e.id)).length} owned</button><button class="btn ghost" style="flex:1" data-openbook="kitchen">${ic('star')} Recipe book</button></div><div class="chipbar"><button data-mkall="0" class="${makeAll ? '' : 'on'}">What I can make</button><button data-mkall="1" class="${makeAll ? 'on' : ''}">Every recipe · ${vis.length}</button></div>`;
@@ -2335,7 +2360,7 @@
     const top = ready.length ? `<h3>Ready to make now <small>${ready.length}</small></h3><div class="list">${ready.map(rr).join('')}</div>`
       : `<div class="step info"><b>Nothing is ready to make right now</b><p>${stock.length ? 'None of your machines take what is in your store. See what it could become below, or buy the machine it needs.' : 'Your store is empty. Harvest a crop and keep it (don\'t sell it) to make products from it.'}</p></div>`;
     const mi = missIn.length ? `<h3>Your machines, missing ingredients <small>${missIn.length}</small></h3><div class="list">${missIn.slice(0, 10).map(rr).join('')}</div>${missIn.length > 10 ? `<button class="btn ghost wide" data-mkall="1">See all ${vis.length} recipes</button>` : ''}` : '';
-    const ne = needEq.length && !PROC.EQ.some(e => PROC.owned(G, e.id) && !e.street) ? `<div class="step info"><b>Start with one cheap machine</b><p>A food dehydrator ($90) dries herbs, chillies, fruit and roots. A tea kit ($60) or soap moulds ($85) are just as cheap.</p><button class="btn sm" data-shopat="kitchen">Kitchen machines</button></div>` : '';
+    const ne = needEq.length && !PROC.EQ.some(e => PROC.owned(G, e.id)) ? `<div class="step info"><b>Start with one cheap machine</b><p>A food dehydrator ($90) dries herbs, chillies, fruit and roots. A tea kit ($60) or soap moulds ($85) are just as cheap.</p><button class="btn sm" data-shopat="kitchen">Kitchen machines</button></div>` : '';
     return head + top + bc + mi + ne;
   }
 
@@ -2344,7 +2369,7 @@
     const M = MAIN, sect = (t, n, body) => body ? `<h3>${t} <small>${n}</small></h3><div class="list tight">${body}</div>` : '';
     const ir = (icon, t, sub, right, data) => data ? row({ icon, title: t, sub, right, data }) : `<div class="lrow static"><span class="lic">${ic(icon)}</span><span class="ltx"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${right != null ? `<span class="lrt">${right}</span>` : ''}</div>`;
     const stock = (M.stock || []).filter(it => it.g > 0.01);
-    const s1 = sect('In your store', stock.length, stock.slice(0, 30).map(it => ir(it.prod ? 'flask' : 'leaf', esc(it.name), `${amt(it.g, it.unit)} · grade ${gradeOf(it.q)} · ${freshTxt(it)}`, PROC.backOnly(it) ? 'contacts' : money(PROC.value(M, it)), { info: 'stk:' + it.u })).join(''));
+    const s1 = sect('In your store', stock.length, stock.slice(0, 30).map(it => ir(it.prod ? 'flask' : 'leaf', esc(it.name), `${amt(it.g, it.unit)} · grade ${gradeOf(it.q)} · ${freshTxt(it)}`, PROC.clinicOnly(it) ? 'patients' : money(PROC.value(M, it)), { info: 'stk:' + it.u })).join(''));
     const seeds = (M.seeds || []).filter(e => e.n > 0), pol = window.BREED && BREED.pollen ? BREED.pollen(M) : (M.pollen || []);
     const s2 = sect('Seeds and pollen', seeds.length + pol.length, seeds.map(e => ir('sprout', esc(e.name), `${e.gen ? 'F' + e.gen + ' · ' : ''}${e.fem ? 'feminized' : 'regular'}${e.mom && e.dad && !e.caps ? ` · ${esc(e.mom.name || e.mom.strain)} × ${esc(e.dad.name || e.dad.strain)}` : ''}`, `${e.n} seeds`)).join('') + pol.map(x => ir('drop', esc(x.label || 'Pollen'), `collected day ${day(x.h)}`, `${x.g} doses`)).join(''));
     const tents = EQUIPMENT.tents.filter(t => (M.ownedTents || []).includes(t.id)), lights = {};
@@ -2364,12 +2389,12 @@
     const s6 = sect('Nursery', ng.length, ng.map(g => ir('tray', esc(g.name), esc((g.desc || '').split('.')[0]), g.slot === 'gel' ? `${N.gel} left` : '')).join(''));
     const eq = PROC.EQ.filter(e => PROC.owned(M, e.id));
     const s7 = sect('Kitchen machines', eq.length, eq.map(e => ir('flask', esc(e.name), `${e.tier}${PROC.busy(M, e.id) ? ' · busy' : ' · free'}`, '', { info: 'peq:' + e.id })).join(''));
-    const w = M.web, s8 = w && w.open && w.list.length ? sect('On your web shop', w.list.length, w.list.slice(0, 12).map(x => ir('box', esc(x.name), `${x.n} × ${esc(x.unit)}`, money(ESHOP.baseOf(M, x) * x.mul), { info: 'wl:' + x.id })).join('')) : '';
+    const w = M.web, s8 = w && w.name ? `<h3>Your label</h3><div class="list tight">${row({ icon: 'star', title: esc(w.name), sub: esc(w.tag || 'Name, look and colours'), data: { info: 'wdesign' } })}</div>` : '';
     const all = s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8;
     return `<div class="mixsum"><div class="mstat"><b>${money(M.money)}</b><span>cash</span></div><div class="mstat"><b>${money(stockVal())}</b><span>store value</span></div><div class="mstat"><b>${seeds.reduce((a, e) => a + e.n, 0)}</b><span>seeds saved</span></div></div>${all || '<p class="sub">Nothing yet.</p>'}<p class="sub">Nutrients are paid for as you feed, so they are not stocked.</p>`;
   }
 
-  /* ---------- web shop ---------- */
+  /* ---------- your label (from the old web shop): name, look and colours for what you make ---------- */
   const PAL = k => (ESHOP.PALETTES.find(p => p.k === k) || ESHOP.PALETTES[0]).c;
   function wArt(L, c) {
     const S = L.sp ? SIM.species(L.sp) : null, col = S && S.look && S.look.col ? `rgb(${S.look.col.join(',')})` : '#5f9a4a', k = L.kind, pr = L.it && L.it.prod || '';
@@ -2386,85 +2411,37 @@
     else g = `<circle cx="26" cy="38" r="12" fill="${col}"/><circle cx="39" cy="40" r="10" fill="${col}" opacity=".85"/><circle cx="32" cy="28" r="9" fill="${col}" opacity=".7"/>${leaf(33, 18, 6, -20)}`;
     return `<svg viewBox="0 0 64 64" class="wart">${g}</svg>`;
   }
-  const stars = r => `<span class="wstars">${[1, 2, 3, 4, 5].map(i => `<i class="${r >= i - 0.25 ? 'on' : r >= i - 0.75 ? 'half' : ''}">★</i>`).join('')}</span>`;
-  function wPreview(w, demo) {
-    const c = PAL(w.pal), st = w.style, items = w.list.length ? w.list.slice(0, 8) : demo ? [{ kind: 'plant', sp: 'basil_genovese', name: 'Basil · potted', unit: 'plant', n: 4, base: 9, mul: 1.2 }, { kind: 'stock', it: { prod: 'soap' }, sp: 'lavender', name: 'Lavender soap bar', unit: '1 pcs', n: 12, base: 6.5, mul: 1.2 }, { kind: 'seed', sp: 'tomato_cherry', name: 'Cherry tomato seeds', unit: 'pack of 5', n: 6, base: 5, mul: 1.2 }, { kind: 'stock', it: { prod: 'hotsauce' }, sp: 'pepper_habanero', name: 'Habanero hot sauce', unit: '150 g', n: 8, base: 8, mul: 1.2 }] : [];
-    const price = L => L.it && L.it.u != null ? ESHOP.baseOf(MAIN, L) * L.mul : (L.base || 0) * L.mul, rt = ESHOP.rating(w);
-    const cards = items.map(L => `<button class="wcard" ${L.id ? `data-info="wl:${L.id}"` : ''}>${wArt(L, c)}<b>${esc(L.name)}</b><small>${esc(L.unit)}${L.n ? ` · ${L.n} left` : ''}</small><em>${money(price(L))}</em></button>`).join('');
-    const nm = esc(w.name || 'Your shop name'), tag = esc(w.tag || 'Grown by hand, sold from home');
-    return `<div class="wsite ws-${st}" style="--w0:${c[0]};--w1:${c[1]};--w2:${c[2]};--w3:${c[3]}"><div class="wbar"><i></i><i></i><i></i><span>${(w.name || 'yourshop').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'yourshop'}.shop</span></div><div class="whero"><h1>${nm}</h1><p>${tag}</p>${rt ? `<div class="wrt">${stars(rt)} <small>${rt.toFixed(1)} · ${w.rev.length} reviews</small></div>` : ''}</div><div class="wgrid">${cards || '<p class="wempty">Nothing on the shelf yet.</p>'}</div></div>`;
+  function wPreview(w) {
+    const c = PAL(w.pal), jar = { kind: 'stock', it: { prod: 'tea' }, sp: 'flower_herb_lavender_munstead' };
+    return `<div class="wsite ws-${w.style}" style="--w0:${c[0]};--w1:${c[1]};--w2:${c[2]};--w3:${c[3]}"><div class="whero"><h1>${esc(w.name || 'Your label')}</h1><p>${esc(w.tag || LABEL_TAG)}</p></div><div class="wgrid one"><div class="wcard">${wArt(jar, c)}</div></div></div>`;
   }
+  const LABEL_TAG = 'Grown by hand';
   function wDesign(w) {
-    return `<label class="f">Shop name</label><input id="wname" class="search" maxlength="28" placeholder="e.g. Rooftop Botanica" value="${esc(w.name)}" autocomplete="off">
-      <label class="f">Tagline</label><input id="wtag" class="search" maxlength="48" placeholder="Grown by hand, sold from home" value="${esc(w.tag || '')}" autocomplete="off">
-      <h4 class="lh">Look</h4><div class="wstyles">${ESHOP.STYLES.map(s => `<button data-wstyle="${s.k}" class="${w.style === s.k ? 'on' : ''}"><b>${esc(s.name)}</b><small>${esc(s.sub)}</small><em>Suits ${s.fit.map(k => ESHOP.CATS.find(c => c[0] === k)[1].toLowerCase()).slice(0, 3).join(', ')}</em></button>`).join('')}</div>
-      <h4 class="lh">Colours</h4><div class="wpals">${ESHOP.PALETTES.map(p => `<button data-wpal="${p.k}" class="${w.pal === p.k ? 'on' : ''}" title="${esc(p.name)}">${p.c.map(x => `<i style="background:${x}"></i>`).join('')}<small>${esc(p.name)}</small></button>`).join('')}</div>
-      <h4 class="lh">What you sell</h4><div class="list tight"><div class="lrow sw"><span class="ltx"><b>General store</b><small>Sell anything legal you grow or make</small></span><button class="tog ${w.general ? 'on' : ''}" data-wgen="1" aria-label="Toggle"></button></div>${w.general ? '' : ESHOP.CATS.map(([k, n, d]) => `<div class="lrow sw"><span class="ltx"><b>${esc(n)}</b><small>${esc(d)}</small></span><button class="tog ${w.cats[k] ? 'on' : ''}" data-wcat="${k}" aria-label="Toggle"></button></div>`).join('')}</div>
-      <p class="sub">A focused shop with a look that suits it converts better. Cannabis and back-room goods are never sold here.</p>`;
+    return `<label class="f">Name</label><input id="wname" class="search" maxlength="28" placeholder="e.g. Rooftop Botanica" value="${esc(w.name)}" autocomplete="off">
+      <label class="f">Tagline</label><input id="wtag" class="search" maxlength="48" placeholder="${LABEL_TAG}" value="${esc(w.tag || '')}" autocomplete="off">
+      <h4 class="lh">Look</h4><div class="wstyles">${ESHOP.STYLES.map(s => `<button data-wstyle="${s.k}" class="${w.style === s.k ? 'on' : ''}"><b>${esc(s.name)}</b><small>${esc(s.sub)}</small></button>`).join('')}</div>
+      <h4 class="lh">Colours</h4><div class="wpals">${ESHOP.PALETTES.map(p => `<button data-wpal="${p.k}" class="${w.pal === p.k ? 'on' : ''}" title="${esc(p.name)}">${p.c.map(x => `<i style="background:${x}"></i>`).join('')}<small>${esc(p.name)}</small></button>`).join('')}</div>`;
   }
-  function webBody() {
-    const M = MAIN, w = ESHOP.W(M);
-    if (!w.open) return `<div class="step info"><b>Sell direct to the public</b><p>Design your own web shop: pick a name, a look, colours and what you sell. Then put soaps, drinks, preserves, whole plants, cuttings and seed packs on the shelf. Orders come in every evening. Sending whole plants to the shop frees their space in the tent or garden.</p></div>${wPreview(w, true)}<h3>Design your shop</h3>${wDesign(w)}<button class="btn pri wide" data-wopen="1" ${M.money >= ESHOP.OPEN_COST ? '' : 'disabled'}>Launch it · ${money(ESHOP.OPEN_COST)}</button>${M.money < ESHOP.OPEN_COST ? `<p class="sub">You need ${money(ESHOP.OPEN_COST - M.money)} more.</p>` : '<p class="sub">Domain, hosting and product photos. A one-off cost.</p>'}`;
-    const rt = ESHOP.rating(w), dd = w.daily.slice(0, 14).reverse(), f = ESHOP.fit(w);
-    const chart = dd.length > 1 ? spark(dd.map(x => x.$), 120, 30, { area: 1 }) : '';
-    const stats = `<div class="mixsum"><div class="mstat"><b>${rt ? rt.toFixed(1) + ' ★' : '—'}</b><span>${w.rev.length} reviews</span></div><div class="mstat"><b>${w.orders}</b><span>orders</span></div><div class="mstat"><b>${money(w.sold)}</b><span>earned ${chart}</span></div></div>`;
-    const fitTxt = f >= 1.1 ? ['good', 'Your look suits what you sell'] : f <= 0.9 ? ['warn', `Your ${ESHOP.STYLES.find(s => s.k === w.style).name.toLowerCase()} look doesn't suit most of your shelf: fewer buyers`] : ['', 'Your look is a fair fit for what you sell'];
-    const shelf = w.list.length ? `<div class="list tight">${w.list.map(L => row({ title: esc(L.name), sub: `${L.n} × ${esc(L.unit)} · ${L.mul >= 1.5 ? 'premium price' : L.mul <= 0.9 ? 'bargain price' : 'fair price'}${L.kind === 'stock' && L.it && PROC.fresh(M, L.it) < 1 ? ' · ageing' : ''}`, right: money(ESHOP.baseOf(M, L) * L.mul), data: { info: 'wl:' + L.id } })).join('')}</div>` : '<p class="sub">Your shelf is empty. Add products, plants, cuttings or seeds.</p>';
-    const rev = w.rev.slice(0, 3).map(r => `<div class="wrev">${stars(r.s)}<p>“${esc(r.t)}”</p><small>${esc(r.who)} · ${esc(r.item)} · day ${day(r.h)}</small></div>`).join('');
-    const today = w.daily[0];
-    return `${stats}<div class="row" style="gap:8px;margin:4px 0 10px"><button class="btn pri" style="flex:1" data-info="wadd">${ic('box')} Add to the shelf</button><button class="btn ghost" style="flex:1" data-info="wdesign">Edit design</button></div>
-      <p class="sub wfit ${fitTxt[0]}">${fitTxt[1]}.${today ? ` Last evening: ${today.v} visitors, ${today.o} orders.` : ' Orders come in at 20:00 each day.'}</p>
-      ${wPreview(w)}<h3>On the shelf <small>${w.list.reduce((a, L) => a + L.n, 0)}</small></h3>${shelf}
-      ${rev ? `<h3>Reviews</h3>${rev}` : ''}${w.log.length ? `<h3>Shop log</h3><div class="list tight">${w.log.slice(0, 5).map(x => `<div class="lrow static"><span class="ltx"><small>day ${day(x.h)} · ${esc(x.t)}</small></span></div>`).join('')}</div>` : ''}`;
+  function sheetWDesign() { const w = ESHOP.W(MAIN); return `${sheetHead('star', 'Your label', 'Changes show at once')}${wPreview(w)}${wDesign(w)}`; }
+
+  /* ---------- v1.67 Sell: store goods, whole plants, cuttings and seeds in one place, paid on the spot ---------- */
+  const SELL_T = [['goods', 'Goods'], ['plants', 'Plants'], ['cut', 'Cuttings'], ['seed', 'Seeds']];
+  const sellSeg = () => `<div class="seg sellseg">${SELL_T.map(([k, n]) => `<button data-sellt="${k}" class="${sellT === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const shopNote = () => MAIN.web && MAIN.web.back ? `<div class="step info"><b>Your web shop is now part of Sell</b><p class="full">${esc(ESHOP.backTxt(MAIN.web))}</p><button class="btn sm" data-wback="1">OK</button></div>` : '';
+  function liveBody() {
+    const M = MAIN, low = sp => ESHOP.demand(M, sp) < 0.85 ? ' · price down, you sold a lot' : '';
+    if (sellT === 'seed') {
+      const ss = (M.seeds || []).filter(e => e.n >= 5 && !ESHOP.banned(e.sp));
+      return ss.length ? `<div class="list tight">${ss.map(e => { const k = Math.floor(e.n / 5); return `<div class="lrow static"><span class="ltx"><b>${esc(e.name)}</b><small class="full">${e.n} seeds · ${e.gen ? 'your F' + e.gen : 'shop seed'}${low(e.sp)}</small></span><button class="btn sm" data-sellseed="${e.id}:1">1 pack · ${money(ESHOP.packPrice(M, e))}</button>${k > 1 ? `<button class="btn sm" data-sellseed="${e.id}:99">All ${k}</button>` : ''}</div>`; }).join('')}</div><p class="sub">Packs of 5. Your own crosses sell for more.</p>`
+        : `<div class="empty">${ic('sprout', 'huge')}<h2>No seeds to sell</h2><p class="sub">You need 5 or more of one kind in your vault. Save seed from your plants, or breed your own.</p></div>`;
+    }
+    const cut = sellT === 'cut', ps = worldsList().flatMap(([k, W, n]) => W.plants.filter(p => p.health > 0 && !ESHOP.banned(p.sp)).map(p => [k, W, n, p]));
+    if (!ps.length) return `<div class="empty">${ic('sprout', 'huge')}<h2>No plants to sell</h2><p class="sub">${cut ? 'Cuttings come from' : 'Sell'} living plants in your tent, garden or nursery.</p></div>`;
+    return `<div class="list tight">${ps.map(([k, W, n, p]) => { const S = SIM.species(p.sp), id = `${k}:${p.id}`, why = cut ? ESHOP.cutState(p, S) : ESHOP.plantState(p), v = cut ? ESHOP.cutPrice(M, p) * ESHOP.cutCount(p) : ESHOP.plantPrice(M, p), arm = !cut && sellArm === id;
+      return `<div class="lrow static"><span class="ltx"><b>${esc(pName(p, S))}</b><small class="full">${n} ${W.outdoor ? 'spot' : W.nurs ? 'cell' : 'site'} ${p.slot + 1} · ${why ? esc(why) : `day ${Math.floor(p.ageH / 24) + 1} · ${Math.round(p.height)} cm · ${Math.round(p.health)}%${low(p.sp)}`}</small></span>${why ? '' : `<button class="btn sm${arm ? ' warnb' : ''}" data-${cut ? 'sellcut' : 'sellplant'}="${id}">${arm ? 'Sure? ' : cut ? `${ESHOP.cutCount(p)} for ` : ''}${money(v)}</button>`}</div>`; }).join('')}</div><p class="sub">${cut ? 'Takes 2 to 4 tips. The plant recovers in a few days; next round in two weeks.' : 'The whole plant goes, and its spot is free. A full harvest usually earns more.'}</p>`;
   }
   const worldsList = () => [['t', MAIN, 'Tent'], ['g', MAIN.garden, 'Garden'], ['n', MAIN.nursery, 'Nursery']].filter(x => x[1] && x[1].plants);
   const wpById = key => { const [k, id] = key.split(':'), W = (worldsList().find(x => x[0] === k) || [])[1]; return W ? [W, W.plants.find(p => p.id === +id)] : [null, null]; };
-  function sheetWAdd() {
-    const M = MAIN, w = ESHOP.W(M);
-    const seg = `<div class="seg">${[['store', 'Store'], ['plants', 'Plants'], ['cut', 'Cuttings'], ['seed', 'Seeds']].map(([k, n]) => `<button data-wadd="${k}" class="${webAdd === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-    const off = cat => ESHOP.allowed(w, cat) ? '' : `<div class="step info"><b>Not in your range yet</b><p>Turn on ${esc(ESHOP.CATS.find(c => c[0] === cat)[1])} in Edit design to sell these.</p><button class="btn sm" data-info="wdesign">Edit design</button></div>`;
-    let body = '';
-    if (webAdd === 'store') {
-      const st = (M.stock || []).filter(it => it.g > 0.01 && PROC.fresh(M, it) > 0).map(it => [it, ESHOP.catOf(it)]).filter(x => x[1]);
-      body = st.length ? `<div class="list tight">${st.map(([it, cat]) => { const pk = ESHOP.packOf(it), n = Math.floor(it.g / pk + 0.001), ok = ESHOP.allowed(w, cat); return `<div class="lrow"><span class="ltx"><b>${esc(it.name)}</b><small>${amt(it.g, it.unit)} · grade ${gradeOf(it.q)} · ${n} × ${pk} ${esc(String(it.unit).split(' ')[0])} packs · ${esc(ESHOP.CATS.find(c => c[0] === cat)[1])}</small></span>${!ok ? pill('off', '') : n < 1 ? pill('too little', '') : `<button class="btn sm pri" data-wlist="${it.u}">List ${n}</button>`}</div>`; }).join('')}</div><p class="sub">Listed goods leave the store. Fresh produce keeps ageing on the shelf.</p>` : '<p class="sub">Nothing in your store can go online. Make products in the kitchen, or keep a harvest instead of selling it.</p>';
-    } else if (webAdd === 'plants' || webAdd === 'cut') {
-      const cut = webAdd === 'cut', ps = worldsList().flatMap(([k, W, n]) => W.plants.filter(p => p.health > 0).map(p => [k, W, n, p]));
-      body = off(cut ? 'cuttings' : 'plants') + (ps.length ? `<div class="list tight">${ps.map(([k, W, n, p]) => { const S = SIM.species(p.sp), ban = ESHOP.banned(p.sp), why = cut ? ESHOP.cutState(p, S) : (p.germ != null && p.germ < 1 ? 'not sprouted yet' : null), nm = window.PHENO ? PHENO.nameOf(p, S) : S.name;
-        return `<div class="lrow"><span class="ltx"><b>${esc(nm)}</b><small>${n} ${W.outdoor ? 'spot' : W.nurs ? 'cell' : 'site'} ${p.slot + 1} · ${Math.floor(p.ageH / 24)} d old · ${Math.round(p.height)} cm · ${Math.round(p.health)}%${ban ? ' · can\'t sell online' : why ? ' · ' + esc(why) : cut ? '' : ` · about ${money(ESHOP.plantBase(p, S) * 1.2)}`}</small></span>${ban || why ? '' : `<button class="btn sm ${cut ? '' : 'pri'}" data-${cut ? 'wcut' : 'wplant'}="${k}:${p.id}">${cut ? 'Take cuttings' : 'Send to shop'}</button>`}</div>`; }).join('')}</div><p class="sub">${cut ? 'Takes 2 to 4 tips from a healthy plant in veg. It recovers in a few days; next round in two weeks. Cuttings wilt if unsold after 10 days.' : 'The plant leaves your grow space for good and waits on the shelf. Same crop and size stack into one listing. It goes into your grow diary.'}</p>` : '<p class="sub">No living plants.</p>');
-    } else {
-      const ss = (M.seeds || []).filter(e => e.n >= 5);
-      body = off('seeds') + (ss.length ? `<div class="list tight">${ss.map(e => ESHOP.banned(e.sp) ? '' : `<div class="lrow"><span class="ltx"><b>${esc(e.name)}</b><small>${e.n} seeds · ${e.gen ? 'F' + e.gen + ' · your own line' : 'shop seed'}${e.fem ? ' · feminized' : ''}</small></span><button class="btn sm pri" data-wseed="${e.id}:1">1 pack</button>${e.n >= 10 ? `<button class="btn sm" data-wseed="${e.id}:99">All ${Math.floor(e.n / 5)}</button>` : ''}</div>`).join('')}</div><p class="sub">Packs of 5. Your own crosses sell for more.</p>` : '<p class="sub">You need lots of 5 or more seeds in your vault. Save seed from your plants, or breed your own.</p>');
-    }
-    return `${sheetHead('box', 'Add to the shelf', `${esc(w.name || 'Your shop')} · ${money(M.money)}`)}${seg}${body}`;
-  }
-  function sheetWL(id) {
-    const M = MAIN, w = ESHOP.W(M), L = w.list.find(x => x.id === +id); if (!L) return `${sheetHead('box', 'Sold out')}<p class="sub">This listing is gone.</p>`;
-    const base = ESHOP.baseOf(M, L), conv = Math.min(1, Math.pow(1.25 / Math.max(0.5, L.mul), 2.2));
-    const sp = L.sp ? SIM.species(L.sp) : null;
-    return `${sheetHead('box', esc(L.name), `${L.n} × ${esc(L.unit)} on the shelf`)}<div class="wone">${wArt(L, PAL(w.pal))}</div>
-      <div class="specs"><div><span>Fair price</span><b>${money(base)}</b></div><div><span>Your price</span><b>${money(base * L.mul)}</b></div><div><span>Shelf value</span><b>${money(base * L.mul * L.n * (1 - ESHOP.FEE))}</b></div><div><span>Quality</span><b>${Math.round(L.q * 100)}%</b></div></div>
-      <div class="row" style="gap:8px;align-items:center;margin:8px 0"><button class="btn" data-wmul="${L.id}:-0.1">− 10%</button><b style="flex:1;text-align:center">${Math.round(L.mul * 100)}% of fair</b><button class="btn" data-wmul="${L.id}:0.1">+ 10%</button></div>
-      <p class="sub">${conv > 0.9 ? 'Priced to move: sells fast, less per sale.' : conv > 0.6 ? 'Balanced: steady sales.' : conv > 0.35 ? 'Premium: sells slowly, but every sale earns more. Good reviews help.' : 'Very expensive: few people will buy.'} The shop takes ${Math.round(ESHOP.FEE * 100)}% in card and platform fees.</p>
-      ${L.kind === 'plant' ? sec('The plants', `${esc(L.sz || 'Potted plant')}, about ${L.cm} cm, day ${L.ageD} when listed. They wait on the shelf, watered by your packer.`) : ''}
-      ${L.kind === 'stock' && L.it ? sec('Freshness', freshTxt(L.it)) : ''}
-      ${sp ? `<button class="btn ghost wide" data-info="plant:${sp.id}">About ${esc(shortName(sp))}</button>` : ''}
-      <button class="btn ghost wide warnb" data-wunlist="${L.id}">${L.kind === 'stock' ? 'Take it back to the store' : L.kind === 'seed' ? 'Put the seeds back in the vault' : 'Take it off the shelf (it is given away)'}</button>`;
-  }
-  function sheetWDesign() { const w = ESHOP.W(MAIN); return `${sheetHead('star', 'Shop design', 'Changes show at once')}${wPreview(w, !w.list.length)}${wDesign(w)}`; }
-
-  /* ---------- back room: buy a clue spelled out ---------- */
-  function sheetBH(id) {
-    const r = STREET.RX.find(x => x.id === id); if (!r) return '';
-    const M = MAIN, lv = STREET.hintLv(M, id), cost = STREET.HINT_COST(r), known = lv >= 2, w = recWorks(r);
-    const a = w.raw.length ? `Raw: ${w.raw.slice(0, 5).join(', ')}${w.raw.length > 5 ? ` and ${w.raw.length - 5} more` : ''}` : '', b = w.prods.length ? `Made: ${w.prods.slice(0, 4).join(', ')}` : '';
-    const eqs = r.eq.map(g => PROC.eq(g[0]).name).join(' + ');
-    const l1 = `<div class="step info"><b>What goes in</b><ul><li>${esc([a, b].filter(Boolean).join(' · ') || 'Something from your store')}</li>${r.in2 ? `<li>plus ${esc(r.in2.label)}</li>` : ''}<li>on the ${esc(eqs)}</li></ul></div>`;
-    return `${sheetHead('search', known ? esc(r.name) : r.pre ? esc(r.name) : '???', r.pre ? 'Precursor · fictional' : `${esc(r.cat || '')} · fictional`)}
-      <p class="lead">${esc(r.hint || r.hintS || '')}</p>
-      ${lv >= 1 ? l1 : ''}${known ? `<div class="step good"><b>You know this one</b><p>${esc(r.how || '')}</p><button class="btn sm" data-info="rec:${r.id}">See the recipe</button></div>` : ''}
-      ${!known ? `<p class="sub">${lv ? 'Still stuck? Rico can walk you through it.' : 'Rico knows. Ask him for a clearer clue, or the whole thing.'}</p><button class="btn pri wide" data-bhint="${r.id}" ${M.money >= cost[lv] ? '' : 'disabled'}>${lv ? 'Tell me the whole combination' : 'What goes into it?'} · ${money(cost[lv])}</button>` : ''}
-      <p class="sub">Or find it yourself on the bench: mix two things and see. Everything here is invented.</p>`;
-  }
 
   /* ---------- grow diary and hall of fame ---------- */
   let diaF = '';
@@ -2503,7 +2480,7 @@
     const cats = [...new Set(B.map(e => e.cat))].filter(Boolean);
     const list = B.filter(e => !diaF || e.cat === diaF);
     const coll = weeklyHTML() + collectionHTML(B);
-    return `${coll}<p class="sub">Every plant you have brought in, with its whole story: phenotype, parents, how you grew it, and any seeds it left behind.</p>${famed}
+    return `<button class="btn wide" data-reel="">${ic('cam')} Share a montage</button>${coll}<p class="sub">Every plant you have brought in, with its whole story: phenotype, parents, how you grew it, and any seeds it left behind.</p>${famed}
       ${cats.length > 1 ? `<div class="chipbar"><button data-diaf="" class="${diaF ? '' : 'on'}">All · ${B.length}</button>${cats.map(c => `<button data-diaf="${esc(c)}" class="${diaF === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
       ${list.length ? `<div class="list">${list.slice(0, 80).map(e => row({ icon: e.rare || (e.muts && e.muts.length) ? 'star' : 'leaf', tone: e.best === 'A+' ? 'good' : '', title: `${esc(e.name)}${e.live ? ' ' + pill('still growing', 'good') : ''}`, sub: `${esc(e.w)} · ${e.ageD} days · ${e.hv.length ? `${fmt(e.g, e.g < 10 ? 1 : 0)} ${esc(e.unit || 'g')} · best ${e.best}` : esc(e.how)}${e.seeds && e.seeds.length ? ` · ${ic('sprout')} seeds` : ''}`, right: `day ${day(e.h)}`, data: { info: 'dia:' + e.k } })).join('')}</div>` : `<div class="empty">${ic('leaf', 'huge')}<h2>No plants yet</h2><p class="sub">Harvest a plant and it lands here, with every fact about it.</p></div>`}`;
   }
@@ -2528,7 +2505,7 @@
       ${sec('How it was grown', `${esc(e.medium || '')}${e.potL ? `, ${fmt(e.potL)} L pot` : ''}${e.sex ? ` · ${esc(e.sex)}` : ''}${e.train && e.train.length ? ` · ${esc(e.train.join(', '))}` : ' · no training'}`)}
       ${curveSVG(e.curve)}${hv}
       ${e.events && e.events.length ? `<div class="ssec"><h4>Moments</h4></div><ul class="osteps">${e.events.map(x => `<li>day ${x[0]}: ${esc(x[1])}</li>`).join('')}</ul>` : ''}
-      ${seeds}<button class="btn ghost wide" data-oplant="${e.sp}">Grow ${esc(shortName(S))} again</button>`;
+      ${(M.reels || []).some(x => x.k === e.k) ? `<button class="btn wide" data-reel="h${e.k}_${M.reels.find(x => x.k === e.k).h}">${ic('cam')} Make its montage</button>` : ''}${seeds}<button class="btn ghost wide" data-oplant="${e.sp}">Grow ${esc(shortName(S))} again</button>`;
   }
   function procLive() { const el = $('#procbody'); if (!el || sheetHold) return; const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae.type !== 'range' && el.contains(ae)) return; const h = procBody(); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
   // what a machine is doing right now (tap a machine in the kitchen)
@@ -2565,8 +2542,172 @@
       <p class="sub">Used ${amt(T.use, T.unit)}. ${T.first ? 'Your notes go on the label, so this lot sells about 3% better.' : 'Same lot, same notes.'}</p>
       <div class="sbuy">${still ? `<button class="btn wide" data-info="stk:${u}">Back to the item</button>` : `<button class="btn wide" data-proctab="store">Back to the store</button>`}</div>`;
   }
+  /* ---------- v1.68 blend bench (js/blend.js): one plant leads, others support it, and someone needs the result ---------- */
+  let bl = { form: 't', lead: null, helpers: [], rest: 0, red: 0, jars: 0 }, blM = 'bench';
+  const nCol = n => (BLEND.NOTES[n] || ['', '#888'])[1], nName = n => (BLEND.NOTES[n] || ['', ''])[0];
+  const nChip = n => `<span class="bl-n" style="--n:${nCol(n)}">${nName(n)}</span>`;
+  const fxChip = k => { const f = BLEND.FX[k]; return `<span class="bl-fx ${f.k}">${ic(f.k === 'h' ? 'heart' : 'star')}${esc(f.n)}</span>`; };
+  const sideChip = k => `<span class="bl-fx x">${ic('bolt')}${esc(BLEND.SIDE[k][0])}</span>`;
+  const jarsTx = n => `${n} jar${n === 1 ? '' : 's'}`;
+  const stackOf = u => u == null ? null : BLEND.stacks(MAIN).find(s => s.lots.some(i => i.u === u)) || null;
+  const blendJars = () => (MAIN.stock || []).filter(i => i.prod === 'blend' && i.g > 0.5);
+  function blFix() { // drop plants that ran out, and slots this form does not have
+    if (!stackOf(bl.lead)) bl.lead = null;
+    bl.helpers = bl.helpers.filter(u => stackOf(u)).slice(0, BLEND.FORMS[bl.form].helpers);
+    const mx = bl.lead != null && bl.helpers.length ? BLEND.maxJars(MAIN, bl) : 0; if (!bl.jars) bl.jars = 3; return mx;
+  }
+  function blendBody() {
+    if (!window.BLEND) return ''; const b = BLEND.S(MAIN), js = blendJars();
+    const nav = `<div class="chipbar"><button data-blm="bench" class="${blM === 'bench' ? 'on' : ''}">Bench</button><button data-blm="jars" class="${blM === 'jars' ? 'on' : ''}">Jars${js.length ? ` · ${js.length}` : ''}</button><button data-blm="book" class="${blM === 'book' ? 'on' : ''}">Discoveries · ${Object.keys(b.seen).length}/${Object.keys(BLEND.FX).length}</button></div>`;
+    return nav + (blM === 'jars' ? blJars(js) : blM === 'book' ? blBook(b) : blBench(b));
+  }
+  function blAsks() {
+    const os = (MAIN.orders || []).filter(o => o.type === 'blend'); if (!os.length) return '';
+    return os.map(o => `<button class="bl-ask" data-info="ord:${o.id}"><span class="vpt" style="--ck:${(CINE.CAST[o.who] || {}).col}">${CINE.portrait(o.who)}</span><span><small>${esc(o.buyer)} · ${Math.max(0, Math.ceil((o.due - MAIN.hour) / 24))} d · ${money(o.pay)}</small><b>${BLEND.askOf(o.ask)[2].map(k => BLEND.FX[k].n).join(' and ')}</b></span><i>›</i></button>`).join('');
+  }
+  function blBench(b) {
+    const mx = blFix(), F = BLEND.FORMS, f = F[bl.form], P = bl.lead != null && bl.helpers.length ? BLEND.plan(MAIN, bl, 1) : null, L = stackOf(bl.lead), jars = Math.min(bl.jars, Math.max(1, mx));
+    const own = k => F[k].eq.some(id => PROC.owned(MAIN, id)), eq = BLEND.eqOf(MAIN, bl.form), busy = eq && PROC.busy(MAIN, eq);
+    const forms = `<div class="bl-forms">${Object.keys(F).map(k => `<button data-blf="${k}" class="${bl.form === k ? 'on' : ''}">${ic(own(k) ? F[k].ic : 'lock')}<b>${F[k].n}</b><small>${F[k].sub}</small></button>`).join('')}</div>`;
+    const card = (s, i) => { if (!s) return `<button class="bl-p empty" data-info="blp:${i}">${ic('plus')}<b>${i ? 'Helper' : 'Lead plant'}</b></button>`;
+      const it = s.lots[0], n = BLEND.noteOf(it.sp), B = it.rare && it.phName && !i; return `<button class="bl-p" data-info="blp:${i}" style="--n:${nCol(n)}"><b>${esc(BLEND.shortSp(it.sp))}</b>${nChip(n)}<small>${amt(s.g, it.unit)} · ${gradeOf(it.q)}${B ? ` · ${ic('star')} ${esc(it.phName)}` : ''}</small></button>`; };
+    const link = i => { const l = P && P.links[i]; if (!l) return '<span class="bl-l none"></span>';
+      const known = b.known[l.k], fx = l.fx && BLEND.FX[l.fx]; let tx = '?', c = 'q';
+      if (known) { if (!fx) { tx = 'nothing'; c = 'nil'; } else if (l.off) { tx = `${fx.n}: only as ${fx.on.split('').map(q => F[q].n.toLowerCase()).join(' or ')}`; c = 'nil'; } else if (l.faded) { tx = `${fx.n}: ${fx.k === 's' ? 'rested away' : 'too strong'}`; c = 'nil'; } else { tx = fx.n; c = fx.k; } }
+      return `<span class="bl-l ${c}">${esc(tx)}</span>`; };
+    const hs = Array.from({ length: f.helpers }, (_, i) => `<div class="bl-h">${link(i)}${card(stackOf(bl.helpers[i]), i + 1)}</div>`).join('');
+    const c = P ? P.conc : (bl.form === 'd' ? 1 : 0) + bl.red;
+    const str = `<div class="bl-row"><div><small>Strength</small><span class="bl-c c${c}">${[0, 1, 2, 3].map(i => `<i class="${i <= Math.min(3, c) ? 'on' : ''}"></i>`).join('')}</span><b>${BLEND.CONC[c]}</b></div><div class="seg"><button data-blr="0" class="${bl.red === 0 ? 'on' : ''}">As is</button><button data-blr="1" class="${bl.red === 1 ? 'on' : ''}">Reduce</button><button data-blr="2" class="${bl.red === 2 ? 'on' : ''}">Twice</button></div></div>
+      ${hard() ? '' : `<p class="sub">${bl.form === 'b' && c >= 2 ? 'A balm stays on the skin, so strength only adds heat.' : c < 1 ? 'Easy on anyone.' : c === 1 ? 'Stronger medicine.' : c === 2 ? 'Over the edge: remedies start to turn dizzy and strange.' : 'Far too much. Only the strange part is left.'}${P && P.ext ? ' The extract counts as one step.' : ''}</p>`}
+      <div class="bl-row"><div><small>Rest</small><b>${bl.rest ? '4 nights' : '1 night'}</b></div><div class="seg"><button data-blrest="0" class="${bl.rest ? '' : 'on'}">Serve young</button><button data-blrest="1" class="${bl.rest ? 'on' : ''}">Let it rest</button></div></div>
+      ${hard() ? '' : `<p class="sub">${bl.rest ? 'Clears side effects. Strange effects fade too.' : 'Keeps everything, side effects included.'}</p>`}`;
+    const rec = P && b.book[P.key], made = rec && rec.tried ? `<div class="bl-same">${ic('book')}<span>You know this one: <b>${esc(rec.name)}</b></span></div>` : '';
+    const price = P ? P.price * (0.4 + 0.9 * P.str) : 0;
+    const go = !own(bl.form) ? `<button class="btn pri wide" data-info="peq:${f.eq[0]}">${f.n} needs a ${esc(PROC.eq(f.eq[0]).name.split(',')[0].toLowerCase())} · ${money(PROC.eq(f.eq[0]).cost)}</button>`
+      : `<div class="bl-go"><div class="bl-st"><button data-blj="-1" aria-label="Fewer jars" ${jars <= 1 ? 'disabled' : ''}>−</button><b>${mx ? jarsTx(jars) : '0 jars'}</b><button data-blj="1" aria-label="More jars" ${jars >= mx ? 'disabled' : ''}>+</button></div><button class="btn pri" data-blgo="1" ${P && mx >= 1 && !busy ? '' : 'disabled'}>${busy ? 'Busy with a batch' : P && mx < 1 ? 'Not enough for a jar' : `Make it · ${P ? P.hours : 24} h`}</button></div>${P && mx ? `<p class="sub">Uses ${P.need.map(([s, g]) => `${amt(g * jars, s.unit)} ${esc(BLEND.shortSp(s.lots[0].sp).toLowerCase())}`).join(', ')}. Clarity ${gradeOf(P.str)}. Shelf price about ${money(price)} a jar.</p>` : ''}`;
+    const run = (MAIN.batches || []).filter(x => x.rid === 'blend');
+    return `${blAsks()}${run.length ? batchCards(run) : ''}${forms}<div class="bl-map">${card(L, 0)}<div class="bl-hs n${f.helpers}">${hs}</div></div>${made}${str}${go}${BLEND.stacks(MAIN).length ? '' : `<div class="step info"><b>Your store has no plants for the bench</b><p>Grow herbs, flowers, roots, chillies, fruit or cannabis and keep the harvest. Each one brings its own note.</p></div>`}`;
+  }
+  function blJars(js) {
+    if (!js.length) return `<div class="empty">${ic('drop', 'huge')}<h2>No blends yet</h2><p class="sub">Make one on the bench, then have someone try it.</p></div>`;
+    return `<div class="list">${js.map(it => { const B = BLEND.recOf(MAIN, it); return `<button class="lrow" data-info="blj:${it.u}"><span class="lic">${ic(BLEND.FORMS[B.form].ic)}</span><span class="ltx"><b>${esc(it.name)}</b><small>${B.tried ? B.fx.map(fxChip).join('') || 'does nothing' : 'Untested'}${B.sideK ? B.side.map(sideChip).join('') : ''}</small></span><span class="lrt">${jarsTx(Math.round(it.g))}</span></button>`; }).join('')}</div>`;
+  }
+  function blBook(b) {
+    const cell = k => { const f = BLEND.FX[k], on = b.seen[k]; return `<button class="bl-d ${on ? f.k : ''}" data-info="blx:${k}">${ic(on ? (f.k === 'h' ? 'heart' : 'star') : 'lock')}<b>${on ? esc(f.n) : '???'}</b></button>`; };
+    const ks = Object.keys(BLEND.FX), R = Object.values(b.book).filter(B => B.tried).sort((x, y) => y.last - x.last);
+    const rv = b.rev.length ? `<h3>What people said</h3><div class="list tight">${b.rev.slice(0, 5).map(r => { const B = b.book[r.key], c = CINE.CAST[r.who] || { name: '' }; return `<div class="lrow static"><span class="vpt" style="--ck:${c.col}">${CINE.portrait(r.who)}</span><span class="ltx"><b>${esc(c.name)} <span class="bl-stars">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span></b><small>${esc(blReview(r))}${B ? ` <em>${esc(B.name)}</em>` : ''}</small></span></div>`; }).join('')}</div>` : '';
+    return `<h3>Remedies <small>${ks.filter(k => BLEND.FX[k].k === 'h' && b.seen[k]).length} of ${ks.filter(k => BLEND.FX[k].k === 'h').length}</small></h3><div class="bl-dg">${ks.filter(k => BLEND.FX[k].k === 'h').map(cell).join('')}</div>
+      <h3>Strange <small>${ks.filter(k => BLEND.FX[k].k === 's' && b.seen[k]).length} of ${ks.filter(k => BLEND.FX[k].k === 's').length}</small></h3><div class="bl-dg">${ks.filter(k => BLEND.FX[k].k === 's').map(cell).join('')}</div>
+      ${R.length ? `<h3>Your recipes <small>${R.length}</small></h3><div class="list">${R.map(B => row({ icon: BLEND.FORMS[B.form].ic, title: esc(B.name) + (B.loved ? ` <small>${ic('heart')} ${B.loved}</small>` : ''), sub: `${B.fx.map(fxChip).join('') || 'does nothing'}${B.sideK ? B.side.map(sideChip).join('') : ''}`, data: { info: 'blk:' + B.id } })).join('')}</div>` : ''}${rv}
+      <p class="sub">Notes on the evidence are for interest. This is a game, not medical advice.</p>`;
+  }
+  const blReview = r => ({ hit: ['Exactly what I needed.', 'I slept on it. Literally or not, it worked.', 'Kind, clear and it works. Coming back.'][r.h % 3], weak: 'Right idea. I could hardly feel it.', part: 'Half of what I asked for.', side: r.bad === 'strange' ? 'It helped. Then the ceiling started talking.' : `It helped, but ${{ foggy: 'I lost the next morning', jitters: 'my hands would not stop', flushed: 'I went the colour of a tomato', hiccups: 'I hiccuped until midnight', dizzy: 'I had to hold on to the furniture', medclash: 'it does not go with my tablets' }[r.bad] || 'there was a catch'}.`, miss: 'Not what I asked for. At all.' })[r.v] || '';
+  // pick a plant for a slot: 0 lead, 1.. helpers
+  function sheetBlPick(i) {
+    i = +i; const used = [bl.lead].concat(bl.helpers).filter((u, j) => u != null && j !== i).map(u => (stackOf(u) || {}).k), all = BLEND.stacks(MAIN).filter(s => !used.includes(s.k)), cur = i ? bl.helpers[i - 1] : bl.lead;
+    const g = {}; for (const s of all) { const n = BLEND.noteOf(s.lots[0].sp); (g[n] = g[n] || []).push(s); }
+    return `${sheetHead('leaf', i ? 'Pick a helper' : 'Pick the lead', i ? 'Works on whatever leads' : 'Swap the lead and the blend changes')}${all.length ? Object.keys(BLEND.NOTES).filter(n => g[n]).map(n => `<h4 class="lh">${nChip(n)}</h4><div class="list tight">${g[n].sort((a, b) => b.g - a.g).map(s => { const it = s.lots[0]; return row({ icon: it.prod ? 'flask' : 'leaf', title: esc(it.prod ? it.name : BLEND.shortSp(it.sp)) + (it.phName ? ` <small>${esc(it.phName)}</small>` : ''), sub: `${amt(s.g, it.unit)} · grade ${gradeOf(it.q)}${BLEND.CONCS.test(it.prod || '') ? ' · extract, one step stronger' : ''}`, right: cur != null && s.lots.some(x => x.u === cur) ? pill('In', 'good') : '', data: { blset: i + ':' + it.u } }); }).join('')}</div>`).join('') : '<p class="sub">Nothing else in your store fits. Harvest something and keep it.</p>'}${cur != null ? `<button class="btn ghost wide" data-blset="${i}:x">Take it out</button>` : ''}`;
+  }
+  function blLabel(B) { const w = MAIN.web || {}, c = window.ESHOP && ESHOP.PALETTES ? (ESHOP.PALETTES.find(p => p.k === w.pal) || ESHOP.PALETTES[0]).c : ['#f4f1e8', '#3f5d45', '#a7c09a', '#c9874b']; return `<div class="bl-label" style="--a:${c[0]};--b:${c[1]};--c:${c[2]};--d:${c[3]}"><small>${esc(w.name || 'Home grown')}</small><b>${esc(B.name)}</b><span>${BLEND.FORMS[B.form].n} · ${[B.lead].concat(B.helpers).map(s => esc(BLEND.shortSp(s))).join(', ')}</span><i>No. ${B.id}</i></div>`; }
+  function blFacts(B) {
+    if (!B.tried) return `<div class="step info"><b>Nobody has tried this yet</b><p>Have someone taste it before you hand it to a person who needs it.</p></div>`;
+    return `<div class="bl-res">${B.fx.map(k => `<div class="${BLEND.FX[k].k}">${fxChip(k)}<p>${esc(BLEND.FX[k].txt)}</p>${BLEND.FX[k].real ? `<p class="real">${esc(BLEND.FX[k].real)}</p>` : ''}</div>`).join('') || '<div><p>It tastes of garden. Nothing else happens.</p></div>'}${B.sideK ? B.side.map(k => `<div class="x">${sideChip(k)}<p>${esc(BLEND.SIDE[k][1])}</p></div>`).join('') || '<p class="sub">No side effects.</p>' : '<p class="sub">Side effects show the morning after.</p>'}</div>`;
+  }
+  const blHow = B => `<div class="specs"><div><span>Lead</span><b>${esc(BLEND.shortSp(B.lead))}</b></div><div><span>Helpers</span><b>${B.helpers.map(s => esc(BLEND.shortSp(s))).join(', ')}</b></div><div><span>Strength</span><b>${BLEND.CONC[B.conc]}${B.red ? ` · reduced ${B.red === 1 ? 'once' : 'twice'}` : ''}</b></div><div><span>Rest</span><b>${B.rest ? '4 nights' : '1 night'}</b></div></div>${B.sig ? `<p class="sub">${ic('star')} Your rare plant adds ${esc(BLEND.FX[B.sig].n.toLowerCase())}. Nobody else's does.</p>` : ''}`;
+  const blTasters = () => ['jun', 'priya', 'sam', 'ines', 'mara', 'dex'].filter(visitUnlocked).concat('you');
+  function sheetJar(u) {
+    const it = (MAIN.stock || []).find(x => x.u === +u), B = BLEND.recOf(MAIN, it); if (!B) return `${sheetHead('drop', 'All gone')}<p class="sub">This blend is finished.</p>`;
+    const asks = (MAIN.orders || []).filter(o => o.type === 'blend');
+    return `${sheetHead('drop', esc(it.name), `${jarsTx(Math.round(it.g))} · clarity ${gradeOf(it.q)}`)}${blLabel(B)}${window.ESHOP ? '<button class="link" data-info="wdesign">Your label</button>' : ''}
+      <div class="bl-name"><input id="blname" class="search" maxlength="22" value="${esc(B.name)}" aria-label="Blend name"><button class="btn sm" data-blname="${esc(B.key)}">Name it</button></div>
+      ${blFacts(B)}
+      <div class="ssec"><h4>${B.tried && B.sideK ? 'Taste it again' : 'Who tries it?'}</h4></div><div class="bl-who">${blTasters().map(w => { const ok = BLEND.canTaste(MAIN, w), c = CINE.CAST[w]; return `<button data-bltaste="${it.u}:${w}" ${ok ? '' : 'disabled'} style="--ck:${c.col}"><span class="vpt">${CINE.portrait(w)}</span><b>${w === 'you' ? 'Me' : esc(c.name.split(' ')[0])}</b>${ok ? '' : '<small>tomorrow</small>'}</button>`; }).join('')}</div>
+      ${asks.length ? `<div class="ssec"><h4>Someone needs help</h4></div>${blAsks()}` : ''}
+      <div class="ssec"><h4>How it was made</h4></div>${blHow(B)}
+      ${PROC.clinicOnly(it) ? '<p class="sub">Contains cannabis: it goes to patients and the clinic, not the open market.</p>' : `<div class="sbuy row"><button class="btn" data-psell="${it.u}:1">Sell all · ${money(PROC.value(MAIN, it))}</button></div>`}`;
+  }
+  function sheetBlRec(id) { const B = Object.values(BLEND.S(MAIN).book).find(x => x.id === +id); if (!B) return ''; return `${sheetHead('book', esc(B.name), `${jarsTx(B.made)} made`)}${blLabel(B)}${blFacts(B)}${blHow(B)}<div class="sbuy"><button class="btn pri wide" data-blagain="${B.id}">Put it on the bench</button></div>`; }
+  function sheetBlFx(k) {
+    const b = BLEND.S(MAIN), f = BLEND.FX[k], on = b.seen[k]; if (!on) return `${sheetHead('lock', 'Not found yet', f.k === 'h' ? 'A remedy' : 'Something strange')}<p class="lead">${hard() ? 'Keep mixing.' : esc(BLEND.hint(MAIN, k))}</p>`;
+    const pairs = Object.keys(b.known).filter(p => BLEND.LINK[p] === k), R = Object.values(b.book).filter(B => B.tried && B.fx.includes(k));
+    return `${sheetHead(f.k === 'h' ? 'heart' : 'star', esc(f.n), f.k === 'h' ? 'Remedy' : 'Strange')}<p class="lead">${esc(f.txt)}</p>${f.real ? sec('In real life', esc(f.real)) : ''}
+      ${pairs.length ? `<div class="ssec"><h4>Pairs you know</h4></div>${pairs.map(p => { const [a, c] = p.split('>'); return `<div class="bl-pair">${nChip(a)}<i>led, with</i>${nChip(c)}</div>`; }).join('')}` : ''}${R.length ? `<div class="ssec"><h4>Your recipes</h4></div><div class="list tight">${R.map(B => row({ icon: BLEND.FORMS[B.form].ic, title: esc(B.name), data: { info: 'blk:' + B.id } })).join('')}</div>` : ''}`;
+  }
+  /* a request for a blend: what they feel, what they can't have, and which jar you hand over */
+  const blWant = A => `<div class="bl-want">${A[2].map(fxChip).join('')}${A[3].map(k => `<span class="bl-fx no">${ic('scissors')}${esc(BLEND.AVOID[k][0])}</span>`).join('')}${A[4] ? `<span class="bl-fx form">${ic(BLEND.FORMS[A[4]].ic)}${BLEND.FORMS[A[4]].n} only</span>` : ''}</div>`;
+  function blOrdCard(o) {
+    const A = BLEND.askOf(o.ask), c = CINE.CAST[o.who], left = Math.max(0, Math.ceil((o.due - MAIN.hour) / 24)), ok = !hard() && BLEND.lots(MAIN, o).length > 0;
+    return `<div class="ocard blend ${ok ? 'ready' : ''}"><span class="otype">NEEDS HELP</span><button class="ohd ohit" data-info="ord:${o.id}"><span class="vpt ofr" style="--ck:${c.col}">${CINE.portrait(o.who)}</span><span><small>${esc(c.name)} · ${esc(c.role)}</small><b>${esc(A[2].map(k => BLEND.FX[k].n).join(' and '))}</b></span><em class="num">${money(o.pay)}</em></button><p class="bl-q">“${esc(A[5])}”</p>${blWant(A)}<div class="otags"><span>${jarsTx(o.grams)}</span><span>${ic('clock')} ${left} days left</span><span>+${o.xp} XP · +${o.rep} rep</span></div><div class="oact"><button class="btn pri" data-info="ord:${o.id}">${ok ? 'You have the right jar' : 'Choose a jar'}</button><button class="btn ghost sm" data-odecline="${o.id}">Decline</button></div></div>`;
+  }
+  function sheetBlOrd(o) {
+    const A = BLEND.askOf(o.ask), c = CINE.CAST[o.who], js = blendJars(), fan = BLEND.S(MAIN).fans[o.who] || 0;
+    return `${sheetHead('heart', esc(c.name), esc(c.role))}<div class="bl-big"><span class="vpt" style="--ck:${c.col}">${CINE.portrait(o.who)}</span><p>“${esc(A[5])}”</p></div>${blWant(A)}
+      <div class="specs"><div><span>Pays from</span><b>${money(o.pay)}</b></div><div><span>Needs</span><b>${jarsTx(o.grams)}</b></div><div><span>Time left</span><b>${Math.max(0, Math.ceil((o.due - MAIN.hour) / 24))} days</b></div><div><span>Helped before</span><b>${fan ? `${fan}×` : 'New'}</b></div></div>
+      <div class="ssec"><h4>Hand over</h4></div>${js.length ? `<div class="list">${js.map(it => { const B = BLEND.recOf(MAIN, it), en = it.g >= o.grams - 0.01, m = !hard() && B.tried && B.sideK ? BLEND.judgeB(o, B, it.q).v : ''; return `<button class="lrow" data-blserve="${o.id}:${it.u}" ${en ? '' : 'disabled'}><span class="lic ${m === 'hit' ? 'good' : ''}">${ic(BLEND.FORMS[B.form].ic)}</span><span class="ltx"><b>${esc(it.name)}</b><small>${B.tried ? B.fx.map(fxChip).join('') || 'does nothing' : 'Untested: a gamble'}${B.sideK ? B.side.map(sideChip).join('') : B.tried ? 'side effects unknown' : ''}</small></span><span class="lrt">${en ? (m === 'hit' ? pill('Good match', 'good') : 'Give') : `only ${Math.round(it.g)}`}</span></button>`; }).join('')}</div>` : '<p class="sub">You have no blends yet.</p>'}
+      <button class="btn wide" data-proctab="blend">Go to the bench</button>${hard() || !A[3].length ? '' : `<p class="sub">Side effects can be tempered with the right helper, or rested away.</p>`}<button class="btn ghost wide" data-odecline="${o.id}">Not this time</button>`;
+  }
+  /* what happens when someone tries it */
+  const RX = { sleep: 'sleep', dream: 'dream', giggles: 'giggles+good', float: 'float', trails: 'wide+trails', slow: 'wide+slow', melt: 'wide+melt', echo: 'echo', whisper: 'whisper', glow: 'glow' };
+  const RXS = { foggy: 'foggy', jitters: 'jitters+wide', flushed: 'flushed', hiccups: 'hiccups', dizzy: 'dizzy' };
+  const SAY = {
+    sleep: 'That\'s nice. I might just rest my… ', nerves: 'Oh. My shoulders were up here all week and I never noticed.', focus: 'I just read a whole page. Once.', stomach: 'It stopped. The churning just stopped.', head: 'The hammering has gone next door.', muscles: 'Wait. I can turn my head this far?', skin: 'It doesn\'t itch. Do you know how long it has itched?', throat: 'La. La la. Hey, that\'s me again.', nausea: 'The room is staying where I left it.', appetite: 'Is that toast? Can I have the toast?', pain: 'It\'s still there. It\'s just stopped shouting.', spasm: 'My leg is quiet. Look at that. Quiet.',
+    giggles: 'Why is it called a spoon? Spooooon.', float: 'Is my hair… doing something?', trails: 'Wave your hand again. Slower. There\'s a whole rainbow in it.', slow: 'I blinked. That was about an hour ago, right?', melt: 'Your wall is dripping. It\'s fine. It looks happier.', echo: 'Hello… hello… oh, that\'s good… that\'s good.', whisper: 'Your basil says you talk too much.', glow: 'Someone turn off that light. Oh. It\'s me.', dream: 'I\'m here, and I\'m also on a boat.',
+    foggy: 'Morning. Is it morning? Who put soup in my head?', jitters: 'I\'m f-f-fine. I cleaned your gutters.', flushed: 'Is it hot in here, or am I the heater?', hiccups: 'I\'m hic. Perfectly hic. Oh no.', dizzy: 'I\'ll stand up in a minute. Or on Thursday.', medclash: 'My pharmacist saw the label and went very quiet.',
+  };
+  const PLACE = { nadia: 'city', omar: 'cafe', bea: 'market', quan: 'cafe', kit: 'spare' };
+  const rxOf = (fx, side) => [...new Set(fx.map(k => RX[k] || 'good').concat((side || []).map(k => RXS[k]).filter(Boolean)).join('+').split('+').filter(Boolean))].join('+');
+  function blBeats(who, B, fresh, o) { // o: { bg, side: show side effects now }
+    const bs = [], bg = o.bg, solo = who === 'you', ch = (e, s) => solo ? [['you', 200, e, { s: 1 }]] : [['you', 74, 'neutral', { s: .62 }], [who, 270, e, { s: s || .96 }]];
+    const trip = k => BLEND.FX[k].k === 's' && k !== 'glow' ? (k === 'melt' ? 'trip melt' : 'trip') : '';
+    bs.push({ who, line: B.form === 'b' ? 'Just rub it in? All right.' : solo ? 'Well. Someone has to.' : o.first || 'Smells like your garden. Here goes.', scene: { bg, chars: ch('neutral', .9) } });
+    const cum = []; B.fx.forEach((k, i) => { cum.push(k); const f = BLEND.FX[k], nw = fresh.includes(k);
+      bs.push({ who, line: SAY[k], fx: trip(k), sfx: f.k === 's' ? 'open' : 'harvest', scene: { bg, chars: ch((f.k === 's' ? 'surprised' : 'smile') + '+' + rxOf(cum)) }, show: nw ? { who, kicker: 'NEW DISCOVERY', title: f.n, rows: [['Kind', f.k === 'h' ? 'Remedy' : 'Strange']], note: f.txt } : null, keepShow: !nw }); });
+    if (!B.fx.length) bs.push({ who, line: 'Nice. Leafy. I feel exactly the same as before.', scene: { bg, chars: ch('neutral') } });
+    if (o.side) B.side.forEach(k => bs.push({ who, line: SAY[k], scene: { bg, chars: ch('sad+' + rxOf([], [k])) } }));
+    return bs;
+  }
+  function blTasteGo(u, who) {
+    const r = BLEND.taste(MAIN, u, who); if (typeof r === 'string') { toast(r, 'bad'); return; }
+    closeSheet(); const bs = blBeats(who, r.B, r.fresh, { bg: 'hangout' }), gift = who !== 'you' && r.fresh.length ? befriend(who, 1, bs, null) : null;
+    if (!r.B.sideK) bs.push({ who, line: who === 'you' ? 'I\'ll see how tomorrow morning feels.' : 'I\'ll tell you in the morning how it went.', keepShow: true });
+    save(); cut(bs, () => { if (gift) gift(); if (r.fresh.length) { gainXP(8 * r.fresh.length); toast(`Discovered: ${r.fresh.map(k => BLEND.FX[k].n).join(', ')}`, 'good'); } save(); view(); openSheet(() => sheetJar(u)); });
+  }
+  function blServeGo(id, u) {
+    const r = BLEND.serve(MAIN, id, u); if (typeof r === 'string') { toast(r, 'bad'); return; }
+    closeSheet(); const who = r.o.who, v = r.J.v, bg = PLACE[who] || 'cafe', bs = blBeats(who, r.B, r.fresh, { bg, side: true, first: 'You made this for me? Let\'s find out.' });
+    const last = { hit: r.regular ? 'That\'s three times you got it right. I\'m telling everyone.' : 'That\'s it. That\'s exactly it. Thank you.', weak: 'I think it worked. I had to concentrate to notice.', part: 'That\'s half of it. I\'ll take half.', side: r.J.bad === 'strange' ? 'It helped. But I did not ask for the light show.' : 'It works. I just can\'t live with the rest of it.', miss: 'It\'s lovely. It\'s just not what I asked for.' }[v];
+    bs.push({ who, line: last, scene: { bg, chars: [['you', 74, v === 'hit' ? 'smile' : 'neutral', { s: .62 }], [who, 270, v === 'hit' ? 'smile+good' : v === 'miss' ? 'smirk' : 'sad', { s: .96 }]] }, show: { who, kicker: v === 'hit' ? 'HELPED' : 'FEEDBACK', title: '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars), rows: [['Paid', money(r.pay)]].concat(v === 'hit' ? [['Reputation', `+${r.o.rep}`]] : []) } });
+    save(); cut(bs, () => { gainXP(r.xp + 8 * r.fresh.length); toast(v === 'hit' ? `${r.o.buyer} is better for it. ${money(r.pay)}` : v === 'miss' ? `Not what ${r.o.buyer} needed. No charge.` : `${r.o.buyer} paid ${money(r.pay)}.`, v === 'hit' ? 'good' : 'warn'); checkGoals(); save(); view(); });
+  }
+  function blendTick() { // the taster's message the morning after, and new people asking
+    const b = MAIN.bl; if (!b || !window.BLEND || (window.CINE && CINE.busy()) || campBusy || window.__noCel) return;
+    const n = b.news && b.news.shift(); if (n) { const B = b.book[n.key]; if (B && n.who !== 'you') hcall(n.who, B.side.length ? B.side.map(k => SAY[k]) : [`About the ${B.name}: slept fine, woke up fine. No complaints.`]); else if (B) toast(`Morning after ${B.name}: ${B.side.length ? B.side.map(k => BLEND.SIDE[k][0].toLowerCase()).join(', ') : 'no side effects'}.`, B.side.length ? 'warn' : 'good'); return; }
+    if (b.newAsk) { const o = (MAIN.orders || []).find(x => x.id === b.newAsk); delete b.newAsk; if (o) hcall(o.who, [BLEND.askOf(o.ask)[5]]); }
+  }
+  function blClick(d) { // returns true when it handled the tap
+    if (d.blm) { blM = d.blm; view(); return true; }
+    if (d.blf) { bl.form = d.blf; snd('tick'); view(); return true; }
+    if (d.blr) { bl.red = +d.blr; snd('tick'); view(); return true; }
+    if (d.blrest) { bl.rest = +d.blrest; snd('tick'); view(); return true; }
+    if (d.blj) { const mx = blFix(); bl.jars = Math.max(1, Math.min(mx || 1, Math.min(bl.jars, mx || 1) + +d.blj)); snd('tick'); view(); return true; }
+    if (d.blset) { const [i, u] = d.blset.split(':'), n = +i, v = u === 'x' ? null : +u; if (!n) bl.lead = v; else if (v == null) bl.helpers.splice(n - 1, 1); else if (n > bl.helpers.length) bl.helpers.push(v); else bl.helpers[n - 1] = v; snd('tick'); closeSheet(); view(); return true; }
+    if (d.blgo) {
+      const mx = blFix(); if (bl.lead == null || !bl.helpers.length || !mx) return true; const sel = JSON.parse(JSON.stringify(bl)), jars = Math.min(bl.jars, mx), eq = BLEND.eqOf(MAIN, sel.form); if (!eq) return true;
+      const go = score => { const r = BLEND.start(MAIN, sel, jars, score); if (typeof r === 'string') { toast(r, 'bad'); return; } bl.lead = null; bl.helpers = []; toast(`${jarsTx(jars)} on the way. Ready in ${r.P.hours} h.`, 'good'); tab = 'proc'; procTab = 'blend'; blM = 'bench'; place = 'lab'; drawer = true; save(); view(); };
+      miniRun({ id: 'blend', name: `${BLEND.FORMS[sel.form].n} blend` }, [eq], go); return true;
+    }
+    if (d.blname) { const v = (($('#blname') || {}).value || '').trim(); if (!v) { toast('Type a name first.', 'warn'); return true; } BLEND.rename(MAIN, d.blname, v); snd('buy'); save(); renderSheet(true); procLive(); return true; }
+    if (d.bltaste) { const [u, w] = d.bltaste.split(':'); blTasteGo(+u, w); return true; }
+    if (d.blserve) { const [o, u] = d.blserve.split(':'); blServeGo(+o, +u); return true; }
+    if (d.blagain) {
+      const B = Object.values(BLEND.S(MAIN).book).find(x => x.id === +d.blagain); if (!B) return true; const all = BLEND.stacks(MAIN), f = sp => { const s = all.filter(x => x.lots[0].sp === sp).sort((a, b) => b.g - a.g)[0]; return s ? s.u : null; };
+      const h = B.helpers.map(f), miss = [B.lead].concat(B.helpers).filter(sp => f(sp) == null); bl = { form: B.form, lead: f(B.lead), helpers: h.filter(u => u != null), rest: B.rest, red: B.red || 0, jars: 3 }; if (miss.length) toast(`You are out of ${miss.map(s => BLEND.shortSp(s).toLowerCase()).join(', ')}.`, 'warn');
+      closeSheet(); tab = 'proc'; procTab = 'blend'; blM = 'bench'; place = 'lab'; drawer = true; view(); return true;
+    }
+    return false;
+  }
   function sheetStk(u) {
-    const it = (G.stock || []).find(x => x.u === +u); if (!it) return `${sheetHead('box', 'Sold')}<p class="sub">This item is no longer in your store.</p>`;
+    const it = (G.stock || []).find(x => x.u === +u); if (it && it.prod === 'blend') return sheetJar(u); if (!it) return `${sheetHead('box', 'Sold')}<p class="sub">This item is no longer in your store.</p>`;
     const S = SIM.species(it.sp), r = it.prod ? PROC.recipe(it.prod) : null, uv = PROC.unitValue(G, it);
     const uses = PROC.R.filter(x => x.in(it) && !hidR(x));
     const k = PROC.marketKey(it), h30 = PROC.hist(G, k, 30), now = h30[29], avg = h30.reduce((a, b) => a + b, 0) / 30, [kn, sym] = PROC.keyInfo(k), vs = chg(avg, now);
@@ -2579,7 +2720,7 @@
       ${it.scent && window.SCENT ? `<div class="ssec"><h4>Scent and flavour</h4></div>${scentHTML({ prof: it.scent, o: { item: 1, tasted: !!it.tasted, known: !!it.scent.known, dried: true, coa: it.scent.coa || null, coaTot: it.scent.coaTot || null } }, true)}` : ''}
       ${r ? sec('How it was made', esc(PROC.txt(r.how, S))) + sec('What it does', esc(PROC.txt(r.fx, S))) : sec('Keeping', `Fresh produce keeps its full price for half of its ${it.shelf}-day shelf life, then loses value until it spoils.`)}
       ${uses.length ? `<div class="ssec"><h4>Turn it into</h4></div><div class="list tight">${uses.map(x => { const s = recState(x); return row({ title: esc(x.name), sub: esc(s[1]), tone: s[0], data: { info: `rec:${x.id}:${it.u}` } }); }).join('')}</div>` : ''}
-      ${PROC.backOnly(it) ? `<div class="sbuy"><p class="sub">${it.street || it.pre ? "Back-room goods don't sell on the open market. Move them through your contacts." : 'No legal buyers for cannabis. Only back-room contacts ask for it.'}</p>${STREET.visible(MAIN) ? '<button class="btn pri wide" data-proctab="back">Open the back room</button>' : ''}</div>` : ''}<div class="sbuy row" ${PROC.backOnly(it) ? 'hidden' : ''}><button class="btn" data-psell="${it.u}:0.5">Sell half · ${money(PROC.value(G, it) / 2)}</button><button class="btn pri" data-psell="${it.u}:1">Sell all · ${money(PROC.value(G, it))}</button></div>${tryRow(it)}`;
+      ${PROC.clinicOnly(it) ? `<div class="sbuy"><p class="sub">Medical cannabis has no open market here. It goes to patients, or to Dr Noor\'s clinic.</p><button class="btn pri wide" data-proctab="care">See who needs it</button></div>` : ''}<div class="sbuy row" ${PROC.clinicOnly(it) ? 'hidden' : ''}><button class="btn" data-psell="${it.u}:0.5">Sell half · ${money(PROC.value(G, it) / 2)}</button><button class="btn pri" data-psell="${it.u}:1">Sell all · ${money(PROC.value(G, it))}</button></div>${tryRow(it)}`;
   }
   function sheetRec(rid, u) {
     const r = PROC.recipe(rid), ids = PROC.eqFor(G, r), ins = PROC.inputs(G, r), ins2 = PROC.inputs2(G, r);
@@ -2681,7 +2822,7 @@
     g.opt = { autopause: true, welcomed: true, mode: 'guided', autosell: false };
     g.story = { ch: 'lab', step: 0, flags: {} };
     SIM.syncCells(g); g.C = SIM.cap(g); g.hour = 5; SIM.step(g); g.log = []; g.kwh = 0;
-    g.log = [{ h: g.hour, text: 'Day 1 at Halcyon Grow Lab. Your mentor Mara gives you the lab\'s best tent to learn in.', level: 'info' }];
+    g.log = [{ h: g.hour, text: 'Day 1 at Halcyon, the medicinal plant lab. Your mentor Mara gives you the lab\'s best tent to learn in.', level: 'info' }];
     return g;
   }
   const story = () => G.story && G.story.ch === 'lab' ? G.story : null;
@@ -2817,15 +2958,15 @@
     closeSheet(); const m = 'guided'; setMain(tutorialRoom()); G.story.mode = m; MAIN.play = 'story';
     speed = 0; markSpeed(); knownAlerts = new Set(); tab = 'plant'; drawer = false; plantingSlot = null; cam = 'pot'; focus = 0; view(); save();
     const go = () => cut(PROLOGUE, () => renderCoach(true));
-    if (window.CINE && !window.__noCel) CINE.card('PROLOGUE', 'Night shift', 'Halcyon Grow Lab · Kuala Lumpur', go); else { renderCoach(true); go(); }
+    if (window.CINE && !window.__noCel) CINE.card('PROLOGUE', 'Night shift', 'Halcyon Medicinal Plant Lab · Kuala Lumpur', go); else { renderCoach(true); go(); }
   }
   const PROLOGUE = [
     { scene: { bg: 'city', fx: 'rain' }, line: 'Kuala Lumpur. 02:40. Rain for the ninth night running.', fx: 'rain', cam: { tent: true, zoom: 1.18, x: -3, y: 2 } },
-    { scene: { bg: 'tower', figs: [['you', 200, 232, 36, true]], fx: 'rain' }, who: 'sys', line: 'Halcyon Grow Lab. Night shift. New apprentice badge accepted.', fx: 'rain glitch' },
-    { scene: { bg: 'screen', head: 'NOTICE', lines: ['VERDANT CORP ACQUISITION', 'Talks: day 41', 'Staff are asked not to comment'], col: '#b78bff', fx: 'glitch' }, who: 'sys', line: 'NOTICE: Verdant Corp acquisition talks, day 41.', fx: 'glitch' },
+    { scene: { bg: 'tower', figs: [['you', 200, 232, 36, true]], fx: 'rain' }, who: 'sys', line: 'Halcyon Medicinal Plant Lab. Night shift. New apprentice badge accepted.', fx: 'rain glitch' },
+    { scene: { bg: 'screen', head: 'NOTICE', lines: ['VERDANT PHARMA ACQUISITION', 'Talks: day 41', 'Staff are asked not to comment'], col: '#b78bff', fx: 'glitch' }, who: 'sys', line: 'NOTICE: Verdant Pharma acquisition talks, day 41.', fx: 'glitch' },
     { scene: { bg: 'lab', chars: [['you', 95, 'neutral', { s: .72 }], ['mara', 275, 'smile']] }, who: 'mara', line: 'You must be the new one. I\'m Mara. I run the rooms here.', cam: { focus: 0, zoom: 1.1, x: 2, y: 0 } },
-    { scene: { bg: 'lab', chars: [['mara', 200, 'neutral', { s: .95 }]] }, who: 'mara', line: 'Every plant in this building is measured, logged and fed by the hour.', cam: { focus: 0, zoom: 1.2, x: -2, y: -3 } },
-    { scene: { bg: 'lab', chars: [['mara', 230, 'serious', { s: .95 }]] }, who: 'mara', line: 'Ignore the suits upstairs. In here, only the plants matter.' },
+    { scene: { bg: 'lab', chars: [['mara', 200, 'neutral', { s: .95 }]] }, who: 'mara', line: 'Every plant in this building ends up helping somebody. So we measure everything.', cam: { focus: 0, zoom: 1.2, x: -2, y: -3 } },
+    { scene: { bg: 'lab', chars: [['mara', 230, 'serious', { s: .95 }]] }, who: 'mara', line: 'Ignore the suits upstairs. In here it\'s the plants, and the people waiting for them.' },
     { scene: { bg: 'tent', chars: [['mara', 290, 'smile', { s: .85 }]] }, who: 'mara', line: 'Grow one basil plant with me. Get it right and I\'ll vouch for you.' },
     { scene: { bg: 'tent', chars: [['you', 105, 'smile', { s: .72 }], ['mara', 290, 'smile', { s: .85 }]] }, who: 'mara', line: 'I\'ll be right here. Follow my notes at the bottom of the screen.' },
   ];
@@ -2849,9 +2990,9 @@
      lock: areas open one by one (only games that began the new story) } */
   const ACTS = SAGA.ACTS, CHAPS = SAGA.CHAPS;
   const ENDN = e => ({ sell: 'sold', stay: 'lone' }[e] || e); // saves from before v0.63 used sell/stay
-  const legalHv = () => hvs().find(h => { const S = SIM.species(h.id); return S && !(window.ORDERS && ORDERS.backOnly(S)); });
+  const legalHv = () => hvs().find(h => { const S = SIM.species(h.id); return S && !(window.ORDERS && ORDERS.clinicOnly(S)); });
   const SA = { M: () => MAIN, hvs: () => hvs(), close: () => Object.keys(HOMES).filter(k => flv(k) >= 2).length, friends: () => Object.keys(HOMES).filter(k => flv(k) >= 1).length, friend: (w, n) => { const g = befriend(w, n, [], null); if (g) g(); }, allies: f => SAGA.allies(f, SA),
-    clues: () => ((MAIN.camp || {}).clues || []).length, has: k => ((MAIN.camp || {}).clues || []).includes(k), legal: h => { const S = SIM.species(h.id); return !!S && !(window.ORDERS && ORDERS.backOnly(S)); },
+    clues: () => ((MAIN.camp || {}).clues || []).length, has: k => ((MAIN.camp || {}).clues || []).includes(k), legal: h => { const S = SIM.species(h.id); return !!S && !(window.ORDERS && ORDERS.clinicOnly(S)); },
     // the player's own plants and harvests, so people can talk about them
     plant: d => { const p = MAIN.plants.filter(q => q.health > 0).sort((a, b) => b.ageH - a.ageH)[0]; return p ? pName(p, SIM.species(p.sp)).toLowerCase() : d; }, crop: d => { const h = legalHv(); return h ? shortName(SIM.species(h.id)) : d; },
     grade: () => { const h = legalHv(); return h ? GR[h.grade] || 0 : 0; }, gradeT: () => (legalHv() || { grade: 'C' }).grade };
@@ -2892,6 +3033,11 @@
   const pPlay = id => new Promise(ok => { if (!id || !window.SETP) { ok(null); return; } SETP.play(id, sc => { const s = MAIN.camp.sc = MAIN.camp.sc || {}; s[id] = Math.max(s[id] || 0, sc); ok(sc); }); });
   const pCall = (who, lines) => new Promise(ok => hcall(who, lines, ok));
   function addClue(k) { const c = MAIN.camp, l = c.clues = c.clues || []; if (l.includes(k)) return; l.push(k); MAIN.log.unshift({ h: MAIN.hour, text: `Evidence: ${SAGA.CLUES[k].t}.`, level: 'good' }); }
+  function campGift(g) { // a machine you don't have yet, or a little stock, handed over in the story
+    if (!g) return; const E = MAIN.procEq = MAIN.procEq || {}; (g.eq || []).forEach(k => { if (!E[k]) E[k] = true; });
+    if (g.raw) { const S = SIM.species(g.raw[0]); if (S) PROC.addRaw(MAIN, S, g.raw[1], g.raw[2]); }
+    MAIN.log.unshift({ h: MAIN.hour, text: g.txt, level: 'good' }); toast(g.txt, 'good');
+  }
   async function campStart(n) {
     const C = CHAPS[n]; if (!C || campBusy) return; campBusy = true; const sp = speed, M0 = MAIN; speed = 0; markSpeed();
     try {
@@ -2905,7 +3051,7 @@
       const sc = await pPlay(val(C.play, MAIN.camp.f)); if (MAIN !== M0) return;
       if (C.after) await pCut(C.after(sc, MAIN.camp.f, SA));
       if (C.clue && C.clueAt) addClue(C.clue);
-      MAIN.camp.seen = true; MAIN.camp.b = SAGA.base(MAIN);
+      campGift(C.gift); MAIN.camp.seen = true; MAIN.camp.b = SAGA.base(MAIN);
       if (MAIN.camp.lock) for (const k of C.open || []) { MAIN.log.unshift({ h: MAIN.hour, text: `Now open: ${SAGA.AREA[k][0]}. ${SAGA.AREA[k][1]}.`, level: 'good' }); if (window.SFX) SFX.play('clue'); await pCard('NOW OPEN', SAGA.AREA[k][0], SAGA.AREA[k][1]); }
     } finally { campBusy = false; if (window.SFX && SFX.mood) SFX.mood(null); if (MAIN === M0) { speed = sp; markSpeed(); save(); hud(); view(); } }
   }
@@ -2919,7 +3065,7 @@
       const o = val(C.outro, f, SA, sc);
       if (o && typeof o[0] === 'string') await pCall(o[0], o[1]); else if (o) await pCut(o);
       if (MAIN !== M0) return; const c = MAIN.camp;
-      MAIN.money += C.cash || 0; gainXP(60 + c.act * 20); c.wait = Math.max(MAIN.hour + 6, Math.ceil((MAIN.hour + 1) / 24) * 24 + 8);
+      campGift(C.gain); MAIN.money += C.cash || 0; gainXP(60 + c.act * 20); c.wait = Math.max(MAIN.hour + 6, Math.ceil((MAIN.hour + 1) / 24) * 24 + 8);
       MAIN.log.unshift({ h: MAIN.hour, text: `Chapter ${c.ch + 1} complete: ${C.title}. +${money(C.cash || 0)}.`, level: 'good' }); toast(`Chapter complete: ${C.title} · +${money(C.cash || 0)}`, 'good');
     } finally { campBusy = false; if (MAIN === M0) { speed = sp; markSpeed(); save(); hud(); view(); } }
   }
@@ -2942,7 +3088,7 @@
   function nineTick(c) {
     const p = SAGA.nineOf(MAIN); if (p) { if (p.pm) p.pm = 0; c.nineW = 0; return; }
     if (c.ch < 6 || c.ch > 9 || !c.seen || hvs().some(h => h.nine) || !window.NURSERY) return;
-    const cash = MAIN.money, spent = MAIN.spent; MAIN.money = 1e9; const q = NURSERY.sow(MAIN, 'tomato_cherry', 'reg'); MAIN.money = cash; MAIN.spent = spent;
+    const cash = MAIN.money, spent = MAIN.spent; MAIN.money = 1e9; const q = NURSERY.sow(MAIN, 'cannabis_auto_cbd_charlotte_auto', 'fem'); MAIN.money = cash; MAIN.spent = spent;
     if (typeof q === 'string') { c.nineW = 1; return; }
     Object.assign(q, { nine: 1, nick: 'Halcyon Nine' }); c.nineW = 0; c.nineN = (c.nineN || 0) + 1; MAIN.log.unshift({ h: MAIN.hour, text: 'Halcyon Nine is sown in the nursery tray.', level: 'good' });
     if (c.nineN > 1) msgPush('mara', c.nineN < 11 ? `We lost it. It happens. I sowed another, ${11 - c.nineN} left in the tin.` : 'That was the last one in the tin. Priya kept a few back. Don\'t ask how she got them.', [['I\'ll do better', 'You\'ll do it slower. That\'s better.', 1]]);
@@ -3022,7 +3168,7 @@
   // v0.95: a favour always leaves time to grow what it asks for (from the plants you have, or a fresh sowing)
   function favDays(F) {
     const k = F.k, O = window.ORDERS; let need = F.days; if (!O) return need;
-    const sps = PLANTS.filter(S => spHit(S.id, k.sp) && !ORDERS.backOnly(S) && S.yield && S.yield.price > 0);
+    const sps = PLANTS.filter(S => spHit(S.id, k.sp) && !ORDERS.clinicOnly(S) && S.yield && S.yield.price > 0);
     const freshMin = sps.length ? Math.min(...sps.map(S => ORDERS.cropDays(S))) : 60;
     const nth = (n, worlds) => { const ds = worlds.flatMap(w => (w && w.plants) || []).filter(p => p.health > 0 && p.sex !== 'm' && spHit(p.sp, k.sp)).map(p => ORDERS.daysToCrop(p, SIM.species(p.sp))).sort((a, b) => a - b); return ds.length >= n ? ds[n - 1] : freshMin; };
     const all = [MAIN, MAIN.garden, MAIN.nursery];
@@ -3078,7 +3224,7 @@
           return `<div class="stm" style="--ck:${K.col}"><span class="vpt">${CINE.portrait(m.who)}</span><div><small>${esc(K.name.split(' ')[0])} · day ${day(m.h)}</small><p>${esc(m.t)}</p>${r ? `<p class="me">${esc(r[0])}</p><p>${esc(r[1])}</p>` : m.rs ? `<div class="strs">${m.rs.map((x, j) => `<button data-streply="${i}:${j}">${esc(x[0])}</button>`).join('')}</div>` : ''}</div></div>`; }).join('')}</div>` : '<p class="sub">Nobody has written yet. People text you as the story moves and your plants grow.</p>'); }
       if (sttab === 'case') {
         const has = k => SA.has(k);
-        return `${head}<p class="sub">Who is making the city's plants sick? What you prove here decides which endings you can reach.</p><div class="stcase">${Object.entries(SAGA.CLUES).map(([k, x]) => `<div class="${has(k) ? 'on' : ''}"><svg viewBox="0 0 64 64">${has(k) ? CLIC[x.ic] : '<text x="32" y="42" text-anchor="middle">?</text>'}</svg><span><b>${has(k) ? esc(x.t) : 'Not found yet'}</b><small>${has(k) ? esc(x.s) : ''}</small></span></div>`).join('')}</div>`; }
+        return `${head}<p class="sub">Who is making the city's medicine plants sick? What you prove here decides which endings you can reach.</p><div class="stcase">${Object.entries(SAGA.CLUES).map(([k, x]) => `<div class="${has(k) ? 'on' : ''}"><svg viewBox="0 0 64 64">${has(k) ? CLIC[x.ic] : '<text x="32" y="42" text-anchor="middle">?</text>'}</svg><span><b>${has(k) ? esc(x.t) : 'Not found yet'}</b><small>${has(k) ? esc(x.s) : ''}</small></span></div>`).join('')}</div>`; }
       if (sttab === 'people') {
         const ev = evInfo(), evb = ev ? `<div class="evbox" style="--ck:${CINE.CAST[ev.D.who].col}"><small>THIS WEEK · ${ev.left} DAYS LEFT</small><b>${ev.D.icon} ${esc(ev.D.name)}</b><span>${esc(ev.D.goal)}${ev.D.need ? ` · ${ev.v}/${ev.D.need}` : ''}${ev.D.reward ? ` · ${money(ev.D.reward)}` : ''}</span></div>` : '';
         const fr = `<div class="frl">${Object.keys(HOMES).map(k => { const K = CINE.CAST[k], ok = visitUnlocked(k), l = flv(k), n = (MAIN.friends || {})[k] || 0, nx = FLV[l + 1]; return `<div class="frr" style="--ck:${K.col}"><span class="vpt">${CINE.portrait(k)}</span><span><b>${esc(K.name.split(' ')[0])}${hearts(k)}</b><small>${ok ? `${FLN[l]}${nx ? ` · ${nx - n} to go` : ''}` : k === 'sam' && f.sam === 'cut' ? 'Gone' : 'You haven\'t met properly yet'}</small>${ok ? `<small class="ng">Favours ${favNext(k)}/3</small>` : ''}</span></div>`; }).join('')}</div>`;
@@ -3238,7 +3384,7 @@
 
   /* ---------- competitions: invites after a few harvests, prep, judging day (js/comps.js) ---------- */
   const compOK = () => !story() && !!(MAIN.opt || {}).welcomed;
-  const underOK = () => window.STREET && STREET.on(MAIN) && MAIN.street && MAIN.street.stage >= 2;
+  const cupOK = () => hvs().some(h => h.cat === 'Cannabis' && !/^hemp/.test(h.id)); // the medical cup opens once you have harvested cannabis
   const daysTo = h => Math.max(0, Math.ceil((h - MAIN.hour) / 24));
   function compBest(c) { // the best plant you have for a class right now
     let best = null; for (const [W] of [[MAIN]].concat(MAIN.garden ? [[MAIN.garden]] : [])) for (const p of W.plants) { const S = SIM.species(p.sp); if (COMPS.canSubmit(c, p, S)) continue; const v = COMPS.score(c, p, S); if (!best || v > best.v) best = { pid: p.id, sp: S.id, name: S.name, v, h: MAIN.hour, prep: !!(p.comp && p.comp.prep) }; }
@@ -3246,8 +3392,8 @@
   }
   function compInvite(c) {
     const T = COMPS.TYPES[c.type], t = COMPS.TIERS[c.tier], who = T.host, first = COMPS.S(MAIN).list.length === 1;
-    const sc = T.under ? { bg: 'den', chars: [['you', 290, 'neutral', { s: .7 }], [who, 120, 'smirk', { s: .9 }]] } : { bg: 'hangout', seed: c.id, chars: [['you', 290, 'smile', { s: .7 }], [who, 120, 'smile', { s: .9 }]] };
-    const lines = T.under ? ['People are talking about your flower. Some of them run a little competition.', 'No names, no photos. Best jar wins.'] : first ? ['Word gets around. People have seen your harvests.', 'There\'s a show coming up, and I put your name forward.'] : ['Another invite came in for you.', `They asked for you by name this time.`];
+    const sc = T.med ? { bg: 'clinic', chars: [['you', 290, 'neutral', { s: .7 }], [who, 120, 'smile', { s: .9 }]] } : { bg: 'hangout', seed: c.id, chars: [['you', 290, 'smile', { s: .7 }], [who, 120, 'smile', { s: .9 }]] };
+    const lines = T.med ? ['The clinics hold a cup once a season. Best medicinal flower, judged blind.', 'I would like to see yours on the table.'] : first ? ['Word gets around. People have seen your harvests.', 'There\'s a show coming up, and I put your name forward.'] : ['Another invite came in for you.', `They asked for you by name this time.`];
     cut([{ scene: sc, who, line: lines[0] }, { who, line: lines[1] },
       { who, line: `${COMPS.title(c)}. Judging in ${daysTo(c.judge)} days.`, show: { who, kicker: 'INVITATION · ' + t.name.toUpperCase(), title: COMPS.title(c), rows: [['Class', T.name + (T.group ? ' · ' + COMPS.clsName(T, c.cls) : '')], ['Judging', `in ${daysTo(c.judge)} days`], ['Entry fee', money(t.fee)], ['Prizes', t.prize.map(money).join(' / ')], ['Needs', T.need]] } },
       { who, line: T.tip, choice: [['Enter', 'yes', `${money(t.fee)} · choose your plant`], ['Think about it', 'no', 'It stays in Notebook › Shows']], key: 'comp' }], r => {
@@ -3266,9 +3412,9 @@
     const enough = hvs().length >= 3 || (hvs().length >= 1 && MAIN.hour >= 24 * 45);
     if (!enough) return;
     const open = COMPS.open(MAIN).length;
-    if (underOK() && !COMPS.open(MAIN).some(c => c.type === 'cup') && MAIN.hour - (C.cupH || -1e9) > 24 * 60) { C.cupH = MAIN.hour; const c = COMPS.offer(MAIN, { type: 'cup', level: level(), under: true }); if (c) { compInvite(c); save(); return; } }
+    if (cupOK() && !COMPS.open(MAIN).some(c => c.type === 'cup') && MAIN.hour - (C.cupH || -1e9) > 24 * 60) { C.cupH = MAIN.hour; const c = COMPS.offer(MAIN, { type: 'cup', level: level(), med: true }); if (c) { compInvite(c); save(); return; } }
     if (open >= 3 || MAIN.hour < (C.next || 0)) return;
-    const c = COMPS.offer(MAIN, { level: level(), under: false }); C.next = MAIN.hour + 24 * (18 + Math.floor(Math.random() * 12)); C.invited = true;
+    const c = COMPS.offer(MAIN, { level: level(), med: false }); C.next = MAIN.hour + 24 * (18 + Math.floor(Math.random() * 12)); C.invited = true;
     if (c) { compInvite(c); save(); }
   }
   function compJudge(c) {
@@ -3299,7 +3445,7 @@
     return `<h3>Shows and competitions${MAIN.devEver ? ' <small class="devun">test save · unofficial</small>' : ''}</h3>${open.length ? open.map(box).join('') : `<p class="sub">${hvs().length < 3 ? `Invites start once people have seen a few of your harvests (${hvs().length}/3).` : 'No invites open right now. New ones arrive every few weeks.'}</p>`}
       ${tro.length ? `<h3>Trophy shelf · ${tro.length}</h3><div class="trl">${tro.map(x => `<span class="tro p${x.place}"><i>${['', '🥇', '🥈', '🥉'][x.place]}</i><b>${esc(x.title)}</b><small>${esc(x.name)} · ${esc(COMPS.fmtV(x.v, x.unit))}</small></span>`).join('')}</div>` : ''}
       ${past.length ? `<h3>Results</h3><div class="list">${past.map(c => `<div class="lrow"><span class="ltx"><b>${esc(COMPS.title(c))}</b><small>${c.place ? `placed ${c.place} of ${(c.table || []).length}` : 'no entry'}${c.prize ? ` · won ${money(c.prize)}` : ''}</small></span></div>`).join('')}</div>` : ''}
-      <h3>Classes</h3><div class="list">${Object.entries(COMPS.TYPES).filter(([, T]) => !T.under || underOK()).map(([, T]) => `<div class="lrow"><span class="lic">${T.icon}</span><span class="ltx"><b>${esc(T.name)}</b><small>${esc(T.tip)}</small></span></div>`).join('')}</div>`;
+      <h3>Classes</h3><div class="list">${Object.entries(COMPS.TYPES).filter(([, T]) => !T.med || cupOK()).map(([, T]) => `<div class="lrow"><span class="lic">${T.icon}</span><span class="ltx"><b>${esc(T.name)}</b><small>${esc(T.tip)}</small></span></div>`).join('')}</div>`;
   }
   function compBlock(p) {
     if (!compOK() || p.health <= 0) return '';
@@ -3456,7 +3602,7 @@
   };
   const THX = { jun: 'Mum loved it. She wants your number now.', priya: 'The batch is perfect. You\'re in the credits.', sam: 'Dinner was a hit. I owe you one.', mara: 'Yours won. Again. I\'m writing that down.', ines: 'The chef asked for more. Good job.', dex: 'Fine. It was good. Thanks.' };
   function reqSpecies(who) {
-    const legal = S => S && !ORDERS.backOnly(S) && S.lifecycle !== 'micro';
+    const legal = S => S && !ORDERS.clinicOnly(S) && S.lifecycle !== 'micro';
     const mine = MAIN.plants.concat((MAIN.garden && MAIN.garden.plants) || []).map(p => SIM.species(p.sp)).filter(legal);
     if (mine.length && Math.random() < 0.6) return mine[Math.floor(Math.random() * mine.length)];
     const keys = TASTE[who] || ['basil'], k = keys[Math.floor(Math.random() * keys.length)], pool = PLANTS.filter(S => S.id.includes(k) && legal(S));
@@ -3496,7 +3642,7 @@
     const E = MAIN.ev = { k, h0: MAIN.hour, h1: MAIN.hour + D.days * 24, b: 0, done: false };
     E.b = k === 'market' ? (MAIN.ordDone || 0) + (MAIN.favours || 0) : k === 'harvest' ? (MAIN.harvests || []).length : 0;
     MAIN.evN = (MAIN.evN || 0) + 1;
-    if (k === 'swap' && window.NURSERY) { const pool = PLANTS.filter(S => !ORDERS.backOnly(S) && S.lifecycle !== 'micro' && (S.seedCost || 0) >= 4), S = pool[Math.floor(Math.random() * pool.length)]; if (S) { const before = MAIN.money, r = NURSERY.sow(MAIN, S.id); MAIN.money = before; if (typeof r !== 'string') { E.gift = S.name; E.done = true; } } }
+    if (k === 'swap' && window.NURSERY) { const pool = PLANTS.filter(S => !ORDERS.clinicOnly(S) && S.lifecycle !== 'micro' && (S.seedCost || 0) >= 4), S = pool[Math.floor(Math.random() * pool.length)]; if (S) { const before = MAIN.money, r = NURSERY.sow(MAIN, S.id); MAIN.money = before; if (typeof r !== 'string') { E.gift = S.name; E.done = true; } } }
     MAIN.log.unshift({ h: MAIN.hour, text: `${D.name}: ${D.goal.toLowerCase()}${D.reward ? ` for ${money(D.reward)}` : ''}${E.gift ? ` (${E.gift})` : ''}.`, level: 'info' });
     if (window.CINE && !window.__noCel) CINE.card('THIS WEEK', D.name, D.reward ? `${D.goal} · ${money(D.reward)}` : D.goal, () => hcall(D.who, D.call));
     save();
@@ -3710,16 +3856,40 @@
   /* the logo mark stamped on photos: loaded once, used when ready */
   let photoLogoImg = null;
   function photoLogo() {
-    if (!photoLogoImg) { photoLogoImg = new Image(); photoLogoImg.onerror = () => { if (!/png$/.test(photoLogoImg.src)) photoLogoImg.src = 'icons/tgrg-logo-v125.png'; }; photoLogoImg.src = 'icons/tgrg-logo-v125.webp'; }
+    if (!photoLogoImg) { photoLogoImg = new Image(); photoLogoImg.onerror = () => { if (!/png$/.test(photoLogoImg.src)) photoLogoImg.src = 'icons/herbalist-logo-v168.png'; }; photoLogoImg.src = 'icons/herbalist-logo-v168.webp'; }
     return photoLogoImg.complete && photoLogoImg.naturalWidth ? photoLogoImg : null;
   }
+  /* ---------- v1.73 share your grow (js/reel.js): what the film may say about a plant. Only traits Inspect already shows, in a few words each ---------- */
+  function reelFacts(p, W) {
+    const g0 = G, S = SIM.species(p.sp), o = { name: pName(p, S), kick: S.traits && S.traits.type && S.category === 'Cannabis' ? S.traits.type : S.category === 'Medicinal & ethnobotanical' ? 'Medicinal' : S.category || '', cross: '', pheno: '', tier: '', rare: '', nose: [], traits: [], calls: [] };
+    const cut = (t, n) => { t = String(t).replace(/\s*\([^)]*\)/g, '').split(/[,:;·]| with | turning /)[0].replace(/^about /, '').trim(); if (t.length > n) t = t.slice(0, n).replace(/\s+\S*$/, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
+    try {
+      G = W || G; const X = p.ph && p.ph.cross; if (X && X.mom && X.dad) { const nm = q => String(q.name || q.strain || q); o.cross = `${nm(X.mom)} × ${nm(X.dad)}`; o.kick = X.gen ? `Own cross · F${X.gen}` : 'Own cross'; }
+      const I = phInfo(p); if (I) {
+        const [cls, tier] = phTier(I), has = k => { const x = (I.shown || []).find(q => q.key === 'tr:' + k); return x && x.txt; }; o.pheno = /^(Pheno #|True to type)/.test(I.c.name) ? '' : I.c.name.replace(/\s*\([^)]*\)/g, ''); o.tier = tier.replace('★ ', '').replace(/\s*\([^)]*\)/g, ''); o.rare = cls === 'rare' ? I.rare[0].title : '';
+        const Lo = loudNow(p, S), A = PHENO.airNotes(p, S), sc = scentNow(p, S); if (sc && A) o.nose = A.words.slice(0, 3);
+        const C = [], T = (k, t, i, v) => { const x = has(k); if (x && x !== 'mixed sizes') C.push({ t, x: cut(x, 30), i, v }); };
+        if (o.rare) C.push({ t: 'Rare find', x: cut(I.rare[0].txt, 30), i: 'star', v: 1, gold: 1 });
+        if (o.nose.length) { const n = o.nose.slice(0, 2).join(', '); C.push({ t: Lo ? `${Lo.word} nose` : 'Nose', x: n.charAt(0).toUpperCase() + n.slice(1), i: 'nose', v: Lo ? (Lo.lv + 1) / 5 : 0.5 }); }
+        T('heat', 'Heat', 'heat', 0.8); T('bud colour', 'Colour', 'drop', 0.7); T('ripe colour', 'Ripe colour', 'drop', 0.8); T('frost', 'Frost', 'frost', p.ph.form && p.ph.form.bud ? Math.min(1, 0.2 + p.ph.form.bud.frost * 0.45) : 0.6); T('pistil colour', 'Hairs', 'look', 0.6); T('flavour', 'Flavour', 'nose', 0.6); T('bud structure', 'Build', 'shape', 0.7); T('pod shape', 'Shape', 'shape', 0.7); T('leaf veins', 'Veins', 'look', 0.5); T('fruit shape', 'Fruit', 'shape', 0.6); T('leaf form', 'Leaf', 'look', 0.6); T('growth habit', 'Habit', 'shape', 0.5);
+        for (const m of I.muts.slice(0, 1)) C.splice(Math.min(C.length, o.rare ? 1 : 2), 0, { t: 'Mutation', x: cut(m.title, 30), i: 'star', v: 1, gold: 1 }); o.calls = C.slice(0, 4); o.traits = C.slice(1, 6).map(c => ({ t: c.t, x: c.x }));
+      }
+    } catch (e) { console.warn('Film facts', e); } finally { G = g0; } return o;
+  }
+  let reelHold = null; // while the studio is open the grow waits and the game is quiet
+  const REELAPI = {
+    facts: reelFacts, name: p => pName(p, SIM.species(p.sp)), toast: (t, k) => toast(t, k), snd: k => { if (window.SFX && k === 'tap') SFX.play('tick'); },
+    hold: on => { if (on && !reelHold) { reelHold = { sp: speed, vol: window.SFX ? SFX.opt.vol : 0 }; speed = 0; markSpeed(); if (window.SFX) SFX.set({ vol: 0 }); } else if (!on && reelHold) { speed = reelHold.sp; if (window.SFX) SFX.set({ vol: reelHold.vol }); reelHold = null; markSpeed(); looksApply(); } },
+    back: id => { const p = G.plants.find(x => x.id === id) || (MAIN.nursery && nStart(id)); if (p) openInspect(p); },
+  };
+  function reelOpen(id, fmt) { if (!window.REEL) return; closeSheet(); if (photo) photoClose(); if (insp) closeInspect(); setHome(false); snd('open'); REEL.open(id, fmt); }
   function photoShoot() {
     const src = $('#scene'); if (!src) return; const W = src.width, H = src.height;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     g.filter = PFC[photo.f] || 'none'; g.drawImage(src, 0, 0); g.filter = 'none';
     if (photo.stamp) {
       const k = Math.max(W, H) / 800, p = place === 'grow' ? sel() : null, S = p ? SIM.species(p.sp) : null;
-      const t1 = 'THE GROW ROOM GAME', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
+      const t1 = 'I SAID I\'M A HERBALIST', t2 = S ? `${S.name}${p.ph && p.ph.name && !/^Pheno #/.test(p.ph.name) ? ' · ' + p.ph.name : ''}` : ({ garden: 'Garden', lab: 'Kitchen', nurs: 'Nursery' }[place] || 'My grow'), t3 = `Day ${day(MAIN.hour)}${p ? ` · ${Math.floor(p.ageH / 24)} days old · ${fmt(p.height)} cm` : ''}`;
       const gr = g.createLinearGradient(0, H * .72, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = gr; g.fillRect(0, H * .72, W, H * .28);
       const lg = photoLogo(), lx = lg ? 116 * k : 44 * k;
       if (lg) { g.save(); g.shadowColor = 'rgba(63,243,255,.45)'; g.shadowBlur = 14 * k; g.drawImage(lg, 26 * k, H - 108 * k, 80 * k, 80 * k); g.restore(); }
@@ -3737,7 +3907,7 @@
   }
   async function photoShare() {
     try { const blob = await (await fetch(photo.url)).blob(), file = new File([blob], photo.name, { type: 'image/jpeg' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'My grow', text: 'From The Grow Room Game' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'My grow', text: 'From I Said I\'m a Herbalist' });
       else toast('Sharing isn\'t available here. Use Save instead.'); } catch (e) { }
   }
   function photoClick(e) {
@@ -3751,7 +3921,7 @@
     else if (a === 'again') { const pv = $('#photomode .pprev'); if (pv) pv.remove(); }
   }
   $('#photobtn').addEventListener('click', () => photoOpen());
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && photo) photoClose(); });
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (window.REEL && REEL.busy()) { const b = $('#reel [data-rl=close]'); if (b) b.click(); e.stopImmediatePropagation(); } else if (photo) photoClose(); });
   $('#setbtn').addEventListener('click', () => openSettings());
   $('#coopbtn').addEventListener('click', () => { snd('open'); openSheet(coopView); });
   $('#phd').addEventListener('click', e => { if (e.target.closest('[data-act=drawerclose]')) setDrawer(false); });
@@ -3841,7 +4011,7 @@
     if (t.id === 'sndvol') { G.opt.vol = (+t.value) / 100; applySound(); return; }
     if (t.id === 'musvol') { G.opt.musVol = (+t.value) / 100; applySound(); return; }
     if (t.id === 'recg' && recSel) { recSel.g = +t.value; const o = document.getElementById('recgo'); if (o) o.textContent = t.value + ' g'; const pv = document.getElementById('recprev'); if (pv) pv.innerHTML = recPreview(); return; }
-    if (t.id === 'wname' || t.id === 'wtag') { const w = ESHOP.W(MAIN); if (t.id === 'wname') w.name = t.value.slice(0, 28); else w.tag = t.value.slice(0, 48); const pv = t.closest('#sheetbody, #view'), h1 = pv && pv.querySelector('.wsite h1'), tg = pv && pv.querySelector('.wsite .whero p'); if (h1 && t.id === 'wname') h1.textContent = w.name || 'Your shop name'; if (tg && t.id === 'wtag') tg.textContent = w.tag || 'Grown by hand, sold from home'; save(); return; }
+    if (t.id === 'wname' || t.id === 'wtag') { const w = ESHOP.W(MAIN); if (t.id === 'wname') w.name = t.value.slice(0, 28); else w.tag = t.value.slice(0, 48); const pv = t.closest('#sheetbody, #view'), h1 = pv && pv.querySelector('.wsite h1'), tg = pv && pv.querySelector('.wsite .whero p'); if (h1 && t.id === 'wname') h1.textContent = w.name || 'Your label'; if (tg && t.id === 'wtag') tg.textContent = w.tag || LABEL_TAG; save(); return; }
     if (t.id === 'pickq' || t.id === 'dbq') {
       if (t.id === 'pickq') pickQ = t.value; else dbQ = t.value;
       const pos = t.selectionStart; view(); const n = document.getElementById(t.id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return;
@@ -4631,11 +4801,10 @@
     if (d.dilute && p) { const f = ensureTank(p); for (const t of f.tank) t.ml = Math.round(t.ml * +d.dilute * 100) / 100; f.pre = null; tankView(); return; }
     if (d.mwater) { const W = d.mwater === 'g' ? GW() : MAIN; let n = 0; for (const q of W.plants) { if (q.health <= 0 || q.mk === 'hydro' || q.rz.water / q.rz.cap > 0.85) continue; SIM.water(W, q, recipeOf(q), true); n++; } snd('water'); if (n) buzz(12); toast(n ? `Watered and fed ${n} plant${n > 1 ? 's' : ''}.` : 'Every plant is still moist.', n ? 'good' : ''); if (n) SIM.log(W, `${W.outdoor ? 'Garden' : 'Tent'}: watered and fed ${n} plant${n > 1 ? 's' : ''}.`); b.disabled = true; view(); return; }
     if (d.proctab) { procTab = d.proctab; if (tab !== 'proc') { tab = 'proc'; place = 'lab'; setDrawer(true); } if (sheetFn) closeSheet(); view(); return; }
-    if (d.sdeal) { const r = STREET.deliver(MAIN, +d.sdeal); if (typeof r === 'string') { toast(r, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} in cash`, sub: `${r.d.amt} ${r.d.unit} of ${r.d.name} handed over.${r.msg}` })); gainXP(20 + r.d.stage * 10); save(); view(); return; }
-    if (d.sdecline) { STREET.decline(MAIN, +d.sdecline); toast('You backed out. They will remember.'); view(); return; }
-    if (d.sexp) { const a = $('#sx1'), b = $('#sx2'); const r = STREET.experiment(MAIN, +(a && a.value), +(b && b.value)); toast(r.msg, r.fresh ? 'good' : r.ok ? '' : 'bad'); if (r.fresh) { SFX && SFX.fx && SFX.fx('level'); gainXP(15); } save(); view(); return; }
-    if (d.slace) { const sel = $('#sl' + d.slace); const e = STREET.lace(MAIN, +d.slace, +(sel && sel.value)); toast(e || 'Laced. Higher grade, higher price, more heat.', e ? 'bad' : 'good'); view(); return; }
-    if (d.scut) { const e = STREET.cut(MAIN, +d.scut); toast(e || 'Cut with filler: 30% more, lower grade.', e ? 'bad' : ''); view(); return; }
+    if (d.cgive) { const [k, u] = d.cgive.split(':'), r = CLINIC.give(MAIN, k, +u, patFree); if (typeof r === 'string') { toast(r, 'bad'); return; } snd('buy'); toast(`${CINE.CAST[k].name} took it home${r.pay ? ` · ${money(r.pay)}` : ', free of charge'}. Back in two days.`, 'good'); save(); closeSheet(); view(); return; }
+    if (d.cfree) { patFree = !patFree; snd('tap'); renderSheet(true); return; }
+    if (d.cord) { const r = CLINIC.ordDeliver(MAIN, d.cord); if (typeof r === 'string') { toast(r, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} from the clinic`, sub: `${r.o.amt} ${r.o.unit} for patients all over the district · +2 reputation` })); gainXP(25); save(); view(); return; }
+    if (d.cdrop) { CLINIC.ordDrop(MAIN, d.cdrop); toast('The clinic will ask again another time.'); view(); return; }
     if (d.odeliver) { const r = ORDERS.deliver(MAIN, +d.odeliver); if (typeof r === 'string') { toast(r, 'bad'); return; } if (r.o.friend) setTimeout(() => reqDone(r.o), 1800); queueFx(() => celebrate({ kind: 'order', title: `${money(r.pay)} from ${r.o.buyer}`, sub: `${r.o.grams} ${r.o.unit} of ${shortName(SIM.species(r.o.sp))} delivered · +${r.o.rep} reputation${r.bonus ? ` · ${Math.round(r.bonus * 100)}% streak bonus` : ''}${r.extra ? ` · +${Math.round(r.extra * 100)}% for grade ${r.grade}` : ''}${r.t1 > r.t0 ? `<br>${esc(r.o.buyer)} trusts you more: ${ORDERS.trustTier(r.t1)}` : ''}` })); gainXP(r.xp); checkGoals(); view(); return; }
     if (d.odecline) { ORDERS.decline(MAIN, +d.odecline); toast('Order declined.'); view(); return; }
     if (d.oplant) { tab = 'plant'; world = 'room'; place = 'grow'; syncWorld(); const free = Array.from({ length: SIM.slots(G) }, (_, i) => i).find(i => !G.plants.some(q => q.slot === i)); if (free == null) { toast('Every tent site is busy. Harvest or move a plant first.'); view(); return; } plantingSlot = free; focus = free; pickSp = d.oplant; setDrawer(true); view(); return; }
@@ -4643,15 +4812,15 @@
     if (d.ponly) { procOnlyReady = d.ponly === '1'; procLive(); return; }
     if (d.mkall) { makeAll = d.mkall === '1'; procLive(); return; }
     if (d.diaf != null && b.closest('.chipbar')) { diaF = d.diaf; view(); return; }
-    if (d.bhint) { const e = STREET.buyHint(MAIN, d.bhint); if (e) { toast(e, 'bad'); return; } snd('tap'); toast(STREET.hintLv(MAIN, d.bhint) >= 2 ? 'Rico spells it out. It is in your known combinations now.' : 'Rico gives you a clearer clue.', 'good'); save(); renderSheet(true); procLive(); return; }
-    if (d.wstyle || d.wpal || d.wcat || d.wgen) { const w = ESHOP.W(MAIN); if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); if (d.wstyle) w.style = d.wstyle; if (d.wpal) w.pal = d.wpal; if (d.wcat) w.cats[d.wcat] = w.cats[d.wcat] ? 0 : 1; if (d.wgen) w.general = !w.general; snd('tap'); save(); if (sheetFn) renderSheet(true); procLive(); return; }
-    if (d.wopen) { const e = ESHOP.open(MAIN); if (e) { toast(e, 'bad'); return; } queueFx(() => celebrate({ kind: 'order', title: `${ESHOP.W(MAIN).name} is live`, sub: 'Put goods on the shelf. Orders come in every evening.' })); gainXP(20); save(); view(); return; }
-    if (d.wadd) { webAdd = d.wadd; renderSheet(true); return; }
-    if (d.wlist) { const r = ESHOP.listStock(MAIN, +d.wlist); if (typeof r === 'string') { toast(r, 'bad'); return; } toast(`${r.name} is on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
-    if (d.wplant || d.wcut) { const [W, q] = wpById(d.wplant || d.wcut); if (!q) { toast('That plant is gone.', 'bad'); return; } const r = d.wplant ? ESHOP.listPlant(MAIN, W, q) : ESHOP.listCuttings(MAIN, W, q); if (typeof r === 'string') { toast(r, 'bad'); return; } snd('tap'); toast(d.wplant ? `${r.name} is on the shelf. Its spot is free.` : `Cuttings of ${r.name} are on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
-    if (d.wseed) { const [id, n] = d.wseed.split(':').map(Number), r = ESHOP.listSeeds(MAIN, id, n); if (typeof r === 'string') { toast(r, 'bad'); return; } toast(`${r.name} seeds are on the shelf.`, 'good'); save(); renderSheet(true); procLive(); return; }
-    if (d.wmul) { const [id, dv] = d.wmul.split(':'), L = ESHOP.W(MAIN).list.find(x => x.id === +id); if (L) L.mul = Math.round(Math.max(0.6, Math.min(2.5, L.mul + +dv)) * 100) / 100; save(); renderSheet(true); procLive(); return; }
-    if (d.wunlist) { const L = ESHOP.unlist(MAIN, +d.wunlist); if (L) toast(L.kind === 'stock' ? 'Back in your store.' : L.kind === 'seed' ? 'Back in your seed vault.' : 'Taken off the shelf.'); save(); closeSheet(); procLive(); return; }
+    if (d.wstyle || d.wpal) { const w = ESHOP.W(MAIN); if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); if (d.wstyle) w.style = d.wstyle; if (d.wpal) w.pal = d.wpal; snd('tap'); save(); if (sheetFn) renderSheet(true); procLive(); return; }
+    if (d.wback) { delete MAIN.web.back; save(); procLive(); return; }
+    if (d.sellt) { sellT = d.sellt; sellArm = null; procLive(); return; }
+    if (d.sellplant) { // it can't be undone, so the first tap asks
+      if (sellArm !== d.sellplant) { const id = sellArm = d.sellplant; procLive(); setTimeout(() => { if (sellArm === id) { sellArm = null; procLive(); } }, 5000); return; }
+      sellArm = null; const [W, q] = wpById(d.sellplant), r = q ? ESHOP.sellPlant(MAIN, W, q) : 'That plant is gone.';
+      if (typeof r === 'string') toast(r, 'bad'); else { snd('tap'); toast(`Sold ${pName(q, SIM.species(q.sp))} for ${money(r.v)}. Its spot is free.`, 'good'); } save(); view(); return; }
+    if (d.sellcut) { const [W, q] = wpById(d.sellcut), r = q ? ESHOP.sellCuttings(MAIN, W, q) : 'That plant is gone.'; if (typeof r === 'string') toast(r, 'bad'); else { snd('tap'); toast(`Sold ${r.n} cuttings of ${pName(q, SIM.species(q.sp))} for ${money(r.v)}.`, 'good'); } save(); procLive(); return; }
+    if (d.sellseed) { const [id, n] = d.sellseed.split(':').map(Number), r = ESHOP.sellSeeds(MAIN, id, n); if (typeof r === 'string') toast(r, 'bad'); else { snd('tap'); toast(`Sold ${r.n} pack${r.n > 1 ? 's' : ''} of ${r.name} for ${money(r.v)}.`, 'good'); } save(); procLive(); return; }
     if (d.pbuy) { if (PROC.buyEq(G, d.pbuy)) { toast(`Bought ${PROC.eq(d.pbuy).name}. It's in your processing room.`, 'good'); renderSheet(true); view(); } return; }
     if (d.psell) { const [u, f] = d.psell.split(':'), it = (G.stock || []).find(x => x.u === +u); if (it) { const v = PROC.sell(G, +u, it.g * +f); toast(`Sold for ${money(v)}.`, 'good'); renderSheet(true); procLive(); } return; }
     if (d.psellall) { let v = 0; for (const it of (G.stock || []).slice()) v += PROC.sell(G, it.u); toast(`Sold everything for ${money(v)}.`, 'good'); procLive(); return; }
@@ -4701,6 +4870,7 @@
     if (d.kitshop) { closeSheet(); if (G.outdoor) { gCat = d.kitshop === 'cut' ? 'tool' : 'support'; openShop('garden'); } else openShop('tent', 'training'); return; }
     if (d.gcat) { gCat = d.gcat; view(); return; }
     if (d.goff) { const W = GW(); GARDEN.setOn(W, d.goff, GARDEN.isOff(W, d.goff)); snd('tap'); view(); return; }
+    if (window.BLEND && Object.keys(d).some(k => k.startsWith('bl')) && blClick(d)) return;
     if (d.pstart) {
       const r = PROC.recipe(recSel.rid), ids = PROC.eqFor(G, r), u2 = r.in2 ? recSel.u2 : null, sel0 = Object.assign({}, recSel), st0 = PROC.stacks(G, PROC.inputs(G, r), recSel.u); sel0.us = st0 ? st0.lots.map(i => i.u) : [recSel.u];
       if (ids.some(x => !x)) { toast('You need the equipment first.', 'bad'); return; }
@@ -4720,6 +4890,8 @@
     if (d.inspect) { const q = G.plants.find(x => x.id === +d.inspect); if (q) { snd('open'); openInspect(q); } return; }
     if (d.act === 'inspclose') { if (insp && insp.hand) handTool(null); else closeInspect(); return; }
     if (d.hand) { if (d.hand === 'start') { if (p) { sheetBack = null; closeSheet(); handOpen(p, d.htool); } } else if (insp) handClick(d.hand); return; }
+    if (d.act === 'inspshare') { if (insp && insp.hand) handTool(null); if (insp) reelOpen(insp.id, 'pheno'); return; }
+    if (d.reel != null) { reelOpen(d.reel ? (isNaN(d.reel) ? d.reel : +d.reel) : null, d.reelf || 'journey'); return; }
     if (d.act === 'inspmood') { const ks = Object.keys(LOOKM), k = ks[(ks.indexOf(looksNow().mood) + 1) % ks.length]; looksSet({ mood: k }); snd('tap'); toast(`Light: ${LOOKM[k]}`); return; }
     if (d.iview) { const v = IVIEWS[d.iview]; insp.view = d.iview; snd('tap'); inspCard(false); if (!(d.iview === 'buds' && PLANT3D.inspectFruit && PLANT3D.inspectFruit(true))) PLANT3D.inspectView(v[0], v[1], v[2], v[3], true); document.querySelectorAll('#inspect .hx-nd').forEach(c => c.classList.toggle('on', c === b)); return; }
     if (d.iphen || d.itime || d.isoil || d.ihealth) { const m = d.iphen ? 'pheno' : d.itime ? 'time' : d.isoil ? 'soil' : d.ihealth === '1' ? 'health' : null; if (m) snd('tap'); inspPanel(m); return; }
@@ -4901,7 +5073,7 @@
       case 'exportsave': exportSave(); break;
       case 'ver': if (devTap() === 1) checkVersion(true); break;
       case 'devtools': openSheet(devView); break;
-      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'The Grow Room Game', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in The Grow Room Game (TGRG). Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
+      case 'share': { const url = location.protocol.startsWith('http') ? location.href.split('#')[0] : 'https://kreemlabs.github.io/The-grow-room-game/'; const data = { title: 'I Said I\'m a Herbalist', text: `I'm growing a ${level() >= 3 ? 'serious' : 'little'} garden in I Said I'm a Herbalist. Level ${level()}, ${(MAIN.harvests || []).length} harvests so far.`, url }; if (navigator.share) navigator.share(data).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.', 'good'), () => toast(url)); break; }
       case 'importsave': importSave(); break;
       case 'copysave': { const t = saveText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Save copied. Paste it anywhere to keep it.', 'good'), () => { const i = $('#savepaste'); if (i) { i.value = t; i.select(); } toast('Copy the text in the box below.'); }); break; }
       case 'pastesave': { const i = $('#savepaste'); if (i && i.value.trim()) loadSaveObj(parseSave(i.value)); else toast('Paste a save first.'); break; }
@@ -4980,11 +5152,11 @@
     if (k === 'garden') return [['plants', 'Plants', 'sprout', MAIN.garden && n(MAIN.garden.plants, p => p.health > 0) ? `${n(MAIN.garden.plants, p => p.health > 0)}` : ''], ['site', 'Site & weather', 'sun'], ['gear', 'Garden gear', 'box'], guide];
     if (k === 'nurs') return [['open', 'Starts & clones', 'tray'], ['sow', 'Sow seeds', 'plus'], ['gear', 'Nursery gear', 'box'], guide];
     if (k === 'breed') return [['mother', 'Mother room', 'sprout'], ['hunt', 'Pheno hunt', 'search'], window.HUNT && HUNT.shelf(MAIN).length ? ['finds', 'Pheno finds', 'star', `${HUNT.shelf(MAIN).length}`] : null, ['sow', 'Seed vault', 'dna']];
-    if (k === 'kitchen') { const b = (MAIN.batches || []).length; return [['make', 'Make', 'flask', b ? `${b} on` : ''], ['machines', 'Machines', 'gauge'], ['book', 'Recipes', 'star'], ['gear', 'Buy machines', 'box']]; }
+    if (k === 'kitchen') { const b = (MAIN.batches || []).length; return [['make', 'Make', 'flask', b ? `${b} on` : ''], window.BLEND ? ['blend', 'Blends', 'drop'] : null, ['machines', 'Machines', 'gauge'], ['book', 'Recipes', 'star'], ['gear', 'Buy machines', 'box']]; }
     if (k === 'market') { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
-      return [['home', 'Overview', 'layers'], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers'], window.ESHOP ? ['web', 'Web shop', 'star'] : null, backOn() ? ['back', 'Back room', 'lock'] : null]; }
+      return [['home', 'Overview', 'layers'], ['care', 'Patients', 'heart', careN() ? `${careN()} waiting` : ''], ['orders', 'Orders', 'box', d ? `${d} ready` : os.length ? `${os.length}` : ''], ['store', 'Sell', 'gauge'], ['inv', 'My stuff', 'layers']]; }
     if (k === 'shop') return SHOP_PLACES.map(([id, nm, icn]) => [id, nm, icn]);
-    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'cam'], guide, ['book', 'Recipes', 'star'], areaLock('crew') ? null : ['crew', 'Helper', 'user'], areaLock('shows') ? null : ['shows', 'Shows', 'cup']];
+    if (k === 'notes') return [['journal', 'Journal', 'book'], ['diary', 'Grow diary', 'book'], ['reel', 'Share a montage', 'cam'], guide, ['book', 'Recipes', 'star'], areaLock('crew') ? null : ['crew', 'Helper', 'user'], areaLock('shows') ? null : ['shows', 'Shows', 'cup']];
     return [];
   }
   const qaList = k => qaItems(k).filter(Boolean).map(([id, nm, icn, s]) => `<button class="qa-i" data-qa="${k}:${id}">${ic(icn)}<b>${nm}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('');
@@ -5015,6 +5187,7 @@
     if (sheetFn) closeSheet(); setHome(false); qaPop(false); plantingSlot = null; $('#view').scrollTop = 0;
     const notes = t => { tab = 'notes'; notesTab = t; drawer = true; view(); };
     if (id === 'guide') { notes('plants'); return; }
+    if (id === 'reel') { reelOpen(null, 'journey'); return; }
     if (k === 'tent' || k === 'garden') {
       if (id === 'gear') { openShop(k); return; }
       world = k === 'garden' ? 'garden' : 'room'; place = k === 'garden' ? 'garden' : 'grow'; drawer = true;
@@ -5123,7 +5296,7 @@
     { const bs = MAIN.batches || [], stock = n(MAIN.stock, it => !it.prod && it.g > 0.5);
       tile('kitchen', bs.length ? `${bs.length} batch${bs.length > 1 ? 'es' : ''} on` : stock ? 'Turn crops into products' : 'Dry · cure · make', 0); }
     { const os = MAIN.orders || [], d = window.ORDERS ? n(os, o => ORDERS.canDeliver(MAIN, o)) : 0;
-      tile('market', d ? `${d} ready to deliver` : os.length ? `${os.length} order${os.length > 1 ? 's' : ''} open` : 'Orders · sell · web shop', d); }
+      tile('market', d ? `${d} ready to deliver` : os.length ? `${os.length} order${os.length > 1 ? 's' : ''} open` : 'Orders · sell · my stuff', d); }
     tile('shop', 'Gear · seeds · feed', 0);
     tile('notes', `Level ${level()} · diary · guide`, 0);
     return out;
@@ -5180,6 +5353,7 @@
     if (k === 'finds') { openFinds(); return; }
     if (k === 'breed') { goArea('nurs'); setTimeout(() => { const e = $('#nbreed'); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80); return; }
     if (k === 'kitchen' || k === 'market') { plantingSlot = null; tab = 'proc'; place = 'lab'; procTab = k === 'kitchen' ? 'make' : (MAIN.orders || []).some(o => window.ORDERS && ORDERS.canDeliver(MAIN, o)) ? 'orders' : 'home'; drawer = true; $('#view').scrollTop = 0; syncWorld(); view(); return; }
+    if (k === 'care') { plantingSlot = null; tab = 'proc'; place = 'lab'; procTab = 'care'; drawer = true; $('#view').scrollTop = 0; view(); return; }
     if (k === 'notes' || k === 'crew' || k === 'shows') { plantingSlot = null; tab = 'notes'; notesTab = k === 'notes' ? 'journal' : k; drawer = true; $('#view').scrollTop = 0; view(); return; }
     if (k === 'plantat') { world = 'room'; place = 'grow'; tab = 'plant'; tentSub = 'plant'; syncWorld(); plantingSlot = +d.i; focus = +d.i; drawer = true; $('#view').scrollTop = 0; view(); return; }
     if (k === 'guide') { qaGo('notes', 'guide'); return; }
@@ -5321,7 +5495,7 @@
         SIM.step(W);
         for (const p of all()) { if (p.health <= 0) continue; const w = W.garden && W.garden.plants.includes(p) ? W.garden : W, S = SIM.species(p.sp), nm = pName(p, S);
           if (p.mk !== 'hydro' && p.rz.water / p.rz.cap < 0.2) { hit = { h, pid: p.id, kind: 'water', title: `${nm} needs water`, body: `The ${w.outdoor ? 'garden' : 'tent'} pot is nearly dry. Water it soon or it will wilt.` }; break; }
-          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open TGRG and check on it.' }; break; }
+          const d = SIM.diagnose(w, p).find(x => x.lvl === 'bad' && !bad0.has(p.id + x.title)); if (d) { hit = { h, pid: p.id, kind: 'diag', diag: d.title, title: `${nm}: ${d.title.toLowerCase()}`, body: 'Open the game and check on it.' }; break; }
           const hv = skipHarvest ? {} : SIM.harvestInfo(w, p); if (hv.can && !hv.dead) { hit = { h, title: `${nm} is ready to harvest`, body: 'Harvest it at its peak.' }; break; } }
       }
     } catch (e) { hit = null; } finally { G = g0; }
@@ -5337,7 +5511,7 @@
   }
   async function showCare(rem) {
     if (!document.hidden) return;
-    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192-v125.png', badge: 'icons/tgrg-badge-96-v125.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/tgrg-app-192-v125.png' }); } catch (e2) { } }
+    try { const reg = await navigator.serviceWorker.ready; reg.showNotification(rem.title, { body: rem.body, icon: 'icons/herbalist-app-192-v168.png', badge: 'icons/herbalist-badge-96-v168.png', tag: 'care' }); } catch (e) { try { new Notification(rem.title, { body: rem.body, icon: 'icons/herbalist-app-192-v168.png' }); } catch (e2) { } }
   }
   async function enableRemind() {
     if (!('Notification' in window)) { toast('This browser cannot show notifications.', 'bad'); return false; }
@@ -5360,9 +5534,9 @@
   function showTitle(from) {
     titleFrom = from || 'boot'; titleOn = true; tPane = 'main'; tDel = 0; speed = 0; markSpeed(); closeSheet(); setDrawer(false);
     let el = $('#title'); if (!el) { el = document.createElement('div'); el.id = 'title'; document.body.appendChild(el); el.addEventListener('click', onTitle); }
-    drawTitle(); el.hidden = false; document.body.classList.add('title-on'); requestAnimationFrame(() => el.classList.add('on'));
+    drawTitle(); el.hidden = false; document.body.classList.add('title-on'); requestAnimationFrame(() => el.classList.add('on')); if (window.SFX && SFX.theme) SFX.theme(true);
   }
-  function hideTitle() { const el = $('#title'); titleOn = false; document.body.classList.remove('title-on'); if (!el) return; el.classList.remove('on'); setTimeout(() => { if (!titleOn) el.hidden = true; }, 500); }
+  function hideTitle() { const el = $('#title'); titleOn = false; if (window.SFX && SFX.theme) SFX.theme(false); document.body.classList.remove('title-on'); if (!el) return; el.classList.remove('on'); setTimeout(() => { if (!titleOn) el.hidden = true; }, 500); }
   function drawTitle() {
     const el = $('#title'); if (!el) return; const cur = slotInfo(curSlot), any = [1, 2, 3].some(i => slotInfo(i));
     const slotRow = (i, act) => { const s = slotInfo(i); return `<div class="tslot ${i === curSlot ? 'cur' : ''} ${act === 'new' && tNew.slot === i ? 'pick' : ''}"><button class="tsl" data-t="${act === 'new' ? 'nslot' : 'load'}" data-i="${i}"><b>Slot ${i}${i === curSlot ? ' · current' : ''}${s && s.dev ? ' <em class="devtag">TEST</em>' : ''}</b><small>${s ? `Day ${s.day} · ${esc(s.st)} · ${s.live} plant${s.live === 1 ? '' : 's'} · ${money(s.money)}${s.agoT ? ' · ' + s.agoT : ''}` : 'Empty'}</small></button>${act === 'load' && s ? (tDel === i ? `<button class="tdel sure" data-t="del" data-i="${i}">Delete?</button>` : `<button class="tdel" data-t="askdel" data-i="${i}" aria-label="Delete slot ${i}">✕</button>`) : ''}</div>`; };
@@ -5371,14 +5545,14 @@
         <button class="tb ${cur ? 'sec' : 'pri'}" data-t="new"><b>New game</b><small>Story campaign or free play</small><i class="tgo"></i></button>
         <div class="tlinks">${any ? `<button class="tli" data-t="loadp"><b>Load game</b><small>3 save slots</small></button>` : ''}${window.COOP ? `<button class="tli" data-t="coop"><b>Play together</b><small>Up to 4 players</small></button>` : ''}</div>
         <div class="trow"><button class="tlk" data-t="import">Import save</button><span></span><button class="tlk" data-t="set">Settings</button></div>`,
-      new: `<h3>New game</h3><div class="tpick">${[['story', 'Story', 'Sixteen chapters. Learn at Halcyon, go solo, and find out who is spreading the blight.'], ['free', 'Free play', 'Your own tent and $1,500. Guided or Hardcore, no deadlines.']].concat(devUnlocked() ? [['dev', 'Developer sandbox', 'Free play with developer tools on: unlimited money, every level, time skip. Marked as a test save.']] : []).map(([k, t, d]) => `<button class="tk ${tNew.kind === k ? 'on' : ''}" data-t="kind" data-k="${k}"><b>${t}</b><small>${d}</small>${k === 'story' ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>
+      new: `<h3>New game</h3><div class="tpick">${[['story', 'Story', 'Sixteen chapters. You\'re the herbalist upstairs. Help people, and find out who is spreading the blight.'], ['free', 'Free play', 'Your own tent and $1,500. Guided or Hardcore, no deadlines.']].concat(devUnlocked() ? [['dev', 'Developer sandbox', 'Free play with developer tools on: unlimited money, every level, time skip. Marked as a test save.']] : []).map(([k, t, d]) => `<button class="tk ${tNew.kind === k ? 'on' : ''}" data-t="kind" data-k="${k}"><b>${t}</b><small>${d}</small>${k === 'story' ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>
         ${tNew.kind === 'story' ? '' : `<h4>Free play mode</h4><div class="tseg tmode">${[['guided', 'Guided', 'Ideal ranges, tips, and a warning before things go wrong.'], ['grower', 'Hardcore', 'Readings only. It never says what is wrong. You find it.']].map(([k, t, d]) => `<button class="${tNew.mode === k ? 'on' : ''}" data-t="mode" data-k="${k}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>`}
         <h4>Save slot</h4>${[1, 2, 3].map(i => slotRow(i, 'new')).join('')}
         ${slotInfo(tNew.slot) ? `<p class="twarn">Slot ${tNew.slot} will be replaced.</p>` : ''}
         <button class="tb pri" data-t="go"><b>Start</b></button><button class="tb ghost" data-t="back">Back</button>`,
       load: `<h3>Load game</h3>${[1, 2, 3].map(i => slotRow(i, 'load')).join('')}<button class="tb ghost" data-t="back">Back</button>`,
     };
-    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/tgrg-logo-v125.webp" onerror="this.onerror=null;this.src='icons/tgrg-logo-v125.png'" alt=""><h1><em>THE</em>GROW ROOM<span>GAME</span></h1><p>Grow anything. Build something they can't buy.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION} · ${APP_BUILD}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
+    el.innerHTML = `<div class="tbg"><i class="tcone"></i>${'<b></b>'.repeat(7)}</div><div class="tgrid"></div><div class="tin ${tPane === 'main' ? '' : 'sub'}"><div class="tlogo"><img class="tmark" src="icons/herbalist-logo-v168.webp" onerror="this.onerror=null;this.src='icons/herbalist-logo-v168.png'" alt=""><h1><em>I SAID I'M A</em>HERBALIST</h1><p>The healing's in the feeling.</p></div><div class="tmenu">${panes[tPane]}</div><div class="tfoot"><span class="tpres">Presented by <b>Budalogue</b></span><button class="tver" data-t="ver">Version ${APP_VERSION} · ${APP_BUILD}${verMsg ? ' · ' + verMsg : ''}</button></div></div>`;
   }
   function onTitle(e) {
     const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t, i = +b.dataset.i; snd('tick');
@@ -5441,7 +5615,7 @@
   function instWant() {
     if (instDone() || instNo()) return false;
     if (!(window.__bip || instIOS())) return false; // nothing we can offer (desktop without the prompt, already installed, other browsers)
-    if (!titleOn) return false;
+    if (!titleOn || tPane !== 'main') return false; // on New game and Load it would cover the name
     if (document.body.classList.contains('cine-on') || (window.CINE && CINE.busy && CINE.busy())) return false;
     if (window.COOP && COOP.on && COOP.on()) return false;
     if (sheetFn) return false;
@@ -5461,7 +5635,7 @@
     const b = e.target.closest('[data-ist]'); if (!b) return; e.stopPropagation(); snd('tick');
     if (b.dataset.ist === 'no') { try { localStorage.setItem(INST_KEY, String(Date.now() + INST_DAYS * 864e5)); } catch (er) { } instSync(); return; }
     const P = window.__bip;
-    if (P) { window.__bip = null; try { P.prompt(); const r = await P.userChoice; if (r && r.outcome === 'accepted') toast('Installing The Grow Room Game…', 'good'); } catch (er) { } instSync(); return; }
+    if (P) { window.__bip = null; try { P.prompt(); const r = await P.userChoice; if (r && r.outcome === 'accepted') toast('Installing I Said I\'m a Herbalist…', 'good'); } catch (er) { } instSync(); return; }
     instOpen = !instOpen; instSync();
   }
   addEventListener('tgrg-bip', () => instSync());
@@ -5650,7 +5824,7 @@
   // automatic graphics: if the room renders slowly for a while, step detail down once (Settings can turn this off)
   let fpsT = 0, fpsSlow = 0, fpsStep = 0;
   function autoGfx(rawDt) {
-    const o = MAIN.opt || {}; if (o.noAutoGfx || document.hidden || insp || rawDt > 0.5) return;
+    const o = MAIN.opt || {}; if (o.noAutoGfx || document.hidden || insp || (window.REEL && REEL.busy()) || rawDt > 0.5) return;
     fpsT += rawDt; if (rawDt > 1 / 22) fpsSlow += rawDt;
     if (fpsT < 8) return;
     const slow = fpsSlow / fpsT > 0.6; fpsT = fpsSlow = 0;
@@ -5677,7 +5851,7 @@
       }
       if (n) checkAlerts();
     }
-    const covered = !!(window.CINE && CINE.cover && CINE.cover()) || !!insp; /* a full-screen illustrated scene or Inspect hides the room: don't draw the 3D under it */
+    const covered = !!(window.CINE && CINE.cover && CINE.cover()) || !!insp || !!(window.REEL && REEL.busy()); /* a full-screen illustrated scene or Inspect hides the room: don't draw the 3D under it */
     if (!visitOn && !covered) { const g0 = G; G = SW(); try { RENDER.render($('#scene'), G, now, { animate: true, focus: cam === 'pot' ? focus : null, place: place === 'garden' ? 'grow' : place }); } finally { G = g0; } }
     if (!visitOn) { const g0 = G; G = SW(); try { reticle(); } catch (e) { } finally { G = g0; } }
     if (now - lastUi > 300) { lastUi = now; if (MAIN) devApply(); if (window.SFX) { const w = SW(), wx = w.wx || {}; SFX.update({ place: place === 'lab' ? 'lab' : 'grow', outdoor: !!w.outdoor, fan: (MAIN.room && MAIN.room.fan) || 0.4, air: (MAIN.C && MAIN.C.air) ? 1 : 0, wind: wx.wind || 0, rain: wx.mm || 0, storm: !!wx.storm, day: w.outdoor ? (wx.el || 0) > 0 : true, batches: (MAIN.batches || []).length }); } live(); try { dailyTick(); } catch (e) { } if (!(G._gc = (G._gc || 0) + 1) || G._gc % 3 === 0) checkGoals(); }
@@ -5785,7 +5959,7 @@
     else if (a === 'visit' || a === 'consult' || a === 'comp' || a === 'kai' || a === 'act' || a === 'sfin' || a === 'setp' || a === 'tutend') {
       closeSheet(); if (D.nocel && a !== 'tutend') { D.nocel = 0; devApply(); toast('Cut scenes are back on so you can watch this.'); } // these are scenes
       if (a === 'visit') meetup(true); else if (a === 'consult') consult(true); else if (a === 'kai') kaiIntro(); else if (a === 'act') { if (MAIN.camp) { delete MAIN.camp.wait; MAIN.camp.done = false; } campStart(+v); } else if (a === 'sfin') campFinish(); else if (a === 'setp') SETP.play(v, sc => toast(`Score ${Math.round(sc * 100)}%`));
-      else if (a === 'comp') { const c = COMPS.offer(MAIN, { level: level(), under: true }); if (c) compInvite(c); else toast('No new show to offer right now.', 'warn'); }
+      else if (a === 'comp') { const c = COMPS.offer(MAIN, { level: level(), med: true }); if (c) compInvite(c); else toast('No new show to offer right now.', 'warn'); }
       else if (a === 'tutend') { const keep = MAIN.dev; storyEnd(); MAIN.dev = keep; MAIN.devEver = 1; devApply(); save(); }
       return;
     }
@@ -5820,9 +5994,9 @@
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg => { setInterval(() => reg.update().catch(() => { }), 30 * 60 * 1000); }).catch(() => { });
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of The Grow Room Game is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; const b = document.createElement('div'); b.className = 'updbar'; b.innerHTML = `<span>${ic('sprout')} A new version of I Said I'm a Herbalist is ready.</span><button class="btn sm pri">Reload</button>`; b.querySelector('button').onclick = () => { save(); location.reload(); }; document.body.appendChild(b); });
   }
   // home-screen shortcuts
   if (location.hash === '#market') { tab = 'proc'; place = 'lab'; procTab = 'orders'; setDrawer(true); view(); }
-  window.GAME = { get: () => MAIN, storyEnd, campTick, campObj, areaLock, pName: p => pName(p, SIM.species(p.sp)), msgPush, campFinish: () => campFinish(), campTab: t => { sttab = t; campSheet(); }, dev: () => openSheet(devView), info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), under: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet, huntSheet: () => openSheet(huntSheet), openSow: (cat) => { if (cat) pickCat = cat; openSow(); } };
+  window.GAME = { get: () => MAIN, reel: REELAPI, storyEnd, campTick, campObj, areaLock, pName: p => pName(p, SIM.species(p.sp)), msgPush, campFinish: () => campFinish(), campTab: t => { sttab = t; campSheet(); }, dev: () => openSheet(devView), info, coaSheet: () => openSheet(coaSheet), genesHTML: () => { const p = sel(); return p ? genesBlock(p, SIM.species(p.sp)) : ''; }, inspect: openInspect, growTest, econTest, harvestTime, visit: friendVisit, meetup, campStart, campEnd, campSheet, favStart, favInfo, favDone, friendReq, evStart, photoOpen, consult, visitSheet, friendPlant, nextMorning, catchUp, forecastCare, showTitle, kaiIntro, crewAsk: crewAskSheet, crewRescue, compInvite: (type, tier) => { const c = COMPS.offer(MAIN, { type, tier, level: level(), med: true }); if (c) compInvite(c); return c; }, compJudge: id => { const c = COMPS.S(MAIN).list.find(x => x.id === id); if (c) compJudge(c); }, compEnter: compEnterSheet, huntSheet: () => openSheet(huntSheet), openSow: (cat) => { if (cat) pickCat = cat; openSow(); } };
 }

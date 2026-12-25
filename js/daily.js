@@ -16,7 +16,7 @@
   /* ---------- the pool: when a job makes sense, and how much of it is needed ---------- */
   const worlds = m => [m].concat(m.garden && window.GARDEN ? [m.garden] : []);
   const live = m => worlds(m).flatMap(W => (W.plants || []).filter(p => p.health > 0).map(p => [W, p]));
-  const legalStock = m => (m.stock || []).filter(it => it.g > 0 && window.PROC && !PROC.backOnly(it) && PROC.fresh(m, it) > 0);
+  const legalStock = m => (m.stock || []).filter(it => it.g > 0 && window.PROC && !PROC.clinicOnly(it) && PROC.fresh(m, it) > 0);
   const stockVal = m => legalStock(m).reduce((a, it) => a + PROC.value(m, it), 0);
   const POOL = [
     { k: 'water', key: ['water', 'gwater'], icon: 'drop', go: 'tent', cash: 20, xp: 10, easy: 1,
@@ -38,7 +38,7 @@
     { k: 'deliver', key: ['deliver'], icon: 'box', go: 'orders', cash: 60, xp: 25,
       ok: m => window.ORDERS && (m.orders || []).some(o => ORDERS.canDeliver(m, o)), need: () => 1, t: () => 'Deliver an order' },
     { k: 'make', key: ['make'], icon: 'flask', go: 'make', cash: 50, xp: 20,
-      ok: m => window.PROC && PROC.R.some(r => !r.street && !r.hid && PROC.inputs(m, r).length && PROC.eqFor(m, r).every(id => id && !PROC.busy(m, id))), need: () => 1, t: () => 'Start a batch in the kitchen' },
+      ok: m => window.PROC && PROC.R.some(r => !r.hid && PROC.inputs(m, r).length && PROC.eqFor(m, r).every(id => id && !PROC.busy(m, id))), need: () => 1, t: () => 'Start a batch in the kitchen' },
     { k: 'transplant', key: ['transplant'], icon: 'tray', go: 'nurs', cash: 35, xp: 15,
       ok: m => window.NURSERY && m.nursery && (m.nursery.plants || []).some(p => p.health > 0 && !p.cut && NURSERY.status(NURSERY.get(m), p).txt === 'Ready to transplant'), need: () => 1, t: () => 'Move a nursery start into the tent or garden' },
     { k: 'garden', key: ['gwater'], icon: 'leaf', go: 'garden', cash: 25, xp: 10,

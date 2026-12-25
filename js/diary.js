@@ -73,9 +73,10 @@
     const hv0 = SIM.harvest;
     SIM.harvest = function (W, p, o) {
       if (!p) return hv0.apply(this, arguments);
-      const k = key(W, p), r = hv0.apply(this, arguments);
+      const k = key(W, p), last = window.REEL && REEL.before(W, p), r = hv0.apply(this, arguments);
       if (r && r.grams > 0) {
         const e = record(W, p, r);
+        if (last) REEL.keep(W, p, last, r);
         if (e && r.seeds && r.seeds.entry) tagSeeds(W, p, r.seeds.entry);
         const M = mainOf(W);
         for (const s of (M.seeds || [])) if (s.h === M.hour && s.src == null && s.mom && s.sp === p.sp) { s.src = k; if (e && !e.seeds.includes(s.id)) e.seeds.push(s.id); }

@@ -189,7 +189,7 @@
     how: 'Blended and pressed through a fine bag.', fx: 'Fresh vitamins, but most of the fibre stays in the pulp. Lasts about three days cold.' });
   rec({ id: 'aloegel', name: 'Aloe gel', grp: 'Kitchen', eq: [['blender']], in: it => isRaw(it, 'aloe'), y: 0.35, hrs: 1, shelf: 14, mult: 2, floor: 0.02,
     how: 'The clear inner fillet is cut out, rinsed and blended.', fx: 'Soothes minor burns and sunburn. The yellow latex under the skin (aloin) is a strong laxative and must be drained off.' });
-  // v0.95 soaps and bath (for your own web shop): melt-and-pour base, so no lye handling in the game
+  // v0.95 soaps and bath: melt-and-pour base, so no lye handling in the game
   rec({ id: 'soap', name: 'Herbal soap bars', grp: 'Soap & bath', unit: 'pcs', eq: [['soapkit']], in: it => isRaw(it, 'herb', 'flowerherb', 'citrus'), y: 0.08, extra: 0.09, hrs: 48, shelf: 540, pf: (S, rp, y) => Math.max(5.5, rp / y * 1.4), q: 1.02,
     how: 'Fresh leaves, petals or zest stirred into melted soap base, poured into moulds and left to set and dry for two days. About 12 g of plant per 100 g bar.', fx: S => /lavender|chamomile|calendula/.test(S.id) ? 'A calming, gentle bar: flower soaps are the best sellers online.' : /citrus|lemon|lime|orange/.test(S.id) ? 'A bright citrus bar. Zest gives colour and a fresh scent.' : 'A green, herby bar with flecks of leaf.' });
   rec({ id: 'bathsoak', name: 'Herbal bath soak', grp: 'Soap & bath', eq: [['soapkit']], in: it => isProd(it, 'dryherb', 'tea', 'sleeptea'), y: 4, extra: 0.006, hrs: 2, shelf: 540, pf: (S, rp, y) => Math.max(0.04, rp / y * 1.7),
@@ -299,12 +299,12 @@
   }
   function market(G, it) { return marketAt(G, marketKey(it), G.hour / H); }
   function hist(G, k, n, step) { const d1 = G.hour / H; step = step || 1; return Array.from({ length: n }, (_, i) => marketAt(G, k, d1 - (n - 1 - i) * step)); }
-  const KEY_NAME = { cannabis: ['Cannabis flower', 'CNB'], hemp: ['Hemp flower', 'HMP'], hops: ['Hops', 'HOP'], tobacco: ['Tobacco leaf', 'TBC'], pepper: ['Peppers', 'PEP'], chili: ['Chillies', 'CHL'], sweetpep: ['Sweet peppers', 'SWP'], tomato: ['Tomatoes', 'TOM'], cuke: ['Cucumbers', 'CUK'], veg: ['Vegetables', 'VEG'], greens: ['Salad greens', 'GRN'], micro: ['Microgreens', 'MCR'], herb: ['Fresh herbs', 'HRB'], mint: ['Mint', 'MNT'], flowerherb: ['Herbal flowers', 'FLH'], root: ['Root veg', 'ROT'], allium: ['Onions & garlic', 'ALM'], garlic: ['Garlic', 'GRL'], spiceroot: ['Ginger & turmeric', 'SPR'], medroot: ['Medicinal roots', 'MDR'], fruit: ['Fruit', 'FRT'], citrus: ['Citrus', 'CIT'], durian: ['Durian', 'DUR'], coffee: ['Coffee', 'COF'], cacao: ['Cacao', 'CAC'], vanilla: ['Vanilla', 'VAN'], tea: ['Tea', 'TEA'], tealeaf: ['Herbal tea leaf', 'HTL'], produce: ['Produce', 'PRD'] };
+  const KEY_NAME = { cannabis: ['Cannabis flower', 'CNB'], hemp: ['Hemp flower', 'HMP'], hops: ['Hops', 'HOP'], tobacco: ['Tobacco leaf', 'TBC'], pepper: ['Peppers', 'PEP'], chili: ['Chillies', 'CHL'], sweetpep: ['Sweet peppers', 'SWP'], tomato: ['Tomatoes', 'TOM'], cuke: ['Cucumbers', 'CUK'], veg: ['Vegetables', 'VEG'], greens: ['Salad greens', 'GRN'], micro: ['Microgreens', 'MCR'], herb: ['Fresh herbs', 'HRB'], mint: ['Mint', 'MNT'], flowerherb: ['Herbal flowers', 'FLH'], root: ['Root veg', 'ROT'], allium: ['Onions & garlic', 'ALM'], garlic: ['Garlic', 'GRL'], spiceroot: ['Ginger & turmeric', 'SPR'], medroot: ['Medicinal roots', 'MDR'], fruit: ['Fruit', 'FRT'], citrus: ['Citrus', 'CIT'], durian: ['Durian', 'DUR'], coffee: ['Coffee', 'COF'], cacao: ['Cacao', 'CAC'], vanilla: ['Vanilla', 'VAN'], tea: ['Tea', 'TEA'], tealeaf: ['Herbal tea leaf', 'HTL'], produce: ['Produce', 'PRD'], blend: ['Your blends', 'BLD'] };
   function keyInfo(k) { const r = R.find(x => x.id === k); if (r) { const w = r.name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean); return [r.name, (w.length > 1 ? w.slice(0, 3).map(x => x[0]).join('') : w[0].slice(0, 3)).toUpperCase()]; } return KEY_NAME[k] || [k, k.slice(0, 3).toUpperCase()]; }
   function keyOfSp(S) { return [...tagsOf(S)].find(x => x !== 'dry' && x !== 'aromatic' && x !== 'nopro') || 'produce'; }
   function keysInPlay(G) {
     const ks = new Set((G.stock || []).map(marketKey));
-    for (const o of G.orders || []) { const S = window.SIM && SIM.species(o.sp); if (S) ks.add(keyOfSp(S)); }
+    for (const o of G.orders || []) { const S = o.sp && window.SIM && SIM.species(o.sp); if (S) ks.add(keyOfSp(S)); }
     for (const w of [G].concat(G.garden ? [G.garden] : [])) for (const p of w.plants || []) ks.add(keyOfSp(SIM.species(p.sp)));
     for (const k of ['tomato', 'chili', 'herb', 'greens', 'fruit', 'pepper']) if (ks.size < 8) ks.add(k);
     ks.delete('nopro'); return [...ks];
@@ -314,11 +314,11 @@
     return it.price * (0.4 + 0.9 * it.q) * fresh(G, it) * market(G, it) * seal;
   }
   function value(G, it, amt) { return unitValue(G, it) * (amt == null ? it.g : amt); }
-  // no legal buyers: street products, precursors and anything made from cannabis (hemp stays legal)
-  const backOnly = it => !!(it && (it.street || it.pre || (it.sp && window.SIM && /cannabis/i.test((SIM.species(it.sp) || {}).category || ''))));
+  // no open market for anything made from cannabis (hemp stays legal): it goes to patients and the clinic (clinic.js)
+  const clinicOnly = it => !!(it && it.sp && window.SIM && /cannabis/i.test((SIM.species(it.sp) || {}).category || ''));
   function sell(G, u, amt) {
     const it = (G.stock || []).find(x => x.u === u); if (!it) return 0;
-    if (backOnly(it)) return 0; // back-room goods (and cannabis) only move through contacts
+    if (clinicOnly(it)) return 0;
     amt = amt == null ? it.g : Math.min(it.g, amt);
     const v = value(G, it, amt);
     { const k = marketKey(it), d = G.hour / H; G.press = G.press || {}; G.press[k] = [press(G, k, d) + v / 3000, d]; } // selling a lot at once pushes the price down for a while (v0.77: game prices are higher, so it takes more)
@@ -424,7 +424,7 @@
     if (it2) it2.g -= P.g2;
     G.stock = G.stock.filter(x => x.g > 0.01);
     const pid = r.as || r.id, pname = r.as ? recipe(r.as).name : r.name;
-    const outs = [{ aroma: main.aroma || null, scent: main.scent || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + (r.street ? '' : ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : '')), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0, street: r.st ? 1 : 0, pre: r.pre ? 1 : 0 }];
+    const outs = [{ aroma: main.aroma || null, scent: main.scent || null, run: score == null ? null : Math.round(score * 100), from: it.prod || null, sp: S.id, src: S.name, prod: pid, name: pname + ' · ' + shortSp(S) + (it2 ? ' + ' + shortSp(SIM.species(it2.sp)) : ''), unit: r.unit, g: P.out, q: P.q, shelf: r.shelf, price: P.price, dry: r.dry || 0, tags: [pid], game: r.game || 0 }];
     if (P.hydro) outs.push({ sp: S.id, src: S.name, prod: 'hydrosol', name: 'Hydrosol · ' + shortSp(S), unit: 'mL', g: P.hydro, q: P.q, shelf: 365, price: 0.012, tags: ['hydrosol'] });
     G.batches = G.batches || [];
     G.batches.push({ id: (G.stockUid = (G.stockUid || 0) + 1), rid: r.id, name: r.name, eq: ids, start: G.hour, done: G.hour + Math.max(1, r.hrs), outs, g1: P.g1, from: it.name, lots: P.parts.length, score: score == null ? null : Math.round(score * 100) });
@@ -437,7 +437,7 @@
         G.stock = G.stock || [];
         for (const o of b.outs) G.stock.push(newItem(G, o));
         G.batches = G.batches.filter(x => x !== b);
-        G.log.unshift({ h: G.hour, text: `${b.name} ready: ${b.outs.map(o => `${o.g < 10 ? o.g.toFixed(1) : Math.round(o.g)} ${o.unit} ${o.name.split(' · ')[0].toLowerCase()}`).join(' and ')}. It's in your store.`, level: 'good' });
+        G.log.unshift({ h: G.hour, text: `${b.name} ready: ${b.outs.map(o => `${o.unit === 'jars' ? Math.round(o.g) : o.g < 10 ? o.g.toFixed(1) : Math.round(o.g)} ${o.unit} ${o.name.split(' · ')[0].toLowerCase()}`).join(' and ')}. It's in your store.`, level: 'good' });
         G.made = (G.made || 0) + 1;
       }
     }
@@ -478,7 +478,7 @@
   const DRINK = /fruitwine|citruswine|ale|kombucha|juice|brandy|botanical|tea|sleeptea|digesttea|goldenblend|premtea|roastcoffee|tincture/;
   const SMELL = /^(eo|hydrosol|salve|aloegel)$/;
   function tasteMode(it) {
-    if (it.street || it.pre) return null;
+    if (it.street || it.pre || it.prod === 'blend') return null; // blends are tried by people, on the blend bench
     const t = it.tags || [], p = it.prod || '';
     if (SMELL.test(p)) return { v: 'smell', verb: p === 'salve' || p === 'aloegel' ? 'Rub a little on your hand' : 'Smell it', use: p === 'eo' ? 0.2 : p === 'hydrosol' ? 5 : 1 };
     if (/^(cured|kief|rosin|preroll)$/.test(p) || (!p && t.some(x => /cannabis|hemp|tobacco/.test(x)))) return { v: 'smoke', verb: 'Smoke a little', use: p === 'preroll' ? 1 : p === 'rosin' || p === 'kief' ? 0.1 : 0.5 };
@@ -520,5 +520,5 @@
     (G.tastings = G.tastings || []).unshift({ h: G.hour, name: it.name, o: overall }); G.tastings.length = Math.min(G.tastings.length, 40);
     return rec;
   }
-  window.PROC = { news, newsTick, evMul, backOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, stacks, stackKey, plan, start, startAll, bulkInfo, taste, tasteMode, count, free, tick, buyEq, owned, txt, yieldOf, rawShelf };
+  window.PROC = { news, newsTick, evMul, clinicOnly, keyOfSp, marketKey, marketAt, hist, keyInfo, keysInPlay, EQ, eq, lvlFor, R, recipe, tagsOf, addRaw, fresh, market, unitValue, value, sell, eqFor, busy, capFor, inputs, inputs2, stacks, stackKey, plan, start, startAll, bulkInfo, taste, tasteMode, count, free, tick, buyEq, owned, txt, yieldOf, rawShelf };
 })();
