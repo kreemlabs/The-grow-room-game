@@ -855,12 +855,12 @@
     { w: 0.24, h: 1.1, b: 0.54, e: 0.8, nk: 0.36, tp: 0.6, sh: 2.4, cl: -0.1, nt: 0.04, tw: 0, fl: 0.06, rb: 0.07, wb: 0.07 },      // 7 long-necked
   ];
   function mkLip(nOut, nIn, sides, v, Q0) {
-    const Q = Q0 || LIPS[v], front = Math.PI / 2, back = -front, W = sides + 1, pos = [], uv = [], ao = [], idx = [], dA = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), ph = v * 1.37 + 0.6, sd = v % 2 ? -1 : 1;
+    const Q = Q0 || LIPS[v], lph = Q.wv % 2 ? 0 : Math.PI, lob = a => Math.pow(Math.abs(Math.cos((a - Math.PI / 2) * Q.lb / 2)), 0.6),  front = Math.PI / 2, back = -front, W = sides + 1, pos = [], uv = [], ao = [], idx = [], dA = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), ph = v * 1.37 + 0.6, sd = v % 2 ? -1 : 1;
     const pt = (q, a) => { // q: 0 base .. 1 rim, up the outside
       const df = dA(a, front), db = dA(a, back), lip = Math.pow((1 + Math.cos(db)) / 2, Q.sh), lp2 = Math.pow((1 + Math.cos(df)) / 2, 4), mid = Math.sin(Math.PI * q);
-      const top = Q.tp + (1 - Q.tp) * lip + Q.tw * lp2 - Q.nt * Math.exp(-df * df * 4) + 0.035 * Math.sin(a * 3 + ph * 2);
+      const top = Q.tp + (1 - Q.tp) * lip + Q.tw * lp2 - Q.nt * Math.exp(-df * df * 4) + 0.035 * Math.sin(a * 3 + ph * 2) - (Q.ld ? Q.ld * (1 - lob(a)) : 0) + (Q.wv ? 0.06 * Math.cos((a - front) * Q.wv + 1.3) : 0);
       const e = dA(a, front + sd * (0.85 - q * 0.7)) * sd, lap = sm01((e + 0.22) / 0.3) * (1 - sm01((e - 0.05) / 1.3));
-      let r = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(q, Q.b) * 0.86)), Q.e); r *= 1 - Q.nk * sm01((q - 0.42) / 0.5) * (1 - 0.2 * lip); r += Q.fl * sm01((q - 0.84) / 0.16) * 1.1;
+      let r = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(q, Q.b) * 0.86)), Q.e); r *= 1 - Q.nk * sm01((q - 0.42) / 0.5) * (1 - 0.2 * lip); r += Q.fl * sm01((q - (Q.fs || 0.84)) / (1 - (Q.fs || 0.84))) * 1.1 * (1 + (Q.ld ? 0.5 * lob(a) - 0.3 : 0) + (Q.wv ? 0.4 * Math.cos((a - front) * Q.wv + lph) : 0));
       r *= Q.w * (1 + 0.1 * lap * mid + Q.rb * Math.cos(a * 5 + ph + q) * mid + 0.06 * Math.sin(a * 2 + ph + q * 2.5) * mid + 0.04 * Math.sin(q * 11 + a * 3 + ph) * mid);
       return [Math.cos(a) * r + 0.05 * Math.sin(ph) * q * q + Q.wb * Math.sin(q * 5 + ph) * mid, Q.h * top * q, Math.sin(a) * r * 0.9 + Q.cl * lip * q * q * q + 0.02 * mid, (e + 0.3) * 5];
     };
@@ -908,11 +908,54 @@
     { w: 0.4, b: 0.68, sh: 0.3, k: 0.18, cv: 0, lp: 0.26, fl: 0.42, rb: 0.05, wb: 0.02, ex: 0.62, cu: -0.5, tw: 0 }, { w: 0.37, b: 0.74, sh: 0.4, k: 0.24, cv: 0, lp: 0.3, fl: 0.44, rb: 0.06, wb: 0.03, ex: 0.64, cu: -0.75, tw: 0.12 }, { w: 0.42, b: 0.62, sh: 0.2, k: 0.14, cv: 0, lp: 0.24, fl: 0.4, rb: 0.05, wb: 0.03, ex: 0.6, cu: -0.35, tw: -0.12 }, // 43-45 scales: broad and flat, laid like roof tiles
     { w: 0.23, b: 0.64, sh: 0.4, k: 0.12, cv: 0.06, lp: 0.12, fl: 0.95, rb: 0.05, wb: 0.02, ex: 0.72 }, { w: 0.25, b: 0.6, sh: 0.3, k: 0.1, cv: 0.02, lp: 0.16, fl: 0.92, rb: 0.05, wb: 0.03, ex: 0.68, nib: 0.5, nb: 0.6 }, // 46-47 grains
     { w: 0.2, b: 0.72, sh: 0.3, k: 0.14, cv: 0.06, lp: 0.14, fl: 0.92, rb: 0.07, wb: 0.03, ex: 0.72, pr: 0.34 }, { w: 0.18, b: 0.76, sh: 0.4, k: 0.18, cv: 0.14, lp: 0.12, fl: 0.92, rb: 0.08, wb: 0.05, ex: 0.74, pr: 0.55 }], OWN0 = CURL0 + CURLS.length; // 48-49 twins: two grown together at the foot, tips apart
+  OWN.push( // v1.75: round ones, curled ones and new openings, with no point to them at all. mk: the builder below
+    { mk: 'tail', w: 0.31, by: 0.56, n: 1.8, cr: 0.17, up: 0.4 }, { mk: 'tail', w: 0.28, by: 0.6, n: 2.2, cr: 0.14, up: 0.5 }, { mk: 'tail', w: 0.33, by: 0.52, n: 1.5, cr: 0.2, up: 0.26 }, // 50-52 pig's tails: a round belly, its tip wound into a corkscrew
+    { mk: 'scroll', w: 0.44, n: 2.3, h: 0.78, dm: 0.12 }, { mk: 'scroll', w: 0.4, n: 1.9, h: 0.88, dm: 0.18 }, { mk: 'scroll', w: 0.46, n: 2.6, h: 0.7, dm: 0.08 }, // 53-55 rolled up like a rosebud: from the top you look into a round spiral
+    { mk: 'coil', w: 0.19, n: 1.9, az: 0.9, k: 3 }, { mk: 'coil', w: 0.17, n: 2.2, az: -1.2, k: 3.1 }, { mk: 'coil', w: 0.21, n: 1.6, az: 1.7, k: 2.7 }, // 56-58 snails: the whole bract coils up on itself like a young fern
+    { mk: 'swirl', w: 0.4, rn: 6, tw: 1.9, pk: 0 }, { mk: 'swirl', w: 0.37, rn: 5, tw: -2.3, pk: 0.14 }, { mk: 'swirl', w: 0.42, rn: 7, tw: 1.5, pk: -0.06 }, // 59-61 buns: round, the top gathered into swirling pleats round a pinhole
+    { lip: 1, w: 0.27, h: 0.95, b: 0.6, e: 0.62, nk: 0.42, tp: 1, sh: 0, cl: 0, nt: 0, tw: 0, fl: 0.62, fs: 0.62, lb: 5, ld: 0.3, rb: 0.05, wb: 0.03 }, { lip: 1, w: 0.29, h: 0.9, b: 0.64, e: 0.58, nk: 0.4, tp: 1, sh: 0, cl: 0, nt: 0, tw: 0, fl: 0.7, fs: 0.58, lb: 4, ld: 0.36, rb: 0.05, wb: 0.04 }, { lip: 1, w: 0.26, h: 1, b: 0.58, e: 0.64, nk: 0.46, tp: 1, sh: 0, cl: 0, nt: 0, tw: 0, fl: 0.5, fs: 0.66, lb: 6, ld: 0.24, rb: 0.05, wb: 0.05 }, // 62-64 stars: the mouth splits into lobes that fold back like petals
+    { lip: 1, w: 0.31, h: 0.85, b: 0.72, e: 0.5, nk: 0.36, tp: 1, sh: 0, cl: 0, nt: 0, tw: 0, fl: 0.6, fs: 0.66, wv: 6, rb: 0.04, wb: 0.03 }, { lip: 1, w: 0.33, h: 0.75, b: 0.76, e: 0.46, nk: 0.42, tp: 0.86, sh: 0.6, cl: -0.04, nt: 0, tw: 0, fl: 0.68, fs: 0.62, wv: 5, rb: 0.04, wb: 0.04 }, // 65-66 bells: round below, a wide ruffled rim
+    { mk: 'clam', w: 0.38, sl: 0.13, ty: 0.03 }, { mk: 'clam', w: 0.35, sl: 0.17, ty: -0.045 }, { mk: 'clam', w: 0.41, sl: 0.11, ty: 0.05 }, // 67-69 split shells: a round pod parted down the front between two rolled lips
+    { lip: 1, w: 0.33, h: 1.15, b: 0.86, e: 0.46, nk: 0.5, tp: 0.56, sh: 1.1, cl: 0.62, nt: 0.03, tw: 0.04, fl: 0.24, rb: 0.05, wb: 0.03 }, { lip: 1, w: 0.36, h: 1.05, b: 0.9, e: 0.44, nk: 0.56, tp: 0.6, sh: 0.9, cl: 0.5, nt: 0.03, tw: 0.06, fl: 0.3, rb: 0.06, wb: 0.05 }); // 70-71 pitchers: a fat jug with a lid arched over its mouth
+  // A mesh from a grid of points: f(i, j) gives [x, y, z, shade, uv.x, uv.y], i going up, j going round. The first and last column are the same place, so the seam is smoothed over
+  function gridGeo(R, C, f, seam) {
+    const pos = [], uv = [], ao = [], idx = [], W = C + 1;
+    for (let i = 0; i <= R; i++) for (let j = 0; j <= C; j++) { const p = f(i, j); pos.push(p[0], p[1], p[2]); ao.push(p[3]); uv.push(p[4] == null ? j / C : p[4], p[5] == null ? i / R * 0.74 : p[5]); }
+    for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) { const a = i * W + j, b = a + W; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ao', new T.Float32BufferAttribute(ao, 1)); g.setIndex(idx); g.computeVertexNormals();
+    const N = g.attributes.normal; if (seam) for (let i = 0; i <= R; i++) { const a = i * W, b = a + C, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1; N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l); }
+    return g;
+  }
+  const along = (P, s) => { const x = clamp(s, 0, 1) * (P.length - 1), i = Math.min(P.length - 2, Math.floor(x)), t = x - i, q = t * t * (3 - 2 * t) * 0.4 + t * 0.6; return P[i].map((v, k) => v + (P[i + 1][k] - v) * q); };
+  // a round section swept along a bent line: C(t) the line, r(t) how thick
+  function sweepGeo(R, sides, C, r, sh, ts) {
+    const P = [], TN = [], NN = []; for (let i = 0; i <= R; i++) P.push(C(ts(i / R)));
+    for (let i = 0; i <= R; i++) { TN.push(P[Math.min(R, i + 1)].clone().sub(P[Math.max(0, i - 1)]).normalize()); const n = i ? NN[i - 1].clone() : V(0, 0, 1); n.addScaledVector(TN[i], -n.dot(TN[i])).normalize(); NN.push(n); }
+    return gridGeo(R, sides, (i, j) => { const a = -Math.PI / 2 + j / sides * TAU, t = ts(i / R), k = i === R ? 0 : r(t), B = new T.Vector3().crossVectors(TN[i], NN[i]), q = P[i].clone().addScaledVector(B, Math.cos(a) * k).addScaledVector(NN[i], Math.sin(a) * k * 0.94); return [q.x, q.y, q.z, sh(t, a), j / sides, t * 0.9]; }, true);
+  }
+  const ROUND = {
+    tail(Q, q) { const ts = x => x < 0.24 ? x / 0.24 * Q.by : Q.by + (x - 0.24) / 0.76 * (1 - Q.by), f = t => clamp((t - Q.by) / (1 - Q.by), 0, 1);
+      const C = t => { const u = f(t), a = u * Q.n * TAU, k = Q.cr * sm01(u * 3) * (1 - 0.45 * u); return V(Math.sin(a) * k, Math.min(t, Q.by) + u * Q.up, (Math.cos(a) - 1) * k * 0.9 + 0.5 * Q.cr * sm01(u * 3)); };
+      return sweepGeo([6, 8, 10, 15, 23][q], [3, 4, 5, 5, 6][q], C, t => t < Q.by ? Q.w * Math.pow(Math.max(0.0001, Math.sin(Math.PI * Math.pow(t / Q.by, 0.8) * 0.93)), 0.62) : lerp(0.095, 0.034, f(t)) + 0.05 * Math.exp(-f(t) * 14), (t, a) => (0.3 + 0.7 * sm01(t * 3)) * (t < Q.by ? 1 - 0.1 * Math.cos(a * 5) : 0.95 + 0.25 * f(t)), ts); },
+    coil(Q, q) { const n = 60, L = [V(0, 0, 0)]; let th = 0; for (let i = 0; i < n; i++) { const t = i / n, st = Q.k / n * (1 - 0.8 * t); th += Q.n * TAU / n * (0.5 + t) * sm01((t - 0.02) / 0.12); L.push(L[i].clone().add(V(Math.sin(th) * Math.sin(Q.az) * st, Math.cos(th) * st, Math.sin(th) * Math.cos(Q.az) * st)).add(V(Math.cos(Q.az), 0, -Math.sin(Q.az)).multiplyScalar(0.3 / n))); }
+      const C = t => { const x = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(x)); return L[i].clone().lerp(L[i + 1], x - i); };
+      return sweepGeo([5, 7, 9, 11, 17][q], [3, 4, 5, 5, 7][q], C, t => Q.w * (0.35 + 0.65 * sm01(t / 0.18)) * (1 - 0.7 * t) * (1 + 0.35 * Math.exp(-Math.pow((t - 0.95) / 0.06, 2))), (t, a) => (0.35 + 0.65 * sm01(t * 4)) * (0.92 - 0.12 * Math.cos(a * 4)) * (1 + 0.15 * t), x => x); },
+    swirl(Q, q) { const sides = q > 1 ? Q.rn * (q > 3 ? 3 : 2) : 6 + q * 2, per = q > 3 ? 3 : 2, R = [3, 4, 5, 6, 9][q], M = [[0, 0], [0.62, 0.08], [0.95, 0.28], [1, 0.5], [0.86, 0.7], [0.6, 0.84], [0.32, 0.9 + Q.pk * 0.5], [0.12, 0.89 + Q.pk], [0, 0.78 + Q.pk * 1.5]];
+      const g = gridGeo(R, sides, (i, j) => { const s = i / R, [r0, y] = along(M, s), top = sm01((s - 0.1) / 0.5), gr = q && j % per === 0 ? 1 : 0, a = -Math.PI / 2 + j / sides * TAU + Q.tw * Math.pow(s, 1.7), r = Q.w * r0 * (1 - 0.3 * gr * top); return [Math.cos(a) * r, y - 0.05 * gr * top, Math.sin(a) * r, (0.3 + 0.7 * sm01(s * 2.6)) * (1 - 0.62 * gr * top) * (i === R ? 0.35 : 1), j / sides, s * 0.72]; }, true); g.userData.mouth = [0, 0.84 + Q.pk, 0]; return g; },
+    scroll(Q, q) { // one long margin wound round and round. Each turn is a wall with an outer face, a rolled rim and an inner face going down into the shade of the next
+      const per = [3, 5, 6, 7, 11][q], n = Q.n, C = Math.round(per * n), M = [[0, 0], [0.68, 0.07], [0.98, 0.28], [1, 0.52], [0.88, 0.78], [0.7, 1]], up = [1, 1, 2, 2, 4][q], R = up + 2;
+      const g = gridGeo(R, C, (i, j) => { const t = 1 - j / C, a = -Math.PI / 2 - t * n * TAU + 0.6, k = 1 - 0.86 * Math.pow(t, 0.85), rim = Q.h + Q.dm * t - 0.1 * sm01((0.12 - t) / 0.12), s = Math.min(1, i / up); let [r0, y] = along(M, s), sh = 0.3 + 0.75 * sm01(s * 2.2); y *= rim;
+        if (t > 0.42) { y = lerp(rim * 0.45, rim, s); r0 = lerp(0.8, 0.7, s); sh = 0.25 + 0.85 * s * s; } let r = Q.w * r0 * k; const th = 0.075 * Q.w * 1.6; if (i === up) { r += th * 0.5; sh = 1.25; } if (i === up + 1) { r -= th; sh = 0.8; } if (i === up + 2) { r -= th * 1.5; y = rim * 0.62; sh = 0.16; }
+        return [Math.cos(a) * r, y, Math.sin(a) * r, sh, j / C * 1.6, i <= up ? s * 0.72 : 0.8]; }); g.userData.mouth = [0, Q.h + Q.dm, 0]; return g; },
+    clam(Q, q) { const sides = [6, 8, 8, 10, 14][q], R = [3, 4, 5, 6, 8][q], f = Math.PI / 2; // the parting runs over the crown, from the front of the pod to the back, between two rolled lips
+      const g = gridGeo(R, sides, (i, j) => { const u = Math.pow(i / R, 0.85), v = j / sides * 4 - 2, h = Math.round(v / 2) * 2, w = v - h, a = f + (h + Math.sign(w) * Math.pow(Math.abs(w), 1.6)) * Math.PI / 2, r = Q.w * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, 0.84))), 0.55);
+        const x = Math.cos(a) * r, z = Math.sin(a) * r * 1.08, up = sm01((u - 0.34) / 0.3), d = Math.abs(x + Q.ty * Math.sin(z * 9)) / Q.w, sl = Math.exp(-Math.pow(d / Q.sl, 2)) * up, lp = Math.exp(-Math.pow((d - Q.sl * 2.6) / 0.2, 2)) * up;
+        return [x * (1 + 0.16 * lp), u * 0.86 + 0.09 * lp - 0.2 * sl, z * (1 - 0.18 * sl), (0.3 + 0.7 * sm01(u * 2.4)) * (1 - 0.8 * sl) * (1 + 0.16 * lp), j / sides, u * 0.72]; }, true); g.userData.mouth = [0, 0.72, Q.w * 0.25]; return g; } };
   // two bracts from one foot, one a little taller; pr: how far their tips part
   const mkTwin = (rows, sides, v, Q) => { const L = [-1, 1].map(d => { const g = mkFold(rows, Math.max(5, sides - 2), v + (d + 1) / 2, Q); g.scale(1, d < 0 ? 1 : 0.88, 1); g.rotateZ(-d * Q.pr / 2); g.translate(d * Q.w * 0.5, 0, d * 0.03); return g; }), g = new T.BufferGeometry();
     for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['ao', 1]]) g.setAttribute(k, new T.Float32BufferAttribute([...L[0].attributes[k].array, ...L[1].attributes[k].array], n));
     const o = L[0].attributes.position.count; g.setIndex([...L[0].index.array, ...Array.from(L[1].index.array, i => i + o)]); return g; };
-  const mkOwn = (r, n, o, v) => { const Q = OWN[v], hi = o > 4, s = hi && n >= 8 && Q.rn ? Math.max(n, Q.rn * 3) : n; if (!hi && Q.cu != null) r = Math.max(2, r - 1); return Q.lip ? mkLip(o, 1, n, v, Q) : Q.pr ? mkTwin(r, n, v, Q) : Q.cu != null ? mkCurl(r, s, v, Q) : mkFold(Q.nib ? r + 1 : r, s, v, Q); };
+  const mkOwn = (r, n, o, v, fine) => { const Q = OWN[v]; if (Q.mk) return ROUND[Q.mk](Q, o > 4 ? 4 : fine ? 3 : Math.max(0, o - 2)); const hi = o > 4, lb = Q.lb || Q.wv; if (lb) n = Math.max(n, lb * (hi ? 4 : o > 3 ? 2 : 1)); const s = hi && n >= 8 && Q.rn ? Math.max(n, Q.rn * 3) : n; if (!hi && Q.cu != null) r = Math.max(2, r - 1); return Q.lip ? mkLip(o, 1, n, v, Q) : Q.pr ? mkTwin(r, n, v, Q) : Q.cu != null ? mkCurl(r, s, v, Q) : mkFold(Q.nib ? r + 1 : r, s, v, Q); };
   // Which shapes a kind of calyx (PHENO.CALYX) is made of and how it sits. c closed ones, o open ones, k share of open ones; sz size, len and wid against the usual, n bracts to a cluster,
   // h how far the cluster is drawn out, ln how much further they lean out, th thickness, st turn from one to the next, tip and foot: shade of the ends
   const CFORM = {
@@ -928,10 +971,19 @@
     ridged: { c: [34, 35, 36, 34], o: [9], k: 0.06, sz: 1.18, len: 1.14, wid: 1.08, n: 1 },
     grain: { c: [46, 47, 46], o: [], k: 0, sz: 0.68, len: 0.94, wid: 1, n: 1.4, h: 1.5 },
     twist: { c: [37, 38, 39, 37], o: [], k: 0, sz: 1.08, len: 1.5, wid: 0.86, n: 1, ln: 0.04 },
-    twin: { c: [48, 49, 48], o: [10], k: 0.06, sz: 1.14, len: 1.14, wid: 1, n: 0.8, ln: 0.12 } };
-  const foldSet = (r, n, o) => { const L = [], mk = [...BRACTS.map((_, v) => () => mkFold(r, n, v)), ...LIPS.map((_, v) => () => mkLip(o, 1, n, v)), ...CURLS.map((_, v) => () => mkCurl(r, n, v)), ...OWN.map((_, v) => () => mkOwn(r, n, o, v))]; // each made the first time a plant needs it
+    twin: { c: [48, 49, 48], o: [10], k: 0.06, sz: 1.14, len: 1.14, wid: 1, n: 0.8, ln: 0.12 },
+    // the round and curled kinds sit in clusters that face you, so that you look at their tops (up: how far the cluster still points up the stem)
+    pigtail: { c: [50, 51, 52, 50], o: [], k: 0, sz: 0.98, len: 1.18, wid: 1, n: 1, ln: 0, up: 0.3 },
+    rosebud: { c: [53, 54, 55, 53], o: [], k: 0, sz: 0.96, len: 0.92, wid: 1.1, n: 1, ln: -0.06, up: 0.2 },
+    snail: { c: [56, 57, 58, 56], o: [], k: 0, sz: 0.96, len: 1, wid: 1.1, n: 1.1, ln: 0.1, roll: 3, up: 0.4 },
+    bun: { c: [59, 60, 61, 59], o: [], k: 0, sz: 0.94, len: 0.92, wid: 1.1, n: 1.05, ln: -0.06, up: 0.15 },
+    star: { c: [62, 63, 64, 62], o: [], k: 0, sz: 1, len: 1.1, wid: 1.04, n: 1, ln: 0, up: 0.25 },
+    bell: { c: [65, 66, 65], o: [], k: 0, sz: 0.98, len: 1.04, wid: 1.08, n: 0.95, ln: 0, up: 0.25 },
+    shell: { c: [67, 68, 69, 67], o: [], k: 0, sz: 0.94, len: 1.08, wid: 0.92, n: 1.1, ln: 0.12, roll: 0.8, up: 0.3 },
+    pitcher: { c: [70, 71, 70], o: [], k: 0, sz: 1.02, len: 1.1, wid: 1, n: 1, ln: 0.05, roll: 0.8, up: 0.35 } };
+  const foldSet = (r, n, o, fine) => { const L = [], mk = [...BRACTS.map((_, v) => () => mkFold(r, n, v)), ...LIPS.map((_, v) => () => mkLip(o, 1, n, v)), ...CURLS.map((_, v) => () => mkCurl(r, n, v)), ...OWN.map((_, v) => () => mkOwn(r, n, o, v, fine))]; // each made the first time a plant needs it
     mk.forEach((f, v) => Object.defineProperty(L, v, { enumerable: true, configurable: true, get() { const value = f(); Object.defineProperty(L, v, { value, enumerable: true }); return value; } })); return L; };
-  const foldHi = LOWMEM ? foldSet(5, 8, 4) : COARSE_DEVICE ? foldSet(6, 9, 5) : foldSet(7, 11, 6), foldMid = foldSet(6, 9, 4), foldLo = foldSet(5, 7, 3), foldFar = foldSet(3, 5, 2); // rows, sides, rows up to the lip of an open one
+  const foldHi = LOWMEM ? foldSet(5, 8, 4) : COARSE_DEVICE ? foldSet(6, 9, 5) : foldSet(7, 11, 6), foldMid = foldSet(6, 9, 4), foldIn = foldSet(6, 9, 4, true), foldLo = foldSet(5, 7, 3), foldFar = foldSet(3, 5, 2); // rows, sides, rows up to the lip of an open one
   // Where resin heads stand on a mesh: points spread evenly over the skin (each new one goes in the widest gap), so any first n of them is an
   // even coat. Flat array of x y z nx ny nz shade. Made once per shape, the first time Inspect needs it.
   const SMP = 7, FROST_N = LOWMEM ? 260 : COARSE_DEVICE ? 460 : 640, FROST_L = FROST_N * 2; // heads on a bract, on a bud leaf
@@ -2878,7 +2930,8 @@
       if (window.PHENO && GP) { const rs = PHENO.hidden(p, S).resin; if (rs != null) BF.frost *= [0.8, 1, 1.18, 1.36][rs]; }
       const type = hop ? 'hop' : BF.type;
       const curlFox = !hop && R(176, 1) < (BF.fox > 0.3 ? 0.4 : 0.1); // a few plants grow curly foxtails even without heat
-      const fox = hop ? 0 : clamp(Math.max(BF.fox * 0.8, curlFox ? 0.45 : 0) + CARE.heat * 0.9 + CARE.burn * 0.6, 0, 1.4) * clamp((rip - 0.3) * 2, 0, 1);
+      const tailFox = !hop && (BF.fox > 0.3 || curlFox || R(188, 1) < 0.12); // and some grow proper foxtails: long spires of stacked calyxes standing out of the cola
+      const fox = hop ? 0 : clamp(Math.max(BF.fox * 0.8, curlFox ? 0.45 : 0, tailFox ? 0.5 : 0) + CARE.heat * 0.9 + CARE.burn * 0.6, 0, 1.4) * clamp((rip - 0.3) * 2, 0, 1);
       const dens0 = clamp(0.5 + 0.42 * Math.min(1.25, CARE.light) - fox * 0.15, 0.3, 1.15) * BF.tight * (p.health < 50 ? 0.85 : 1);
       let calyx = hop ? mix([150, 200, 110], [196, 190, 110], clamp(rip - 0.8, 0, 1)) : mix([132, 178, 78], [170, 168, 104], clamp(rip - 0.65, 0, 1));
       if (!hop) calyx = mix(calyx, [214, 222, 200], clamp(rip * 0.26 * BF.frost, 0, 0.34)); // trichome frost whitens the buds week by week
@@ -2914,8 +2967,8 @@
       const CALG = INSP ? calHi : HI ? calMid : calLo, MG = INSP ? foldHi : HI ? foldMid : FAR > 2 ? foldFar : foldLo, CORE = FAR > 1 ? coreFar : coreMid;
       // which bract shapes this plant grows. Its genes give it one kind of calyx (CFORM), so its bracts look like each other and unlike the next plant's: a few shapes of that kind, one of
       // them the favourite, and on some plants a few of a second kind (CX2). cPick draws a shape: k is how likely it stands open
-      const CXP = !hop && window.PHENO && PHENO.calyxForm ? PHENO.calyxForm(p) : { k: 'classic' }, CX = CFORM[CXP.k] || CFORM.classic, CX2 = CXP.k2 && CFORM[CXP.k2] || null, cF = Object.assign({ sz: 1, len: 1, wid: 1, n: 1, h: 1, ln: 0, roll: 1 }, CX), cT = L => L.reduce((a, v) => a + MG[v].index.count, 0) / L.length, cost = hop ? 1 : cF.n * (cT(CX.c) * (1 - CX.k) + (CX.o.length ? cT(CX.o) * CX.k : 0)) / cT([0, 1, 5]); // cost: triangles per cluster against the usual kind, so a dear shape doesn't make a dear plant
-      if (!INSP) { cF.n = Math.min(cF.n, 1.1); cF.sz = Math.max(cF.sz, 0.86); } // across the room a fine grain only has to look finer
+      const CXP = !hop && window.PHENO && PHENO.calyxForm ? PHENO.calyxForm(p) : { k: 'classic' }, CX = CFORM[CXP.k] || CFORM.classic, CX2 = CXP.k2 && CFORM[CXP.k2] || null, cF = Object.assign({ sz: 1, len: 1, wid: 1, n: 1, h: 1, ln: 0, roll: 1, up: 0.72 }, CX), cT = L => L.reduce((a, v) => a + MG[v].index.count, 0) / L.length, cost = hop ? 1 : cF.n * (cT(CX.c) * (1 - CX.k) + (CX.o.length ? cT(CX.o) * CX.k : 0)) / cT([0, 1, 5]); // cost: triangles per cluster against the usual kind, so a dear shape doesn't make a dear plant
+      if (!INSP) { cF.n = Math.min(cF.n, 1.1); cF.sz = Math.max(cF.sz, cF.up < 0.5 ? 1.1 : 0.86); } // across the room a fine grain only has to look finer
       const own = CX.c.concat(CXP.k === 'classic' && rip > 0.75 ? [2] : [], [CX.c[Math.floor(R(170, 1) * CX.c.length) % CX.c.length]]), cPick = (F, L, u, k) => { k = F.o.length ? clamp(k, 0, 0.88) : 0; return u < k ? F.o[Math.floor(u / k * 0.9999 * F.o.length)] : L[Math.floor((u - k) / (1 - k) * 0.9999 * L.length)]; };
       const lipK = CX.k * (0.75 + R(174, 1) * 0.5), plump = 0.86 + R(175, 1) * 0.3, slimL = 0.92 + R(186, 1) * 0.18, mPick = u => cPick(CX, own, u, 0), bPick = (u, k) => cPick(CX, own, u, k);
       const lipVar = new T.Matrix4(); // each bract also grows a little bent and flattened its own way, so two of one shape never match
@@ -3059,15 +3112,17 @@
         const dye = (c, id, bi) => { if (!dyR) return c; const cu = R(123, id), a = bStyle === 0 ? [0, 0.6 * R(125, bi)] : bStyle === 3 ? [0.9, 0.1 + 0.3 * cu] : bStyle === 1 ? [0.3 * cu, 0.75 + 0.25 * R(125, bi)] : (x => [x * 0.75, x])(clamp((cu - 0.38) * 5, 0, 1) * (0.75 + 0.25 * R(125, bi))); return c.map((x, q) => x * (1 + ((q < 3 ? dyR : dyT)[q % 3] - 1) * a[q < 3 ? 0 : 1] * dyA)); };
         const sizeOf = cl => clamp(cl.wid * 0.075, 0.34, 0.62) * clamp(clamp(BF.calyx, 0.75, 1.3) * cF.sz, 0.6, Math.max(1.2, clamp(BF.calyx, 0.75, 1.3))) * grow; // a real bract is five to seven millimetres long however big the cola: a bigger cola has more of them
         const perNug = (ng, bl, cl) => Math.max(ng.sat ? 2 : 3, Math.round(4 * Math.PI * ng.r * ng.r * Math.pow(ng.e, 0.6) / (Math.PI * bl * bl * 0.56) * (0.62 + 0.4 * cl.dens) * (ng.sat ? 0.85 : 1)));
-        let want = 0; colas.forEach(cl => cl.nugs.forEach(ng => { want += perNug(ng, sizeOf(cl), cl) * 5.5 * Math.max(1, cost); }));
+        let want = 0; colas.forEach(cl => cl.nugs.forEach(ng => { want += perNug(ng, sizeOf(cl), cl) * 5.5 * Math.max(1, cost) * (1 + (tailFox ? fox * 0.36 * (3 + fox * 5) * (INSP ? 2.3 : 1.6) / 8 : 0)); })); // foxtails count too
         const cap = INSP ? (LOWMEM ? 11000 : COARSE_DEVICE ? 27000 : 52000) : (BH ? (LOWMEM ? 3600 : 5200) : 1800) * ROOM_BUDGET_SCALE, over = want * (1 / (FC.br * FC.br)) / cap;
-        const up = clamp(Math.sqrt(over), 1, INSP ? 1.6 : 2.6), thin = clamp(cap / Math.max(1, want / (FC.br * FC.br) / (up * up)), 0.3, 1); // over budget: fewer, bigger bracts first, then fewer per cluster
+        const up = clamp(Math.sqrt(over), 1, INSP ? (COARSE_DEVICE && cF.up < 0.5 ? clamp(1.6 + (over - 20) / 150, 1.6, 1.8) : 1.6) /* a rolled bract is dear: the bushiest plants grow fewer, bigger ones on a phone */ : 2.6), thin = clamp(cap / Math.max(1, want / (FC.br * FC.br) / (up * up)), 0.3, 1); // over budget: fewer, bigger bracts first, then fewer per cluster
         // in early flower the tips are little brushes: a dense ball of cream stigmas with hardly a bract to be seen
         const brushOf = ng => clamp(1.15 - rip * 2.2, 0, 1) * (ng.crown ? 1 : ng.site ? 0.7 : ng.t > 0.6 ? 0.8 : 0.35);
         const leafD = (bigger => bigger * bigger)(up * FC.br * Math.min(1, cF.sz)); // fewer, larger clusters: more of them carry a leaf, so the cola keeps its leaves
-        const budF = []; let lead = false; // budF: bud leaves waiting for their resin until they lie still; lead: a main cola: its stigmas get the smoothest curves and their fuzz
+        const budF = []; let lead = false, outG = MG, inG = foldLo; // outG, inG: meshes for the bracts outside and deep in the cola. The round kinds are dear, so only the three biggest colas get them at their finest
+        const bestC = new Set(colas.filter(c => c.tp.main).sort((a, b) => b.wid * b.len - a.wid * a.len).slice(0, 3));
+        // budF: bud leaves waiting for their resin until they lie still; lead: a main cola: its stigmas get the smoothest curves and their fuzz
         colas.forEach(cl => {
-          lead = !!cl.tp.main; const { j, side0, nugs } = cl, bl = sizeOf(cl) * up * FC.br, main = nugs.filter(n => !n.site && !n.sat), sats = nugs.filter(n => n.sat);
+          lead = !!cl.tp.main; const rnd = INSP && cF.up < 0.5, best = lead && bestC.has(cl); outG = !rnd || best ? MG : lead && !COARSE_DEVICE ? foldIn : foldMid; inG = !INSP ? MG : rnd && best ? foldIn : foldLo; const { j, side0, nugs } = cl, bl = sizeOf(cl) * up * FC.br, main = nugs.filter(n => !n.site && !n.sat), sats = nugs.filter(n => n.sat);
           const airy = clamp((0.92 - cl.dens) / 0.5 + cl.larf * 0.5, 0, 1); // 0 rock-hard .. 1 open, larfy flowers
           if (main.length) B.add('stem', stemMat, null, tube([cl.tp.c.getPointAt(clamp(1 - cl.len / Math.max(1, cl.tp.c.getLength()), 0, 0.9)), ...main.map(n => n.c)], Math.max(0.12, bl * 0.16), Math.max(0.06, bl * 0.08), 5), ID, [0.8, 0.86, 0.76]);
           nugs.forEach((ng, k) => {
@@ -3081,8 +3136,8 @@
             if (!ng.sat && ng.r > bl * 1.1) for (let q = 0, n = Math.round(4 * Math.PI * ng.r * ng.r * Math.pow(ng.e, 0.6) * (INSP ? 0.6 : 0.34) / (bl * bl * 0.9) * thin); q < n; q++) {
               const id = 40009 + j * 7919 + k * 613 + q, y = 1 - 2 * (q + 0.5) / n, rad = Math.sqrt(1 - y * y), radial = side0.clone().applyAxisAngle(dir, q * 2.39996 + R(131, id)), o = radial.clone().multiplyScalar(rad).addScaledVector(dir, y / ng.e).normalize(), d = o.clone().multiplyScalar(0.7).addScaledVector(dir, 0.7).normalize(), len = bl * (1.3 + R(132, id) * 0.5), v = mPick(R(133, id));
               const m = basis(ng.c.clone().addScaledVector(radial, rad * ng.r * 0.42).addScaledVector(dir, y * ng.r * ng.e * 0.5), d, o, 1, 1), t = 0.5 + R(134, id) * 0.16, pu = pureOf(id); m.scale(V(len, len, len));
-              B.add('calyx', calMat, null, INSP ? foldLo[v] : MG[v], m, [t, t, t * 0.9].map((x, i) => bcR ? x * clamp(1 + (bcR[i] - 1) * pu, 0.3, 1.8) : x));
-              if (frost) frost.add('i' + v, foldLo[v], skinPoints, m, len, 1.5 * len * len * headN, 0.4, id);
+              B.add('calyx', calMat, null, inG[v], m, [t, t, t * 0.9].map((x, i) => bcR ? x * clamp(1 + (bcR[i] - 1) * pu, 0.3, 1.8) : x));
+              if (frost) frost.add('i' + v, inG[v], skinPoints, m, len, 1.5 * len * len * headN, 0.4, id);
             }
             const nC = Math.max(ng.sat ? 2 : 3, Math.round(perNug(ng, bl, cl))), ph = R(91, j * 17 + k) * TAU;
             for (let q = 0; q < nC; q++) {
@@ -3090,9 +3145,9 @@
               if (airy > 0.15 && R(130, id) < airy * 0.3) continue; // open gaps in airy flowers
               const radial = side0.clone().applyAxisAngle(dir, az), bulge = 0.66 + R(112, id) * 0.34, P = ng.c.clone().addScaledVector(radial, rad * ng.r * bulge).addScaledVector(dir, y * ng.r * ng.e * bulge);
               const inside = o => o && P.distanceTo(o.c) < o.r * Math.max(1, o.e * 0.8) * 0.72; if (inside(ng.pv) || inside(ng.nx) || (!ng.sat && sats.some(o => P.distanceTo(o.c) < o.r * Math.max(1, o.e * 0.8) * 0.5))) continue; // buried in its neighbour
-              const out = radial.clone().multiplyScalar(rad).addScaledVector(dir, y / ng.e).normalize(), ax = out.clone().multiplyScalar(0.95).addScaledVector(dir, 0.72 + (R(113, id) - 0.5) * 0.5).addScaledVector(side0.clone().applyAxisAngle(dir, az + 1.57), (R(103, id) - 0.5) * 0.7).normalize();
-              const top = ng.crown && q === 0, spire = fox > 0.1 && ng.t > 0.15 && y > -0.2 && R(102, id) < fox * (curlFox ? 0.42 : 0.3) * (0.5 + ng.t);
-              cluster({ P: P.addScaledVector(ax, -bl * 0.45), brush: brushOf(ng), ax, out, bl: bl * (0.78 + 0.62 * Math.min(1, Math.pow(cF.len * cF.wid * cF.sz, -2)) * R(114, id) * R(114, id)), id, key, airy, top, spire, dir });
+              const out = radial.clone().multiplyScalar(rad).addScaledVector(dir, y / ng.e).normalize(), ax = out.clone().multiplyScalar(0.95).addScaledVector(dir, cF.up + (R(113, id) - 0.5) * 0.5).addScaledVector(side0.clone().applyAxisAngle(dir, az + 1.57), (R(103, id) - 0.5) * 0.7).normalize();
+              const top = ng.crown && q === 0, spire = fox > 0.1 && ng.t > 0.15 && y > -0.2 && R(102, id) < fox * (curlFox ? 0.42 : tailFox ? 0.4 : 0.3) * (0.5 + ng.t);
+              cluster({ P: P.addScaledVector(ax, -bl * 0.45), brush: brushOf(ng), ax, out, bl: bl * (0.78 + 0.62 * Math.min(1, Math.pow(cF.len * cF.wid * cF.sz, -2)) * R(114, id) * R(114, id) * (cF.up < 0.5 ? 0.5 : 1)), id, key, airy, top, spire, dir });
               // bud leaves
               const foot = clamp(1 - ng.t * 3.5, 0, 1), dl = leafD * (BF.l2c * 0.8 + airy * 0.4 + cl.larf * 0.5) * (0.7 + 0.6 * (1 - Math.abs(y))) * (1 + foot);
               if (!top && R(99, id) < clamp(0.075 * dl, 0, 0.5)) budLeaf(P, dir, out, bl, id, key, ng, false, cl.wid * (1 + foot * 0.5)); // a long one, reaching well past the flower
@@ -3108,7 +3163,7 @@
           f.info.still = true; frost.add('F' + f.g.uuid, f.g, leafFan, f.at, f.L, 0.1 * f.L * f.L * 2 * headN, 1.05, f.id, near, f.k); // it moves only with the plant, so the frost stays on it
         }
         function cluster({ P, brush, ax, out, bl, id, key, airy, top, spire, dir }) {
-          let nB = Math.round((5.5 + R(120, id) * 4 - airy * 1.5) * cF.n * Math.max(0.55, thin) * (rip < 0.25 ? 0.7 : 1)); if (FAR > 2) nB = Math.min(nB, 5); if (nB < 3) nB = 3; if (spire) nB += Math.round(3 + fox * 5);
+          let nB = Math.round((5.5 + R(120, id) * 4 - airy * 1.5) * cF.n * Math.max(0.55, thin) * (rip < 0.25 ? 0.7 : 1)); if (FAR > 2) nB = Math.min(nB, 5); if (nB < 3) nB = 3; if (spire) nB += Math.round((3 + fox * 5) * (tailFox && FAR < 3 ? (INSP ? 1.7 : 1.2) + R(189, id) * (INSP ? 1.3 : 0.8) : 1));
           const s0 = new T.Vector3().crossVectors(ax, out); if (s0.lengthSq() < 1e-4) s0.crossVectors(ax, V(0, 0, 1)); if (s0.lengthSq() < 1e-4) s0.set(1, 0, 0); s0.normalize();
           const ph = R(121, id) * TAU, H1 = bl * (spire ? (foxStyle === 3 ? 0.25 : 0.28) * nB : 0.8 * cF.h), theme = bPick(R(156, id), lipK), mouths = [], pu = pureOf(id), v0 = 0.86 + R(89, id) * 0.28, hu = (R(92, id) - 0.5) * 0.14, cold = bc ? 0 : Math.min(1, ((sym.cold || 0) * 0.4 + CARE.cold * 0.12) * (0.65 + R(123, id) * 0.7));
           const curl = spire && foxStyle === 3, lean1 = spire ? [0.4, 0.5, 0.95, 0.62][foxStyle] : 0.68 + airy * 0.4 + cF.ln, step = spire && foxStyle === 1 ? Math.PI * 0.5 + 0.35 : 2.39996; let apex = null;
@@ -3119,7 +3174,7 @@
           for (let i = 0; i < nB; i++) { // from the tip down
             const bi = id * 23 + i, l = nB > 1 ? i / (nB - 1) : 0, a = ph + i * step + (R(115, bi) - 0.5) * 0.5, st = curl ? cAt(Math.pow(1 - l, 0.9)) : null, axl = st ? st[1] : ax, rd = s0.clone().applyAxisAngle(ax, a); if (st) rd.addScaledVector(axl, -rd.dot(axl)).normalize(); const facing = rd.dot(out);
             if (!spire && l > 0.3 && facing < -0.62) continue; // it would point straight into the cola
-            const alt = CX2 && R(187, bi) < 0.16, v = curl && R(155, bi) < 0.8 ? CURL0 + Math.floor(R(154, bi) * 2.999) : alt ? cPick(CX2, CX2.c, R(154, bi), CX2.k) : R(155, bi) < 0.22 ? theme : bPick(R(154, bi), lipK * (1.25 - 0.5 * l)), geo = MG[v], open = !!geo.userData.mouth; // an open one leans out and turns its mouth to the light
+            const alt = CX2 && R(187, bi) < 0.16, v = curl && R(155, bi) < 0.8 ? CURL0 + Math.floor(R(154, bi) * 2.999) : alt ? cPick(CX2, CX2.c, R(154, bi), CX2.k) : R(155, bi) < 0.22 ? theme : bPick(R(154, bi), lipK * (1.25 - 0.5 * l)), geo = outG[v], open = !!geo.userData.mouth; // an open one leans out and turns its mouth to the light
             const lean = 0.1 + lean1 * Math.pow(l, 0.75) * (0.85 + R(116, bi) * 0.3) + (open && !spire ? 0.1 + R(160, bi) * 0.3 : 0), len = 1.2 * bl * (spire ? curl ? 0.62 + 0.42 * l : 0.72 : 0.72 + 0.34 * Math.sin(Math.PI * (0.25 + l * 0.6))) * (0.76 + 0.42 * Math.pow(R(117, bi), 1.4) + 0.06) * cF.len * slimL;
             const d = axl.clone().multiplyScalar(Math.cos(lean)).addScaledVector(rd, Math.sin(lean)).normalize(), B0 = (st ? st[0] : P.clone().addScaledVector(ax, H1 * Math.pow(1 - l, 0.9))).addScaledVector(rd, bl * 0.14 * Math.sqrt(l));
             const roll = (R(118, bi) - 0.5) * (open ? 0.7 : 1.1 * cF.roll), face = rd.clone().applyAxisAngle(d, roll), seedy = BR && BR.sd > 0 && seedAge > 4 && R(150, bi) < BR.sd * 0.4 ? 1 + clamp((seedAge - 4) / 24, 0, 1) * 0.28 : 1; // a bract swelling round a seed
@@ -3132,7 +3187,7 @@
             const tp = 0.9 + R(174, bi) * 0.3; c = [c[0] * (INSP ? 0.6 : 0.72), c[1] * (INSP ? 0.68 : 0.79), c[2] * (INSP ? 0.54 : 0.66), c[0] * tp * 1.3, c[1] * tp * 1.24, c[2] * tp * 1.04]; c = dye(c, id, bi);
             B.add('calyx', calMat, null, geo, m, c); if (!apex) apex = { B0, d, len };
             if (LY && INSP && facing > -0.3 && !(DRY && DRY.length)) { LY.ball(B0.clone().addScaledVector(d, len * 0.38), w * 0.34, out); LY.ball(B0.clone().addScaledVector(d, len * 0.78), w * 0.17, out); }
-            if (frost) frost.add('b' + v, geo, skinPoints, m, len, 1.5 * len * len * headN, 0.35 + 0.65 * shade, bi);
+            if (frost) frost.add((outG === MG ? 'b' : 'c') + v, geo, skinPoints, m, len, 1.5 * len * len * headN, 0.35 + 0.65 * shade, bi);
             else if (!INSP && rip > 0.2) for (let q = 0, n = Math.round(rip * (BH ? 1.1 : 0.6) * FC.br * FC.br * frostK * (1 + hvF) * Math.min(1.4, bl * bl * 1.6) * (0.6 + R(58, bi) * 0.8)); q < n; q++) { // glinting heads, each on a corner of this very mesh so none hides inside it
               const gp = geo.attributes.position, gn = geo.attributes.normal, gi = bi * 9 + q; let vi = Math.floor(R(94, gi) * gp.count) % gp.count; for (let t = 0; t < 3 && gn.getZ(vi) < -0.15; t++) vi = Math.floor(R(57 + t, gi) * gp.count) % gp.count;
               B.dot(V(gp.getX(vi) + gn.getX(vi) * 0.025, gp.getY(vi) + gn.getY(vi) * 0.025, gp.getZ(vi) + gn.getZ(vi) * 0.025).applyMatrix4(m), mix([0.56, 0.62, 0.48], [0.62, 0.5, 0.32], clamp((rip - 0.85) * 2, 0, 0.6) * R(59, gi)));
