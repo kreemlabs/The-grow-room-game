@@ -79,7 +79,7 @@
     });
     const n = list.length, one = L.length === 1;
     H.uid = (H.uid || 0) + 1;
-    H.cur = { id: H.uid, n, h0: M.hour || 0, list, lots: L, sp: L[0].sp, fem: L.every(x => x.fem), e: one ? L[0].e : null, name: one ? L[0].name : `${L.length}-strain mix` };
+    H.cur = { id: H.uid, v: 2, n, h0: M.hour || 0, list, lots: L, sp: L[0].sp, fem: L.every(x => x.fem), e: one ? L[0].e : null, name: one ? L[0].name : `${L.length}-strain mix` };
     SIM.log(M, `Pheno hunt: sowed ${n} seeds in plugs on the bench (${L.map(x => `${x.n} ${x.name}`).join(', ')}${one ? '' : `, mixing fee $${mixFee(L.length)}`}). In ${DAYS} days you can pick the ones worth growing out.`, 'good');
     return H.cur;
   }
@@ -91,7 +91,7 @@
     const H = get(M), C = H.cur; if (!C) return null;
     const key = C.id + ':' + i; if (cache.has(key)) return cache.get(key);
     const x = C.list[i], Lt = lotAt(C, x), S = sp(Lt.sp);
-    const p = { id: -(7000 + C.id * 200 + i), sp: Lt.sp, seed: x.s, ageH: DAY * DAYS, stage: 'veg', stageH: DAY * 18, health: 100, biomass: 2, nodes: 5, sex: x.sex };
+    const p = { id: -(7000 + C.id * 200 + i), sp: Lt.sp, seed: x.s, ageH: DAY * DAYS, stage: 'veg', stageH: DAY * 18, health: 100, biomass: 2, nodes: 5, sex: x.sex }; if (!C.v) p.od = 1; // sown before v1.77: same seedlings as before
     PHENO.assign(p, S);
     if (x.gn) { p.ph.gn = JSON.parse(JSON.stringify(x.gn)); GENES.express(p, S); const E = Lt.e; if (E) { p.ph.par = { mom: GENES.sumOf(E.mom.ph, E.mom.strain, E.mom.name, true), dad: GENES.sumOf(E.dad.ph, E.dad.strain, E.dad.name, E.dad.fem) }; p.ph.cross = { name: E.line || E.name, mom: E.mom.strain, dad: E.dad.strain, gen: E.gen, line: E.line || null }; p.ph.drift = 'high'; } }
     else GENES.attach(p, S);
