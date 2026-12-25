@@ -46,10 +46,12 @@
   /* What kind of calyx a plant grows. It is in the genes: a strain has a kind of its own (and a second one that turns up in some of its seeds), so one plant's calyxes match and two strains'
      don't. Listed from the most dominant copy down: the first three are what most cannabis shows, the odd ones further down need a copy from both parents. w: how common, s and i: in sativas and indicas */
   const CALYX = [
-    { k: 'classic', name: 'plump teardrop calyxes', w: 7 }, { k: 'plump', name: 'fat, swollen calyxes', w: 5, i: 9, s: 1.5 }, { k: 'spear', name: 'long, slim, spear-shaped calyxes', w: 4, s: 9, i: 0.8 },
+    { k: 'classic', name: 'plump teardrop calyxes', w: 5 }, { k: 'plump', name: 'fat, swollen calyxes', w: 3.5, i: 6, s: 1.2 }, { k: 'spear', name: 'long, slim, spear-shaped calyxes', w: 3, s: 6, i: 0.7 },
     { k: 'claw', name: 'hooked calyxes, tips curled out like claws', w: 2.5 }, { k: 'scale', name: 'broad, flat calyxes laid like roof tiles', w: 2, i: 3.5 }, { k: 'onion', name: 'onion-shaped calyxes with a thin neck', w: 2 },
     { k: 'hood', name: 'keeled calyxes bowed over like hoods', w: 2 }, { k: 'whisker', name: 'small calyxes with long, wandering tips', w: 1.5, s: 3 }, { k: 'trumpet', name: 'open calyxes with flared, trumpet lips', w: 1.6 },
-    { k: 'ridged', name: 'deeply ridged, pod-like calyxes', w: 1.3 }, { k: 'grain', name: 'tiny, tightly packed calyxes, like grain', w: 1.1 }, { k: 'twist', name: 'calyxes twisted like barley sugar', w: 0.9 }, { k: 'twin', name: 'twin calyxes, grown together in pairs', w: 0.9 }];
+    { k: 'ridged', name: 'deeply ridged, pod-like calyxes', w: 1.3 }, { k: 'grain', name: 'tiny, tightly packed calyxes, like grain', w: 1.1 }, { k: 'twist', name: 'calyxes twisted like barley sugar', w: 0.9 }, { k: 'twin', name: 'twin calyxes, grown together in pairs', w: 0.9 },
+    { k: 'pigtail', name: 'round calyxes with a corkscrew pig\'s tail', w: 2 }, { k: 'bun', name: 'round calyxes, tops gathered into a swirl', w: 2, i: 3 }, { k: 'rosebud', name: 'calyxes rolled into a spiral like rosebuds', w: 2 }, { k: 'snail', name: 'calyxes coiled up like snails', w: 1.6 },
+    { k: 'shell', name: 'round calyxes split open like shells', w: 1.8 }, { k: 'pitcher', name: 'jug-shaped calyxes with a lid', w: 1.4 }, { k: 'bell', name: 'round calyxes with ruffled bell mouths', w: 1.6 }, { k: 'star', name: 'calyxes that open into little stars', w: 1.6 }];
   const calyxOf = k => CALYX.find(c => c.k === k) || CALYX[0], calyxDom = (a, b) => CALYX.indexOf(calyxOf(a)) <= CALYX.indexOf(calyxOf(b)) ? a : b, CLXS = new Map();
   function strainCalyx(S) {
     const id = S ? S.name.replace(/ \(?auto(flower)?\)?$/i, '') : '', old = CLXS.get(id); if (old) return old;
