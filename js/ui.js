@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.77';
+  const APP_VERSION = 'v1.79';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -20,7 +20,7 @@
   }
   const STAGE = { seedling: 'Seedling', veg: 'Vegetative', stretch: 'Flower stretch', flower: 'Flowering', fruit: 'Fruiting', bolt: 'Bolting' };
   const STAGE_FINE = { seed: 'Seed', germ: 'Sprouting', sprout: 'Seedling' };
-  const stName = p => p.dormant ? 'Dormant' : STAGE_FINE[SIM.growthStage ? SIM.growthStage(p) : ''] || STAGE[p.stage] || p.stage;
+  const stName = p => p.dormant ? 'Dormant' : STAGE_FINE[SIM.growthStage ? SIM.growthStage(p) : ''] || window.BLOOM && BLOOM.stage(SIM.species(p.sp), p.stage) || STAGE[p.stage] || p.stage;
   const byId = (l, id) => l.find(x => x.id === id);
   const GD = window.GUIDE;
   let notesTab = 'journal';
@@ -338,6 +338,8 @@
     else if (lc === 'micro') { hours = 16; why = 'Microgreens need gentle, long days for 7–14 days. More light makes them shorter and greener.'; }
     else if (lc === 'leafy') { hours = 16; why = 'Leaf crops like long days. Very long days push some greens like lettuce and spinach to bolt.'; }
     else if (lc === 'head') { hours = 14; why = 'Head and root crops: moderate days. Too long and some bolt instead of bulking.'; }
+    else if (S.bloom === 'orchid') { hours = 13; why = 'Orchids live under trees: 12–14 hours of soft light. More burns the leaves.'; }
+    else if (S.bloom) { hours = 16; why = 'Roses flower on new growth: 14–16 hours of strong light keeps the buds coming.'; }
     else if (lc === 'fruiting') { hours = 16; why = 'Fruiting plants that ignore day length: 14–16 hours drives flowering and fruit set without wasting power.'; }
     const target = (env.ppfd[0] + env.ppfd[1]) / 2;
     const dli = [env.ppfd[0] * hours * 0.0036, env.ppfd[1] * hours * 0.0036];
@@ -368,6 +370,7 @@
   const gearCat = g => { const k = Object.keys(g.eff); const c = GEAR_CATS.find(x => k.some(y => x[3].includes(y))); return c ? c[0] : 'sensors'; };
   const gearKey = g => Object.keys(g.eff)[0] || 'ctrl';
   function difficulty(S) {
+    if (S.diff != null) return [['Beginner', 'd1'], ['Intermediate', 'd2'], ['Advanced', 'd3'], ['Expert', 'd4']][S.diff];
     if (/kratom|vanilla|saffron|mangosteen|durian|ginseng|coca|salvia|kava|rambutan/i.test(S.id)) return ['Expert', 'd4'];
     if (S.lifecycle === 'micro' || S.lifecycle === 'leafy' || S.category === 'Herbs') return ['Beginner', 'd1'];
     if (/radish/i.test(S.id) || /radish/i.test(S.name || '')) return ['Beginner', 'd1']; // a fast, forgiving root (v1.43)
@@ -2042,7 +2045,7 @@
         <div><span>pH</span><b>soil ${S.ph.soil.join('–')} · coco ${S.ph.coco.join('–')} · hydro ${S.ph.hydro.join('–')}</b></div>` : ''}
         ${S.training && S.training.length ? `<div><span>Training</span><b>${S.training.map(k => SIM.TRAIN[k] ? SIM.TRAIN[k].label : k).join(', ')}</b></div>` : ''}</div>
       ${guided() ? `<div class="ssec"><h4>Every stage</h4><div class="scroll"><table><thead><tr><th>Stage</th><th>Day °C</th><th>Night</th><th>RH %</th><th>VPD</th><th>PPFD</th><th>EC</th></tr></thead><tbody>
-        ${Object.entries(S.stages).map(([k, e]) => `<tr><td>${STAGE[k] || k}</td><td>${e.temp[0]}–${e.temp[2]}</td><td>${e.night}</td><td>${e.rh.join('–')}</td><td>${e.vpd.join('–')}</td><td>${e.ppfd[0]}–${e.ppfd[1]}</td><td>${e.ec.join('–')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+        ${Object.entries(S.stages).map(([k, e]) => `<tr><td>${window.BLOOM && BLOOM.stage(S, k) || STAGE[k] || k}</td><td>${e.temp[0]}–${e.temp[2]}</td><td>${e.night}</td><td>${e.rh.join('–')}</td><td>${e.vpd.join('–')}</td><td>${e.ppfd[0]}–${e.ppfd[1]}</td><td>${e.ec.join('–')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${(S.notes || []).slice(1).map(n => `<p class="sub">• ${esc(n)}</p>`).join('')}
       ${plantingSlot != null ? `<button class="btn pri wide" data-pickclose="${S.id}">Choose this plant</button>` : ''}`;
   }

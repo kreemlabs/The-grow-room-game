@@ -46,7 +46,7 @@
       { k: 'graft', name: 'Grafted tree', cost: S.seedCost, txt: 'A clone of a fruiting hermaphrodite tree. Flowers in about ' + yrs(S.photo.flowerAtDay) + '.', sex: 'h' }
     ];
     if (S.start && S.raw) { // long-lived crops: start it yourself (slow) or buy nursery stock (fast)
-      const r = S.raw, what = S.lifecycle === 'fruiting' ? 'first fruit' : S.lifecycle === 'leafy' ? 'first pick' : 'harvest';
+      const r = S.raw, what = S.bloom ? 'first flowers' : S.lifecycle === 'fruiting' ? 'first fruit' : S.lifecycle === 'leafy' ? 'first pick' : 'harvest';
       const base = S.lifecycle === 'fruiting' ? S.photo.flowerAtDay : S.lifecycle === 'leafy' ? S.photo.harvestFromDay : S.photo.minDays;
       return [
         { k: 'raw', name: r.kind === 'seed' ? 'Seed' : cap1(r.kind), cost: r.cost, raw: true, txt: `${r.note ? r.note + ' ' : ''}Starts from nothing: ${what} in about ${yrs(r.days)}.` },
