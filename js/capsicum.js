@@ -638,9 +638,9 @@
     e.n--; if (e.n <= 0) B.splice(B.indexOf(e), 1);
   }
   // buyable pollen: a seed swap of named varieties
-  function swap() {
+  function swap(M) {
     const want = /reaper|scorpion|chocolate habanero|bishop|lemon drop|purple beauty|jolokia|tabasco|rocoto \(red\)|jalape|scotch|sugar rush|charapita|7 pot/i;
-    return (window.PLANTS || []).filter(s => is(s) && want.test(s.name)).map(s => ({ sp: s.id, name: s.name, cost: 8 + Math.round(s.seedCost * 3) }));
+    return (window.PLANTS || []).filter(s => is(s) && want.test(s.name) && (!window.STRAINS || !M || STRAINS.open(M, s))).map(s => ({ sp: s.id, name: s.name, cost: 8 + Math.round(s.seedCost * 3) }));
   }
   function buyPollen(G, spId) {
     const st = swap().find(x => x.sp === spId); if (!st) return 'Not sold.';

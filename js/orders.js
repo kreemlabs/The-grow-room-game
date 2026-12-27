@@ -94,7 +94,7 @@
     const pool = [...new Set(growing.concat(grown))].filter(id => !clinicOnly(SIM.species(id)));
     const r = hash(G.seedO || 1, n);
     if (pool.length && r < 0.75) return pool[Math.floor(hash(G.seedO || 1, n + 7) * pool.length)];
-    const all = window.PLANTS.filter(S => S.lifecycle !== 'micro' && S.yield && S.yield.price > 0 && !clinicOnly(S));
+    const all = window.PLANTS.filter(S => S.lifecycle !== 'micro' && S.yield && S.yield.price > 0 && !clinicOnly(S) && (!window.STRAINS || STRAINS.open(G, S))); // nobody orders what you can't sow yet
     return all[Math.floor(hash(G.seedO || 1, n + 13) * all.length)].id;
   }
   /* ---------- buyers remember you: every delivery, its quality and every missed deadline ---------- */
