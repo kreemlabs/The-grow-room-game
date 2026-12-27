@@ -538,6 +538,7 @@ window.FRUIT3D = { oddAll: false, init(X) {
     const { p, S, F, R, FF, FM, count, fruiting, site } = c, X = c.GP.fx, big = F.size > 4.4, per = clamp(Math.round(X.TR * (0.85 + R(30, 1) * 0.35) * ((FM.fruit && FM.fruit.truss) || 1)), 2, big ? 9 : X.comp ? 46 : 26), hr = [40, 0.09, [206, 214, 176]];
     if (X.woolly) stemHair(120, 0.2, 0.009, [232, 236, 226], { lie: 0.3 }); else stemHair(X.grp === 'habrochaites' ? 70 : 26, X.grp === 'habrochaites' ? 0.26 : 0.13, 0.008, [214, 220, 190], { lie: 0.15 }); let made = 0, tN = 0; const all = [], tall = X.EL > 1 ? 1.95 : 1.9 * X.EL, wide = X.EL > 1 ? 1 / X.EL : 1.02;
     // trusses climb the stem as the plant grows: the lowest set first and ripen first, and a vine keeps young green ones and flowers above them
+    if (!c.pool.length) return;
     const byH = c.pool.map((q, k) => [k, q.c.getPoint(0.7).y]).sort((a, b) => a[1] - b[1]), nT = fruiting ? Math.ceil(count / per) : Math.min(24, Math.ceil(count / per) + 2), vine = /vine/.test(X.hab), more = fruiting && LV < 4 ? (vine ? 4 : 2) : 0, pickS = (i, late) => { const u = late ? (vine ? 0.66 + 0.3 * (i + 1) / more : 0.75 + 0.2 * i) : 0.06 + (vine ? 0.52 : 0.7) * (nT > 1 ? i / (nT - 1) : 0.35); return byH[Math.min(byH.length - 1, Math.round(u * (byH.length - 1)))][0]; };
     for (let i = 0; i < nT + more; i++) {
       const late = i >= nT, li = i - nT, bloom = !fruiting || late && li >= more - 2; if (!late && made >= count) continue;

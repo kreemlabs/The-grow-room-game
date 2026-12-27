@@ -7,6 +7,9 @@
  *   is(S)                       does this plant belong to the crop
  *   group(S), latin{}, compat(momGroup, dadGroup)   species groups and how readily they cross, 0-1. Leave out for a single species
  *   QL { K: [wild type 0/1, 'carrier text', drift] }  one-gene traits. 1 is dominant, 0 recessive. drift: how often bought seed hides a copy
+ *   QM { K: ['ORATW', 'O', 0.02, text] }  a gene with more than two forms: letters strongest first, the usual one, how often store seed hides a weaker
+ *                               copy, and the carrier text (or a function of the letter). preset().g gives 'O' or both copies, 'OA'. In pheno: h.show(K)
+ *   roll(p, S, G, r)            optional last say on a bought seed's genes, r(k) = this seed's own 0-1 numbers
  *   QN { K: [lo, hi, default, drift] }     many-gene traits: two numbers, one from each parent, usually averaged
  *   AROMA [{ k, txt, w, dom... }]          first in the list wins when a plant carries two
  *   preset(S)                   { q, g, ar, f1 }: what this variety carries. Anything left out takes the default
@@ -36,7 +39,7 @@
   const grp = (D, S) => D.group ? D.group(S) : 'x', compat = (D, a, b) => D.compat ? D.compat(a, b) : 1;
 
   function add(D) {
-    D.kq = Object.keys(D.QN); D.kg = Object.keys(D.QL); D.fruit = D.fruit || 'fruit'; D.fruits = D.fruits || 'fruits'; D.looks = D.looks || []; D.RARES = D.RARES || [];
+    D.kq = Object.keys(D.QN); D.kg = Object.keys(D.QL); D.QM = D.QM || {}; D.km = Object.keys(D.QM); D.ka = D.kg.concat(D.km); D.fruit = D.fruit || 'fruit'; D.fruits = D.fruits || 'fruits'; D.looks = D.looks || []; D.RARES = D.RARES || [];
     byCrop[D.id] = D; L.push(D);
     if (window.PHENO && PHENO.RARE) for (const r of D.RARES) if (!PHENO.RARE.some(x => x.k === r.k)) PHENO.RARE.push(Object.assign({ w: 0, who: () => false }, r)); // never rolled at random: only the genes make them
     return D;
@@ -47,31 +50,35 @@
     G.q = G.q || {}; G.g = G.g || {};
     for (const k of D.kq) if (!G.q[k]) G.q[k] = [D.QN[k][2], D.QN[k][2]];
     for (const k of D.kg) if (!G.g[k]) G.g[k] = [D.QL[k][0], D.QL[k][0]];
+    for (const k of D.km) if (!G.g[k]) G.g[k] = [D.QM[k][1], D.QM[k][1]];
     if (!G.ar) { const a = D.AROMA[D.AROMA.length - 1].k; G.ar = [a, a]; }
     return G;
   }
   const cl = (D, k, v) => +clamp(v, D.QN[k][0], D.QN[k][1]).toFixed(3);
-  function full(D, S) { const P = D.preset(S), q = {}, g = {}; for (const k of D.kq) q[k] = P.q && P.q[k] != null ? P.q[k] : D.QN[k][2]; for (const k of D.kg) g[k] = P.g && P.g[k] != null ? P.g[k] : D.QL[k][0]; return Object.assign({}, P, { q, g, ar: P.ar || D.AROMA[D.AROMA.length - 1].k }); }
+  function full(D, S) { const P = D.preset(S), q = {}, g = {}; for (const k of D.kq) q[k] = P.q && P.q[k] != null ? P.q[k] : D.QN[k][2]; for (const k of D.kg) g[k] = P.g && P.g[k] != null ? P.g[k] : D.QL[k][0]; for (const k of D.km) g[k] = P.g && P.g[k] || D.QM[k][1]; return Object.assign({}, P, { q, g, ar: P.ar || D.AROMA[D.AROMA.length - 1].k }); }
   // a bought seed: true to type apart from small differences and the odd hidden copy. An F1 hybrid carries two different sets
   function roll(D, p, S) {
     const P = full(D, S), sd = seedInt(p), r = k => hashN(sd, 6000 + k), gs = k => Math.sqrt(-2 * Math.log(Math.max(1e-6, r(k)))) * Math.cos(6.2832 * r(k + 1));
     const G = { c: D.id, q: {}, g: {}, ar: [P.ar, P.ar2 || P.ar], grp: grp(D, S) }, wide = P.f1 ? 1 : 0; if (P.f1) G.f1 = 1;
     D.kq.forEach((k, i) => { const [lo, hi, , dr] = D.QN[k], s = (hi - lo) * (dr == null ? 0.03 : dr), h = wide ? (hashN(k.charCodeAt(0) * 31 + (k.charCodeAt(1) || 0), S.id.length * 7 + S.id.charCodeAt(S.id.length - 1)) - 0.5) * (hi - lo) * 0.16 : 0; const a = P.q[k] + gs(i * 7) * s, b = r(i * 7 + 3) < 0.6 ? P.q[k] + gs(i * 7 + 4) * s : a; G.q[k] = [cl(D, k, a + h), cl(D, k, b - h)]; });
     D.kg.forEach((k, i) => { const v = P.g[k], dr = D.QL[k][2] == null ? 0.02 : D.QL[k][2], het = P.het && P.het.includes(k) || r(400 + i) < dr * (wide ? 3 : 1); G.g[k] = het ? (v ? [1, 0] : [0, D.QL[k][0] ? 0 : 1]) : [v, v]; if (het && !v && !(P.het && P.het.includes(k))) G.g[k] = [v, v]; }); // a store seed can hide a recessive copy, never lose its own look
+    D.km.forEach((k, i) => { const [al, , dr] = D.QM[k], s = String(P.g[k]), a = s[0], b = s[1] || a, w = al.slice(al.indexOf(a) + 1); G.g[k] = a === b && w && r(600 + i) < (dr || 0) * (wide ? 3 : 1) ? [a, w[Math.floor(r(640 + i) * w.length)]] : [a, b]; });
     if (r(500) < 0.05) G.ar[1] = D.AROMA[Math.floor(r(501) * D.AROMA.length)].k;
+    if (D.roll) D.roll(p, S, G, r);
     return G;
   }
-  function gamete(D, G, rnd) { fill(D, G); const o = { q: {}, g: {} }; for (const k of D.kq) o.q[k] = G.q[k][rnd() < 0.5 ? 0 : 1]; for (const k of D.kg) o.g[k] = G.g[k][rnd() < 0.5 ? 0 : 1]; o.ar = G.ar[rnd() < 0.5 ? 0 : 1]; return o; }
+  function gamete(D, G, rnd) { fill(D, G); const o = { q: {}, g: {} }; for (const k of D.kq) o.q[k] = G.q[k][rnd() < 0.5 ? 0 : 1]; for (const k of D.ka) o.g[k] = G.g[k][rnd() < 0.5 ? 0 : 1]; o.ar = G.ar[rnd() < 0.5 ? 0 : 1]; return o; }
   function child(D, mom, dad, rnd) {
     const a = gamete(D, mom, rnd), b = gamete(D, dad, rnd), G = { c: D.id, q: {}, g: {}, ar: [a.ar, b.ar], grp: mom.grp };
     for (const k of D.kq) { const s = (D.QN[k][1] - D.QN[k][0]) * 0.012; G.q[k] = [cl(D, k, a.q[k] + (rnd() - 0.5) * s), cl(D, k, b.q[k] + (rnd() - 0.5) * s)]; }
     for (const k of D.kg) { G.g[k] = [a.g[k], b.g[k]]; if (rnd() < 0.0015) G.g[k][rnd() < 0.5 ? 0 : 1] ^= 1; } // a rare spontaneous mutation
+    for (const k of D.km) { G.g[k] = [a.g[k], b.g[k]]; if (rnd() < 0.0015) { const al = D.QM[k][0].replace(G.g[k][0], ''); G.g[k][0] = al[Math.floor(rnd() * al.length)] || G.g[k][0]; } }
     return G;
   }
   // share of genes where both copies match: how true the plant breeds if you self it
-  function stability(D, G) { let n = 1, s = G.ar[0] === G.ar[1] ? 1 : 0; for (const k of D.kg) { n++; if (G.g[k][0] === G.g[k][1]) s++; } for (const k of D.kq) { n++; if (Math.abs(G.q[k][0] - G.q[k][1]) <= (D.QN[k][1] - D.QN[k][0]) * 0.045) s++; } return s / n; }
+  function stability(D, G) { let n = 1, s = G.ar[0] === G.ar[1] ? 1 : 0; for (const k of D.ka) { n++; if (G.g[k][0] === G.g[k][1]) s++; } for (const k of D.kq) { n++; if (Math.abs(G.q[k][0] - G.q[k][1]) <= (D.QN[k][1] - D.QN[k][0]) * 0.045) s++; } return s / n; }
   function pheno(D, G) {
-    fill(D, G); const h = { dom: k => G.g[k][0] || G.g[k][1] ? 1 : 0, rec: k => !G.g[k][0] && !G.g[k][1], avg: k => (G.q[k][0] + G.q[k][1]) / 2, both: k => G.g[k][0] && G.g[k][1] ? 1 : 0 };
+    fill(D, G); const h = { dom: k => G.g[k][0] || G.g[k][1] ? 1 : 0, rec: k => !G.g[k][0] && !G.g[k][1], avg: k => (G.q[k][0] + G.q[k][1]) / 2, both: k => G.g[k][0] && G.g[k][1] ? 1 : 0, show: k => { const al = D.QM[k][0], [a, b] = G.g[k]; return al.indexOf(a) <= al.indexOf(b) ? a : b; } };
     const P = {}; for (const k of D.kq) P[k] = h.avg(k); const ia = D.AROMA.findIndex(a => a.k === G.ar[0]), ib = D.AROMA.findIndex(a => a.k === G.ar[1]); P.aroma = G.ar[ia <= ib ? 0 : 1]; P.aroma2 = ia === ib ? null : G.ar[ia <= ib ? 1 : 0]; P.grp = G.grp; P.crop = D.id; P.stab = stability(D, G);
     return Object.assign(P, D.pheno(G, h, P));
   }
@@ -161,7 +168,8 @@
   function assign(G, p, S, seed) {
     const D = of(S); if (!D || typeof seed !== 'string' || !/^bank:/.test(seed)) return; const id = +seed.slice(5), B = bank(G), e = B.find(x => x.id === id && x.n > 0 && x.gx === D.id); if (!e) return;
     if (!p.ph && window.PHENO) PHENO.assign(p, S); const k = e.kind === 'cut' ? { G: copy(e.mom.gx), cross: e.cross ? copy(e.cross) : null } : seedling(D, e, Math.random);
-    p.ph.gx = k.G; p.ph.rare = null; if (k.cross) p.ph.cross = k.cross; p.ph.drift = 'high'; p.bred = e.id; p.seedType = e.kind === 'cut' ? 'cut' : 'bred'; if (e.fs != null) p.seed = e.fs; apply(p, S); e.n--; if (e.n <= 0) B.splice(B.indexOf(e), 1);
+    p.ph.gx = k.G; p.ph.rare = null; if (k.cross) p.ph.cross = k.cross; p.ph.drift = 'high'; p.bred = e.id; p.seedType = e.kind === 'cut' ? 'cut' : 'bred'; if (e.fs != null) p.seed = e.fs; apply(p, S);
+    if (e.kind === 'cut') { delete p.germ; delete p.germH; Object.assign(p, { stage: 'veg', stageH: 0, ageH: 24 * 21, biomass: 1.2, leaf: 0.6, height: 10, baseH: 10, natH: 10, nodes: 4, nodeProg: 4 }); } // a rooted cutting: no seedling stage e.n--; if (e.n <= 0) B.splice(B.indexOf(e), 1);
   }
   const swap = D => !D.swap ? [] : (window.PLANTS || []).filter(s => D.is(s) && D.swap.test(s.name) && (!window.STRAINS || !STRAINS.open || STRAINS.open((window.GAME && GAME.main && GAME.main()) || (window.GAME && GAME.get && GAME.get()), s))).map(s => ({ sp: s.id, name: s.name, cost: 6 + Math.round((s.seedCost || 3) * 2) }));
   function buyPollen(G, spId) {
@@ -192,11 +200,12 @@
     const e = how === 'cut' ? store(G, { gx: D.id, sp: t.sp, name: `${nm} · cuttings`, mom, dad: mom, n: 3, gen: t.gen, kind: 'cut', cross: o.x, fs: o.s }) : store(G, { gx: D.id, sp: t.sp, name: `${mom.strain} · ${nm}`, mom, dad: mom, op: [], n: 16, gen: t.gen + 1, kind: 'self' });
     SIM.log(M, how === 'cut' ? `Took 3 cuttings of plant ${i + 1}, ${nm}. Each grows into the same plant.` : `Saved 16 seeds from plant ${i + 1}, ${nm}.`, 'good'); return e;
   }
+  function trialTaste(G, tid, i) { const M = mainOf(G), t = trials(M).find(x => x.id === tid), D = t && byCrop[t.crop]; if (!t || !D.test || !t.list[i]) return 'Not found.'; if (t.list[i].t) return 'Already tasted.'; if ((M.money || 0) < D.test.cost) return `Costs $${D.test.cost}.`; spend(M, D.test.cost); t.list[i].t = 1; return null; }
   function trialEnd(G, tid) { const M = mainOf(G); M.trials = trials(M).filter(t => t.id !== tid); }
   function tick(M) { for (const t of M.trials || []) if (!t.told && trialAt(M, t) >= 1) { t.told = 1; SIM.log(M, `Trial row ripe: ${t.list.length} plants of ${t.name} are ready to judge.`, 'good'); } }
 
   /* ---------- breeder's tools ---------- */
-  const carriers = (D, G) => { fill(D, G); return D.kg.filter(k => D.QL[k][1] && G.g[k][0] + G.g[k][1] === 1 && D.QL[k][0] === 1).map(k => D.QL[k][1]); };
+  const carriers = (D, G) => { fill(D, G); return D.kg.filter(k => D.QL[k][1] && G.g[k][0] + G.g[k][1] === 1 && D.QL[k][0] === 1).map(k => D.QL[k][1]).concat(D.km.map(k => { const [al, , , txt] = D.QM[k], [a, b] = G.g[k]; if (a === b || !txt) return ''; const w = al.indexOf(a) > al.indexOf(b) ? a : b; return typeof txt === 'function' ? txt(w) : txt; }).filter(Boolean)); };
   function canTest(G, p) { if (!p.ph || !p.ph.gx) return 'Not this plant.'; if (p.ph.gx.tested) return 'Already tested.'; if (p.stage === 'seedling' && p.stageH < 24 * 5) return 'Too small to take a leaf punch.'; if (mainOf(G).money < TEST) return `Costs $${TEST}.`; return null; }
   function test(G, p) { const why = canTest(G, p); if (why) return why; const S = sp(p.sp), D = of(S); spend(mainOf(G), TEST); p.ph.gx.tested = 1; const c = carriers(D, p.ph.gx); SIM.log(G, `Gene test back for ${strainOf(p, S)}: ${c.length ? 'hidden copies of ' + c.join(', ') + '. They can show up in its seedlings.' : 'no hidden traits. What you see is what it passes on.'}`, 'good'); return c; }
   // grow 60 imaginary seedlings and count what comes up
@@ -217,7 +226,7 @@
   function cardLines(p, S, gate) { const D = of(S), P = phOf(p, S), G = p.ph.gx, c = p.ph.cross; gate(0, `Seed line: ${c ? `${c.mom} × ${c.dad}${c.self ? ' (own seed)' : ''}, F${c.gen || 1}` : G.f1 ? 'store F1 hybrid: its own seed won\'t come true' : 'store seed, true to type'} · ${stabWord(P.stab)}`, 'seed line'); D.card(p, S, P, G, gate); if (G.tested) { const k = carriers(D, G); gate(0, `Gene test: ${k.length ? 'carries hidden ' + k.join(', ') : 'no hidden traits'}`, 'genes'); } }
   function nameOf(p, S, rv) { const D = of(S), P = phOf(p, S); return rv < 3 ? null : cap1(rv >= 4 ? D.short(P) : D.shape(P)); }
   const val = p => { const S = sp(p.sp), D = of(S); return D && D.val && p.ph && p.ph.fx ? +D.val(p.ph.fx, S).toFixed(3) : 1; };
-  const vaultSub = e => { const D = byCrop[e.gx]; return `${e.kind === 'cross' ? 'F' + e.gen + ' hand cross' : e.kind === 'cut' ? 'cuttings: exact copies' : e.kind === 'self' ? 'pure seed, F' + e.gen : 'open-pollinated'}${D ? ' · ' + ((D.latin && D.latin[e.mom.grp]) || D.noun) : ''}`; };
+  const vaultSub = e => { const D = byCrop[e.gx]; return `${e.kind === 'cross' ? 'F' + e.gen + ' hand cross' : e.kind === 'cut' ? 'rooted cuttings: exact copies' : e.kind === 'self' ? 'pure seed, F' + e.gen : 'open-pollinated'}${D ? ' · ' + ((D.latin && D.latin[e.mom.grp]) || D.noun) : ''}`; };
   const unit = e => e.kind === 'cut' ? 'cutting' : 'seed';
   function diag(G, p, S, add) { const D = of(S); if (!D) return; const cs = crossState(G, p); if (cs) add(cs.k === 'fail' ? 'warn' : 'info', 'Hand cross', cs.txt); if (p.fxBag && !canSave(G, p) && !(cs && cs.k === 'ripe')) add('info', `Bagged ${D.fruits} ripe`, `The ${D.fruits} under the bag are ripe: save their seeds before you pick.`); }
   // the tagged or bagged fruit are kept for seed when the plant is harvested
@@ -226,5 +235,5 @@
   const brings = S => { const D = of(S); return D && D.brings ? D.brings(S) : []; }, tier = S => { const D = of(S); return D && D.tier ? D.tier(S) : 1; };
 
   window.CROSS = { brings, tier, add, of, crop: id => byCrop[id], list: L, attach, apply, pheno, child, roll, full, stability, fill, hash: hashN, pick, book, testFruit, NPICK, snap, canBag, bag, unbag, BAG_COST: BAG, canCollect, collect, pollenFor, canCross, cross, crossState, openRate, canSave, saveSeeds, assign, swap, buyPollen, compat, grp,
-    trials, SIZES, rowCost, trialDays, canTrial, startTrial, trialAt, trialPlant, trialKeep, trialEnd, tick, KEEP, carriers, canTest, test, TEST_COST: TEST, odds, preview, suggestName, canName, nameLine, stabWord, cardLines, nameOf, val, vaultSub, unit, diag, onHarvest, aro, smell };
+    trials, SIZES, rowCost, trialDays, canTrial, startTrial, trialAt, trialPlant, trialKeep, trialTaste, trialEnd, tick, KEEP, carriers, canTest, test, TEST_COST: TEST, odds, preview, suggestName, canName, nameLine, stabWord, cardLines, nameOf, val, vaultSub, unit, diag, onHarvest, aro, smell };
 })();
