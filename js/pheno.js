@@ -318,7 +318,6 @@
     if (b) { if (fx.pist) { b.pistCol = fx.pist; b.pistRGB = PISTIL[fx.pist]; } if (fx.frost) b.frost = Math.max(b.frost, fx.frost); if (fx.bud) { b.type = fx.bud; b.typeTxt = BUDS[fx.bud].name; } if (fx.wid) b.wid *= fx.wid; }
     if (R0.yieldMul) ph.yieldMul = (ph.yieldMul || 1) * R0.yieldMul;
   }
-  const genesOf = S => S && S.gourd ? window.GOURDS : S && S.maize ? window.MAIZE : null; // crops whose looks come from a gene module of their own
   // p.od: roll with the odds from before v1.77 (a hunt that was already on the bench keeps the seedlings it had)
   function assign(p, S) {
     if (p.seed == null) p.seed = Math.random();
@@ -329,7 +328,7 @@
     p.ph = { drift: pr.drift, name, leafW: fx.leafW || 1, tint: fx.tint || null, petal: fx.petal || null, fruitCol: fx.fruitCol || null, yieldMul: (fx.yieldMul || 1) * (pr.drift === 'none' ? 1 : 0.95 + r(2) * 0.1), heat: fx.heat || 1, smell: fx.aroma || null, mut: rollMut(p, S, r), seed: p.seed };
     p.ph.form = rollForm(p, S, pr.drift); p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S);
     if (window.CAPS && CAPS.is(S)) CAPS.attach(p, S); // chillies: real colour, heat and pod-shape genes (capsicum.js)
-    const X = genesOf(S); if (X) X.attach(p, S); // pumpkins and corn: gourds.js, maize.js
+    if (window.CROSS && CROSS.of(S)) CROSS.attach(p, S); // crops on the crossing engine (cross.js)
     return p.ph;
   }
   const ensure = (p, S) => {
@@ -342,7 +341,7 @@
       p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S); delete p.ph.hid;
     }
     if (!p.ph.cap && window.CAPS && CAPS.is(S)) CAPS.attach(p, S); // saves from before the chilli genes
-    const X = genesOf(S); if (X && !X.of(p)) X.attach(p, S);
+    if (!p.ph.gx && window.CROSS && CROSS.of(S)) CROSS.attach(p, S);
     return p.ph;
   };
   /* ---------- how far along the plant is, for revealing traits: -1 seed, 0 seedling, 1 veg, 2 early flower, 3 mid flower / fruit set, 4 late flower / colouring, 5 ripe ---------- */
@@ -365,7 +364,7 @@
     let base;
     if (ph.aroma && S.category === 'Cannabis') { const sc = rv >= 4 && window.SCENT ? SCENT.of(p, S) : null; base = sc && sc.blend ? sc.blend[0].toUpperCase() + sc.blend.slice(1) + ' pheno' : rv >= 2 ? (TERP.find(x => x.k === ph.aroma[0]) || {}).name + ' pheno' : `Pheno #${tagOf(p)}`; }
     else if (ph.cap && window.CAPS && CAPS.is(S)) base = CAPS.nameOf(p, S, rv) || `Pheno #${tagOf(p)}`;
-    else if (genesOf(S)) base = genesOf(S).nameOf(p, S, rv) || `Pheno #${tagOf(p)}`;
+    else if (ph.gx && window.CROSS && CROSS.of(S)) base = CROSS.nameOf(p, S, rv) || `Pheno #${tagOf(p)}`;
     else base = rv >= ((ph.fruitCol || ph.petal || (ph.heat && ph.heat !== 1)) ? 3 : 1) ? ph.name : `Pheno #${tagOf(p)}`;
     return rOk ? `${R0.name} · ${base}` : base;
   }
@@ -465,9 +464,9 @@
     } else if (ph.cap && window.CAPS && CAPS.is(S)) {
       CAPS.cardLines(p, S, gate);
       if (ph.yieldMul > 1.05 || ph.yieldMul < 0.9) gate(3, ph.yieldMul > 1.05 ? 'Heavy cropper: sets more pods than its sisters' : 'Shy cropper: sets fewer pods', 'pod set');
-    } else if (genesOf(S)) {
-      genesOf(S).cardLines(p, S, gate);
-      if (ph.yieldMul > 1.08 || ph.yieldMul < 0.9) gate(3, ph.yieldMul > 1.08 ? 'Heavy cropper: fills more than its sisters' : 'Shy cropper: fills less than its sisters', 'crop');
+    } else if (ph.gx && window.CROSS && CROSS.of(S)) {
+      CROSS.cardLines(p, S, gate); if (rv >= 3 && ph.smell) gate(5, `Aroma: ${ph.smell}`, 'aroma');
+      if (ph.yieldMul > 1.08 || ph.yieldMul < 0.9) gate(3, ph.yieldMul > 1.08 ? 'Heavy cropper' : 'Shy cropper: fewer fruit than usual', 'crop size');
     } else {
       const late = ph.fruitCol || ph.petal || (ph.heat && ph.heat !== 1) ? 3 : 1;
       traits = [ph.smell ? `Aroma: ${ph.smell}` : null, ph.petal ? 'Flower colour differs from the usual' : null, ph.fruitCol ? 'Fruit colour differs from the usual' : null, ph.heat && ph.heat !== 1 ? `Heat: ${ph.heat > 1 ? 'hotter' : 'milder'} than typical` : null, ph.yieldMul > 1.05 ? 'Vigorous, above-average yield' : ph.yieldMul < 0.9 ? 'Weaker than average' : null].filter(Boolean);
@@ -531,7 +530,7 @@
     for (const t of out) if (!t.seen) { t.v = 'Not showing yet'; t.tone = ''; }
     return out;
   }
-  const valOf = p => { const R0 = p.ph && p.ph.rare && rareOf(p.ph.rare); return (R0 ? R0.val : 1) * (p.ph && p.ph.cap && window.CAPS ? CAPS.val(p) : p.ph && p.ph.gd && window.GOURDS ? GOURDS.val(p) : p.ph && p.ph.corn && window.MAIZE ? MAIZE.val(p) : 1); };
+  const valOf = p => { const R0 = p.ph && p.ph.rare && rareOf(p.ph.rare); return (R0 ? R0.val : 1) * (p.ph && p.ph.cap && window.CAPS ? CAPS.val(p) : 1) * (p.ph && p.ph.gx && window.CROSS ? CROSS.val(p) : 1); };
   const mulOf = (p, key) => (p.ph && p.ph.mut || []).reduce((a, k) => { const m = mutOf(k); return a * (m && m[key] || 1); }, 1);
   /* what drifts off the plant into the air now: words, a colour and how loud (0 none .. 1 fills the room) */
   const TCOL = { fruit: '#ee8fbf', citrus: '#f2d14b', gas: '#b9a8e0', pine: '#86cf92', earth: '#c19a6b', spice: '#e08a52', floral: '#cfa6f2', haze: '#9fdccc', skunk: '#cfd06a', dessert: '#f3cf9e' };
@@ -557,4 +556,3 @@
   }
   window.PHENO = { CALYX, calyxOf, calyxDom, calyxForm, calyxKind, calyxTxt, strainCalyx, leafShow, colourPlan, leafGenes, strainPal, famOf, WAYT, applyRare, airNotes, TCOL, RARE, rareOf, valOf, reveal, nameOf, PISTIL, hidden, hiddenList, BUDS, SHAPES3, rollForm, profile, assign, ensure, senses, aromaText, card, TERP, MUT, mutOf, daily, mulOf };
 })();
-if (window.GOURDS) GOURDS.install(); if (window.MAIZE) MAIZE.install();

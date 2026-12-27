@@ -33,6 +33,8 @@
   const UP = V(0, 1, 0);
 
   /* ---------- leaf outlines (leaf-local: base at 0, tip at -L, half-width Wd) ---------- */
+  // one side of a lobed leaflet: n lobes that point forward, cut to depth d at the base and less towards the tip
+  function tomLeaf(t, n, d, pw) { const e = Math.pow(Math.sin(Math.PI * Math.pow(t, pw)), 0.8) * (1 - 0.42 * Math.pow(Math.max(0, (t - 0.6) / 0.4), 0.9)), f = (t * n + 0.12) % 1, l = f < 0.68 ? Math.pow(f / 0.68, 0.55) : 1 - Math.pow((f - 0.68) / 0.32, 1.4), k = d * Math.pow(1 - t, 0.75) + d * 0.12; return e * (1 - k * (1 - l)); }
   const SHAPES = {
     lance:   { a: 0.15, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 1.15), serr: 0.16, teeth: 24 },
     oval:    { a: 0.34, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.8), serr: 0.07, teeth: 9, lobe: 0.08 },
@@ -61,6 +63,12 @@
     needle:  { a: 0.075, prof: t => Math.min(1, t * 7) * Math.pow(Math.max(0, 1 - Math.pow(t, 4)), 0.45), serr: 0, teeth: 0 },
     oblong:  { a: 0.3, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.42) * (1 - 0.25 * Math.pow(Math.max(0, (t - 0.75) / 0.25), 1.5)), serr: 0.03, teeth: 30, wave: true },
     thread:  { a: 0.38, fern: true, thin: true },
+    // tomato leaflets: deeply cut at the base and toothed, the plain-edged potato leaf, lacy carrot leaf, and thread-thin heart-type leaf
+    tomat:   { a: 0.36, n: 150, prof: t => tomLeaf(t, 4.2, 0.56, 0.62), serr: 0.05, teeth: 21 },
+    tomatB:  { a: 0.32, n: 150, prof: t => tomLeaf(t, 3.3, 0.48, 0.74), serr: 0.06, teeth: 16 },
+    potat:   { a: 0.37, n: 110, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.66)), 0.66) * (1 - 0.42 * Math.pow(Math.max(0, (t - 0.62) / 0.38), 0.9)) * (1 - 0.1 * Math.max(0, Math.sin(t * 7 - 0.6))), serr: 0, teeth: 0 },
+    carro:   { a: 0.4, n: 170, prof: t => tomLeaf(t, 6.3, 0.9, 0.7), serr: 0.12, teeth: 26 },
+    wisp:    { a: 0.17, n: 110, prof: t => tomLeaf(t, 2.6, 0.4, 0.8), serr: 0.04, teeth: 13 },
   };
   Object.assign(SHAPES, window.LEAFSHAPES); // pumpkin and corn leaves (cropleaf.js) bring their own outline and painting
   function outline(g, k, L, Wd) {
@@ -100,7 +108,7 @@
       g.moveTo(-L * 0.01, 0); g.lineTo(L * 0.01, 0); g.lineTo(L * 0.004, -L); g.lineTo(-L * 0.004, -L); g.closePath();
       return;
     }
-    const N = 90, pts = [];
+    const N = S.n || 90, pts = [];
     for (let i = 0; i <= N; i++) {
       const t = i / N;
       let w = S.prof(t);
@@ -1867,7 +1875,7 @@
       for (const f of lyQ) if (f.k) f.it.geo = layGeo(f.g, f.k); lyQ = []; };
     const fanLf = []; // Inspect: the fan leaflets, so the ones that come out of a cola can be frosted at the foot once the colas stand (flowerColas)
     // one blade
-    const blade = (k, O, d, up, L, frac, top, fold, bend, ruffle, info, own) => {
+    const blade = (k, O, d, up, L, frac, top, fold, bend, ruffle, info, own, wide) => {
       if (L < 0.25) return;
       const vg = !young && ((MU.has('variegated') && R(67, leafN) < 0.42) || (MU.has('albino') && R(68, (leafN / 9) | 0) < 0.16)), prevC = colOver;
       if (vg) { const base = window.RENDER ? RENDER.leafColor(S, p, Math.round(clamp(frac, 0, 1) * 4) / 4, top) : M.leafColor; colOver = mix(base, MU.has('variegated') ? [232, 226, 160] : [240, 240, 220], MU.has('variegated') ? 0.45 + R(69, leafN % 3) * 0.2 : 0.8).map(v => Math.round(v / 6) * 6); }
@@ -1884,7 +1892,7 @@
         const b0 = [tc[0] * (1 + hv + ag), tc[1] * (1 + ag * 0.5), tc[2] * (1 - hv * 1.2 - ag)];
         tc = b0.concat([b0[0] * tip * (1 + hv * 0.5), b0[1] * tip, b0[2] * tip * (1 - hv * 0.4)]);
       }
-      const at = basis(O, d, up, L * (own ? 1 : PH.leaf), M.leaf === 'palmate' ? (own ? Math.sqrt(PH.wide) : PH.wide * 0.86) : 1);
+      const at = basis(O, d, up, L * (own ? 1 : PH.leaf), M.leaf === 'palmate' ? (own ? Math.sqrt(PH.wide) : PH.wide * 0.86) : wide || 1);
       info = info || { frac, kind: top ? 'top' : 'fan' };
       const q = { g, at, L: L * PH.leaf, O, info, id: ln, k: null, shape: k, y: O.y, bud: k !== 'bleaf' ? 0 : L > 2.6 ? 1 : 2 }; if (INSP && CN && k === 'lance' && !morph && leafFrost > 0) { q.info = info = Object.assign({}, info); fanLf.push(q); }
       q.it = B.add(t.key, t.mat, t.depth, g, at, tc, info); if (LY && (k === 'lance' || INSP && k === 'bleaf')) lyQ.push(q); return q;
@@ -1953,6 +1961,24 @@
         const end = O.clone().addScaledVector(d, size).addScaledVector(UP, -size * (0.08 + R(413, ln) * 0.16 + droop * 0.35)).addScaledVector(sw, (R(414, ln) - 0.5) * 0.22 * size);
         const c = bez(O, O.clone().addScaledVector(d, size * (0.3 + R(415, ln) * 0.2)).addScaledVector(UP, size * arch).addScaledVector(sw, (R(416, ln) - 0.5) * 0.2 * size), end.clone().addScaledVector(d, -size * (0.15 + R(417, ln) * 0.2)).addScaledVector(sw, (R(418, ln) - 0.5) * 0.16 * size), end);
         stemTube(c, Math.max(0.06, size * 0.02), Math.max(0.03, size * 0.01), 6, 5, null, 0, lkS);
+        const TX = GP && GP.fx && GP.fx.crop === 'tomato' ? GP.fx : null, seedy = idx < 3;
+        if (TX) { // a real tomato leaf: big stalked leaflets that hang and curl, small ones on their stalks, tiny ones in the gaps between
+          const po = TX.leaf === 'potato', ca = TX.leaf === 'carrot', wi = !po && !ca && TX.LFW < 0.76, k0 = po ? 'potat' : ca ? 'carro' : wi ? 'wisp' : 'tomat', kB = po || ca || wi ? k0 : 'tomatB', np = seedy ? 1 : po ? 2 : ca ? 4 : 3, cu = TX.CUR, wd = clamp(TX.LFW, 0.75, 1.25) * (TX.hab.startsWith('dwarf') ? 1.12 : 1), ruf = TX.hab.startsWith('dwarf') ? 0.75 : 0.28 + cu * 0.3, F1 = 0.2 + cu * 0.3;
+          const lf = (kk, Q, dir, L, bd) => blade(kk, Q, dir, up, L, frac, top, F1, bd + (R(421, leafN) - 0.4) * 0.3, ruf, info, null, wd), full = FAR < 2;
+          for (let i = 0; i <= np; i++) {
+            const t = 0.3 + i / np * 0.68, P0 = c.getPoint(Math.min(1, t)), tan = c.getTangent(Math.min(1, t)), jr = () => 0.88 + R(420, leafN) * 0.26;
+            if (i === np) { lf(k0, P0, rotAround(tan, side, -0.2 - cu * 0.4 - droop * 0.4), size * (po ? 0.46 : ca ? 0.32 : 0.4) * jr(), 0.4 + cu * 0.6 + droop * 0.3); continue; }
+            const Lb = size * (po ? 0.36 : ca ? 0.26 : 0.35) * (i === 0 ? 0.86 : 1) * (seedy ? 0.8 : 1);
+            for (const sd of [-1, 1]) {
+              const L = Lb * jr(), ga = sd * (0.98 + (R(422, leafN) - 0.5) * 0.35), tj = Math.min(1, Math.max(0.24, t + (R(423, leafN + 3) - 0.5) * 0.06)), A = c.getPoint(tj); let dir = rotAround(tan, up, ga); dir = rotAround(dir, new T.Vector3().crossVectors(dir, up), -0.32 - cu * 0.55 - droop * 0.4);
+              const pl = L * (po ? 0.12 : 0.24), Q = A.clone().addScaledVector(dir, pl); if (HI && L > 2) stemTube(bez(A, A.clone().addScaledVector(dir, pl * 0.4).addScaledVector(up, pl * 0.12), Q.clone().addScaledVector(dir, -pl * 0.2), Q), Math.max(0.035, size * 0.007), Math.max(0.03, size * 0.005), 3, 4, null, 0, lkS);
+              lf(k0, Q, dir, L, 0.42 + cu * 0.7 + droop * 0.3);
+              if (full && !po && !seedy && size > 9 && i < 2) for (const s2 of [-1, 1]) lf(kB, A.clone().addScaledVector(dir, pl * (0.55 + 0.3 * R(424, leafN))), rotAround(dir, up, s2 * 0.95), L * (0.2 + R(425, leafN) * 0.14), 0.3); // leaflets on the leaflet's own stalk
+            }
+            if (full && !seedy && !(po && i)) for (const [dt, z] of [[0.075, 0.24], [0.135, 0.15]]) for (const sd of [-1, 1]) { if (t + dt > 0.95) continue; lf(kB, c.getPoint(t + dt), rotAround(tan, up, sd * (1.15 + (R(426, leafN) - 0.5) * 0.5)), Lb * z * (0.7 + R(427, leafN) * 0.8), 0.25); }
+          }
+          return;
+        }
         const pairs = 3;
         for (let i = 0; i <= pairs; i++) {
           const t = 0.32 + i / pairs * 0.66, P0 = c.getPoint(Math.min(1, t)), tan = c.getTangent(Math.min(1, t));
@@ -3414,12 +3440,12 @@
     }
     if (blooming && S.lifecycle === 'fruiting' && M.fruit) {
       const PD = /^pepper/.test(S.id) && GP && GP.pod ? GP.pod : null; // this chilli's own pod genes
-      const F = PD ? Object.assign({}, M.fruit, { shape: 'pod', size: PD.L, color: PD.ripe, unripe: PD.un }) : GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit'; if (fruiting && p.ripe > 0.45 && Array.isArray(F.color)) B.tint = F.color;
+      const F = PD ? Object.assign({}, M.fruit, { shape: 'pod', size: PD.L, color: PD.ripe, unripe: PD.un }) : GP && GP.fx && GP.fx.L ? Object.assign({}, M.fruit, { size: GP.fx.L, color: GP.fx.ripe }) : GP && GP.fruitCol ? Object.assign({}, M.fruit, { color: GP.fruitCol }) : M.fruit, fruiting = p.stage === 'fruit'; if (fruiting && p.ripe > 0.45 && Array.isArray(F.color)) B.tint = F.color;
       const unitG = PD ? clamp(0.3 * Math.pow(PD.L, 3) * PD.W * PD.W * (1 - PD.RD * 0.3), 0.25, 400) : clamp(0.35 * Math.pow(F.size, 2.3), 0.4, 2500);
       const daisyLike = F.shape === 'daisy' || F.shape === 'spikelet';
       const podCap = PD ? Math.round((unitG > 100 ? 6 : unitG > 25 ? 14 : 30) * (PD.cluster ? 1.6 : 1)) : 0;
       const podSet = PD && fruiting ? Math.round(podCap * (PD.pods || 1) * clamp(p.nodes / 22, 0.35, 1) * clamp((p.stageH / 24 + 4) / 24, 0, 1) * clamp(p.health / 90, 0.4, 1)) : 0; // a chilli sets most of its pods in the first three weeks, long before they gain their full weight
-      const count = BR && BR.male ? 0 : daisyLike ? (LK.stalk && LK.habit === 'clump' ? clamp(tips.length, 3, HI ? (LOWMEM ? 48 : 90) : LOWMEM ? 20 : 36) : clamp(Math.round(tips.length * (fruiting ? 1.2 + Math.min(1, p.ripe || 0) * 0.8 : 0.8)), 3, HI ? 36 : 16)) : fruiting ? clamp(Math.max(podSet, Math.round(p.yieldMass * S.yield.fresh / unitG)), 1, PD ? podCap : F.size > 12 ? 4 : F.size > 6 ? 8 : 30) : Math.min(10, 3 + tips.length);
+      const count = BR && BR.male ? 0 : daisyLike ? (LK.stalk && LK.habit === 'clump' ? clamp(tips.length, 3, HI ? (LOWMEM ? 48 : 90) : LOWMEM ? 20 : 36) : clamp(Math.round(tips.length * (fruiting ? 1.2 + Math.min(1, p.ripe || 0) * 0.8 : 0.8)), 3, HI ? 36 : 16)) : fruiting ? clamp(Math.max(podSet, Math.round(p.yieldMass * S.yield.fresh / unitG)), 1, PD ? podCap : F.size > 12 ? 4 : F.size > 6 ? 8 : F.size < 2 && GP && GP.fx ? 70 : 30) : Math.min(10, 3 + tips.length);
       const hangs = !/daisy|spikelet|capsule/.test(F.shape);
       const flowerCol = PD ? PD.flw : S.id.includes('tomato') ? [242, 212, 60] : S.family === 'Cucurbitaceae' ? [244, 196, 48] : S.id.includes('eggplant') ? [169, 139, 214] : [244, 242, 234];
       const branches = tips.filter(t => !t.trunk), pool = branches.length ? branches : tips;

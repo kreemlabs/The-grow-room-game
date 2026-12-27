@@ -385,7 +385,8 @@
       return { kind: 'chilli', fam: [k1, k2], nose, brk, inh: pickN(POD[k1], 1, r, 30, null, nose).concat(['crisp flesh']), exh: [heat], fin: (S.traits && S.traits.shu > 300000) ? 'heat that keeps climbing after you swallow' : (S.traits && S.traits.shu) ? 'warm, lingering tingle' : 'sweet, clean finish', feel: S.traits && S.traits.shu > 300000 ? 'oily, fiery' : 'crisp, juicy', twist: null, blend: null,
         terps: [], sd: Math.floor(r(99) * 1e6) + 1, comp: 'capsaicin (heat), esters and pyrazines (aroma)', lab: { nose: 'Whole pod', brk: 'Cut open', inh: 'First bite', exh: 'Heat', fin: 'Finish' } };
     }
-    const g = (GROUPS.find(([re]) => re.test(id)) || [null, null])[1];
+    const fx = ph.fx && window.CROSS && CROSS.of(S), gid = fx && fx.scentId ? fx.scentId(ph.fx) : id; // a bred plant smells of its own genes, not of its mother's variety
+    const g = (GROUPS.find(([re]) => re.test(gid)) || [null, null])[1];
     const lab = { nose: 'Nose', brk: g ? g.x : 'Crushed', inh: 'First taste', exh: 'Mid palate', fin: 'Finish' };
     if (!g) return { kind: 'plain', fam: [], nose: ['soft green', 'earthy'], brk: ['green sap'], inh: ['mild'], exh: ['green'], fin: 'clean finish', feel: 'crisp', terps: [], lab, twist: null, blend: null };
     let own = ph.smell ? String(ph.smell).replace(/\s*\([^)]*\)/g, '').trim() : null; // this pheno's own chemotype leads

@@ -49,7 +49,7 @@
       for (const w of W) { const dx = X - w[0], dy = Y - w[1], dz = Z - w[2], q = (dx * dx + dy * dy + dz * dz) / (w[3] * w[3]); if (q < 3) { const g = Math.exp(-q * q * 0.8); e += w[3] * 0.72 * g; wt = Math.max(wt, g); o.ao *= 1 - 0.22 * Math.exp(-Math.pow(q - 1.7, 2) * 4); } }
       o.wt = wt; if (e) { const c = Math.cos(a), s = Math.sin(a), u = clamp(Y / H2 * 2 + 1, -1, 1) * 0.6; o.x += c * e; o.z += s * e; o.y += u * e; }
       if (rest) { const g = rest.g, dd = o.x * g[0] + o.y * g[1] + o.z * g[2]; o.gd = rest.max - dd; if (rest.sag && dd > rest.lim) { const x = dd - rest.lim, y = x * 0.92; o.x -= g[0] * y; o.y -= g[1] * y; o.z -= g[2] * y; } } };
-    at.raw = raw; at.rib = rib; at.idx = idx; at.H2 = H2; at.neck = neck;
+    at.stripe = a => Math.pow(Math.abs(Math.sin((P.RN || 10) * a / 2 + v)), 0.6); at.raw = raw; at.rib = rib; at.idx = idx; at.H2 = H2; at.neck = neck;
     { const o = {}, q = {}; let cx = 0, cy = 0, cz = 0; for (let i = 0; i < 6; i++) { raw(0.004, i, o); cx += o.x / 6; cy += o.y / 6; cz += o.z / 6; raw(0.05, i, q); } const f = kap ? kap * (0 - midY) : 0; at.end = V(cx, cy, cz); at.dir = V(Math.sin(f) * cb, Math.cos(f), Math.sin(f) * sb); }
     return at;
   }
@@ -96,7 +96,7 @@
   function fruit(o) {
     const { P, v, rip } = o, R = o.R, tl = o.tilt, spin = hash(v, 21) * TAU, dir = o.az; // the stem leans toward dir by tl
     const X = new T.Vector3(Math.cos(dir), 0, Math.sin(dir)), Yv = UP.clone().multiplyScalar(Math.cos(tl)).addScaledVector(X, Math.sin(tl)), Zv = X.clone().cross(Yv).normalize(), Xv = Yv.clone().cross(Zv).normalize(), B0 = new T.Matrix4().makeBasis(Xv, Yv, Zv).multiply(new T.Matrix4().makeRotationY(spin)), inv = B0.clone().invert(), gv = V(0, -1, 0).transformDirection(inv), g = [gv.x, gv.y, gv.z];
-    const free = shapeOf(P, v), max = probe(free, g), sag = clamp(0.03 + Math.pow(o.kg / 60, 0.7) * 0.2, 0.03, 0.26), at = shapeOf(P, v, { g, max, lim: max - sag, sag: 1 }), big = o.big; at.stripe = a => Math.pow(Math.abs(Math.sin((P.RN || 10) * a / 2 + v)), 0.6);
+    const free = shapeOf(P, v), max = probe(free, g), sag = clamp(0.03 + Math.pow(o.kg / 60, 0.7) * 0.2, 0.03, 0.26), at = shapeOf(P, v, { g, max, lim: max - sag, sag: 1 }), big = o.big;
     const key = 'gd' + v + '|' + [P.AS, P.RD, P.NK, P.BN, P.WT, P.BL, P.LM, P.PT, P.PO, P.SC, P.WG].map(x => x.toFixed(2)).join() + P.RN + (P.turban ? 't' : '') + tl.toFixed(2) + sag.toFixed(2) + (big > 0.6 ? 'b' : ''), fine = P.WT > 0.03 || P.BL > 0.1 || P.pats.length || P.RD > 0.5 ? 1.25 : 1, k = Math.sqrt(clamp(big, 0.25, 1));
     const body = geo(key, () => skin((t, a, q) => { at(t, a, q); const nz = n3(q.x * 9 + 5, q.y * 9 + 40, q.z * 9 + 5) * 0.98, sp = clamp(1 - q.gd / 0.2, 0, 1); q.n = nz + 2 * Math.round(sp * 20 * (0.6 + 0.4 * (sp > 0.6 ? 1 : nz))); }, res(110 * fine * k * (at.neck || P.AS > 1.6 ? 1.3 : 1), 12), res(200 * fine * k, 16), P.AS < 0.8 ? 4 : 3, P.AS < 0.8 ? 2 : 3));
     const lim = max - sag * 0.92, C = o.C.clone(); C.y = o.floor + lim * R; const M = B0.clone().scale(V(R, R, R)); M.setPosition(C); const m0 = P.BL > 0.3 || P.WT > 0.6 || P.BM > 0.5 ? 'fruit_gdm' : P.GL > 0.62 ? 'fruit_gdg' : 'fruit_gd';
@@ -148,6 +148,22 @@
       const ro = clamp(A.R * 0.085 * P.ST * (P.stem === 'cork' ? 1.45 : 1), 0.22, 4.5), Ls = clamp(A.R * 0.42 * (P.stem === 'cork' ? 0.8 : 1.1), 1.4, 11), up = f.Jd.clone().lerp(UP, 0.35).normalize(), E = f.J.clone().addScaledVector(up, Ls).addScaledVector(V(to.x, 0, to.z).normalize(), Ls * 0.45), A0 = f.J.clone().addScaledVector(f.Jd, -ro * 0.5), M0 = f.J.clone().addScaledVector(f.Jd, Ls * 0.45);
       put(stemOf(P, A.w.v % 97, Ls, ro, 1.2 * (hash(A.w.v, 9) - 0.5) * 3, [A0, M0, E], A.rip), ID); const Q = j.P; K.stalk(bez(E, E.clone().addScaledVector(up, 1).lerp(Q, 0.2), Q.clone().add(V(0, Math.max(1, (E.y - Q.y) * 0.4), 0)), Q).getPoints(10), ro * 0.66, clamp(ro * 0.45, 0.2, 0.7), stalkP(A.rip > 0.85 ? [140, 138, 82] : [112, 142, 72]), 7, [16, 0.12, [222, 226, 200], 0.1]); }
   }]);
+  /* ---------- the inside: thick flesh round a hollow full of strings and seeds. A neck is solid all the way ---------- */
+  function inside(P, v, rip) {
+    const sd = v * 0.7 % 71, k = 1 / Math.max(1, P.AS), len = 2 * P.AS * k, wall = clamp(P.TH * 1.1, 0.12, 0.66), neck = P.NK > 0.4, s0 = neck ? 1 - 2.05 * k / len : 0, rp = ss(0.4, 0.9, rip), fl = mix3(L([222, 224, 158]), L(P.flesh), rp), deep = mix3(fl, L([206, 92, 16]), P.fk === 'O' ? 0.5 : 0.12), pal = mix3(fl, L([255, 236, 190]), 0.4), str = mix3(fl, L([232, 120, 24]), P.fk === 'O' ? 0.6 : 0.25), dark = mix3(fl, [0.02, 0.012, 0.004], 0.72), grn = L([96, 128, 56]), sk = L(P.c1);
+    const flesh = (o, x, y, q, d) => { const g = N3(x * 30 + sd, 3, y * 30), g2 = N3(x * 6 + sd, 8, y * 6); mx(o.c, fl, pal, 0.3 * g + 0.25 * g2); mx(o.c, o.c, deep, 0.75 * ss(-0.1, 0, d) + 0.18 * g2); mx(o.c, o.c, grn, 0.5 * ss(0.945, 0.965, q) * (1 - ss(0.975, 0.985, q))); mx(o.c, o.c, sk, ss(0.976, 0.988, q)); o.h = 0.008 * (g - 0.5); o.w = 0.4; };
+    const pulp = (o, x, y, d) => { const a = Math.atan2(y, x), r = Math.hypot(x, y), f = N3(Math.cos(a) * 9 + sd, r * 4, Math.sin(a) * 9), g = 1 - Math.abs(N3(x * 11 + sd, 5, y * 11) - 0.5) * 2, t = ss(0.62, 0.86, f * 0.45 + g * 0.55); mx(o.c, dark, str, t); mx(o.c, o.c, pal, 0.3 * t * f); o.h = -0.03 - 0.16 * ss(0, 0.12, d) * (1 - t * 0.7); o.w = 0.8; };
+    const across = (q, a, o) => { const x = Math.cos(a) * q, y = Math.sin(a) * q, d = 1 - q - wall * (0.94 + 0.16 * N3(Math.cos(a) * 2 + sd, 1, Math.sin(a) * 2)); if (d > 0) pulp(o, x, y, d); else flesh(o, x, y, q, d); };
+    const room = (x, s, r) => { const wv = 0.05 * (N3(x * 3 + sd, 2, s * 5) - 0.5); return Math.min((1 - Math.abs(x)) * r, (1 - s) * len * 1.05, (s - s0) * len * (neck ? 0.8 : 1.05)) - wall * k * 0.94 + wv * k; };
+    const along = (x, s, o, r) => { const d = room(x, s, r) / k; if (d > 0) pulp(o, x * r / k, (s - 0.5 - s0 / 2) * len / k, d); else flesh(o, x * 0.9, s * 2, Math.max(Math.abs(x), 1 - s * len / 0.05 * 0.05, s), d); };
+    const n = P.WG > 0.6 ? 34 : Math.round(30 + 40 * clamp(P.KG / 3, 0, 1)), sz = clamp(2 * (0.7 + 0.35 * clamp(P.KG / 2, 0.2, 2.6)) / P.L, 0.05, 0.2);
+    function seeds(way) { const out = []; for (let i = 0, g = 0; i < n && g < n * 12; g++) { const u = hash(v + 9, g * 3 + 1), w = hash(v + 9, g * 3 + 2), c = hash(v + 9, g * 3 + 3); if (way === 'across') { const a = u * TAU, q = (1 - wall) * (0.3 + 0.62 * Math.sqrt(w)); if (out.some(s => Math.hypot(s.q * Math.cos(s.a) - q * Math.cos(a), s.q * Math.sin(s.a) - q * Math.sin(a)) < sz * 0.62 / k)) continue; out.push({ q, a, k: sz * (0.85 + c * 0.3), turn: a + (c - 0.5) * 0.9 }); i++; } else { const x = u * 2 - 1, s = s0 + w * (1 - s0); if (room(x, s, k) < sz * 0.45) continue; if (out.some(t => Math.hypot((t.x - x) * k, (t.s - s) * len) < sz * 0.62)) continue; out.push({ x, s, k: sz * (0.85 + c * 0.3), turn: (x < 0 ? Math.PI : 0) + (c - 0.5) }); i++; } } return out; }
+    return { across, along, seeds, seedCol: P.hulless ? L([72, 92, 52]) : L([240, 226, 188]), halo: str, wetSeed: 0 };
+  }
+  if (window.CROSS && CROSS.crop('squash')) CROSS.crop('squash').model = { inside,
+    at: (P, v) => { const s = shapeOf(P, v % 997), k = 1 / Math.max(1, P.AS); return (t, a, o) => { s(t, a, o); o.x *= k; o.y *= k; o.z *= k; o.n = n3(o.x * 9 + 5, o.y * 9 + 40, o.z * 9 + 5) * 0.98; }; },
+    paint: (P, rip, v) => paintOf(P, v % 997, rip, shapeOf(P, v % 997)), key: P => [P.AS, P.RD, P.NK, P.BN, P.WT, P.BL, P.LM].map(x => Math.round(x * 20)).join('_'), skin: P => P.BL > 0.3 || P.BM > 0.45 ? 'fruit_matte' : P.GL > 0.62 ? 'fruit_wax' : 'fruit_satin',
+    grid: P => P.WT > 0.05 || P.BL > 0.1 || P.pats.length || P.har ? [130, 220] : [90, 176], mid: P => P.NK > 0.4 ? 0.72 : P.WG > 0.5 ? 0.42 : 0.5 };
   // for the cut view and the shop pictures: one fruit on its own
   K.api.gourd = { shapeOf, paintOf, fruit, stemOf, radius, volume, probe };
 });

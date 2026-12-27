@@ -225,6 +225,7 @@
     if (M.nursery) tickWorld(M.nursery, M);
     if (window.GENES) GENES.tick(M); // lab results landing
     if (window.HUNT) HUNT.tick(M); // pheno hunt bench
+    if (window.CROSS) CROSS.tick(M); // trial rows
   }
 
   /* ---------- actions ---------- */
