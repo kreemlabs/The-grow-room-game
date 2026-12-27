@@ -68,7 +68,7 @@
   function pollen(G) { const M = mainOf(G); const now = M.hour || 0; M.pollen = (M.pollen || []).filter(x => x.g > 0 && now - x.h < DAY * 120); return M.pollen; }
   function bankEntry(G, seed) { if (typeof seed !== 'string' || !/^bank:/.test(seed)) return null; const id = +seed.slice(5); return bank(G).find(e => e.id === id && e.n > 0) || null; }
   function seedCost(G, S, seed) {
-    if (bankEntry(G, seed)) return 0;
+    if (bankEntry(G, seed) || window.STRAINS && STRAINS.freeOf(G, S, seed)) return 0; // your own seed, or a friend's gift
     const o = seedOpts(S); if (!o) return S.seedCost;
     return (o.find(x => x.k === seed) || o[0]).cost;
   }
@@ -290,8 +290,8 @@
     return null;
   }
   // stud pollen you can buy: a curated list of famous photoperiod fathers
-  function studs() {
-    const L = (window.PLANTS || []).filter(s => s.category === 'Cannabis' && /^cannabis_photo/.test(s.id) && !/hops|hemp/.test(s.id));
+  function studs(M) {
+    const L = (window.PLANTS || []).filter(s => s.category === 'Cannabis' && /^cannabis_photo/.test(s.id) && !/hops|hemp/.test(s.id) && (!window.STRAINS || !M || STRAINS.open(M, s)));
     return L.slice().sort((a, b) => (b.yield.price || 0) - (a.yield.price || 0)).slice(0, 10).map(s => ({ sp: s.id, name: s.name, cost: 30 + Math.round(s.seedCost * 2) }));
   }
   function buyPollen(G, spId) {
