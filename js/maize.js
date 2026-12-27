@@ -82,10 +82,10 @@
 
   /* ---------- rare finds: only a meeting of genes makes them ---------- */
   const RARES = [
-    { k: 'mz_opal', name: 'Fire Opal', val: 1.6, rv: 4, txt: 'Every kernel is glass, with two pastels swimming in it. Pastel colour in clear, glassy skin.' },
+    { k: 'mz_opal', name: 'Fire Opal', val: 1.6, rv: 4, txt: 'Every kernel is glass, with two pastels swimming in it. Strong pastel colour in clear, glassy skin.' },
     { k: 'mz_star', name: 'Starfield', val: 1.55, rv: 4, txt: 'A white star on the crown of every dark kernel. Two copies of a gene that hides in old blue corns.' },
-    { k: 'mz_jump', name: 'Jumping Gene', val: 1.5, rv: 4, txt: 'Colour that switches off and on as each kernel grows: freckles, slashes, half-moons. The jumping gene with two full copies of dark colour.' },
-    { k: 'mz_candy', name: 'Candy Cane', val: 1.45, rv: 2, txt: 'Pink and cream ribbons run through every leaf, on a red stalk. Striped leaves with red or purple husks.' },
+    { k: 'mz_jump', name: 'Jumping Gene', val: 1.5, rv: 4, txt: 'Colour that switches off and on as each kernel grows: freckles, slashes, half-moons. Two copies of the jumping gene and of dark colour, with blue and red both in the family.' },
+    { k: 'mz_candy', name: 'Candy Cane', val: 1.45, rv: 2, txt: 'Pink and cream ribbons run through every leaf, on a red stalk. Striped leaves on a purple stalk, with red or purple husks.' },
     { k: 'mz_blackout', name: 'Blackout', val: 1.5, rv: 4, txt: 'Stalk, husk, silk, cob and kernel, all of it ink dark and shining like glass.' },
     { k: 'mz_paw', name: 'Bear Paw', val: 1.4, rv: 3, txt: 'The ear splits at the tip into a paw of small ears. Two copies of a hidden gene.' },
     { k: 'mz_zig', name: 'Shoepeg', val: 1.3, rv: 3, txt: 'No rows at all: slim kernels packed in any old way. Two copies of a hidden gene.' },
@@ -93,13 +93,13 @@
     { k: 'mz_zebra', name: 'Zebra', val: 1.35, rv: 1, txt: 'Pale bands cross every leaf like rungs on a ladder. Two copies of a hidden gene.' },
     { k: 'mz_huit', name: 'Huitlacoche', val: 1.5, rv: 4, txt: 'Silver-black smut swells out between the kernels. A farmer sighs; a Mexican cook cheers. This line catches it every time.' },
     { k: 'mz_giant', name: 'Jala Giant', val: 1.35, rv: 3, txt: 'Ears as long as your forearm. More than 29 cm.' },
-    { k: 'mz_rainbow', name: 'Rainbow\'s End', val: 1.55, rv: 4, txt: 'Seven colours or more on one ear, and no two ears alike.' },
+    { k: 'mz_rainbow', name: 'Rainbow\'s End', val: 1.55, rv: 4, txt: 'Eleven colours or more on one ear, and no two ears alike.' },
   ];
   function rare(G, P) {
     const g = G.g, two = (k, a) => g[k][0] === a && g[k][1] === a, s = k => show(k, g[k]), on = two('C', 'C') && s('I') !== 'I', R = s('PC') === 'R';
-    if (two('SM', 'm')) return 'mz_huit'; if (two('BP', 'b')) return 'mz_paw'; if (two('SR', 's') && s('C') === 'C' && !R) return 'mz_star'; if (two('JG', 'S') && on && !R && s('AN') !== 'p') return 'mz_jump';
-    if (P.japonica && s('HC') !== 'g' && s('ST') !== 'g') return 'mz_candy'; if (s('ST') === 'P' && s('HC') === 'P' && R && two('C', 'C') && s('AN') === 'A' && P.GL > 0.7) return 'mz_blackout'; if (two('AN', 'p') && s('C') === 'C' && s('PC') === 'n' && P.GL > 0.84 && s('FL') === 'G') return 'mz_opal';
-    if (two('ZZ', 'z')) return 'mz_zig'; if (two('ZB', 'z')) return 'mz_zebra'; if (two('Y', 'O') && two('C', 'c') && !R && P.GL > 0.7) return 'mz_gold'; if (P.EL > 29) return 'mz_giant'; if (P.pal && P.pal.filter(x => x.f > 0.035).length >= 7) return 'mz_rainbow'; return null;
+    if (two('SM', 'm')) return 'mz_huit'; if (two('BP', 'b')) return 'mz_paw'; if (two('SR', 's') && s('C') === 'C' && !R) return 'mz_star'; if (two('JG', 'S') && on && !R && g.PR[0] !== g.PR[1] && s('AN') !== 'p') return 'mz_jump';
+    if (P.japonica && s('HC') !== 'g' && s('ST') === 'P') return 'mz_candy'; if (s('ST') === 'P' && s('HC') === 'P' && R && two('C', 'C') && s('AN') === 'A' && P.GL > 0.7) return 'mz_blackout'; if (two('AN', 'p') && s('C') === 'C' && s('PC') === 'n' && P.GL > 0.92 && P.SA > 0.7 && s('FL') === 'G') return 'mz_opal';
+    if (two('ZZ', 'z')) return 'mz_zig'; if (two('ZB', 'z')) return 'mz_zebra'; if (two('Y', 'O') && two('C', 'c') && !R && P.GL > 0.7) return 'mz_gold'; if (P.EL > 29) return 'mz_giant'; if (P.pal && P.pal.filter(x => x.f > 0.04).length >= 11) return 'mz_rainbow'; return null;
   }
   const XOF = { mz_opal: 'opal', mz_star: 'star', mz_jump: 'jump', mz_candy: 'candy', mz_paw: 'paw', mz_zig: 'zig', mz_zebra: 'zebra', mz_huit: 'huit' };
 

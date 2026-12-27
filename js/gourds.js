@@ -36,7 +36,7 @@
   /* ---------- varieties ----------
      [name, species, genes away from the default, plant { d: ripening days, h: plant height x, y: yield x, seed cost }, note]. Two letters for a locus = its two copies. */
   const VARS = [
-    ['Pumpkin: Atlantic Giant', 'maxima', { KG: 45, AS: 0.72, RN: 11, RD: 0.3, SC: 0.35, BC: 0.25, LM: 0.75, GL: 0.35, TH: 0.2, BX: 4, VN: 1, ST: 1.9, CH: 'nn', CA: 'OA', PA: 'nn', PW: 0.4 }, { d: 85, y: 1.25, seed: 12, fp: 1.4, fresh: 34 }, 'The show giant. Leave one fruit on the vine, feed it hard and give it room: weight is everything. Slumps under its own load.'],
+    ['Pumpkin: Atlantic Giant', 'maxima', { KG: 45, AS: 0.72, RN: 11, RD: 0.3, SC: 0.35, BC: 0.25, LM: 0.75, GL: 0.35, TH: 0.2, BX: 4, VN: 1, ST: 1.9, CH: 'nn', CA: 'OA', PA: 'nn', PW: 0.4 }, { d: 85, y: 1.25, seed: 12, fp: 1.4, fresh: 200 }, 'The show giant. Leave one fruit on the vine, feed it hard and give it room: weight is everything. Slumps under its own load.'],
     ['Pumpkin: Cinderella (Rouge Vif d\'Etampes)', 'maxima', { KG: 6, AS: 0.42, RN: 14, RD: 0.62, SC: 0.85, BC: 0.6, GL: 0.7, BX: 6, CH: 'nn', CA: 'RR', PA: 'nn', P2: 'mr', SH: -0.1 }, { d: 60 }, 'Flat, deep-ribbed and scarlet: the coach from the fairy tale. An old Paris market pumpkin.'],
     ['Pumpkin: Jarrahdale', 'maxima', { KG: 5, AS: 0.5, RN: 13, RD: 0.7, SC: 0.8, BC: 0.55, BM: 0.45, GL: 0.25, TH: 0.34, BX: 9, CH: 'BB', CA: 'OO', PA: 'nn', P2: 'bw' }, { d: 58 }, 'Slate blue, deeply ribbed, thick sweet flesh. The powdery bloom rubs off on your fingers.'],
     ['Squash: Blue Hubbard', 'maxima', { KG: 7, AS: 1.35, RN: 8, RD: 0.1, SC: 0.02, BC: 0, PT: 0.8, WT: 0.35, LM: 0.5, BM: 0.6, GL: 0.15, TH: 0.36, BX: 10, CH: 'BB', CA: 'OO', PA: 'nn', P2: 'bb', ST: 1.3 }, { d: 65 }, 'A pebbled, blue-grey teardrop with pointed ends and a shell so hard it is cracked, not cut. Keeps for half a year.'],
@@ -138,8 +138,8 @@
   ];
   function rare(G, P) {
     const dark = P.ck === 'K', has = k => P.pats.includes(k), light = P.ck === 'W' || P.ck === 'P';
-    if (P.har) return 'gd_harlequin'; if (P.turban && P.BL > 0.45 && P.CK > 0.35) return 'gd_opera'; if (dark && has('S') && P.PW > 0.55 && /[or]/.test(P.p2.join(''))) return 'gd_midnight'; if (dark && has('D') && P.PW > 0.5 && /[lwy]/.test(P.p2.join(''))) return 'gd_galaxy';
-    if (has('S') && has('F') && P.PW > 0.84) return 'gd_tiger'; if (has('F') && P.p2[P.pats.indexOf('F') ? 1 : 0] === 'r' && /[AOY]/.test(P.ck) && P.PW > 0.55) return 'gd_ember'; if (P.WG > 0.55 && !/[YAO]/.test(P.ck)) return 'gd_crown';
+    if (P.har) return 'gd_harlequin'; if (P.turban && P.BL > 0.45 && P.CK > 0.35) return 'gd_opera'; if (dark && has('S') && P.PW > 0.55 && /[or]/.test(P.p2.join(''))) return 'gd_midnight'; if (dark && has('D') && P.PW > 0.62 && /[lwy]/.test(P.p2.join(''))) return 'gd_galaxy';
+    if (has('S') && has('F') && P.PW > 0.93) return 'gd_tiger'; if (has('F') && P.p2[P.pats.indexOf('F') ? 1 : 0] === 'r' && /[AOY]/.test(P.ck) && P.PW > 0.55) return 'gd_ember'; if (P.WG > 0.55 && !/[YAO]/.test(P.ck)) return 'gd_crown';
     if (P.NK > 0.7 && P.BN > 0.7 && /[WBKSR]/.test(P.ck)) return 'gd_swan'; if (P.ck === 'W' && P.BM > 0.5) return 'gd_ghost'; if (P.ck === 'B' && P.BM > 0.52 && P.RD < 0.32 && P.AS > 0.62 && P.AS < 1.25 && P.PT < 0.4) return 'gd_bluemoon';
     if (light && P.GL > 0.74 && P.RD < 0.3 && !P.pats.length && P.WT < 0.1 && P.BL < 0.1 && P.CK < 0.1) return 'gd_porcelain'; if (P.WT > 0.66 && P.BL + P.LM > 0.9) return 'gd_witch'; if (P.KG > 65) return 'gd_colossus'; return null;
   }
@@ -167,7 +167,7 @@
 
   // called by the crossing engine whenever a plant's genes are read
   function apply(p, S, P) {
-    const ph = p.ph, R = preset(S).q; if (!ph.yieldMul0) ph.yieldMul0 = ph.yieldMul || 1; ph.yieldMul = +(ph.yieldMul0 * clamp(Math.pow(P.KG / kgOf(Math.pow(2, R.LZ[0]), R.AS[0]), 0.3), 0.75, 1.35)).toFixed(3); // a plant that sets bigger fruit fills them a little better
+    const ph = p.ph, R = preset(S).q; if (!ph.yieldMul0) ph.yieldMul0 = ph.yieldMul || 1; ph.yieldMul = +(ph.yieldMul0 * clamp(Math.pow(P.KG / kgOf(Math.pow(2, R.LZ[0]), R.AS[0]), 0.45), 0.65, 1.7)).toFixed(3); // a plant that sets bigger fruit fills them a little better
   }
   const of = p => { if (!p.ph || !p.ph.gx || !window.CROSS) return null; return p.ph.fx && p.ph.fx.c1 ? p.ph.fx : CROSS.attach(p, SIM.species(p.sp)); };
   function shortName(P) {

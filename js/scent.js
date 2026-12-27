@@ -256,6 +256,17 @@
   // n nose, b crushed/cut, t taste, f finish, c compounds, x label for the crushed layer
   const G = (n, b, t, f, c, x) => ({ n: L(n), b: L(b), t: L(t), f: [f], c, x });
   const GROUPS = [
+    [/^corn_(sweet|\w*(bantam|silver_queen|peaches|blue_jade))/, G('sweet milk, fresh hay, honey, green silk', 'milky juice', 'sweet, milky, buttery', 'clean, sugary finish', 'dimethyl sulfide (the smell of sweetcorn), sugars', 'Bite')],
+    [/^corn_(pop|\w*popcorn)/, G('dry husk, warm grain, sweet hay', 'hard, glassy crack', 'nutty, buttery, toasted once popped', 'warm, buttery finish', '2-acetyl-1-pyrroline (the popcorn smell)', 'Popped')],
+    [/^corn_(berry|\w*(kculli|aztec))/, G('dark berries, wet stone, dry husk', 'ink-purple dust', 'nutty, faint berry, earthy', 'dry, grape-skin finish', 'anthocyanins, 2-acetyl-1-pyrroline', 'Ground')],
+    [/^corn_/, G('toasted nuts, warm bread, dry hay', 'soft white flour', 'nutty, toasted, faintly sweet', 'warm bread finish', '2-acetyl-1-pyrroline, ferulic acid', 'Ground')],
+    [/^gourd_chestnut/, G('roast chestnut, warm butter, damp earth', 'dry, dense flesh', 'chestnut, sweet, floury', 'long, buttery finish', 'carotenes, maltol (after roasting)', 'Cut open')],
+    [/^gourd_honey/, G('honey, vanilla, baked apple', 'silky flesh', 'sweet, honeyed, buttery', 'caramel finish', 'beta-ionone, sugars', 'Cut open')],
+    [/^gourd_melon/, G('ripe melon, cucumber, wet leaves', 'juicy, fragrant flesh', 'sweet, melon, mild', 'clean, fruity finish', 'nonadienal, beta-ionone', 'Cut open')],
+    [/^gourd_hazel/, G('hazelnut, brown sugar, forest floor', 'firm flesh', 'nutty, sweet, earthy', 'toasty finish', 'pyrazines (after roasting), carotenes', 'Cut open')],
+    [/^gourd_corn/, G('sweetcorn, cream, cut grass', 'fine, starchy flesh', 'sweetcorn, creamy, mild', 'soft, sweet finish', 'dimethyl sulfide, sugars', 'Cut open')],
+    [/^gourd_fresh/, G('cut grass, fresh cucumber, green stem', 'crisp, wet flesh', 'mild, green, faintly nutty', 'clean finish', 'hexenal, cucurbitin', 'Cut open')],
+    [/^gourd_|^squash_(maxima|moschata|pepo)_/, G('damp earth, sweet squash, cucumber, green stem', 'stringy, wet pulp', 'earthy, sweet, mild', 'soft, earthy finish', 'beta-carotene, hexenal', 'Cut open')],
     [/hops_cascade/, G('pink grapefruit, pine needles, lychee, orange blossom, cut grass', 'sticky lupulin, spruce tips, grapefruit pith', 'bitter citrus, pine, floral', 'long, clean bitterness', 'myrcene, linalool, geraniol, humulene', 'Rub a cone')],
     [/hops_saaz/, G('hay, wildflowers, cracked pepper, cedar, mild earth', 'lupulin, white pepper, dry herbs', 'herbal, spicy, earthy', 'soft, dry bitterness', 'humulene, farnesene, caryophyllene', 'Rub a cone')],
     [/thai_basil/, G('star anise, liquorice, sweet clove, mint', 'anise oil, green pepper', 'anise, peppery, sweet', 'liquorice warmth', 'methyl chavicol (estragole), linalool, eucalyptol', 'Crushed leaf')],
@@ -506,7 +517,7 @@
      loud(p, S, t) -> { s 0..1, lv 0..4, word, hint }. Cannabis: the hidden terpene strength (hid.terp), resin and
      the skunk/fuel sulfur families, scaled by flower progress t. Other plants: how strongly that species smells, nudged per plant. */
   const LOUD_W = ['Faint', 'Soft', 'Clear', 'Loud', 'Room-filling'];
-  const SP_LOUD = [[/durian|garlic|valerian/, 0.9], [/micro_|lettuce|kale|chard|collard|spinach|bok_choy|cabbage|arugula|mizuna|watercress|bean|_pea|squash|zucchini|eggplant|okra|potato|aloe|dragon_fruit|avocado|gotu_kola|passionflower|cornflower|wild_dagga|stevia|miracle/, 0.22],
+  const SP_LOUD = [[/^corn_|^squash_/, 0.3], [/durian|garlic|valerian/, 0.9], [/micro_|lettuce|kale|chard|collard|spinach|bok_choy|cabbage|arugula|mizuna|watercress|bean|_pea|squash|zucchini|eggplant|okra|potato|aloe|dragon_fruit|avocado|gotu_kola|passionflower|cornflower|wild_dagga|stevia|miracle/, 0.22],
     [/basil|mint|rosemary|lavender|oregano|thyme|sage|lemongrass|cilantro|dill|tulsi|hops|passionfruit|mango|ginger|yuzu|tomato|melon|alpine|chives|onion|lemon_balm|tobacco|coffee|jasmine|feverfew|yarrow|kava/, 0.64]];
   const lvOf = s => s < 0.2 ? 0 : s < 0.4 ? 1 : s < 0.6 ? 2 : s < 0.8 ? 3 : 4;
   function loud(p, S, t) {

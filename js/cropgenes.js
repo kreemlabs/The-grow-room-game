@@ -3,7 +3,7 @@
 (function () {
   if (!window.CROSS) return;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), cap1 = s => s[0].toUpperCase() + s.slice(1);
-  const qn = M => { const o = {}; for (const k in M.Q) { const [lo, hi] = M.Q[k]; o[k] = [lo, hi, M.D0[k] == null ? (lo + hi) / 2 : M.D0[k], +(M.SDV[k] / (hi - lo)).toFixed(4)]; } return o; };
+  const qn = M => { const o = {}; for (const k in M.Q) { const [lo, hi] = M.Q[k]; o[k] = [lo, hi, M.D0[k] == null ? k === 'LZ' && M.D0.EL ? +Math.log2(M.D0.EL).toFixed(2) : (lo + hi) / 2 : M.D0[k], +(M.SDV[k] / (hi - lo)).toFixed(4)]; } return o; };
   const gradeOf = s => ({ s, g: s >= 88 ? 'S' : s >= 74 ? 'A' : s >= 60 ? 'B' : s >= 46 ? 'C' : 'D' });
   const HIDES = 'often hides in the first cross and comes back in about 1 in 4 grandchildren', SHOWS = 'often shows in the first cross', MIDDLE = 'the first cross lands somewhere between its parents';
 
@@ -38,9 +38,9 @@
       size: 'LZ', looks: ['AS', 'RD', 'LM', 'BN', 'WT', 'CK', 'BL', 'PW', 'SH', 'HU', 'PO', 'GL', 'BM'], lookAmp: { AS: 0.008, BN: 0.05, PW: 0.06, SH: 0.05, HU: 0.05, PO: 0.02, LM: 0.05 }, nodes: 10, outcross: 3, trialDays: 75, ripeDays: S => ((S.photo && S.photo.ripenDays) || 50) * 0.9 + 12,
       swap: /./, selfTxt: 'Bees carry the pollen from flower to flower', collectTxt: 'Picked an open male flower and tapped it over a vial', brings, tier: S => S.tier || 1,
       test: { key: 'BX', cost: 3, sd: 0.5, title: 'Taste and sugar', verb: 'Taste', txt: P => `${P.BX.toFixed(1)} °Bx: ${flavour(P)}`, grade: P => gradeOf(score(P)), untold: 'The skin gives nothing away. Taste it.' },
-      inside: P => [['layers', `${P.TH > 0.32 ? 'Thick' : P.TH > 0.22 ? 'Medium' : 'Thin'} ${{ O: 'orange', Y: 'gold', W: 'cream', G: 'green-gold' }[P.fk]} flesh`, P.TH > 0.32 ? 'Plenty to cook with' : P.TH < 0.2 ? 'Mostly hollow: made for carving, or for its seeds' : 'A fair share of flesh and hollow'], ['sprout', P.hulless ? 'Dark green seeds, no hulls' : 'Plump cream seeds', P.hulless ? 'Roast them as they are, or press them for oil' : 'Rinse off the strings and roast them'], ['box', U.wt(P.KG), `About ${P.L < 10 ? P.L.toFixed(1) : Math.round(P.L)} cm the long way`]],
+      inside: P => [['layers', `${P.TH > 0.32 ? 'Thick' : P.TH > 0.22 ? 'Medium' : 'Thin'} ${{ O: 'orange', Y: 'gold', W: 'cream', G: 'green-gold' }[P.fk]} flesh`, P.TH > 0.32 ? 'Plenty to cook with' : P.TH < 0.2 ? 'Mostly hollow: made for carving, or for its seeds' : 'A fair share of flesh and hollow'], ['sprout', P.hulless ? 'Dark green seeds, no hulls' : 'Plump cream seeds', P.hulless ? 'Roast them as they are, or press them for oil' : 'Rinse off the strings and roast them'], ['box', `Up to ${U.wt(P.KG)}`, `With room to grow. About ${P.L < 10 ? P.L.toFixed(1) : Math.round(P.L)} cm the long way`]],
       traits: [['Needs a copy from both parents', 'turban button, hull-less seeds, white skin, a colour for every rib'], ['One copy is enough', 'dark and blue skins, bush habit, silver leaves, and every pattern: stripes, flames, speckles, lace'], ['In between', 'size, length, ribs, warts, neck, sugar']],
-      scentId: () => null,
+      scentId: P => 'gourd_' + P.aroma,
     });
     const START = /Small Sugar|Jack Be Little|Squash: Acorn|Waltham/, OLD = /Seminole|Futsu|Marina|Tromboncino|Lakota|Candy Roaster/, NEW = /Atlantic|Honeynut|Lumina|Carnival|One Too|Baby Boo|Small Sugar|Howden|Jack Be/;
     const LOCK = { 'Pumpkin: Atlantic Giant': { lv: 8, from: ['Squash: Boston Marrow', 'Pumpkin: Howden (carving)'] }, 'Pumpkin: One Too Many': { lv: 9, from: ['Pumpkin: Lumina', 'Pumpkin: Cinderella (Rouge Vif d\'Etampes)'] }, 'Pumpkin: Cinderella (Rouge Vif d\'Etampes)': { lv: 4, gift: ['ines', 1] }, 'Squash: Honeynut': { lv: 4, from: ['Squash: Waltham Butternut'] }, 'Gourd: Lakota': { lv: 6, gift: ['mara', 2] }, 'Pumpkin: Marina di Chioggia': { lv: 6, gift: ['priya', 2] } };
@@ -76,7 +76,7 @@
       test: { key: 'KQ', cost: 3, sd: 3.5, title: 'In the kitchen', verb: 'Try some', txt: P => cap1(told(P)), grade: P => gradeOf(Math.round(18 + P.KQ * 0.86)), untold: 'Pretty is not the same as tasty. Try a few kernels.' },
       inside: P => [['layers', `${P.RW} rows on a ${P.cob[0] < 200 ? 'red' : 'white'} cob`, `Kernels ${P.kind === 'dent' ? 'with a soft white core that dries to a dimple' : P.floury ? 'filled with soft white flour' : P.sweet ? 'full of sugar, wrinkled when dry' : 'hard and glassy through'}`], ['sprout', `About ${Math.round(P.RW * P.EL / (0.44 * P.KS) / 10) * 10} kernels`, 'Each is a seed with parents of its own'], ['leaf', P.pal.slice(0, 3).map(x => x.name).join(', '), P.pal.length > 3 ? `and ${P.pal.length - 3} more colour${P.pal.length > 4 ? 's' : ''}` : 'The colour sits in a layer thinner than paper']],
       traits: [['Needs a copy from both parents', 'sweet, white, red instead of blue, pastel, bronze, striped leaves, and five secrets'], ['One copy is enough', 'yellow, dark kernels, red skin, flame stripes, jumping gene, purple stalks, pod corn'], ['Kernel by kernel', 'colour inside the kernel comes from both parents, so a cross shows on the very same ear']],
-      scentId: () => null,
+      scentId: P => 'corn_' + (P.aroma === 'violet' ? 'berry' : P.kind === 'sweet' ? 'sweet' : P.kind === 'popcorn' ? 'pop' : 'grain'),
     });
     const START = /Golden Bantam|Strawberry Popcorn/, LAND = /Hopi|Oaxacan|Kculli|Pod Corn|White Eagle|Glass Gem/, NEW = /Peaches|Silver Queen|Fiesta|Blue Jade|Painted/;
     const LOCK = { 'Corn: Glass Gem': { lv: 6, gift: ['mara', 2], from: ['Corn: Fiesta', 'Corn: Strawberry Popcorn'] }, 'Corn: Hopi Blue': { lv: 3, gift: ['sam', 1] }, 'Corn: Wild Teosinte': { lv: 8, gift: ['ines', 3] }, 'Corn: Japonica Striped': { lv: 6, gift: ['jun', 2] } };
