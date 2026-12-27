@@ -26,9 +26,9 @@
      P2 the colour of the pattern; TU turban button (recessive t); HL seeds without hulls (recessive h); BU bush plant (B); SL silver-splashed leaves (M); FL flesh: O orange, Y gold, W pale, G green */
   const DOM = { CH: 'KGSBn', CA: 'ORATMPYW', PA: 'QFSCMHDNn', P2: 'kgsbortymlpw', TU: 'Tt', HL: 'Hh', BU: 'Bv', SL: 'Mn', FL: 'OYGW' };
   const show = (k, a) => DOM[k].indexOf(a[0]) <= DOM[k].indexOf(a[1]) ? a[0] : a[1];
-  const CH = { K: [30, 42, 30], G: [50, 78, 42], S: [82, 100, 92], B: [132, 150, 142] };
-  const CA = { O: [224, 108, 20], R: [204, 52, 20], A: [232, 168, 40], T: [212, 166, 108], M: [146, 84, 44], P: [226, 156, 124], Y: [238, 212, 108], W: [238, 233, 216] };
-  const P2 = { k: [32, 44, 30], g: [62, 98, 48], s: [86, 104, 96], b: [138, 156, 150], o: [226, 116, 30], r: [196, 48, 22], t: [212, 170, 116], y: [238, 206, 92], m: [126, 74, 44], l: [240, 232, 200], p: [228, 160, 134], w: [244, 241, 230] };
+  const CH = { K: [30, 42, 30], G: [50, 78, 42], S: [70, 98, 102], B: [108, 142, 150] };
+  const CA = { O: [224, 108, 20], R: [204, 52, 20], A: [232, 168, 40], T: [212, 166, 108], M: [146, 84, 44], P: [230, 142, 116], Y: [238, 212, 108], W: [238, 233, 216] };
+  const P2 = { k: [32, 44, 30], g: [62, 98, 48], s: [86, 104, 96], b: [118, 148, 156], o: [226, 116, 30], r: [196, 48, 22], t: [212, 170, 116], y: [238, 206, 92], m: [126, 74, 44], l: [240, 232, 200], p: [228, 160, 134], w: [244, 241, 230] };
   const CNAME = { K: 'near-black green', G: 'deep green', S: 'slate', B: 'blue-grey', O: 'orange', R: 'scarlet', A: 'gold', T: 'tan', M: 'mahogany', P: 'salmon pink', Y: 'pale yellow', W: 'white' };
   const C2NAME = { k: 'black-green', g: 'green', s: 'slate', b: 'blue-grey', o: 'orange', r: 'red', t: 'tan', y: 'yellow', m: 'brown', l: 'cream', p: 'pink', w: 'white' };
   const FLESH = { O: [236, 140, 34], Y: [240, 190, 74], W: [240, 226, 176], G: [206, 214, 140] };
