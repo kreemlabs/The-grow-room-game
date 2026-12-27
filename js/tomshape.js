@@ -95,7 +95,7 @@
 
   const key = P => [P.EL, P.RIB, P.TIP, P.NK, P.HEART, P.HOL, P.IR].map(x => Math.round(x * 24)).join('_') + '_' + Math.round(P.LOC) + (P.trav ? 't' : '');
   const skin = P => P.fuzz ? 'fruit_velvet' : P.ind > 0.5 || P.flesh0 === 'black' ? 'fruit_wax' : 'fruit_tom';
-  const mesh = P => { const fine = P.striped || P.ind > 0.4 || P.bi; return [P.striped ? 64 : P.L < 2 ? 32 : 48, P.striped ? 104 : fine ? 84 : P.RIB > 0.4 || P.trav ? 88 : P.L < 2 ? 30 : P.L < 3 ? 40 : 60]; }; // rows and columns of points: patterns need more of them
+  const mesh = P => { const fine = P.striped || P.ind > 0.4 || P.bi; if (P.L < 2.6 && fine) return [40, 60]; return [P.striped ? 64 : P.L < 2 ? 32 : 48, P.striped ? 104 : fine ? 84 : P.RIB > 0.4 || P.trav ? 88 : P.L < 2 ? 30 : P.L < 3 ? 40 : 60]; }; // rows and columns of points: patterns need more of them
   const model = { at, paint, inside, key, skin, mesh, flat, sepal: { n: 5, len: P => P.L < 3.5 ? 0.9 : P.L > 7 ? 0.58 : 0.72, w: 0.07 } };
   window.TOMS = Object.assign({ ss, n3 }, model);
   if (window.CROSS && CROSS.crop('tomato')) CROSS.crop('tomato').model = model;

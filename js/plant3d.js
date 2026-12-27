@@ -371,16 +371,16 @@
   const FARC = [ // cal: hop scales grow and thin out to cover the same cone; br: the same for cannabis bracts; frost: glints per calyx to match; hair: stigma width; sx, sy: leaf mesh
     { cal: 1, br: 1, frost: 1, hair: 1 }, { cal: 1.12, br: 1, frost: 1, hair: 1.1, sx: 6, sy: 12 }, { cal: 1.45, br: 1.15, frost: 1, hair: 1.4, sx: 4, sy: 8 }, { cal: 2.6, br: 1.5, frost: 1, hair: 2.2, sx: 2, sy: 4 }];
   let ROOM_BUDGET_SCALE = 1; // shared room-wide flower complexity budget; protects full late-flower rooms
-  function leafGeo(aspect, fold, bend, ruffle, cannabis, morph) {
+  function leafGeo(aspect, fold, bend, ruffle, cannabis, morph, lite) {
     // Cannabis leaflets get a denser, genuinely cupped 3D surface in both the room and Inspect
     // views. The old low-detail plane could look like a paper cut-out when the camera moved.
-    const key = [FAR ? 'f' + FAR : HI ? 'h' : 'l', cannabis ? (LEAF_HD ? 'ci' : 'c') : 'g', morph || '', aspect.toFixed(3), fold.toFixed(2), bend.toFixed(2), ruffle.toFixed(2)].join('|');
+    const key = [FAR ? 'f' + FAR : HI ? 'h' : 'l', cannabis ? (LEAF_HD ? 'ci' : 'c') : 'g', (morph || '') + (lite ? 'lt' : ''), aspect.toFixed(3), fold.toFixed(2), bend.toFixed(2), ruffle.toFixed(2)].join('|');
     let g = geoCache.get(key); if (g) return g;
     ruffle = Math.round(ruffle * 10) / 10;
     // the full 18 x 32 surface is for Inspect; at room distance 8 x 16 gives the same cupped shape for a fraction of the triangles
     const sx = FAR ? FARC[FAR].sx : cannabis ? (HI ? (LEAF_HD ? 18 : 8) : 6) : (HI ? (ruffle > 1 ? 22 : ruffle > 0.5 ? 12 : 6) : (ruffle > 1 ? 10 : ruffle > 0.5 ? 6 : 3));
     const sy = FAR ? FARC[FAR].sy : cannabis ? (HI ? (LEAF_HD ? 32 : 16) : 12) : (HI ? (ruffle > 1 ? 40 : ruffle > 0.5 ? 24 : 16) : (ruffle > 1 ? 18 : ruffle > 0.5 ? 10 : 6));
-    g = new T.PlaneGeometry(1, 1, sx, sy);
+    g = lite && !FAR ? new T.PlaneGeometry(1, 1, 4, 8) : new T.PlaneGeometry(1, 1, sx, sy); // lite: leaflets a couple of cm long
     const P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
       let x = P.getX(i) * aspect; const y = P.getY(i) + 0.5, ax = Math.min(1, Math.abs(x) / Math.max(0.01, aspect / 2));
@@ -1877,7 +1877,7 @@
       if (vg) { const base = window.RENDER ? RENDER.leafColor(S, p, Math.round(clamp(frac, 0, 1) * 4) / 4, top) : M.leafColor; colOver = mix(base, MU.has('variegated') ? [232, 226, 160] : [240, 240, 220], MU.has('variegated') ? 0.45 + R(69, leafN % 3) * 0.2 : 0.8).map(v => Math.round(v / 6) * 6); }
       const t = leafMat(k, frac, top); colOver = prevC;
       const hot = heat * clamp((frac - 0.55) * 3, 0, 1), dry = own ? 0 : Math.round(dmg * 3) / 3 * (0.5 + 0.5 * Math.round(R(48, leafN) * 2) / 2); // dead margins shrink, so the leaf folds, curls down and crimps
-      const fk = !young && MU.has('freak') && R(61, leafN) < 0.82, wm = !young && MU.has('webbed'), morph = fk ? 'freak' : wm ? 'webbed' : ''; let g = own || leafGeo(t.aspect * (fk ? 0.62 + R(62, leafN) * 0.9 : wm ? 1.12 : 1), clamp((fold || 0.22) + hot * 1.1 + dry * 0.35 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0) + (wm ? 0.12 : 0), -1.2, 1.6), clamp((bend || 0.2) + dry * 0.38 + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + dry * 0.35 + (fk ? 0.75 : wm ? 0.16 : 0), CN && k === 'lance', morph);
+      const fk = !young && MU.has('freak') && R(61, leafN) < 0.82, wm = !young && MU.has('webbed'), morph = fk ? 'freak' : wm ? 'webbed' : ''; let g = own || leafGeo(t.aspect * (fk ? 0.62 + R(62, leafN) * 0.9 : wm ? 1.12 : 1), clamp((fold || 0.22) + hot * 1.1 + dry * 0.35 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0) + (wm ? 0.12 : 0), -1.2, 1.6), clamp((bend || 0.2) + dry * 0.38 + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + dry * 0.35 + (fk ? 0.75 : wm ? 0.16 : 0), CN && k === 'lance', morph, k === 'tomatB' && !morph);
       if (!own && R(55, leafN) < 0.5) g = flipGeo(g); // every second leaf wears its painting mirrored
       const rxz = Math.hypot(O.x, O.z) + L * 0.5, ao = clamp(0.42 + 0.45 * rxz / Math.max(6, H * 0.4) + 0.3 * O.y / H, 0.42, 1.04);
       const ln = leafN, tn = tints(40, leafN++);
