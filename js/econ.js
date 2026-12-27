@@ -11,7 +11,8 @@ window.ECON = { v: 1, k: {"cannabis_photo":2,"cannabis_auto":2,"tomato_cherry":2
   // v1.36: fast, repeat-pick herbs out-earned everything else (basil about $25 a day against $7.50 for cherry tomatoes, cilantro $42),
   // so their prices come down to the same range as other crops (about $12-14 a day in a full tent).
   const ADJ = [[/^basil_genovese_cilantro$/, 0.33], [/^basil_genovese($|_(thai|purple|lemon|holy|cinnamon|dill))/, 0.5]];
-  ECON.mul = S => { if (!S) return 1; const m = (K[S.id] || cat[S.category]) || 1, a = ADJ.find(x => x[0].test(S.id)); return a ? m * a[1] : m; };
+  const tom = S => { const t = (S.id.match(/^tomato_[a-z]+/) || [])[0]; if (!t) return 0; const L = Object.keys(K).filter(k => k.startsWith(t)).map(k => K[k]).sort((a, b) => a - b); return L[L.length >> 1] || 0; }; // varieties added later sell like the middle of their type
+  ECON.mul = S => { if (!S) return 1; const m = (K[S.id] || cat[S.category]) || tom(S) || 1, a = ADJ.find(x => x[0].test(S.id)); return a ? m * a[1] : m; };
   for (const S of window.PLANTS || []) if (S.yield && S.yield.real == null) { S.yield.real = S.yield.price || 0; S.yield.price = +(S.yield.real * ECON.mul(S)).toPrecision(4); }
   // saves from before v0.77 hold store lots and open orders at the old prices: raise them once on load
   ECON.migrate = G => {
