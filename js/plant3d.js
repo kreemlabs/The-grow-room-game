@@ -62,9 +62,11 @@
     oblong:  { a: 0.3, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.42) * (1 - 0.25 * Math.pow(Math.max(0, (t - 0.75) / 0.25), 1.5)), serr: 0.03, teeth: 30, wave: true },
     thread:  { a: 0.38, fern: true, thin: true },
   };
+  Object.assign(SHAPES, window.LEAFSHAPES); // pumpkin and corn leaves (cropleaf.js) bring their own outline and painting
   function outline(g, k, L, Wd) {
     const S = SHAPES[k];
     g.beginPath();
+    if (S.path) return S.path(g, L, Wd);
     if (S.lobed) {
       const Rr = L * 0.5;
       for (let i = 0; i <= 90; i++) {
@@ -245,7 +247,7 @@
     g.fillStyle = base; g.fill();
     g.save(); g.clip();
     const cn = !!lk.cn && (k === 'lance' || k === 'bleaf');
-    if (cn) cannaPaint(g, b, k, col, L, Wd, Ww, Hh, sc, S); else {
+    if (cn) cannaPaint(g, b, k, col, L, Wd, Ww, Hh, sc, S); else if (S.paint) S.paint(g, b, { col, L, Wd, Ww, Hh, sc, lk }); else {
     let gr = g.createLinearGradient(0, 0, 0, -L);
     gr.addColorStop(0, css(shade(col, 0.12), 0.6)); gr.addColorStop(0.25, css(col, 0)); gr.addColorStop(0.85, css(shade(col, -0.12), 0.35)); gr.addColorStop(1, css(shade(col, -0.2), 0.5));
     g.fillStyle = gr; g.fillRect(-Ww, -Hh, Ww * 2, Hh * 2);
@@ -288,7 +290,7 @@
     g.restore();
     // pigment, fading and damage recolour the painted leaf from within, before the resin goes on top
     if (fx && window.LEAFPAINT) LEAFPAINT.apply(g, b, { L, Wd, Ww, Hh, col, prof: S.prof ? t => S.prof(t) * (1 + (S.serr || 0) * 0.5) : null, seed: k.length * 11 + Math.round(S.a * 100), step: fx.tone && fx.tone.soft && !fx.hurt ? (fx.tone.rk ? 2 : 4) : HI ? 2 : 1.5,
-      lat: S.fern || S.lobed || !S.prof ? null : cn ? { n: S.teeth, slope: Wd / L * (k === 'bleaf' ? 1 : 1.25), off: -0.8 } : { n: (k === 'rosette' ? 6 : k === 'ovate' || k === 'cotyl' ? 7 : Math.round(clamp(L / 34, 6, 16) * (k === 'lance' || k === 'bleaf' ? 1.4 : 1))) + 1, slope: 0.1, off: 0 } }, fx);
+      lat: S.fern || S.lobed || S.paint || !S.prof ? null : cn ? { n: S.teeth, slope: Wd / L * (k === 'bleaf' ? 1 : 1.25), off: -0.8 } : { n: (k === 'rosette' ? 6 : k === 'ovate' || k === 'cotyl' ? 7 : Math.round(clamp(L / 34, 6, 16) * (k === 'lance' || k === 'bleaf' ? 1.4 : 1))) + 1, slope: 0.1, off: 0 } }, fx);
     // Mutation patterns are painted within each blade, not as a whole-leaf colour swap.
     // This gives variegated/albino plants recognisable sectoring and webbed leaves their fused tissue detail.
     const mm = /\|mut:([^|]+)/.exec(sig), muts = new Set(mm ? mm[1].split(',') : []);
@@ -1748,6 +1750,8 @@
     const gloss = M.leaf === 'ovate' || M.leaf === 'trifoliate';
     const B = SKEL ? { add() { } } : new Batches();
     const kindOf = LK.leaf || LEAF_KIND[M.leaf] || 'ovate';
+    const GO = window.GOURDS && S.gourd ? GOURDS.of(p) : null, MZ = window.MAIZE && S.maize ? MAIZE.of(p) : null; // leaf markings that come from the genes
+    if (GO && GO.silver) { LKT.id += 's'; LKT.silver = 1; } if (MZ && MZ.japonica) { LKT.id += 'j' + p.id % 3; LKT.stripe = 1; LKT.sv = p.id % 3; } if (MZ && MZ.x === 'zebra') { LKT.id += 'z'; LKT.zebra = 1; }
     // phenotype: each seed grows a little differently (leaf size and width, colour, posture, branch angle)
     const ty = (S.traits && S.traits.type) || '';
     const PH = {
@@ -2024,11 +2028,14 @@
       B.add('post', tm, null, lowSphere, new T.Matrix4().makeScale(0.42, 0.3, 0.42).setPosition(A), [1, 1, 1]);
     }
 
+    let CROP = null;
     const blooming = p.stage === 'flower' || p.stage === 'fruit' || p.stage === 'stretch' || p.stage === 'bolt';
     const tFlower = S.yield.part === 'flower' && p.stage === 'flower' ? p.stageH / (S.photo.flowerDays * 24) : 0;
 
     if (GS === 'seed' || GS === 'germ' || GS === 'sprout') {
       seedling0();
+    } else if (FR3 && FR3.HABITS[LK.habit]) { // pumpkin vines and corn (gourd3d.js, maize3d.js)
+      CROP = FR3.habit(LK.habit, B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, R, H, LK, M, blade, sizeK, stemMat, stemCol, leafSz, shoots, tips, droop, OFF, SKEL, CARE, GP, PH, FM, young, dead, det: INSP && !LOWMEM ? 0 : FAR ? Math.min(4, FAR + 1) : HI ? 1 : 2, potH: window.SIM && SIM.potH ? SIM.potH(p) : 25, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), setKey: k => { leafKey = k; }, tone: c => { colOver = c; }, add: (key, m, dep, g, mt, tint, info, r0) => { if (r0) g.userData.r0 = r0; return B.add(key, m, dep, g, mt, tint, info); } });
     } else if (LK.habit === 'vine' || LK.habit === 'cane') {
       buildHabit();
     } else if (LK.habit === 'clump') {
@@ -3535,7 +3542,7 @@
           const a0 = Ctop.clone().add(V(Math.cos(a) * size * 0.95, -size * 0.6, Math.sin(a) * size * 0.95)); B.add('mcrack', crm, null, tube([a0, a0.clone().add(V(Math.cos(a + 1.57) * size * 0.3, -size * 0.35, Math.sin(a + 1.57) * size * 0.3)), a0.clone().add(V(Math.cos(a + 1.57) * size * 0.45, -size * 0.8, Math.sin(a + 1.57) * size * 0.45))], size * 0.04, size * 0.02, 3), ID, [1, 1, 1]);
         }
       };
-      const by3 = FR3 && !PD && FR3.has(S) && (dead || (BR && BR.male) || FR3.grow(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, F, R, H, FF, FM, CARE, MU, GP, tips, shoots, pool, site, count, fruiting, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), stemMat, LK }));
+      const by3 = FR3 && !PD && FR3.has(S) && (dead || (BR && BR.male) || FR3.grow(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, F, R, H, FF, FM, CARE, MU, GP, tips, shoots, pool, site, count, fruiting, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), stemMat, LK, crop: CROP }));
       let made = 0; const podsUp = [];
       for (let i = 0; !by3 && made < count && pool.length && i < 60; i++) {
         const rip = clamp(p.ripe * (1 + (R(16, i) - 0.5) * 0.5 * ((FM.fruit && FM.fruit.ripen) || 1)), 0, 1.2);

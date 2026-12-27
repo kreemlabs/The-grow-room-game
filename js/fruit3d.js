@@ -151,7 +151,7 @@ window.FRUIT3D = { oddAll: false, init(X) {
   };
   function mat(k) {
     if (mats[k]) return mats[k]; const d = DEF[k], m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: d.r, vertexColors: true, side: d.d ? T.DoubleSide : T.FrontSide });
-    if (d.n) { const t = netTex(d.n); m.map = t.t; m.bumpMap = t.bt; m.bumpScale = d.s; } else if (d.b) { m.bumpMap = noiseTex(d.b); m.bumpScale = d.s; }
+    if (d.n || d.tx) { const t = d.tx ? d.tx() : netTex(d.n); m.map = t.t; m.bumpMap = t.bt; m.bumpScale = d.s; } else if (d.b) { m.bumpMap = noiseTex(d.b); m.bumpScale = d.s; }
     m.userData.flesh = { g: d.g, w: d.w }; m.envMapIntensity = 0.5; return (mats[k] = m);
   }
 
@@ -706,7 +706,11 @@ window.FRUIT3D = { oddAll: false, init(X) {
     [/fig_/, c => growNode(c, { fruit: (c2, i, r) => { const pp = FR.fig(c2, i, r); return pp; }, n: 1.4, g: -0.1, gap: 0.15, mixed: 0.8, min: 9 })],
     [/coffee/, c => growNode(c, { fruit: FR.cherry, n: 7, mixed: 0.75, min: 60, g: -0.1, gap: 0.25, fl: FL.star, fs: 1.1 })], [/miracle/, c => growNode(c, { fruit: FR.cherry, n: 2, mixed: 0.5, min: 20, g: -0.3, gap: 0.3, fl: FL.star, fs: 0.45 })],
     [/blueberry/, c => growNode(c, { fruit: FR.blueberry, n: 7, hang: 1, mixed: 0.9, min: 60, fl: FL.bell, flh: 1, fs: 0.55 })]];
+  // crops with a file of their own (gourd3d.js, maize3d.js) add their fruit to KINDS and their way of growing to HABITS
+  const HABITS = {}, api = {}, kit = { T, V, UP, TAU, ID, DOWN, clamp, lerp, ss, L, mx, mix3, mix3a, n3, h3, hash, skin, on, spread, blade, bake, M4, at0, ball, tube, basis, curve, geo, res, flat, leafy, stalkP, stalk, bez, hang, face, put, ripen, petal, petalRing, funnel, stemHair, fuzz, down, HAIRN, wither, settle, DEF, mat, FL, FR, KINDS, HABITS, api, get LV() { return LV; }, get B() { return B; }, get Q() { return Q; }, start(b, lv) { B = b; LV = lv; Q = QS[lv]; } };
+  for (const f of window.FRUIT3D_MORE || []) f(kit);
+  const habit = (name, b, lv, c) => { B = b; LV = lv; Q = QS[lv]; return HABITS[name](c); };
   function has(S) { return KINDS.some(([re]) => re.test(S.id)); }
   function grow(b, lv, c) { const k = KINDS.find(([re]) => re.test(c.S.id)); if (!k) return false; B = b; LV = lv; Q = QS[lv]; k[1](c); return true; }
-  return { grow, has, mat, spikes, declip, settle, prof };
+  return { grow, has, mat, spikes, declip, settle, prof, habit, HABITS, kit, api };
 } };
