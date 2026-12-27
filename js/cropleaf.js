@@ -40,7 +40,7 @@
       for (let i = 1; i < N * 2; i++) { const x = i / (N * 2) * 2 - 1; line(g, x, Math.max(0.6, sc * (i % 4 ? 0.7 : 1.3)), css(i % 4 ? dark : lite, i % 4 ? 0.22 : 0.3)); }
       for (let i = 0; i < 500 * sc; i++) { const x = (hash(i, 3) - 0.5) * Ww, y = -hash(i, 5) * Hh; g.fillStyle = css(hash(i, 6) < 0.5 ? dark : lite, 0.12); g.fillRect(x, y, sc, (8 + hash(i, 7) * 30) * sc); }
       gr = g.createLinearGradient(-Wd * 0.13, 0, Wd * 0.13, 0); const mr = mix(col, [226, 232, 190], 0.72); gr.addColorStop(0, css(mr, 0)); gr.addColorStop(0.3, css(mr, 0.95)); gr.addColorStop(0.5, css(mix(mr, [255, 255, 235], 0.4), 1)); gr.addColorStop(0.7, css(mr, 0.95)); gr.addColorStop(1, css(mr, 0)); g.fillStyle = gr; g.beginPath(); g.moveTo(-Wd * 0.14, 0); g.lineTo(Wd * 0.14, 0); g.lineTo(Wd * 0.03, -L * 0.94); g.lineTo(-Wd * 0.03, -L * 0.94); g.fill();
-      b.fillStyle = '#909090'; b.fillRect(-Wd, -L, Wd * 2, L); for (let i = 1; i < N; i++) line(b, i / N * 2 - 1, 1.3 * sc, '#666'); b.fillStyle = '#3c3c3c'; b.beginPath(); b.moveTo(-Wd * 0.1, 0); b.lineTo(Wd * 0.1, 0); b.lineTo(0, -L * 0.95); b.fill();
+      b.fillStyle = '#909090'; b.fillRect(-Wd, -L, Wd * 2, L); for (let i = 1; i < N; i++) line(b, i / N * 2 - 1, 1.6 * sc, '#828282'); b.fillStyle = '#3c3c3c'; b.beginPath(); b.moveTo(-Wd * 0.1, 0); b.lineTo(Wd * 0.1, 0); b.lineTo(0, -L * 0.95); b.fill();
     } };
   window.LEAFSHAPES = { gourd: gourd(0.05, 1, 5.3), gourdR: gourd(-0.04, 0.95, 5.6), gourdL: gourd(0.25, 0.85, 6.2), corn };
 
@@ -55,7 +55,7 @@
     // a corn blade: leaves the stalk upright, arches over and hangs, with a gutter along the midrib and a rippled margin that is longer than the middle
     corn: (T, v, arch, det) => keep(['c', v, arch, det].join(), () => { const sy = [44, 26, 16, 9, 6][det], sx = [8, 6, 4, 2, 2][det], A = 0.7 + arch * 0.32, tw = (hash(v, 1) - 0.5) * 1.8, kn = 0.35 + hash(v, 2) * 0.3, ks = hash(v, 3) < 0.4 ? 0.5 + hash(v, 4) * 0.5 : 0, rp = 0.75 + hash(v, 5) * 0.6, ph = hash(v, 6) * 6, sw = (hash(v, 7) - 0.5) * 0.35, C = []; let y = 0, z = 0, X = 0, th = 0; const N = 60;
       for (let i = 0; i <= N; i++) { const u = i / N; C.push([y, z, th, X]); th = A * Math.pow(u, 1.25) + ks * 1 / (1 + Math.exp(-(u - kn) * 26)); y += Math.cos(th) / N; z -= Math.sin(th) / N; X += sw * u / N; }
-      const g = grid(T, sx, sy, (x0, u) => { const k = clamp(u, 0, 1) * N, i = Math.min(N - 1, k | 0), t = k - i, q = C[i].map((c, j) => c + (C[i + 1][j] - c) * t), ax = Math.abs(x0) * 2, w = 0.052 * 2.25, a = tw * u * u, s = Math.sign(x0), gut = ax * (0.045 * (1 - u * 0.75)), wav = Math.pow(ax, 1.6) * 0.016 * rp * Math.sin(u * 34 * rp + ph + s * 1.7) * Math.min(1, u * 6) * (1 - u * 0.4), lx = x0 * w, lz = gut + wav, x = lx * Math.cos(a) - lz * Math.sin(a), h = lz * Math.cos(a) + lx * Math.sin(a); return [q[3] + x, q[0] + h * Math.sin(q[2]), q[1] + h * Math.cos(q[2])]; });
+      const g = grid(T, sx, sy, (x0, u) => { const k = clamp(u, 0, 1) * N, i = Math.min(N - 1, k | 0), t = k - i, q = C[i].map((c, j) => c + (C[i + 1][j] - c) * t), ax = Math.abs(x0) * 2, w = 0.052 * 2.25, a = tw * u * u, s = Math.sign(x0), gut = ax * (0.045 * (1 - u * 0.75)), wav = Math.pow(ax, 1.6) * 0.016 * rp * Math.sin(u * 34 * rp + ph + s * 1.7) * Math.min(1, u * 6) * (1 - u * 0.4), lx = x0 * w, lz = gut + wav + Math.pow(ax, 2) * 0.05 * Math.exp(-u * 26), x = lx * Math.cos(a) - lz * Math.sin(a), h = lz * Math.cos(a) + lx * Math.sin(a); return [q[3] + x, q[0] + h * Math.sin(q[2]), q[1] + h * Math.cos(q[2])]; });
       return g; }),
   };
 })();
