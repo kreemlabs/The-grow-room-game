@@ -280,8 +280,8 @@
         return;
       }
       if (S.ribs) { // strawberry: straight side veins, one to each tooth, sunk so deep that the leaf looks pleated
-        const rib = (dy, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); for (let i = 0; i < S.ribs; i++) { const t1 = 0.24 + 0.76 * (i + 0.62) / S.ribs, t0 = 0.03 + 0.8 * Math.pow((i + 0.3) / S.ribs, 1.12), e = Wd * S.prof(Math.min(0.99, t1)) * 0.97; for (const s of [-1, 1]) { ctx.moveTo(0, -L * (t0 + dy)); ctx.quadraticCurveTo(s * e * 0.5, -L * (lerp(t0, t1, 0.55) + dy), s * e, -L * (t1 + dy)); } } ctx.stroke(); };
-        if (ctx === g) { ctx.save(); ctx.filter = 'blur(' + (3.2 * sc).toFixed(1) + 'px)'; rib(0.034, css(shade(col, 0.13), 0.42), L * 0.034); rib(-0.02, css(shade(col, -0.24), 0.4), L * 0.028); ctx.restore(); } else rib(0, '#5c5c5c', L * 0.022);
+        const rib = (dy, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); for (let i = 0; i < S.ribs - 1; i++) { const t1 = 0.24 + 0.76 * (i + 0.62) / S.ribs, t0 = 0.03 + 0.8 * Math.pow((i + 0.3) / S.ribs, 1.12), e = Wd * S.prof(Math.min(0.99, t1)) * 0.97; for (const s of [-1, 1]) { ctx.moveTo(0, -L * (t0 + dy)); ctx.quadraticCurveTo(s * e * 0.5, -L * (lerp(t0, t1, 0.55) + dy), s * e, -L * (t1 + dy)); } } ctx.stroke(); };
+        if (ctx === g) { ctx.save(); ctx.filter = 'blur(' + (3.2 * sc).toFixed(1) + 'px)'; rib(0.034, css(shade(col, 0.13), 0.42), L * 0.034); rib(-0.02, css(shade(col, -0.24), 0.4), L * 0.028); ctx.restore(); } else { ctx.save(); ctx.filter = 'blur(' + (5 * sc).toFixed(1) + 'px)'; rib(0, '#828282', L * 0.03); ctx.restore(); return; }
         rib(0, c2, w2 * 1.3); return;
       }
       ctx.strokeStyle = c2; ctx.lineWidth = w2; ctx.beginPath();
@@ -302,7 +302,7 @@
     // bump: leaf body raised, veins sunk (drawn here, where vein() lives: v1.03 called it from outside this block, so every
     // leaf that isn't a cannabis leaflet threw and the whole room, garden and kitchen fell back to the flat drawings)
     b.save(); outline(b, k, L, Wd); b.fillStyle = '#9a9a9a'; b.fill();
-    b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; vein(b, '#6a6a6a', '#888888', Math.max(2.4, Wd * 0.06), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore();
+    b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; if (S.ribs) b.filter = 'blur(' + (3.4 * sc).toFixed(1) + 'px)'; vein(b, S.ribs ? '#848484' : '#6a6a6a', '#888888', Math.max(2.4, Wd * (S.ribs ? 0.035 : 0.06)), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore();
     }
     g.restore();
     // pigment, fading and damage recolour the painted leaf from within, before the resin goes on top
