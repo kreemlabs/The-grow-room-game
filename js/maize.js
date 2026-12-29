@@ -75,7 +75,7 @@
   // called by the crossing engine for every bought seed. r(k): this seed's own numbers
   function stray(p, S, G, r) {
     // the seed itself came off an open-pollinated ear: at a mixed locus it may have drawn two of a kind
-    for (const [i, k] of Object.keys(G0).entries()) if (G.g[k][0] !== G.g[k][1] && !HID.includes(k)) { const u = r(700 + i), keep = /glass_gem|fiesta|painted|peaches/.test(S.id) && /^(C|PR|Y)$/.test(k) ? 0.86 : 0.62; if (u > keep) { const a = G.g[k][u > keep + (1 - keep) / 2 ? 1 : 0]; if (!/JG|TU/.test(k) || show(k, G.g[k]) === a) G.g[k] = [a, a]; } }
+    for (const [i, k] of Object.keys(G0).entries()) if (G.g[k][0] !== G.g[k][1] && !HID.includes(k)) { const u = r(700 + i), keep = /glass_gem|fiesta|painted|peaches/.test(S.id) && /^(C|PR|Y)$/.test(k) ? 0.86 : 0.62; if (u > keep) { const a = G.g[k][u > keep + (1 - keep) / 2 ? 1 : 0]; if (keep === 0.86 && a === 'c') continue; if (!/JG|TU/.test(k) || show(k, G.g[k]) === a) G.g[k] = [a, a]; } }
     G.sty = []; const u0 = r(900), n = u0 < 0.42 ? 0 : u0 < 0.84 ? 1 : 2;
     for (let i = 0; i < n; i++) { const L = STRAY.filter(s => !s[3] || s[3](G)), tot = L.reduce((a, s) => a + s[1], 0); let u = r(910 + i) * tot, j = 0; while (j < L.length - 1 && (u -= L[j][1]) > 0) j++; if (!G.sty.includes(L[j][0])) { L[j][2](G); G.sty.push(L[j][0]); } }
   }
@@ -142,7 +142,8 @@
     P.cname = colourName(P); if (cache.size > 200) cache.clear(); cache.set(key, P); return P;
   }
   function colourName(P) {
-    if (P.x === 'opal') return 'opal'; const a = P.pal, big = a.filter(x => x.f > 0.08); if (P.pc === 'K') return (big.length > 2 ? 'mixed ' : a[0].name + ' ') + 'flame-striped';
+    if (P.x === 'opal') return 'opal'; const PALE = { cream: 'white', gold: 'yellow' }, a = []; for (const x of P.pal) { const e = PALE[x.name] ? P.pal.find(y => y.name === PALE[x.name] && y !== x) : null, k = e ? PALE[x.name] : x.name, q = a.find(y => y.name === k); if (q) q.f += x.f; else a.push({ name: k, f: x.f, sp: x.sp }); } a.sort((x, y) => y.f - x.f); const big = a.filter(x => x.f > 0.08); // cream next to white, or gold next to yellow, is one colour to the eye
+    if (P.pc === 'K') return (big.length > 2 ? 'mixed ' : a[0].name + ' ') + 'flame-striped';
     const spk = a.reduce((t, x) => t + x.sp * x.f, 0) > 0.3 ? 'splashed ' : ''; if (big.length >= 4) return spk + 'rainbow'; if (big.length === 3) return spk + 'tricolour ' + a[0].name; if (big.length === 2) return `${spk}${a[0].name} and ${a[1].name}`; return spk + a[0].name;
   }
   // called by the crossing engine whenever a plant's genes are read
