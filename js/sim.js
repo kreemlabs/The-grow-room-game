@@ -376,7 +376,7 @@
     const blooming = p.stage === 'stretch' || p.stage === 'flower' || p.stage === 'fruit';
     if (blooming) trainMul = 1 + 0.07 * p.train.topped + (p.train.lst ? (p.train.lstK != null ? p.train.lstK : 0.1) : 0) + (p.train.supK || 0) + (p.train.trellis ? p.train.trellisK || 0.05 : 0) + (p.train.scrog ? 0.14 : 0) + (p.train.lollipop ? 0.05 : 0) + (p.train.supercrop ? 0.05 : 0) + (p.train.mainline ? 0.16 : 0) + (p.train.fim ? 0.08 : 0) + (p.train.hand ? p.train.hand.k || 0 : 0) + [-0.05, 0, 0.05, 0.02][p.prune == null ? 1 : p.prune] + (on ? Math.min(0.15, C.uc / A / 2400) * clamp(p.height / 60, 0, 1) : 0);
     if (S.id === 'tomato_cherry' && blooming && G.hour - p.train.suckerH > 24 * 9) trainMul *= 0.85;
-    if (S.id === 'strawberry_dn' && p.ageH > 24 * 35 && G.hour - p.train.runnerH > 24 * 10) trainMul *= 0.85;
+    if (/^strawberry/.test(S.id) && p.ageH > 24 * 35 && G.hour - p.train.runnerH > 24 * 10) trainMul *= 1 - 0.13 * (p.ph && p.ph.fx && p.ph.fx.run != null ? p.ph.fx.run : 0.75); // runners take strength from the crown
 
     const foot = Math.min(S.footprint * (p.tray ? 0.5 : 1), A);
     const rootCap = (p.mk === "hydro" ? 110 : 60) * potL(p);
@@ -678,7 +678,7 @@
     pinch:    { label: 'Pinch top', desc: 'Pinch above a leaf pair. Doubles the tips and delays flowering.', ok: p => p.stage !== 'seedling' && p.nodes >= 6 },
     deflower: { label: 'Remove flower spikes', desc: 'Pinch off flower spikes to push the plant back to leafy growth.', ok: p => p.stage === 'flower' },
     trellis:  { label: 'Train up a trellis', desc: 'Clip the vine to a net, strings or a frame as it climbs. Needs a trellis net, a climbing frame or trellis clips.', ok: (p, G) => p.stage !== 'seedling' && !p.train.trellis && (cap(G).net || hasKit(G, 'sup', ['trellis', 'frame']) || hasKit(G, 'tie', ['clips'])) },
-    runners:  { label: 'Cut runners', desc: 'Snip runners so the crown puts energy into fruit.', ok: (p, G) => p.ageH > 24 * 20 && G.hour - p.train.runnerH > 24 * 3 }
+    runners:  { label: 'Cut runners', desc: 'Snip runners so the crown puts energy into fruit.', ok: (p, G) => p.ageH > 24 * 20 && G.hour - p.train.runnerH > 24 * 3 && !(p.ph && p.ph.fx && p.ph.fx.run === 0) }
   };
 
   /* ---------- the training kit: the tools you own change how each technique turns out ---------- */

@@ -163,7 +163,7 @@ window.FRUIT3D = { oddAll: false, init(X) {
   const GREEN = [L([74, 118, 48]), L([112, 152, 70])], TAN = L([150, 124, 78]);
   // green tissue: paler along the middle, browning at the very tip when dry (0-1)
   const leafy = (dry, c0, c1) => { c0 = c0 ? L(c0) : GREEN[0]; c1 = c1 ? L(c1) : GREEN[1]; return (t, a, n, o) => { mx(o, c0, c1, 0.75 * Math.exp(-Math.pow((a - 0.5) * 7, 2)) + n * 0.35); if (dry > 0) mx(o, o, TAN, clamp(dry * 1.3 - (1 - t) * 1.4, 0, 0.9)); }; };
-  const FR = {}, FL = {};
+  const FR = {}, FL = {}, mix3a = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
 
   /* ==================== odd ones ====================
    * Now and then a fruit grows wrong in a way real ones do. The code rides on the variant number: v = variant + 1000 x oddity, so every body
@@ -189,30 +189,19 @@ window.FRUIT3D = { oddAll: false, init(X) {
   }
 
   /* ==================== strawberry ==================== */
-  const STRAW = [ // conic, long, wedge, round, wild
-    [[0, -0.12], [0.34, -0.03], [0.66, -0.12], [0.83, -0.42], [0.79, -0.82], [0.62, -1.24], [0.38, -1.62], [0.17, -1.86], [0, -1.95]],
-    [[0, -0.05], [0.24, -0.02], [0.45, -0.12], [0.62, -0.42], [0.67, -0.86], [0.57, -1.36], [0.36, -1.8], [0.15, -2.08], [0, -2.17]],
-    [[0, -0.16], [0.42, -0.04], [0.82, -0.12], [0.98, -0.4], [0.92, -0.78], [0.72, -1.16], [0.48, -1.46], [0.24, -1.66], [0, -1.7]],
-    [[0, -0.14], [0.4, -0.04], [0.76, -0.16], [0.95, -0.52], [0.93, -0.94], [0.74, -1.32], [0.46, -1.58], [0.2, -1.7], [0, -1.73]],
-    [[0, -0.06], [0.3, -0.02], [0.58, -0.16], [0.7, -0.52], [0.62, -1.0], [0.42, -1.48], [0.18, -1.84], [0.06, -1.98], [0, -2.0]]];
-  function strawAt(v, sh) {
-    const f = outline(STRAW[sh]), e = 0.03 + hash(v, 1) * (sh === 2 ? 0.2 : 0.08), pe = hash(v, 2) * TAU, bx = (hash(v, 3) - 0.5) * 0.3, bz = (hash(v, 4) - 0.5) * 0.3, lu = 0.12 + hash(v, 5) * 0.16, sd = v * 7.3, cr = hash(v, 6) < 0.3 ? 0.1 : 0.02;
-    return warp((t, a, o) => { f(t); const c = Math.cos(a), s = Math.sin(a), mid = Math.sin(Math.PI * Math.min(1, t * 1.05)), k = 1 + e * Math.cos(2 * (a - pe)) * mid + (n3(c * 1.3 + sd, f.y * 1.4, s * 1.3) - 0.5) * lu * 2 * mid - cr * Math.pow(Math.max(0, Math.cos(a + pe)), 10) * mid, q = f.y * f.y * 0.25; o.x = c * f.r * k + bx * q; o.z = s * f.r * k + bz * q; o.y = f.y + (n3(c * 1.1 + sd, 3, s * 1.1) - 0.5) * 0.14 * f.r; }, v);
-  }
-  FR.straw = (v, sh, seeds) => { let spr = null;
-    const base = strawAt(v, sh), S = seeds ? spread(base, sh === 4 ? 110 : 180 + Math.floor(hash(v, 9) * 50), 0.075, 0.985, 0.55, v) : [], key = 'straw' + v + '|' + sh;
-    const pts = LV < 3 && S.length ? S.map(([t, a]) => { base(t, a, O); return [O.x, O.y, O.z]; }) : null, dr = sh === 4 ? 0.105 : 0.088, dd = sh === 4 ? 0.012 : 0.042;
-    const body = geo(key, () => skin((t, a, o) => {
-      base(t, a, o); let d2 = 1e9; if (pts) for (const p of pts) { const x = p[0] - o.x, y = p[1] - o.y, z = p[2] - o.z, d = x * x + y * y + z * z; if (d < d2) d2 = d; }
-      if (pts) { const g = Math.exp(-d2 / (dr * dr)), k = 1 - dd * g / Math.max(0.3, Math.hypot(o.x, o.z)); o.x *= k; o.z *= k; o.ao = 1 - 0.42 * g; } o.ao *= 0.6 + 0.4 * ss(0, 0.16, t); o.n = n3(o.x * 1.7 + v, o.y * 1.7, o.z * 1.7);
-    }, res(64, 8), res(70, 8), 3, 3));
-    const sg = pts && LV < 3 ? geo(key + 's', () => { const g0 = LV ? new T.OctahedronGeometry(1, 0) : ball(5, 4); return bake(S.map(([t, a], i) => { const q = on(base, t, a), z = (sh === 4 ? 1.2 : 1) * (0.85 + hash(i, v) * 0.3); return [g0, M4(q.P.addScaledVector(q.N, sh === 4 ? 0.004 : -0.026), q.D, q.N, 0.021 * z, 0.036 * z, 0.014 * z), n3(q.P.x * 2, q.P.y * 2, q.P.z * 2)]; })); }) : null;
+  // shape, pits, seeds and colour come from the plant's genes through js/strawshape.js, so the berry here is the one you cut open
+  FR.straw = (P, v) => { let spr = null;
+    const M = STRAWS, v0 = v % 1000, base = warp(M.at(P, v0), v), all = M.seeds(P, v0), S = LV < 3 ? all : [], key = 'straw' + M.key(P) + 'v' + v, sz = M.seedK(P), wild = P.SX > 0.6, q0 = M.mesh(P);
+    const body = geo(key, () => skin((t, a, o) => { o.ao = 1; base(t, a, o); }, res(q0[0], 8), res(q0[1], 8), 3, 3));
+    const sg = S.length ? geo(key + 's', () => { const g0 = LV ? new T.OctahedronGeometry(1, 0) : ball(5, 4); return bake(S.map(([t, a], i) => { const q = on(base, t, a), z = sz * (0.87 + hash(i, v) * 0.28); return [g0, M4(q.P.addScaledVector(q.N, 0.011 + 0.008 * P.SX), q.D, q.N, z * 0.58, z, z * 0.4), n3(q.P.x * 2, q.P.y * 2, q.P.z * 2)]; })); }) : null;
     if (oddAt(v) === 9 && LV < 3) spr = geo(key + 'v', () => bake(S.filter((q, i) => hash(i, v + 61) < 0.3).flatMap(([t, a], i) => { const q = on(base, t, a), P1 = q.P.clone().addScaledVector(q.N, 0.12 + hash(i, 62) * 0.14).addScaledVector(UP, 0.03), rt = q.N.clone().cross(UP).normalize(); return [[tube([q.P, P1], 0.012, 0.01, 4), null, 0.7]].concat([-1, 1].map(k => [blade({ w: u => 0.3 * Math.sin(Math.PI * (0.1 + 0.88 * u)), bend: 0.5, nu: 4, nv: 2 }), M4(P1, rt.clone().multiplyScalar(k).addScaledVector(q.N, 0.6).normalize(), q.N, 0.09 + hash(i + k, 63) * 0.06), hash(i, 64)])); }))); // the seeds have sprouted while still on the berry
     // every seed keeps the dried style of its flower: a fine golden thread curling out of the pit
-    const st = pts && HAIRN() ? geo(key + 'h', () => { const l = []; S.forEach(([t, a], i) => { if (hash(i, v + 41) < (LV ? 0.5 : 0.12)) return; const q = on(base, t, a), side = q.N.clone().cross(q.D), an = hash(i, v + 42) * TAU, d = q.D.clone().multiplyScalar(Math.cos(an) - 0.35).addScaledVector(side, Math.sin(an)).normalize(), len = (sh === 4 ? 0.2 : 0.125) * (0.55 + hash(i, v + 43) * 0.9), w = LV ? 0.009 : 0.0036, wv = (hash(i, v + 46) - 0.5) * 0.5, P0 = q.P.clone().addScaledVector(q.D, -0.02).addScaledVector(q.N, -0.012), up = 0.55 + hash(i, v + 44) * 0.4;
+    const st = S.length && !P.mur && HAIRN() ? geo(key + 'h', () => { const l = []; S.forEach(([t, a], i) => { if (P.mur || hash(i, v + 41) < (LV ? 0.5 : 0.12)) return; const q = on(base, t, a), side = q.N.clone().cross(q.D), an = hash(i, v + 42) * TAU, d = q.D.clone().multiplyScalar(Math.cos(an) - 0.35).addScaledVector(side, Math.sin(an)).normalize(), len = sz * 3.3 * (0.55 + hash(i, v + 43) * 0.9), w = (LV ? 0.24 : 0.1) * sz, wv = (hash(i, v + 46) - 0.5) * 0.5, P0 = q.P.clone().addScaledVector(q.D, -0.02).addScaledVector(q.N, -0.012), up = 0.55 + hash(i, v + 44) * 0.4;
       const cv = curve(P0, P0.clone().addScaledVector(q.N, len * up * 0.55).addScaledVector(d, len * 0.12), P0.clone().addScaledVector(q.N, len * up * 0.95).addScaledVector(d, len * 0.42).addScaledVector(side, len * wv * 0.4), P0.clone().addScaledVector(q.N, len * up).addScaledVector(d, len * 0.95).addScaledVector(side, len * wv));
       l.push([tube(LV ? cv.points : cv.getPoints(6), w, w * 0.5, 3), null, hash(i, 45)]); }); return bake(l); }) : null;
-    return [body, sg, st, spr];
+    // the old Plymouth strawberry: every seed is wrapped in a small green leaf, so the berry bristles
+    const lf = P.mur && LV < 4 ? geo(key + 'm', () => bake((LV < 3 ? S : all.filter((q, i) => i % 2 === 0)).map(([t, a], i) => { const q = on(base, t, a), l = (0.17 + 0.13 * hash(i, v + 3)) * clamp(1.7 / P.L, 0.6, 1.15); return [blade({ w: u => 0.3 * Math.pow(Math.sin(Math.PI * (0.16 + 0.84 * u)), 0.8), bend: 0.9, fold: 0.35, nu: LV ? 3 : 5, nv: 2 }), M4(q.P, q.N.clone().addScaledVector(q.D, 0.25 + 0.4 * hash(i, 65)).normalize(), q.D.clone().negate(), l), hash(i, 66)]; }))) : null;
+    return [body, sg, st, spr, lf];
   };
   const strawCal = v => geo('strawcal' + v, () => { // five broad sepals over five narrow bractlets, flared or swept back, and the knob the stalk joins
     const l = [], n = 5 + (hash(v, 1) < 0.25 ? 1 : 0), back = hash(v, 2);
@@ -220,12 +209,7 @@ window.FRUIT3D = { oddAll: false, init(X) {
       l.push([blade({ w: u => wd * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.88)), 0.75) * (1 - u * 0.25), bend: (hash(i, 6) - 0.35) * 1.5, fold: 0.25, ruf: 0.5, s: i, nu: 8, nv: 4 }), M4(V(Math.cos(a) * 0.07, 0.03 - r * 0.02, Math.sin(a) * 0.07), V(Math.cos(a), el, Math.sin(a)), UP, sz), hash(i, 7)]); }
     l.push([ball(res(10, 5), res(6, 3)), new T.Matrix4().makeScale(0.17, 0.07, 0.17).setPosition(0, 0.02, 0), 0.6]); return bake(l);
   });
-  // colour from green through white and blush to red. The side in the light colours first, the shoulders last
-  function strawPaint(col, rip, i, wild) {
-    const c = L(col), g = ramp([[0, L([122, 156, 70])], [0.38, L([196, 206, 136])], [0.6, L([240, 226, 186])], [0.76, mix3(L([238, 150, 108]), c, 0.25)], [0.92, c], [1.25, mul(c, 0.55)]]), sun = hash(i, 71), sh = 0.1 + hash(i, 72) * 0.28;
-    return (t, a, n, o) => { g(rip * 1.02 + (0.5 + 0.5 * Math.cos((a - sun) * TAU)) * 0.13 - 0.08 + (n - 0.5) * 0.24 - (1 - ss(0, sh, t)) * 0.3 * (1.35 - rip) + t * 0.05, o); };
-  }
-  const strawSeed = (rip, i) => { const g = L([150, 160, 70]), y = L([226, 184, 84]), r = L([172, 60, 30]); return (t, a, n, o) => { mx(o, g, y, ss(0.45, 0.85, rip)); mx(o, o, r, clamp((rip - 0.85) * 1.4, 0, 0.55) * (0.4 + n)); }; };
+  const strawSeed = (P, rip) => { const k = STRAWS.seedInk(P, rip); return (t, a, n, o) => k(n, o); };
 
   const rnd = (u, from) => u <= from ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((u - from) / (1 - from), 2))); // rounds off the end of a petal
   // petal colour: base, body, and finer veins running out to the edge
@@ -238,11 +222,14 @@ window.FRUIT3D = { oddAll: false, init(X) {
   const petalRing = (n, r0, el, mk1, sd, jit) => { const l = []; for (let k = 0; k < n; k++) { const a = (k + (hash(sd + k, 11) - 0.5) * (jit || 0.12)) / n * TAU, d = V(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)), up = V(-Math.cos(a) * Math.sin(el), Math.cos(el), -Math.sin(a) * Math.sin(el)); l.push([mk1(k), M4(V(Math.cos(a) * r0, 0, Math.sin(a) * r0), d, up, 1), hash(sd + k, 12)]); } return l; };
   // stamens: fine filaments with a grain of anther on each
   const stamens = (n, r0, r1, h, an, sd, fr) => { const f = [], t = [], g = ball(res(6, 4), res(5, 3)); for (let k = 0; k < n; k++) { const a = k * 2.39996 + hash(sd + k, 13), q = Math.sqrt((k + 0.5) / n), rr = lerp(r0, r1, q), hh = h * (0.75 + hash(sd + k, 14) * 0.4), P0 = V(Math.cos(a) * r0 * 0.7, 0, Math.sin(a) * r0 * 0.7), P1 = V(Math.cos(a) * rr, hh, Math.sin(a) * rr); if (LV < 3) f.push([cyl([P0, P0.clone().lerp(P1, 0.5).add(V(0, hh * 0.12, 0)), P1], fr || 0.012, (fr || 0.012) * 0.8, 3), null, hash(k, 15)]); t.push([g, M4(P1, V(Math.cos(a), 0.6, Math.sin(a)), UP, an, an * 1.6, an), hash(k, 16)]); } return [f.length ? bake(f) : null, bake(t)]; };
-  FL.straw = v => { // 5 round, slightly overlapping white petals, a green-gold dome and a ring of stamens
+  FL.straw = (v, X) => { // 5 round, slightly overlapping petals, white or pink, a green-gold dome and a ring of stamens. Double flowers carry two more rings, smaller towards the middle
+    X = X || {}; const pk = X.pk, extra = X.dbl ? [1, 2, 3] : [];
+    const inner = extra.length ? geo('fstrawd' + v, () => bake(extra.flatMap(r => petalRing(r > 2 ? 4 : 5, 0.15 - r * 0.02, 0.25 + r * 0.32, k => blade({ w: u => (0.44 - r * 0.07) * (0.2 + 0.8 * ss(-0.1, 0.55, u)) * rnd(u, 0.5), L: (0.8 - r * 0.12) * (0.88 + hash(v * 9 + k + r * 20, 3) * 0.2), bend: -0.3 - hash(v * 9 + k + r * 20, 4) * 0.7, cup: 0.35, ruf: 1.3, s: v + k * 3 + r, nu: 8, nv: 6 }), v * 9 + r * 31, 0.4)))) : null;
     const p = geo('fstraw' + v, () => bake(petalRing(5 + (hash(v, 1) < 0.15 ? 1 : 0), 0.16, 0.12 + hash(v, 2) * 0.3, k => blade({ w: u => 0.5 * (0.2 + 0.8 * ss(-0.1, 0.55, u)) * rnd(u, 0.5), L: 0.82 + hash(v * 9 + k, 3) * 0.14, bend: (hash(v * 9 + k, 4) - 0.4) * 0.7, cup: 0.22, ruf: 0.8, s: v + k * 3, nu: 12, nv: 10 }), v * 9)));
     const c = geo('fstrawc' + v, () => { const l = [[ball(res(14, 6), res(10, 4)), new T.Matrix4().makeScale(0.21, 0.17, 0.21).setPosition(0, 0.06, 0), 0.2]]; if (LV < 2) { const g = ball(4, 3); for (let k = 0; k < 60; k++) { const q = (k + 0.5) / 60, a = k * 2.39996, r = Math.sqrt(q) * 0.2; l.push([g, at0(Math.cos(a) * r, 0.06 + Math.sqrt(Math.max(0, 1 - q * 0.9)) * 0.17, Math.sin(a) * r, 0.022), 0.9]); } } return bake(l); });
     const st = geo('fstraws' + v, () => { const q = stamens(LV > 2 ? 8 : 22, 0.2, 0.36, 0.16, 0.036, v * 31); return bake([[q[1], null, null]].concat(q[0] ? [[q[0], null, 0.1]] : [])); });
-    return [['fp_petal', p, petal([186, 188, 140], [206, 206, 200], [176, 178, 168], 0.6)], ['fp_seed', c, flat([206, 200, 70], 0.4)], ['fp_dust', st, flat([238, 190, 50], 0.3)], ['fp_leaf', strawCal(v % 4), leafy(0), new T.Matrix4().makeScale(0.95, 0.6, 0.95).setPosition(0, -0.06, 0)]];
+    const pc = pk ? petal(mix3a(X.flw, [250, 226, 214], 0.45), X.flw, mix3a(X.flw, [120, 10, 60], 0.45), 0.7) : petal([186, 188, 140], [206, 206, 200], [176, 178, 168], 0.6);
+    return [['fp_petal', p, pc], inner && ['fp_petal', inner, pc], ['fp_seed', c, flat([206, 200, 70], 0.4)], ['fp_dust', st, flat([238, 190, 50], 0.3)], ['fp_leaf', strawCal(v % 4), leafy(0), new T.Matrix4().makeScale(0.95, 0.6, 0.95).setPosition(0, -0.06, 0)]];
   };
 
   const stalkP = (c, r) => { const g = L(c || [104, 142, 66]), k = L(r || [140, 88, 62]); return (t, a, n, o) => mx(o, g, k, (r ? 0.5 : 0) * (0.5 + 0.5 * Math.cos((a - 0.2) * TAU))); };
@@ -290,7 +277,6 @@ window.FRUIT3D = { oddAll: false, init(X) {
     if (P.fuzz) { const n = Math.round(P.L * P.L * 150); if (LV < 2) parts.push(down('tomfz' + M.key(P) + 'v' + v, g, clamp(n, 900, 3800), 0.075 / P.L * 2 * 0.55, 0.006, { lie: 0.35 }, flat([246, 238, 220], 0.3))); }
     return parts;
   };
-  const mix3a = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
   const on1 = (at, t, r, h) => { at(t, 0.3, O); return new T.Matrix4().makeScale(r, h, r).setPosition(O.x * 0, O.y, O.z * 0); };
   // a mark lying on the skin: centre (t, a), half sizes dt and da
   const patch = (key, at, t0, a0, dt, da, col, pole) => ['fp_dust', geo('pt' + key + (a0 * 10 | 0), () => { const n = res(12, 4), pos = [], uv = [], ao = [], fz = [], idx = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { let q; if (pole) { const r = i / n * (0.85 + 0.3 * n3(Math.cos(j / n * TAU) + 3, 1, Math.sin(j / n * TAU) + 3)); q = on(at, clamp(1 - r * dt * 1.6, 0.01, 0.999), j / n * TAU); } else { const x = i / n * 2 - 1, y = j / n * 2 - 1, m = Math.max(Math.abs(x), Math.abs(y)), l = Math.hypot(x, y) || 1, k = m / l * (0.8 + 0.4 * hash(i * 9 + j, 3)); q = on(at, clamp(t0 + x * k * dt, 0.01, 0.99), a0 + y * k * da); } const e = pole ? i === n : i === 0 || j === 0 || i === n || j === n; q.P.addScaledVector(q.N, e ? -0.008 : 0.014); pos.push(q.P.x, q.P.y, q.P.z); uv.push(i / n, j / n); ao.push(1); fz.push(i / n, j / n, hash(i, j)); } for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j, b = a + n + 1; if (pole) idx.push(a, b, a + 1, b, b + 1, a + 1); else idx.push(a, a + 1, b, b, a + 1, b + 1); } return mk(pos, uv, ao, fz, idx); }), flat(col, 0.35)];
@@ -402,33 +388,33 @@ window.FRUIT3D = { oddAll: false, init(X) {
   /* ==================== growing them on the plant ==================== */
   function growStraw(c) {
     const dryStam = geo('strawdry', () => { const l = [], g0 = ball(4, 3); for (let k = 0; k < 20; k++) { const a = k / 20 * TAU + hash(k, 1) * 0.2, r = 0.3 + hash(k, 2) * 0.09, P = V(Math.cos(a) * r, -0.035 - hash(k, 3) * 0.02, Math.sin(a) * r); l.push([tube([V(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16), P], 0.009, 0.007, 3), null, 0.2], [g0, at0(P.x, P.y, P.z, 0.02), hash(k, 4)]); } return bake(l); }); // the flower's stamens, dried to a brown ring under the cap
-    const { p, S, F, R, H, FF, count, fruiting } = c, wild = /alpine|vesca/.test(S.id), potR = c.potR, NV = LV ? 6 : 14, vb = Math.floor(R(261, 0) * 9) * 20;
-    // this plant's leaning: mostly conic, wedge-shaped or long berries, with odd ones among them
-    const fam = wild ? 4 : /mara/.test(S.id) ? 3 : /albion/.test(S.id) ? 1 : Math.floor(R(262, 0) * 4), size0 = F.size * 0.5;
-    const berry = (P, d, s, rip, i) => {
-      const sh = wild ? 4 : R(263, i) < 0.6 ? fam : Math.floor(R(264, i) * 4), v0 = pickV(c, i + 40, 1, ['twin', 'twin', 'fork', 'nose', 'sprout', 'squat']), v = vb + Math.floor(R(265, i) * NV) + oddAt(v0) * 1000, [g, sg, st, spr] = FR.straw(v, sh, true), cv = (v + i) % 7, cg = strawCal(cv), m = hang(P, d, s, 0.92 + R(266, i) * 0.18, 0.92 + R(267, i) * 0.18, 0.9 + R(268, i) * 0.24, R(269, i) * TAU);
-      put([['fruit_wet', g, strawPaint(F.color, rip, i + p.id, wild)], sg && ['fp_seed', sg, strawSeed(rip, i)], ['fp_leaf', cg, leafy(clamp(rip - 0.75, 0, 1) * R(270, i))], st && ['fp_hair', st, strawStyle(rip)], spr && ['fp_leaf', spr, leafy(0, [96, 160, 52], [150, 196, 84])], down('sc' + cv, cg, 520, 0.075, 0.0065, { both: 1, lie: 0.45 }), LV < 3 && ['fp_seed', dryStam, strawDry]], m);
+    const { p, S, F, R, H, FF, count, fruiting } = c, X = c.GP.fx, wild = X.upright, potR = c.potR, NV = LV ? 5 : 11, vb = Math.floor(R(261, 0) * 9) * 20, size0 = F.size * 0.5, small = F.size < 2.3;
+    // six of the berries are the ones you can pick and cut; the rest vary in their own small ways
+    const berry = (P, d, s, rip, i, own) => {
+      const v0 = pickV(c, i + 40, 1, ['twin', 'twin', 'fork', 'nose', 'sprout', 'squat']), G = own ? own.P : X, v = own ? own.v % 1000 : vb + Math.floor(R(265, i) * NV) + oddAt(v0) * 1000, [g, sg, st, spr, lf] = FR.straw(G, v), cv = (v + i) % 7, cg = strawCal(cv), jig = own ? 0.03 : 0.16, m = hang(P, d, s, 1 + (R(266, i) - 0.5) * jig, 1 + (R(267, i) - 0.5) * jig, 1 + (R(268, i) - 0.5) * jig, R(269, i) * TAU), W0 = X.EL > 1 ? 1 / X.EL : 1, cs = lerp(0.72, 1.2, X.CAL) * clamp(0.45 + W0 * 0.72, 0.62, 1.1) * (F.size > 5 ? 0.82 : small ? 1.12 : 1), cm = new T.Matrix4().makeScale(cs, cs, cs);
+      put([[STRAWS.skin(G), g, STRAWS.paint(G, rip, v)], sg && ['fp_seed', sg, strawSeed(G, rip)], ['fp_leaf', cg, leafy(clamp(rip - 0.75, 0, 1) * R(270, i)), cm], st && ['fp_hair', st, strawStyle(rip)], spr && ['fp_leaf', spr, leafy(0, [96, 160, 52], [150, 196, 84])], lf && ['fp_leaf', lf, leafy(0, rip > 0.7 ? [104, 132, 52] : [92, 146, 60], [176, 196, 96])], LV < 2 && [...down('sc' + cv, cg, 520, 0.075, 0.0065, { both: 1, lie: 0.45 }), cm], LV < 3 && ['fp_seed', dryStam, strawDry, cm]], m);
     };
-    const bloom = (P, d, s, i) => put(FL.straw(i % (LV ? 3 : 6)), M4(P, d, Math.abs(d.y) > 0.9 ? V(1, 0, 0) : UP, s));
+    const bloom = (P, d, s, i) => put(FL.straw(i % (LV ? 3 : 6), X), M4(P, d, Math.abs(d.y) > 0.9 ? V(1, 0, 0) : UP, s));
     stemHair(42, 0.14, 0.009, [214, 220, 190], { lie: 0.35 });
-    const nT = clamp(Math.ceil(count / 3.2), fruiting ? 2 : 3, LV > 2 ? 5 : 9), ripe = clamp(p.ripe || 0, 0, 1); let made = 0, id = 0; const all = [];
+    const per = clamp(X.TR * 0.45, 2, 7), nT = clamp(Math.ceil(count / per), fruiting ? 2 : 3, LV > 2 ? 5 : small ? 12 : 9), ripe = clamp(p.ripe || 0, 0, 1); let made = 0, id = 0; const all = [];
     for (let k = 0; k < nT; k++) {
       const az = k * 2.39996 + R(300, k) * 0.7, o = V(Math.cos(az), 0, Math.sin(az)), sd = V(-o.z, 0, o.x), late = k / nT * 0.35; // later trusses are younger
-      const over = !p.ground && R(301, k) < 0.68, reach = (over ? potR + 1.5 + R(302, k) * 3.5 : potR * (0.5 + R(302, k) * 0.32)) * (fruiting ? 1 : 0.7), top = Math.max(3.5, H * (fruiting ? 0.34 : 0.75)) * (0.8 + R(303, k) * 0.4);
-      const E = o.clone().multiplyScalar(reach).add(V(0, fruiting ? (over ? 1.2 : 2.6) : top, 0)), cv = bez(V(o.x * 0.8, 1, o.z * 0.8), o.clone().multiplyScalar(reach * 0.25).add(V(0, top * 1.1, 0)), o.clone().multiplyScalar(reach * 0.75).add(V(0, top * 1.05, 0)), E);
-      stalk(cv.getPoints(LV > 2 ? 6 : 14), 0.17, 0.11, stalkP([112, 146, 74], [160, 92, 74]), 6, [60, 0.13]);
-      const n = fruiting ? Math.min(Math.max(1, Math.ceil((count - made) / (nT - k))), 6) : 3 + Math.floor(R(304, k) * 3), extra = fruiting ? 1 + Math.floor(R(305, k) * 3) : 0;
+      const over = !p.ground && !wild && R(301, k) < 0.68, reach = (over ? potR + 1.5 + R(302, k) * 3.5 : potR * (0.5 + R(302, k) * 0.32)) * (fruiting ? 1 : 0.7), top = Math.max(3.5, H * (wild ? 0.95 : fruiting ? 0.34 : 0.75)) * (0.8 + R(303, k) * 0.4);
+      const E = o.clone().multiplyScalar(reach).add(V(0, wild ? top * 0.92 : fruiting ? (over ? 1.2 : 2.6) : top, 0)), cv = bez(V(o.x * 0.8, 1, o.z * 0.8), o.clone().multiplyScalar(reach * 0.25).add(V(0, top * 1.1, 0)), o.clone().multiplyScalar(reach * 0.75).add(V(0, top * 1.05, 0)), E);
+      stalk(cv.getPoints(LV > 2 ? 6 : 14), small ? 0.12 : 0.17, small ? 0.07 : 0.11, stalkP([112, 146, 74], [160, 92, 74]), 6, [60, 0.13]);
+      const n = fruiting ? Math.min(Math.max(1, Math.ceil((count - made) / (nT - k))), small ? 9 : 6) : 3 + Math.floor(R(304, k) * 3), extra = fruiting ? 1 + Math.floor(R(305, k) * 3) : 0;
       for (let q = 0; q < n + extra; q++, id++) {
         // the first (king) berry is the biggest and ripest; the side stalks fork off lower down and carry younger ones, then flowers
         const u = q === 0 ? 1 : clamp(0.97 - q * 0.075 - R(306, id) * 0.05, 0.45, 1), Q0 = cv.getPoint(u), side = (q % 2 ? 1 : -1) * (q ? 1 : 0.15), young = q >= n, s = size0 * (q === 0 ? 1.14 : 1 - Math.min(0.34, q * 0.07)) * (1 + (R(260, id) - 0.5) * 1.6 * FF.spread) * (fruiting ? 0.45 + 0.55 * clamp(ripe - late * 0.5 + 0.15, 0, 1) : 1) * (young ? 0.34 + R(307, id) * 0.25 : 1);
         const rip = young ? 0.05 + R(308, id) * 0.6 * ripe : clamp(ripe * 1.12 - late * (0.5 + (1 - ripe)) - q * 0.12 + (R(308, id) - 0.5) * 0.3 * (FF.ripen || 1), 0.02, 1.25), open = !fruiting || (young && R(309, id) < 0.6);
-        if (open) { const L1 = 2 + R(310, id) * 2, Tt = Q0.clone().addScaledVector(o, L1 * 0.4).addScaledVector(sd, side * L1 * 0.7).add(V(0, L1 * 0.8, 0)), dd = V(0, 1, 0).addScaledVector(o, 0.5 + R(311, id) * 0.5).addScaledVector(sd, side * 0.5).normalize(); stalk([Q0, Q0.clone().lerp(Tt, 0.5).add(V(0, 0.4, 0)), Tt], 0.075, 0.06, null, 5, [70, 0.11]); if (fruiting && R(312, id) < 0.3) berry(Tt, dd.clone().negate(), size0 * 0.3, 0.02, id); else bloom(Tt, dd, (wild ? 0.75 : 1.2) * (0.85 + R(313, id) * 0.3), id + k * 3); continue; }
-        const L1 = (1.6 + R(310, id) * 2.6) * (wild ? 0.7 : 1), out = Math.hypot(Q0.x, Q0.z) + L1 * 0.5 > potR + 0.6 + s * 0.9;
+        if (open) { const L1 = 2 + R(310, id) * 2, Tt = Q0.clone().addScaledVector(o, L1 * 0.4).addScaledVector(sd, side * L1 * 0.7).add(V(0, L1 * 0.8, 0)), dd = V(0, 1, 0).addScaledVector(o, 0.5 + R(311, id) * 0.5).addScaledVector(sd, side * 0.5).normalize(); stalk([Q0, Q0.clone().lerp(Tt, 0.5).add(V(0, 0.4, 0)), Tt], 0.075, 0.06, null, 5, [70, 0.11]); if (fruiting && R(312, id) < 0.3) berry(Tt, dd.clone().negate(), size0 * 0.3, 0.02, id); else bloom(Tt, dd, (small ? 0.75 : 1.2) * X.PET * (0.85 + R(313, id) * 0.3), id + k * 3); continue; }
+        const L1 = (1.6 + R(310, id) * 2.6) * (small ? 0.7 : 1), own = !young && made < CROSS.NPICK ? CROSS.pick(p, made) : null, sk = own ? s * own.P.L / X.L : s, out = Math.hypot(Q0.x, Q0.z) + L1 * 0.5 > potR + 0.6 + s * 0.9;
         let Tt = Q0.clone().addScaledVector(o, (over ? 0.9 : 0.5) * L1 * 0.6 + (over ? s * 0.5 : 0)).addScaledVector(sd, side * (L1 * 0.55 + s * 0.75)), d;
-        if (over && out) { Tt.y = Q0.y - (q ? 0.1 : 0.35) * L1 - R(314, id) * 1.2; d = V((R(20, id) - 0.5) * 0.5 + o.x * 0.12, -1, (R(22, id) - 0.5) * 0.5 + o.z * 0.12).normalize(); const rr = Math.hypot(Tt.x, Tt.z), mn = potR * 1.03 + s * 0.8; if (rr < mn) { Tt.x *= mn / rr; Tt.z *= mn / rr; } } // over the rim: hangs beside the pot
+        if (wild) { Tt.y = Q0.y - (0.15 + 0.5 * R(314, id)) * L1; d = V((R(20, id) - 0.5) * 0.7 + o.x * 0.25, -1, (R(22, id) - 0.5) * 0.7 + o.z * 0.25).normalize(); } // small wild berries nod on thin stalks above or among the leaves
+        else if (over && out) { Tt.y = Q0.y - (q ? 0.1 : 0.35) * L1 - R(314, id) * 1.2; d = V((R(20, id) - 0.5) * 0.5 + o.x * 0.12, -1, (R(22, id) - 0.5) * 0.5 + o.z * 0.12).normalize(); const rr = Math.hypot(Tt.x, Tt.z), mn = potR * 1.03 + s * 0.8; if (rr < mn) { Tt.x *= mn / rr; Tt.z *= mn / rr; } } // over the rim: hangs beside the pot
         else { d = o.clone().multiplyScalar(0.8).addScaledVector(sd, side * 0.7 + (R(20, id) - 0.5)).add(V(0, -0.35, 0)).normalize(); Tt.y = Math.max(0.75 * s + 0.35, 0); const rr = Math.hypot(Tt.x, Tt.z), mxr = potR * 0.86 - s; if (!p.ground && rr > mxr) { Tt.x *= mxr / rr; Tt.z *= mxr / rr; } } // lies on the soil, on its side
-        const i1 = id, s1 = s, r1 = rip, d1 = d; all.push({ P: Tt, d, s, w: 0.8, l: 1.9, go: () => { stalk(bez(Q0, Q0.clone().add(V(0, 0.6, 0)).addScaledVector(sd, side * 0.6), Tt.clone().addScaledVector(d, -L1 * 0.35).add(V(0, 0.25, 0)), Tt).getPoints(LV > 2 ? 3 : 8), 0.075, 0.085, stalkP([112, 146, 74], [150, 80, 60]), 5, [80, 0.12]);
-        berry(Tt, d1, s1, r1, i1); } }); if (!young) made++;
+        const i1 = id, s1 = sk, r1 = rip, d1 = d; all.push({ P: Tt, d, s: sk, w: X.FAN > 0.4 ? 0.95 : 0.9 * Math.min(1, 1 / X.EL) + 0.04, l: X.EL > 1 ? 1.95 : 1.9 * X.EL, go: () => { stalk(bez(Q0, Q0.clone().add(V(0, 0.6, 0)).addScaledVector(sd, side * 0.6), Tt.clone().addScaledVector(d, -L1 * 0.35).add(V(0, 0.25, 0)), Tt).getPoints(LV > 2 ? 3 : 8), 0.075, 0.085, stalkP([112, 146, 74], [150, 80, 60]), 5, [80, 0.12]);
+        berry(Tt, d1, s1, r1, i1, own); } }); if (!young) made++;
       }
     }
     settle(all, 0, c); for (const f of all) f.go();

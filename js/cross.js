@@ -27,6 +27,7 @@
  *   val(P, S)                   price multiplier
  *   brings(S) [{ txt, how }], tier(S) 1-4   what a variety adds to a cross, and how hard it is to work with. Read them with CROSS.brings and CROSS.tier
  *   inside(P) [[icon, title, sub]], traits [[head, list]]   lines for the cut view, and which traits are dominant or recessive
+ *   clone { label, txt(P), n(P), why(p, P, hours since last), done(P) }   optional: a way to copy the plant itself (strawberry runners). storeTxt(G), cutTxt: words for bought plants and for copies
  *   cut(kit, o)                 the 3D cut view (js/fruitcut.js has the kit; js/tomshape.js an example)
  * On a plant: p.ph.gx = its genes, p.ph.fx = what they look like. */
 (function () {
@@ -169,7 +170,8 @@
     const D = of(S); if (!D || typeof seed !== 'string' || !/^bank:/.test(seed)) return; const id = +seed.slice(5), B = bank(G), e = B.find(x => x.id === id && x.n > 0 && x.gx === D.id); if (!e) return;
     if (!p.ph && window.PHENO) PHENO.assign(p, S); const k = e.kind === 'cut' ? { G: copy(e.mom.gx), cross: e.cross ? copy(e.cross) : null } : seedling(D, e, Math.random);
     p.ph.gx = k.G; p.ph.rare = null; if (k.cross) p.ph.cross = k.cross; p.ph.drift = 'high'; p.bred = e.id; p.seedType = e.kind === 'cut' ? 'cut' : 'bred'; if (e.fs != null) p.seed = e.fs; apply(p, S);
-    if (e.kind === 'cut') { delete p.germ; delete p.germH; Object.assign(p, { stage: 'veg', stageH: 0, ageH: 24 * 21, biomass: 1.2, leaf: 0.6, height: 10, baseH: 10, natH: 10, nodes: 4, nodeProg: 4 }); } // a rooted cutting: no seedling stage e.n--; if (e.n <= 0) B.splice(B.indexOf(e), 1);
+    if (e.kind === 'cut') { delete p.germ; delete p.germH; Object.assign(p, { stage: 'veg', stageH: 0, ageH: 24 * 21, biomass: 1.2, leaf: 0.6, height: 10, baseH: 10, natH: 10, nodes: 4, nodeProg: 4 }); } // a rooted cutting: no seedling stage
+    e.n--; if (e.n <= 0) B.splice(B.indexOf(e), 1);
   }
   const swap = D => !D.swap ? [] : (window.PLANTS || []).filter(s => D.is(s) && D.swap.test(s.name) && (!window.STRAINS || !STRAINS.open || STRAINS.open((window.GAME && GAME.main && GAME.main()) || (window.GAME && GAME.get && GAME.get()), s))).map(s => ({ sp: s.id, name: s.name, cost: 6 + Math.round((s.seedCost || 3) * 2) }));
   function buyPollen(G, spId) {
@@ -204,6 +206,13 @@
   function trialEnd(G, tid) { const M = mainOf(G); M.trials = trials(M).filter(t => t.id !== tid); }
   function tick(M) { for (const t of M.trials || []) if (!t.told && trialAt(M, t) >= 1) { t.told = 1; SIM.log(M, `Trial row ripe: ${t.list.length} plants of ${t.name} are ready to judge.`, 'good'); } }
 
+  /* ---------- copying the plant itself, for crops that say how (D.clone): strawberry runners ---------- */
+  function canClone(G, p) { const D = of(sp(p.sp)); if (!D || !D.clone) return 'Not this plant.'; if (p.health <= 0) return 'Dead plant.'; return D.clone.why(p, phOf(p, sp(p.sp)), (mainOf(G).hour || 0) - (p.fxCloneH == null ? -1e6 : p.fxCloneH)); }
+  function takeClone(G, p) {
+    const why = canClone(G, p); if (why) return why; const S = sp(p.sp), D = of(S), P = phOf(p, S), mom = snap(p, S), c = p.ph.cross, e = store(G, { gx: D.id, sp: p.sp, name: `${c ? mom.name : mom.strain} · ${P.run === 0 ? 'divisions' : 'runners'}`, mom, dad: mom, n: D.clone.n(P), gen: mom.gen, kind: 'cut', cross: c ? copy(c) : null, fs: p.seed });
+    p.fxCloneH = mainOf(G).hour; if (D.clone.runners && D.clone.runners(P) && p.train) p.train.runnerH = mainOf(G).hour; SIM.log(G, `${mom.strain}: ${D.clone.done(P)}. ${e.n} exact copies went into your seed vault.`, 'good'); tl(G, p, 'Copies taken'); return e;
+  }
+
   /* ---------- breeder's tools ---------- */
   const carriers = (D, G) => { fill(D, G); return D.kg.filter(k => D.QL[k][1] && G.g[k][0] + G.g[k][1] === 1 && D.QL[k][0] === 1).map(k => D.QL[k][1]).concat(D.km.map(k => { const [al, , , txt] = D.QM[k], [a, b] = G.g[k]; if (a === b || !txt) return ''; const w = al.indexOf(a) > al.indexOf(b) ? a : b; return typeof txt === 'function' ? txt(w) : txt; }).filter(Boolean)); };
   function canTest(G, p) { if (!p.ph || !p.ph.gx) return 'Not this plant.'; if (p.ph.gx.tested) return 'Already tested.'; if (p.stage === 'seedling' && p.stageH < 24 * 5) return 'Too small to take a leaf punch.'; if (mainOf(G).money < TEST) return `Costs $${TEST}.`; return null; }
@@ -223,10 +232,10 @@
 
   /* ---------- words other parts of the game ask for ---------- */
   const stabWord = s => s > 0.93 ? 'breeds true' : s > 0.8 ? 'mostly stable' : s > 0.6 ? 'still segregating: seedlings will vary' : 'very mixed: seedlings will all differ';
-  function cardLines(p, S, gate) { const D = of(S), P = phOf(p, S), G = p.ph.gx, c = p.ph.cross; gate(0, `Seed line: ${c ? `${c.mom} × ${c.dad}${c.self ? ' (own seed)' : ''}, F${c.gen || 1}` : G.f1 ? 'store F1 hybrid: its own seed won\'t come true' : 'store seed, true to type'} · ${stabWord(P.stab)}`, 'seed line'); D.card(p, S, P, G, gate); if (G.tested) { const k = carriers(D, G); gate(0, `Gene test: ${k.length ? 'carries hidden ' + k.join(', ') : 'no hidden traits'}`, 'genes'); } }
+  function cardLines(p, S, gate) { const D = of(S), P = phOf(p, S), G = p.ph.gx, c = p.ph.cross; gate(0, `Seed line: ${c ? `${c.mom} × ${c.dad}${c.self ? ' (own seed)' : ''}, F${c.gen || 1}` : D.storeTxt && D.storeTxt(G) || (G.f1 ? 'store F1 hybrid: its own seed won\'t come true' : 'store seed, true to type')} · ${stabWord(P.stab)}`, 'seed line'); D.card(p, S, P, G, gate); if (G.tested) { const k = carriers(D, G); gate(0, `Gene test: ${k.length ? 'carries hidden ' + k.join(', ') : 'no hidden traits'}`, 'genes'); } }
   function nameOf(p, S, rv) { const D = of(S), P = phOf(p, S); return rv < 3 ? null : cap1(rv >= 4 ? D.short(P) : D.shape(P)); }
   const val = p => { const S = sp(p.sp), D = of(S); return D && D.val && p.ph && p.ph.fx ? +D.val(p.ph.fx, S).toFixed(3) : 1; };
-  const vaultSub = e => { const D = byCrop[e.gx]; return `${e.kind === 'cross' ? 'F' + e.gen + ' hand cross' : e.kind === 'cut' ? 'rooted cuttings: exact copies' : e.kind === 'self' ? 'pure seed, F' + e.gen : 'open-pollinated'}${D ? ' · ' + ((D.latin && D.latin[e.mom.grp]) || D.noun) : ''}`; };
+  const vaultSub = e => { const D = byCrop[e.gx]; return `${e.kind === 'cross' ? 'F' + e.gen + ' hand cross' : e.kind === 'cut' ? (D && D.cutTxt || 'rooted cuttings: exact copies') : e.kind === 'self' ? 'pure seed, F' + e.gen : 'open-pollinated'}${D ? ' · ' + ((D.latin && D.latin[e.mom.grp]) || D.noun) : ''}`; };
   const unit = e => e.kind === 'cut' ? 'cutting' : 'seed';
   function diag(G, p, S, add) { const D = of(S); if (!D) return; const cs = crossState(G, p); if (cs) add(cs.k === 'fail' ? 'warn' : 'info', 'Hand cross', cs.txt); if (p.fxBag && !canSave(G, p) && !(cs && cs.k === 'ripe')) add('info', `Bagged ${D.fruits} ripe`, `The ${D.fruits} under the bag are ripe: save their seeds before you pick.`); }
   // the tagged or bagged fruit are kept for seed when the plant is harvested
@@ -234,6 +243,6 @@
 
   const brings = S => { const D = of(S); return D && D.brings ? D.brings(S) : []; }, tier = S => { const D = of(S); return D && D.tier ? D.tier(S) : 1; };
 
-  window.CROSS = { brings, tier, add, of, crop: id => byCrop[id], list: L, attach, apply, pheno, child, roll, full, stability, fill, hash: hashN, pick, book, testFruit, NPICK, snap, canBag, bag, unbag, BAG_COST: BAG, canCollect, collect, pollenFor, canCross, cross, crossState, openRate, canSave, saveSeeds, assign, swap, buyPollen, compat, grp,
+  window.CROSS = { canClone, takeClone, brings, tier, add, of, crop: id => byCrop[id], list: L, attach, apply, pheno, child, roll, full, stability, fill, hash: hashN, pick, book, testFruit, NPICK, snap, canBag, bag, unbag, BAG_COST: BAG, canCollect, collect, pollenFor, canCross, cross, crossState, openRate, canSave, saveSeeds, assign, swap, buyPollen, compat, grp,
     trials, SIZES, rowCost, trialDays, canTrial, startTrial, trialAt, trialPlant, trialKeep, trialTaste, trialEnd, tick, KEEP, carriers, canTest, test, TEST_COST: TEST, odds, preview, suggestName, canName, nameLine, stabWord, cardLines, nameOf, val, vaultSub, unit, diag, onHarvest, aro, smell };
 })();

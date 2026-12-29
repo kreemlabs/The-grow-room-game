@@ -31,7 +31,7 @@
   }
 
   // categories for the original seven
-  const cats = { cannabis_photo: 'Cannabis', cannabis_auto: 'Cannabis', tomato_cherry: 'Tomatoes', pepper_cayenne: 'Peppers', basil_genovese: 'Herbs', lettuce_butter: 'Leafy greens', strawberry_dn: 'Fruit' };
+  const cats = { cannabis_photo: 'Cannabis', cannabis_auto: 'Cannabis', tomato_cherry: 'Tomatoes', pepper_cayenne: 'Peppers', basil_genovese: 'Herbs', lettuce_butter: 'Leafy greens', strawberry_dn: 'Strawberries' };
   PLANTS.forEach(p => { p.category = cats[p.id]; p.morph.fruit = p.morph.fruit || ({ tomato_cherry: { shape: 'round', size: 2.6, color: [206, 40, 28] }, pepper_cayenne: { shape: 'long', size: 12, color: [196, 24, 18] }, strawberry_dn: { shape: 'berry', size: 3, color: [200, 22, 34] } })[p.id]; });
   base('tomato_cherry').photo.pollination = 'buzz';
   base('pepper_cayenne').photo.pollination = 'self';
@@ -472,7 +472,49 @@
   ].forEach(([n, t, o]) => add(t, n, o, 'Fruiting veg'));
 
   // Strawberries
-  [['Albion', 1, 3.2], ['Seascape', 1, 3.0], ['San Andreas', 1.05, 3.3], ['Mara des Bois', 0.85, 2.4], ['Alpine (Fragaria vesca)', 0.6, 1.4]].forEach(([n, y, sz]) => add('strawberry_dn', 'Strawberry: ' + n, { yield: { hi: 0.4 * y, price: n.includes('Alpine') || n.includes('Mara') ? 0.04 : 0.02 }, morph: { fruit: { shape: 'berry', size: sz, color: [200, 22, 34] } } }, 'Fruit'));
+  [['Albion', 1, 3.2], ['Seascape', 1, 3.0], ['San Andreas', 1.05, 3.3], ['Mara des Bois', 0.85, 2.4], ['Alpine (Fragaria vesca)', 0.6, 1.4]].forEach(([n, y, sz]) => add('strawberry_dn', 'Strawberry: ' + n, { yield: { hi: 0.4 * y, price: n.includes('Alpine') || n.includes('Mara') ? 0.04 : 0.02 }, morph: { fruit: { shape: 'berry', size: sz, color: [200, 22, 34] } } }, 'Strawberries'));
+  // v1.83: breeding stock with colours, shapes, scents and flowers of its own (genes in js/strawb.js): name, cm, crop, price, note, species
+  [
+    ['Royal Sovereign', 3.6, 0.95, 0.024, 'Raised in 1892 and still a byword for flavour. Orange-red wedges, soft and juicy.'],
+    ['Keens\' Seedling', 2.9, 0.9, 0.024, 'The dark, glossy berry of 1821 that made people want garden strawberries.'],
+    ['Mieze Schindler', 2.6, 0.75, 0.034, 'Small, dark and famous for one thing: it tastes of raspberries.'],
+    ['Cambridge Favourite', 3.3, 1.1, 0.02, 'The steady one. Pale orange-red, heavy crops, forgives everything.'],
+    ['Sparkle', 2.8, 1.05, 0.021, 'The jam maker\'s berry: dark red right through and shiny as varnish.'],
+    ['Earliglow', 2.9, 0.95, 0.022, 'First to ripen, and sweeter than most that follow.'],
+    ['Senga Sengana', 3.2, 1.1, 0.02, 'Blood red to the core. The colour in half the jam of Europe.'],
+    ['Gariguette', 3.9, 0.85, 0.03, 'French spring berry: long, bright vermilion and a little sharp.'],
+    ['Fukuba', 5.2, 0.8, 0.03, 'Japan\'s first great strawberry, 1899. Big, long and tapering.'],
+    ['White Pine', 2.5, 0.75, 0.036, 'White berry, red seeds, and a scent of pineapple.'],
+    ['Snow Giant', 5.6, 0.7, 0.04, 'Pure white and the size of an egg. Low in acid, so it tastes sweeter than it is.'],
+    ['Blush Maiden', 3.8, 0.8, 0.036, 'Powder pink all over, darker on the cheek that saw the sun.'],
+    ['Peach Perfume', 3.5, 0.85, 0.036, 'Salmon skin, white inside, and a strong smell of ripe peach.'],
+    ['Midnight Beauty', 3.6, 0.75, 0.04, 'So dark it looks black until you hold it to the light.'],
+    ['Chilean White', 4, 0.7, 0.036, 'Grown by the Mapuche for centuries before Europe had a garden strawberry. One of its two parents.', 'Fragaria chiloensis'],
+    ['Goliath', 7.4, 0.85, 0.03, 'One berry fills the palm. Grown for the scales.'],
+    ['Cockscomb', 5.4, 0.85, 0.028, 'Broad, folded fans, as if three berries had grown into one.'],
+    ['Red Finger', 6, 0.8, 0.032, 'Long as a finger, with a slim neck. Made for dipping.'],
+    ['Sugar Bell', 3.4, 0.7, 0.04, 'Small crop, enormous sweetness.'],
+    ['Foxy Grape', 3, 0.9, 0.032, 'Red berry, purple smell. The note is the same one as in grape candy.'],
+    ['Rose Bloom', 2.4, 0.7, 0.026, 'Soft pink flowers all season, and small sweet berries after them.'],
+    ['Ruby Bloom', 2.7, 0.7, 0.03, 'Magenta flowers, often with extra petals tucked inside.'],
+    ['Virginia Scarlet (wild)', 1.5, 0.6, 0.04, 'The meadow strawberry of North America: tiny, scarlet, and the source of the smell.', 'Fragaria virginiana'],
+    ['Little Scarlet', 1.7, 0.7, 0.042, 'A wild meadow berry picked by hand for the most expensive jam in the shop.', 'Fragaria virginiana'],
+    ['Beach Strawberry (wild)', 1.8, 0.55, 0.036, 'Creeps over Pacific dunes on long red runners. Leaves like polished leather.', 'Fragaria chiloensis'],
+    ['Woodland Bridge', 2, 0.7, 0.04, 'A rare hybrid of garden and wood strawberry. It will cross with both.', 'Fragaria × vescana'],
+    ['Musk: Tortona', 1.9, 0.6, 0.05, 'Grown round one Italian town since 1700. Nothing else smells like it.', 'Fragaria moschata'],
+    ['Hill Strawberry (wild)', 1.5, 0.55, 0.042, 'Stays cream-green when ripe, with a pink cheek. Crunchy, like a tiny apple.', 'Fragaria viridis'],
+    ['Yunnan White (wild)', 1.6, 0.55, 0.045, 'Round, hairy-leaved and ivory, with a smell between banana and white peach.', 'Fragaria nilgerrensis'],
+    ['Five-Leaf (wild)', 1.4, 0.5, 0.045, 'Five leaflets instead of three, from high mountain slopes. Its red-seeded berries can be white or red.', 'Fragaria pentaphylla'],
+    ['Wood Strawberry (wild)', 1.1, 0.5, 0.042, 'The berry of the hedge bank and the forest edge. Creeps by runners.', 'Fragaria vesca'],
+    ['Baron Solemacher', 1.9, 0.7, 0.04, 'The best known alpine from seed: neat clumps, no runners, fruit until frost.', 'Fragaria vesca'],
+    ['Yellow Wonder', 1.6, 0.6, 0.044, 'Butter-yellow alpine. Birds never notice it is ripe.', 'Fragaria vesca'],
+    ['White Soul', 1.5, 0.6, 0.044, 'Ivory alpine with a perfume like roses.', 'Fragaria vesca'],
+    ['Golden Alpine', 1.4, 0.55, 0.04, 'Glowing yellow-green leaves with scarlet berries over them.', 'Fragaria vesca'],
+    ['Versailles One-Leaf', 1.3, 0.55, 0.042, 'One leaflet where there should be three. Found in a seed bed at Versailles in 1761.', 'Fragaria vesca'],
+    ['Double Wood', 1.2, 0.5, 0.04, 'Little white pompoms on a wood strawberry, known since the 1600s.', 'Fragaria vesca'],
+    ['Splashed Alpine', 1.3, 0.5, 0.042, 'Every leaf painted differently in cream and green.', 'Fragaria vesca'],
+    ['Plymouth Strawberry', 1.5, 0.4, 0.055, 'Each seed grows a tiny green leaf, so the berry comes out in spikes. Found near Plymouth in the 1620s and thought lost ever since.', 'Fragaria vesca']
+  ].forEach(([n, sz, y, price, note, latin]) => add('strawberry_dn', 'Strawberry: ' + n, { latin: latin || 'Fragaria × ananassa', yield: { hi: +(0.4 * y).toFixed(3), price }, morph: { fruit: { shape: 'berry', size: sz, color: [200, 22, 34] } }, note }, 'Strawberries'));
 
   // Herbs and greens
   [['Thai basil', [90, 120, 60]], ['Purple basil (Dark Opal)', [90, 40, 70]], ['Lemon basil', [110, 160, 70]], ['Holy basil (Tulsi)', [80, 120, 60]], ['Cinnamon basil', [80, 120, 70]]].forEach(([n, c]) => add('basil_genovese', n, { morph: { leafColor: c }, category: n.includes('Tulsi') ? 'Medicinal & ethnobotanical' : 'Herbs' }));
@@ -734,5 +776,5 @@
     if (/^herb_tropical_dragon/.test(p.id)) p.training = (p.training || []).filter(t => t !== 'lst');
     if (/^herb_tropical_banana/.test(p.id) && !p.training.includes('sucker')) p.training.push('sucker');
   });
-  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Flowers', 'Medicinal & ethnobotanical', 'Cannabis'];
+  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Strawberries', 'Fruit & trees', 'Flowers', 'Medicinal & ethnobotanical', 'Cannabis'];
 })();
