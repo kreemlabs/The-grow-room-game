@@ -758,5 +758,5 @@
     if (/^herb_tropical_dragon/.test(p.id)) p.training = (p.training || []).filter(t => t !== 'lst');
     if (/^herb_tropical_banana/.test(p.id) && !p.training.includes('sucker')) p.training.push('sucker');
   });
-  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Pumpkins & corn', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Medicinal & ethnobotanical', 'Cannabis'];
+  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Pumpkins & corn', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Flowers', 'Medicinal & ethnobotanical', 'Cannabis'];
 })();

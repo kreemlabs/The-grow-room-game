@@ -65,7 +65,7 @@
       if (c === 'Herbs' || has(/holy_basil/)) t.add('herb');
       if (has(/peppermint|spearmint|lemon_balm|rosemary|thyme|lemongrass|basil|sage|oregano|lavender|chamomile/)) t.add('aromatic');
       if (has(/mint|lemon_balm/)) t.add('mint');
-      if (S.template === 'flower_herb') t.add('flowerherb');
+      if (S.template === 'flower_herb' || S.bloom === 'rose') t.add('flowerherb');
       if (has(/carrot|beet|radish|turnip|potato/)) t.add('root');
       if (has(/garlic|onion/)) t.add('allium');
       if (has(/garlic/)) t.add('garlic');
