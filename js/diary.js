@@ -85,6 +85,7 @@
     };
     if (window.BREED && BREED.harvestSeeds) { const f0 = BREED.harvestSeeds; BREED.harvestSeeds = function (W, p) { const r = f0.apply(this, arguments); if (r && r.entry) r.entry.src = key(W, p); return r; }; }
     if (window.CAPS && CAPS.saveSeeds) { const f0 = CAPS.saveSeeds; CAPS.saveSeeds = function (G, p, W) { const M = mainOf(G), n0 = (M.seeds || []).length; const r = f0.apply(this, arguments); const add = (M.seeds || []).slice(0, Math.max(0, (M.seeds || []).length - n0)); for (const s of add) s.src = key(W || G, p); return r; }; }
+    if (window.CROSS) { const f0 = CROSS.saveSeeds; CROSS.saveSeeds = function (G, p, W) { const r = f0.apply(this, arguments); if (r && r.id) r.src = key(W || G, p); return r; }; }
   }
 
   // seeds in your vault that came from this plant, from its strain line, or from its parents

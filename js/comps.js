@@ -15,9 +15,10 @@
 
   /* ---------- what each class measures ---------- */
   function fruitG(p, S, raw) { // the heaviest single fruit on the plant, in grams
-    const F = (S.morph && S.morph.fruit) || { size: 3, shape: 'round' }; const pod = p.ph && p.ph.pod;
-    let L = pod && pod.L ? pod.L : F.size, g;
+    const F = (S.morph && S.morph.fruit) || { size: 3, shape: 'round' }; const pod = p.ph && p.ph.pod, fx = !raw && p.ph && p.ph.fx;
+    let L = pod && pod.L ? pod.L : fx && fx.L ? fx.L : F.size, g;
     if (pod) g = 0.5 * L * Math.pow(Math.max(0.12, pod.W || 0.18) * L, 2) * 0.55; // hollow pod
+    else if (fx && fx.EL) { const w = fx.EL > 1 ? L / fx.EL : L, t = fx.EL > 1 ? L : L * fx.EL; g = 0.52 * w * w * t * (1 - (fx.HOL || 0) * 0.45); }
     else if (/long|cuke|bean|banana/.test(F.shape)) g = 0.6 * L * Math.pow(L * 0.28, 2);
     else g = 0.52 * Math.pow(L, 3) * 0.95;
     if (raw) return g;
@@ -29,6 +30,7 @@
   function brix(p, S) {
     const row = SWEET.find(([k]) => inGroup(S, k)), base = row ? row[2] : 8, cherry = /cherry|grape/i.test(S.name) ? 1.35 : 1;
     const form = (p.ph && p.ph.keeper) ? 1.08 : 1, light = clamp(0.7 + 0.4 * ((p.hx && p.hx.lit) ? p.hx.rel / p.hx.lit : 0.75), 0.75, 1.15);
+    if (p.ph && p.ph.fx && p.ph.fx.BX) return +(p.ph.fx.BX * form * light * (0.75 + 0.3 * clamp(p.health / 100, 0, 1)) * (0.94 + 0.12 * hashF(p.id * 13 + 1)) + ((p.comp && p.comp.prep === 'dry') ? 1.5 : 0)).toFixed(1); // sugar is in the genes here
     return +(base * cherry * form * light * (0.75 + 0.3 * clamp(p.health / 100, 0, 1)) * (0.92 + 0.16 * hashF(p.id * 13 + 1)) + ((p.comp && p.comp.prep === 'dry') ? 1.5 : 0)).toFixed(1);
   }
   function looks(p) { // judges' points for a plant on the table
