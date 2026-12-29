@@ -659,7 +659,7 @@
       else if (S.category === 'Tomatoes' && tr.includes('top')) add(S, ['lst', 'lollipop', 'trellis']);
       else if (S.category === 'Tomatoes' && !/dwarf/.test(id)) add(S, ['lollipop']);
       else if (/^eggplant_/.test(id)) add(S, ['lst', 'lollipop']);
-      if (/^(cucumber_|melon_|squash_zucchini|bean_|pea_)|passionfruit|dragon_fruit|vanilla/.test(id)) add(S, ['trellis']);
+      if (/^(cucumber_|melon_|bean_|pea_)|passionfruit|dragon_fruit|vanilla/.test(id)) add(S, ['trellis']);
       if (S.category === 'Cannabis' && S.lifecycle === 'auto') add(S, ['lollipop', 'scrog']);
     }
   })();
@@ -768,8 +768,8 @@
      plant3d.js build() draws the plant from this and measures k and r (PLANT3D.handInfo). */
   // what can be done to a plant by hand: 'stem' plants take every tool, 'leaf' plants are all leaves from one crown, 'arm' is dragon fruit. null: trays of microgreens
   const isCanna = S => S.morph.flower === 'cola' && S.morph.leaf === 'palmate';
-  const handKind = p => { const S = species(p.sp), M = S && S.morph, K = (S && S.look) || {}; if (!M || M.phyllo === 'tray' || K.habit === 'trail' || K.habit === 'maize') return null; return K.habit === 'clump' ? (K.cl === 'basal' || K.cl === 'grass' ? 'leaf' : 'stem') : K.habit === 'vine' || K.habit === 'cane' ? 'stem' : M.leaf === 'cactus' ? 'arm' : M.phyllo === 'rosette' ? 'leaf' : 'stem'; };
-  const handTools = p => (species(p.sp).look || {}).habit === 'vine' ? ['top', 'pinch', 'leaf'] : ({ stem: ['top', 'pinch', 'prune', 'leaf', 'bend'], leaf: ['leaf'], arm: ['prune'] })[handKind(p)] || []; // a vine wound round its pole can't be bent, and has no side branches to take off
+  const handKind = p => { const S = species(p.sp), M = S && S.morph, K = (S && S.look) || {}; if (!M || M.phyllo === 'tray' || K.habit === 'trail' || K.habit === 'maize') return null; return K.habit === 'clump' ? (K.cl === 'basal' || K.cl === 'grass' ? 'leaf' : 'stem') : K.habit === 'vine' || K.habit === 'climb' || K.habit === 'cane' ? 'stem' : M.leaf === 'cactus' ? 'arm' : M.phyllo === 'rosette' ? 'leaf' : 'stem'; };
+  const handTools = p => /^(vine|climb)$/.test((species(p.sp).look || {}).habit) ? ['top', 'pinch', 'leaf'] : ({ stem: ['top', 'pinch', 'prune', 'leaf', 'bend'], leaf: ['leaf'], arm: ['prune'] })[handKind(p)] || []; // a vine wound round its pole can't be bent, and has no side branches to take off
   const handOk = p => { const k = handKind(p); return !!k && p.health > 0 && p.stage !== 'seedling' && !sprouting(p) && (k !== 'stem' || p.nodes >= 4 || !!p.train.hand || (!!(species(p.sp).look || {}).habit && (p.natH || p.height) >= 20)); }; // trees count few nodes: their size tells
   const handH = p => { const h = p.train.hand; return h.H + Math.max(0, (p.natH || h.N) - h.N) * h.keep; };
   const handShaped = p => { const h = p.train.hand; return !!h && (Object.keys(h.cut).length > 0 || Object.keys(h.bend).length > 0); };

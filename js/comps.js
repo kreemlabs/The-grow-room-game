@@ -11,12 +11,13 @@
   const fruitSet = p => (p.yieldMass || 0) > 0 && (p.stage === 'fruit' || p.stage === 'flower') && (p.fruitSet || 0) > 0 || p.stage === 'fruit';
   const GROUPS = [['tomato', 'Tomato'], ['pepper', 'Pepper'], ['melon', 'Melon'], ['gourd', 'Pumpkin'], ['squash', 'Zucchini'], ['cucumber', 'Cucumber'], ['eggplant', 'Aubergine'], ['strawberr', 'Strawberry']];
   const SWEET = [['tomato', 'Tomato', 6], ['strawberr', 'Strawberry', 8], ['melon', 'Melon', 11], ['blueberr', 'Blueberry', 12], ['fig', 'Fig', 16], ['grape', 'Grape', 17]];
-  const inGroup = (S, k) => k === 'gourd' ? !!S.gourd : k === 'squash' && S.gourd ? false : S.id.includes(k) || S.name.toLowerCase().includes(k);
+  const inGroup = (S, k) => k === 'gourd' ? !!S.gourd && !S.zuc : k === 'squash' && S.gourd ? !!S.zuc : S.id.includes(k) || S.name.toLowerCase().includes(k);
 
   /* ---------- what each class measures ---------- */
   function fruitG(p, S, raw) { // the heaviest single fruit on the plant, in grams
     const F = (S.morph && S.morph.fruit) || { size: 3, shape: 'round' }; const pod = p.ph && p.ph.pod, fx = !raw && p.ph && p.ph.fx;
     if (S.gourd && window.GOURDS && !raw) return Math.max(0, ...GOURDS.weights(p, S).map(x => x.kg)) * 1000; // a pumpkin goes on the scales as it is
+    if (S.melo && window.MELONS) return raw ? MELONS.C[S.melo].preset(S).kg * 1000 : Math.max(0, ...MELONS.weights(p, S).map(x => x.kg)) * 1000; // so does a melon
     let L = pod && pod.L ? pod.L : fx && fx.L ? fx.L : F.size, g;
     if (pod) g = 0.5 * L * Math.pow(Math.max(0.12, pod.W || 0.18) * L, 2) * 0.55; // hollow pod
     else if (fx && fx.EL) { const w = fx.EL > 1 ? L / fx.EL : L, t = fx.EL > 1 ? L : L * fx.EL; g = 0.52 * w * w * t * (1 - (fx.HOL || 0) * 0.45); }
@@ -131,7 +132,7 @@
   function prep(M, p, S, kind, W) {
     const T = Object.values(TYPES).find(x => x.prep[0] === kind); if (!T) return 'Unknown.';
     if (p.comp && p.comp.prep) return 'Already prepped.';
-    if (kind === 'thin') { if (!fruitSet(p)) return 'Wait for fruit to set.'; if (S.gourd && window.GOURDS) { p.yieldMass *= GOURDS.count(p, S) > 1 ? 0.72 : 1; GOURDS.thin(p); } else p.yieldMass *= 0.4; }
+    if (kind === 'thin') { if (!fruitSet(p)) return 'Wait for fruit to set.'; if (S.gourd && window.GOURDS) { p.yieldMass *= GOURDS.count(p, S) > 1 ? 0.72 : 1; GOURDS.thin(p); } else if (S.melo && window.MELONS) { p.yieldMass *= MELONS.count(p, S) > 1 ? 0.72 : 1; MELONS.thin(p); } else p.yieldMass *= 0.4; }
     if (kind === 'heat' || kind === 'dry') { if (!fruitSet(p)) return 'Wait for fruit to set.'; p.health = Math.max(1, p.health - (kind === 'heat' ? 3 : 2)); if (p.rz) p.rz.water = Math.min(p.rz.water, p.rz.cap * 0.35); }
     if (kind === 'cure' && !(p.stage === 'flower' && p.stageH >= 24 * 35)) return 'Do this in late flower.';
     if (kind === 'notes' && !(p.ph && p.ph.cross && !p.ph.cross.self)) return 'Only for plants from your own crosses.';

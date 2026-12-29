@@ -57,7 +57,7 @@
       if (c === 'Peppers') { t.add('pepper'); t.add(S.traits && S.traits.shu === 0 ? 'sweetpep' : 'chili'); }
       if (c === 'Tomatoes') t.add('tomato');
       if (has(/cucumber/)) t.add('cuke');
-      if (S.gourd) t.add('pumpkin');
+      if (S.gourd) t.add(S.zuc ? 'veg' : 'pumpkin'); if (S.melo === 'melon' && S.photo.harvests > 1) t.add('cuke'); // snake melons are eaten as cucumbers
       if (S.maize) { const v = window.MAIZE && MAIZE.VARS.find(x => x[0] === S.name), k = v && v[2].kind; t.add(k === 'sweet' ? 'sweetcorn' : 'corn'); if (k === 'pop') t.add('popcorn'); }
       if (!S.gourd && !S.maize && has(/eggplant|squash|bean_|pea_|okra/)) t.add('veg');
       if (c === 'Leafy greens') t.add('greens');
@@ -89,7 +89,7 @@
   /* fresh shelf life in days, by kind */
   function rawShelf(S) {
     const t = tagsOf(S);
-    if (t.has('pumpkin')) return 120; if (t.has('corn')) return 365; if (t.has('sweetcorn')) return 5;
+    if (S.zuc) return 14; if (S.melo === 'watermelon') return 30; if (S.melo === 'melon' && !t.has('cuke')) return S.brings && MELONS.C.melon.preset(S).g.SL === 'kk' ? 45 : 9; if (t.has('pumpkin')) return 120; if (t.has('corn')) return 365; if (t.has('sweetcorn')) return 5;
     if (t.has('dry')) return t.has('cannabis') || t.has('hemp') ? 240 : 365;
     if (t.has('coffee')) return 3; if (t.has('durian')) return 4; if (t.has('micro')) return 5;
     if (t.has('greens') || t.has('herb') || t.has('veg') || t.has('avocado')) return 7;

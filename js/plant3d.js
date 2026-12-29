@@ -1761,6 +1761,7 @@
     const B = SKEL ? { add() { } } : new Batches();
     const kindOf = LK.leaf || LEAF_KIND[M.leaf] || 'ovate';
     const GO = window.GOURDS && S.gourd ? GOURDS.of(p) : null, MZ = window.MAIZE && S.maize ? MAIZE.of(p) : null; // leaf markings that come from the genes
+    const ML = window.MELONS && S.melo ? MELONS.of(p) : null; if (ML && ML.star) { LKT.id += 'st'; LKT.spots = 1; }
     if (GO && GO.silver) { LKT.id += 's'; LKT.silver = 1; } if (MZ && MZ.japonica) { LKT.id += 'j' + p.id % 3; LKT.stripe = 1; LKT.sv = p.id % 3; } if (MZ && MZ.x === 'zebra') { LKT.id += 'z'; LKT.zebra = 1; }
     // phenotype: each seed grows a little differently (leaf size and width, colour, posture, branch angle)
     const ty = (S.traits && S.traits.type) || '';
@@ -2071,7 +2072,7 @@
     if (GS === 'seed' || GS === 'germ' || GS === 'sprout') {
       seedling0();
     } else if (FR3 && FR3.HABITS[LK.habit]) { // pumpkin vines and corn (gourd3d.js, maize3d.js)
-      CROP = FR3.habit(LK.habit, B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, R, H, LK, M, blade, sizeK, stemMat, stemCol, leafSz, shoots, tips, droop, OFF, SKEL, CARE, GP, PH, FM, young, dead, det: INSP && !LOWMEM ? 0 : FAR ? Math.min(4, FAR + 1) : HI ? 1 : 2, potH: window.SIM && SIM.potH ? SIM.potH(p) : 25, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), setKey: k => { leafKey = k; }, tone: c => { colOver = c; }, add: (key, m, dep, g, mt, tint, info, r0) => { if (r0) g.userData.r0 = r0; return B.add(key, m, dep, g, mt, tint, info); } });
+      CROP = FR3.habit(LK.habit, B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, R, H, LK, M, blade, sizeK, hStem, regrow, stemMat, stemCol, leafSz, shoots, tips, droop, OFF, SKEL, CARE, GP, PH, FM, young, dead, det: INSP && !LOWMEM ? 0 : FAR ? Math.min(4, FAR + 1) : HI ? 1 : 2, potH: window.SIM && SIM.potH ? SIM.potH(p) : 25, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), setKey: k => { leafKey = k; }, tone: c => { colOver = c; }, add: (key, m, dep, g, mt, tint, info, r0) => { if (r0) g.userData.r0 = r0; return B.add(key, m, dep, g, mt, tint, info); } });
     } else if (LK.habit === 'bloom' && BL3) {
       if (!SKEL) bloomP = BL3.plant(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, R, H, droop, OFF, tips, shoots, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), col: (frac, top) => { const q = window.RENDER ? RENDER.leafColor(S, p, Math.round(clamp(frac, 0, 1) * 4) / 4, top) : M.leafColor; return dead ? [126, 104, 60] : q; } });
     } else if (LK.habit === 'vine' || LK.habit === 'cane') {

@@ -68,6 +68,20 @@
     ['Gourd: Crown of Thorns', 'pepo', { KG: 0.25, AS: 1.0, RN: 10, RD: 0.45, SC: 0.1, BC: 0, WG: 1, WT: 0.1, GL: 0.6, TH: 0.14, BX: 2, CH: 'nn', CA: 'YW', PA: 'SM', P2: 'go', VN: 0.5, PW: 0.85 }, { d: 44 }, 'An ornamental gourd with ten blunt horns closing over its tip. No two carry the same paint. Not for eating.'],
     ['Pumpkin: Styrian Oil', 'pepo', { KG: 4, AS: 0.85, RN: 11, RD: 0.24, SC: 0.35, BC: 0.3, GL: 0.45, TH: 0.2, BX: 4, CH: 'Gn', CA: 'OA', PA: 'SM', P2: 'go', HL: 'hh', FL: 'YO', PW: 0.7 }, { d: 55 }, 'Grown for its seeds. They have no hull, are dark green, and press into the thick black oil of Styria.'],
     ['Squash: Pattypan', 'pepo', { KG: 0.35, AS: 0.45, RN: 12, RD: 0.45, SC: 0.1, BC: 0, WG: 0.35, GL: 0.6, TH: 0.3, BX: 4, CH: 'nn', CA: 'WY', PA: 'nn', FL: 'WW', BU: 'BB', VN: 0.05 }, { d: 14, harv: 4 }, 'A little scalloped flying saucer. Pick it young, skin and all, and it keeps on setting.'],
+    // zucchini and summer squash: the same species as acorn squash and carving pumpkins, picked young. zuc: grown and drawn as a bush with its fruit round the heart
+    ['Zucchini: Black Beauty', 'pepo', { KG: 0.26, AS: 4.4, RN: 5, RD: 0.06, SC: 0, BC: 0.02, GL: 0.75, LM: 0.1, TH: 0.42, BX: 3.5, CH: 'KK', CA: 'OO', PA: 'DD', P2: 'gl', PW: 0.32, FL: 'WY', BU: 'BB', VN: 0.1 }, { d: 8, harv: 5, zuc: 1 }, 'Dark, glossy and generous to a fault. Turn your back for two days and it is a marrow.'],
+    ['Zucchini: Golden', 'pepo', { KG: 0.24, AS: 4.6, RN: 5, RD: 0.05, SC: 0, BC: 0.02, GL: 0.75, LM: 0.08, TH: 0.42, BX: 4, CH: 'nn', CA: 'AA', PA: 'nn', P2: 'ly', HU: -0.5, FL: 'WY', BU: 'BB', VN: 0.1 }, { d: 8, harv: 5, zuc: 1 }, 'Bright yellow all the way to its green handle. Easy to spot under the leaves, so none get away.'],
+    ['Zucchini: Cocozelle', 'pepo', { KG: 0.3, AS: 5, RN: 10, RD: 0.1, SC: 0, BC: 0.02, GL: 0.6, LM: 0.1, TH: 0.42, BX: 4.5, CH: 'GG', CA: 'YY', PA: 'SS', P2: 'll', PW: 0.75, FL: 'WG', BU: 'Bv', VN: 0.22 }, { d: 8, harv: 5, zuc: 1 }, 'Pinstriped in cream, from Naples. Firm, nutty and made for frying.'],
+    ['Zucchini: Romanesco', 'pepo', { KG: 0.28, AS: 5.2, RN: 9, RD: 0.72, SC: 0, BC: 0.02, GL: 0.3, LM: 0.08, TH: 0.42, BX: 5, CH: 'SG', CA: 'YY', PA: 'SD', P2: 'gl', PW: 0.65, SH: 0.1, FL: 'WG', BU: 'BB', VN: 0.2, ST: 1.2 }, { d: 9, harv: 5, zuc: 1 }, 'Fluted like a Roman column, so every slice is a star. The flowers are the best for stuffing.'],
+    ['Zucchini: Ronde de Nice', 'pepo', { KG: 0.28, AS: 0.92, RN: 10, RD: 0.05, SC: 0.05, BC: 0.03, GL: 0.5, TH: 0.4, BX: 4, CH: 'GG', CA: 'YY', PA: 'DD', P2: 'll', PW: 0.75, SH: 0.75, FL: 'WG', BU: 'BB', VN: 0.12 }, { d: 7, harv: 5, zuc: 1 }, 'Round, pale and speckled. Hollow it out, fill it, bake it.'],
+    ['Zucchini: Eight Ball', 'pepo', { KG: 0.26, AS: 0.95, RN: 8, RD: 0.03, SC: 0.04, BC: 0.02, GL: 0.9, TH: 0.4, BX: 3.5, CH: 'KK', CA: 'OO', PA: 'nD', P2: 'gl', PW: 0.25, FL: 'WY', BU: 'BB', VN: 0.12 }, { d: 7, harv: 5, zuc: 1 }, 'A shiny black billiard ball that happens to be delicious.'],
+    ['Zucchini: Golden Globe', 'pepo', { KG: 0.28, AS: 0.92, RN: 10, RD: 0.1, SC: 0.05, BC: 0.02, GL: 0.75, TH: 0.4, BX: 4.5, CH: 'nn', CA: 'AY', PA: 'nH', P2: 'gl', PW: 0.3, HU: -0.6, FL: 'WY', BU: 'BB', VN: 0.12 }, { d: 7, harv: 5, zuc: 1 }, 'Little suns round the heart of the plant.'],
+    ['Zucchini: Lebanese (Cousa)', 'pepo', { KG: 0.18, AS: 2.4, RN: 8, RD: 0.03, SC: 0, BC: 0.02, PO: -0.6, GL: 0.55, TH: 0.42, BX: 5, CH: 'GG', CA: 'WY', PA: 'DD', P2: 'll', PW: 0.6, SH: 1, HU: -0.4, FL: 'WW', BU: 'BB', VN: 0.1 }, { d: 7, harv: 5, zuc: 1 }, 'Short, pale and club-shaped, with a sweet, thin skin. The one for stuffing with rice and mint.'],
+    ['Zucchini: Trieste White', 'pepo', { KG: 0.2, AS: 3, RN: 8, RD: 0.03, SC: 0, BC: 0.02, PO: -0.35, GL: 0.5, TH: 0.42, BX: 5, CH: 'nn', CA: 'WW', PA: 'nn', P2: 'lg', HU: -0.8, FL: 'WG', BU: 'BB', VN: 0.12 }, { d: 7, harv: 5, zuc: 1 }, 'Almost white, with a breath of green. An old Adriatic favourite.'],
+    ['Zucchini: Striata', 'pepo', { KG: 0.32, AS: 4.4, RN: 10, RD: 0.18, SC: 0, BC: 0.02, GL: 0.55, LM: 0.12, TH: 0.42, BX: 4.5, CH: 'GG', CA: 'YY', PA: 'SM', P2: 'lg', PW: 1, SH: 0.35, FL: 'WG', BU: 'Bv', VN: 0.25 }, { d: 8, harv: 5, zuc: 1 }, 'Broad, uneven stripes of dark and light, like wet paint.'],
+    ['Zucchini: Tatume', 'pepo', { KG: 0.35, AS: 1.3, RN: 9, RD: 0.05, SC: 0, BC: 0.02, GL: 0.5, TH: 0.36, BX: 5.5, CH: 'GG', CA: 'YO', PA: 'DS', P2: 'll', PW: 0.6, SH: 0.4, FL: 'YW', BU: 'vv', VN: 0.7 }, { d: 9, harv: 5, zuc: 1 }, 'A Mexican landrace on a proper running vine. Shrugs off heat and borers.'],
+    ['Squash: Yellow Crookneck', 'pepo', { KG: 0.2, AS: 2.7, RN: 8, RD: 0.04, SC: 0, BC: 0.02, NK: 0.6, BN: 0.65, WT: 0.7, GL: 0.55, TH: 0.36, BX: 5, CH: 'nn', CA: 'AY', PA: 'nn', P2: 'yl', HU: -0.5, FL: 'WY', BU: 'BB', VN: 0.12 }, { d: 7, harv: 5, zuc: 1 }, 'A warty yellow swan. Native growers had it long before anyone wrote it down.'],
+    ['Squash: Two-Tone Straightneck', 'pepo', { KG: 0.2, AS: 3.4, RN: 6, RD: 0.03, SC: 0, BC: 0.02, PO: -0.5, GL: 0.65, TH: 0.42, BX: 5, CH: 'nn', CA: 'AY', PA: 'CC', P2: 'gg', PW: 0.95, SH: 0.2, HU: -0.7, FL: 'WY', BU: 'BB', VN: 0.12 }, { d: 7, harv: 5, zuc: 1, seed: 5 }, 'Yellow, dipped in lime green, with a line as clean as masking tape.'],
     ['Gourd: Lakota', 'maxima', { KG: 2.6, AS: 1.15, RN: 8, RD: 0.1, SC: 0.02, BC: 0.05, PO: -0.5, PT: 0.2, GL: 0.5, TH: 0.32, BX: 11, CH: 'nn', CA: 'RO', PA: 'SF', P2: 'kg', PW: 0.8 }, { d: 52 }, 'Scarlet painted with black-green flames. A Plains heirloom that was almost lost.'],
     ['Pumpkin: One Too Many', 'maxima', { KG: 7, AS: 0.85, RN: 11, RD: 0.28, SC: 0.45, BC: 0.35, GL: 0.5, BX: 5, CH: 'nn', CA: 'WW', PA: 'NF', P2: 'po', PW: 0.95 }, { d: 58 }, 'White, laced with pink and orange like bloodshot eyes. The more sun, the wilder the veins.'],
   ];
@@ -82,16 +96,20 @@
     'Squash: Tromboncino': [2, 'Extreme length and curl. Crossed with a round one, expect gourds shaped like question marks.'], 'Pumpkin: Seminole': [2, 'Tough, heat-proof vines and hidden pink skin.'], 'Pumpkin: Howden (carving)': [1, 'The classic orange, upright shape and a strong handle.'], 'Pumpkin: Small Sugar': [1, 'Sweet, smooth flesh in a neat orange globe.'],
     'Pumpkin: Baby Boo': [1, 'White skin and tiny size: the start of a rainbow of pocket pumpkins.'], 'Pumpkin: Jack Be Little': [1, 'Deep ribs, small size and a dozen fruit on a vine.'], 'Squash: Acorn': [1, 'Dark skin, points and a bush habit that saves space.'], 'Squash: Delicata': [2, 'Pinstripes in the grooves and thin, sweet skin.'],
     'Squash: Spaghetti': [1, 'Stringy, pale flesh. Mostly passed on whether you want it or not.'], 'Squash: Carnival': [2, 'Many colours at once: stripes, speckles, green, gold and orange can all split out in its children.'], 'Gourd: Crown of Thorns': [2, 'The horns. Put them on a white or a black skin and see.'],
+    'Zucchini: Black Beauty': [1, 'Glossy black skin and a steady crop. Dark is dominant, so other colours go into hiding first.'], 'Zucchini: Golden': [1, 'Yellow from the first day. What does a yellow pumpkin cross look like? Someone has to find out.'], 'Zucchini: Cocozelle': [2, 'Pinstripes on a long body. Stripes show with one copy.'], 'Zucchini: Romanesco': [3, 'The flutes. On a round partner they make something like a paper lantern.'],
+    'Zucchini: Ronde de Nice': [2, 'A round, speckled ball. Cross it with a long one and expect eggs, clubs and pears.'], 'Zucchini: Eight Ball': [2, 'Round and black, with a mirror shine.'], 'Zucchini: Golden Globe': [2, 'Round and gold. Give it stripes and it becomes a lantern.'], 'Zucchini: Lebanese (Cousa)': [2, 'Sweetness and a pale, thin skin.'], 'Zucchini: Trieste White': [2, 'White skin under a hint of green. The palest canvas for any paint.'],
+    'Zucchini: Striata': [2, 'Two patterns in one packet: broad stripes and marbling. They often part ways in the grandchildren.'], 'Zucchini: Tatume': [2, 'Vine vigour and heat proofing. Expect longer plants.'], 'Squash: Yellow Crookneck': [2, 'A bent neck and warts. On a dark skin it looks half swan, half dragon.'], 'Squash: Two-Tone Straightneck': [3, 'The dipped tip. It can dip any colour you like in green.'],
     'Pumpkin: Styrian Oil': [3, 'Hull-less seeds. It takes both copies, so look for them in the second generation.'], 'Squash: Pattypan': [1, 'Scalloped edges, white skin and a bush plant that crops early.'], 'Gourd: Lakota': [3, 'Black-green flames over scarlet.'], 'Pumpkin: One Too Many': [4, 'Pink and orange lace. On a blue or white partner, nobody knows what you will get.'],
   };
   // varieties are written down by weight in kg; the gene for size counts length, so that crosses land between their parents
   const cmOf = (kg, as) => 17 * Math.cbrt(kg) * (as > 1 ? Math.pow(as, 0.45) : 1), kgOf = (cm, as) => Math.pow(cm / 17 / (as > 1 ? Math.pow(as, 0.45) : 1), 3);
   const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const OLD = { 'Zucchini: Black Beauty': 'squash_zucchini_black_beauty', 'Zucchini: Golden': 'squash_zucchini_golden' }, idOf = (sp, name) => OLD[name] || slug('squash_' + sp + '_' + name); // the first two zucchini keep their ids, so saves still load
   const PRE = {}; // species id -> genes
   for (const [name, sp, o] of VARS) {
     const q = {}, g = { CH: ['n', 'n'], CA: ['O', 'O'], PA: ['n', 'n'], P2: ['l', 'l'], TU: ['T', 'T'], HL: ['H', 'H'], BU: ['v', 'v'], SL: sp === 'moschata' ? ['M', 'M'] : sp === 'pepo' ? ['M', 'n'] : ['n', 'n'], FL: ['O', 'O'] };
     for (const k in Q) { const v = k === 'LZ' ? Math.log2(cmOf(o.KG || D0.KG, o.AS || D0.AS)) : o[k] == null ? D0[k] : o[k]; q[k] = [v, v]; } for (const k in g) if (o[k]) g[k] = o[k].split('');
-    PRE[slug('squash_' + sp + '_' + name)] = { grp: sp, q, g };
+    PRE[idOf(sp, name)] = { grp: sp, q, g };
   }
   const preset = S => { const P = PRE[S.id] || PRE.squash_pepo_pumpkin_small_sugar; return JSON.parse(JSON.stringify(P)); };
 
@@ -134,12 +152,16 @@
     { k: 'gd_colossus', name: 'Colossus', val: 1.3, rv: 3, txt: 'It will not stop growing. Fruit that wants to pass 65 kg.' },
     { k: 'gd_crown', name: 'Horned Crown', val: 1.5, rv: 4, txt: 'Curved horns close over the tip, in a colour horns never came in. The horns on dark, blue, red or white skin.' },
     { k: 'gd_swan', name: 'Swan', val: 1.45, rv: 4, txt: 'A long, curling neck in white, blue or black. Neck and curl with any skin but tan.' },
+    { k: 'gd_licorice', name: 'Liquorice Stick', val: 1.45, rv: 4, txt: 'A long black baton with deep flutes. Every slice is a black-edged star.' },
+    { k: 'gd_candle', name: 'Candlestick', val: 1.45, rv: 4, txt: 'Long, pale and dipped in colour at the tip, like a candle standing in its own wax.' },
+    { k: 'gd_disco', name: 'Glitterball', val: 1.45, rv: 4, txt: 'A small gold or white ball, spattered with bright flecks.' },
     { k: 'gd_opera', name: 'Sea Opera', val: 1.6, rv: 4, txt: 'Blisters, corky lace and a turban on one fruit. It looks grown on a reef.' },
   ];
   function rare(G, P) {
     const dark = P.ck === 'K', has = k => P.pats.includes(k), light = P.ck === 'W' || P.ck === 'P';
     if (P.har) return 'gd_harlequin'; if (P.turban && P.BL > 0.45 && P.CK > 0.35) return 'gd_opera'; if (dark && has('S') && P.PW > 0.55 && /[or]/.test(P.p2.join(''))) return 'gd_midnight'; if (dark && has('D') && P.PW > 0.62 && /[lwy]/.test(P.p2.join(''))) return 'gd_galaxy';
     if (has('S') && has('F') && P.PW > 0.93) return 'gd_tiger'; if (has('F') && P.p2[P.pats.indexOf('F') ? 1 : 0] === 'r' && /[AOY]/.test(P.ck) && P.PW > 0.55) return 'gd_ember'; if (P.WG > 0.55 && !/[YAO]/.test(P.ck)) return 'gd_crown';
+    if (P.AS > 3.6 && P.NK < 0.4) { if (dark && P.RD > 0.5) return 'gd_licorice'; if (light && has('C') && P.PW > 0.6) return 'gd_candle'; } if (P.KG < 0.5 && P.AS < 1.15 && /[AW]/.test(P.ck) && has('D') && P.PW > 0.6) return 'gd_disco';
     if (P.NK > 0.7 && P.BN > 0.7 && /[WBKSR]/.test(P.ck)) return 'gd_swan'; if (P.ck === 'W' && P.BM > 0.5) return 'gd_ghost'; if (P.ck === 'B' && P.BM > 0.52 && P.RD < 0.32 && P.AS > 0.62 && P.AS < 1.25 && P.PT < 0.4) return 'gd_bluemoon';
     if (light && P.GL > 0.74 && P.RD < 0.3 && !P.pats.length && P.WT < 0.1 && P.BL < 0.1 && P.CK < 0.1) return 'gd_porcelain'; if (P.WT > 0.66 && P.BL + P.LM > 0.9) return 'gd_witch'; if (P.KG > 65) return 'gd_colossus'; return null;
   }
@@ -160,7 +182,7 @@
       flesh: FLESH[s.FL], fk: s.FL, turban: s.TU === 't', hulless: s.HL === 'h', bush: s.BU === 'B', silver: s.SL === 'M',
       ripe: c1, cname: dark ? CNAME[s.CH] : CNAME[s.CA], c2name: C2NAME[G.g.P2[0]], stem: G.grp === 'maxima' ? 'cork' : G.grp === 'moschata' ? 'flare' : 'ridge',
     });
-    P.shape = P.NK > 0.4 ? (P.BN > 0.5 ? 'curling trumpet' : 'long-necked bell') : P.WG > 0.6 ? 'horned crown' : P.turban ? 'turban' : P.AS > 1.8 ? 'long cylinder' : P.PT > 0.4 ? (P.AS > 1.2 ? 'pointed teardrop' : 'acorn') : P.PO < -0.4 ? 'pear' : P.AS < 0.55 ? 'flat wheel' : P.AS < 0.75 ? 'squat drum' : P.AS > 1.1 ? 'tall barrel' : 'round globe';
+    P.shape = P.NK > 0.4 ? (P.BN > 0.5 ? 'curling trumpet' : 'long-necked bell') : P.WG > 0.6 ? 'horned crown' : P.turban ? 'turban' : P.AS > 3.2 ? 'slim baton' : P.AS > 1.8 ? 'long cylinder' : P.PT > 0.4 ? (P.AS > 1.2 ? 'pointed teardrop' : 'acorn') : P.PO < -0.4 ? 'pear' : P.AS < 0.55 ? 'flat wheel' : P.AS < 0.75 ? 'squat drum' : P.AS > 1.1 ? 'tall barrel' : 'round globe';
     size(P); P.x = { gd_ghost: 'ghost', gd_tiger: 'tiger', gd_galaxy: 'galaxy' }[rare(G, P)] || null;
     if (cache.size > 300) cache.clear(); cache.set(key, P); return P;
   }
@@ -209,5 +231,5 @@
   // what a buyer pays extra for: odd colours, patterns and skins, and sweet flesh
   const val = (P, S) => clamp(1 + (P.pats.length && P.PW > 0.5 ? 0.05 : 0) + (P.WT > 0.55 || P.CK > 0.55 || P.BL > 0.6 ? 0.05 : 0) + (P.BX - (S ? preset(S).q.BX[0] : 8)) * 0.02, 0.9, 1.25);
 
-  window.GOURDS = { is, VARS, MORE, Q, SDV, D0, DOM, preset, stray, pheno, size, apply, of, show, count, thin, pick, weights, total, cardLines, shortName, val, RARES, rare, C2NAME, CNAME, wt, sweet, hashN, mix };
+  window.GOURDS = { idOf, is, VARS, MORE, Q, SDV, D0, DOM, preset, stray, pheno, size, apply, of, show, count, thin, pick, weights, total, cardLines, shortName, val, RARES, rare, C2NAME, CNAME, wt, sweet, hashN, mix };
 })();

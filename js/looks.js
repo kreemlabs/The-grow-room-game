@@ -88,7 +88,9 @@
     [/pepper/, { leaf: 'ellip', a: 0.24, cm: 9, gloss: 0.6, droop: 0.12, pet: 0.22, seed: { k: 'flat', cm: 0.4, col: [226, 206, 150] }, germ: 9, dicot: 1 }],
     [/eggplant/, { leaf: 'broad', a: 0.36, cm: 18, ruffle: 0.5, col: [70, 102, 62], under: [140, 160, 130], uk: 0.6, gloss: 0.1, droop: 0.2, pet: 0.25, seed: { k: 'flat', cm: 0.3, col: [214, 190, 130] }, germ: 9, dicot: 1 }],
     [/tomato/, { seed: { k: 'flat', cm: 0.3, col: [206, 186, 130], hairy: 1 }, germ: 6, dicot: 1 }],
-    [/^squash_(maxima|moschata|pepo)/, { habit: 'trail', leaf: 'gourd', seed: { k: 'flat', cm: 1.7, col: [240, 230, 200], long: 1 }, germ: 6, dicot: 1, big: 1, gloss: 0.2, col: [44, 74, 36] }],
+    [/^melon_watermelon/, { habit: 'trail', leaf: 'wmelon', seed: { k: 'flat', cm: 0.9, col: [52, 36, 26], long: 1 }, germ: 6, dicot: 1, big: 1, gloss: 0.15, col: [74, 104, 66] }],
+    [/^(melon|cucumber)/, { habit: 'climb', leaf: 'cuke', seed: { k: 'flat', cm: 0.9, col: [240, 232, 204], long: 1 }, germ: 5, dicot: 1, big: 1, gloss: 0.2, col: [58, 104, 44] }],
+    [/^squash_(maxima|moschata|pepo|zucchini)/, { habit: 'trail', leaf: 'gourd', seed: { k: 'flat', cm: 1.7, col: [240, 230, 200], long: 1 }, germ: 6, dicot: 1, big: 1, gloss: 0.2, col: [44, 74, 36] }],
     [/^corn_/, { habit: 'maize', leaf: 'corn', seed: { k: 'tear', cm: 0.9, col: [226, 180, 90] }, germ: 5, mono: 1, gloss: 0.35, col: [62, 112, 42] }],
     [/cucumber|squash|melon/, { seed: { k: 'flat', cm: 0.9, col: [236, 226, 190], long: 1 }, germ: 5, dicot: 1, big: 1 }],
     [/bean_/, { seed: { k: 'kidney', cm: 1.4, col: [236, 232, 222] }, germ: 7, dicot: 1, big: 0.6 }],
@@ -125,10 +127,12 @@
     }
   }
   // real leaf sizes (cm, the whole leaf at full size) where the generic size for the leaf shape was far too small
-  const CM = [[/^cucumber/, 19], [/^squash_maxima/, 30], [/^squash_moschata/, 27], [/^squash_pepo/, 27], [/^corn_/, 75], [/^squash/, 34], [/watermelon/, 16], [/^melon/, 15], [/^okra/, 24], [/^tomato_dwarf/, 16], [/^tomato_cherry/, 32], [/^tomato_/, 37],
+  const CM = [[/^cucumber/, 19], [/^squash_maxima/, 30], [/^squash_moschata/, 27], [/^squash_pepo/, 27], [/^corn_/, 75], [/^squash_zucchini/, 32], [/^squash/, 34], [/watermelon/, 15], [/^melon/, 15], [/^okra/, 24], [/^tomato_dwarf/, 16], [/^tomato_cherry/, 32], [/^tomato_/, 37],
     [/papaya/, 42], [/banana_super_dwarf/, 48], [/banana/, 60], [/moringa/, 42], [/^bean_/, 16], [/^pea_/, 9], [/passionflower|wild_dagga/, 11], [/kale|collard/, 30], [/chard/, 26]];
   apply(window.PLANTS || []);
   for (const S of window.PLANTS || []) { const m = CM.find(([re]) => re.test(S.id)); if (m && S.look && !S.look.cmSet) { S.look.cm = m[1]; S.look.cmSet = 1; } }
-  for (const S of window.PLANTS || []) if (S.gourd && S.look) S.look.leaf = /_maxima_/.test(S.id) ? 'gourdR' : /_pepo_/.test(S.id) ? 'gourdL' : 'gourd';
+  for (const S of window.PLANTS || []) if (S.gourd && S.look) S.look.leaf = /_maxima_/.test(S.id) ? 'gourdR' : /_pepo_|_zucchini_/.test(S.id) ? 'gourdL' : 'gourd';
+  for (const S of window.PLANTS || []) if (S.melo && S.look) { if (S.melo === 'melon') { S.look.leaf = 'melon'; S.look.col = S.morph.leafColor = [70, 112, 54]; } }
+  for (const S of window.PLANTS || []) if (S.zuc && S.look) { S.look.cm = 32; S.look.upright = 1; }
   window.LOOKS = { lookOf, apply };
 })();

@@ -473,24 +473,21 @@
    ['Eggplant: Ping Tung Long', 'eggplant', { morph: { fruit: { shape: 'long', size: 28, color: [120, 60, 130] } } }],
    ['Eggplant: Fairy Tale', 'eggplant', { growth: { heightA: 7 }, morph: { fruit: { shape: 'oval', size: 9, color: [150, 90, 160] } } }],
    ['Eggplant: Thai Green', 'eggplant', { morph: { fruit: { shape: 'round', size: 4, color: [120, 170, 90] } } }],
-   ['Cucumber: Marketmore 76', 'cucumber', { photo: { pollination: 'insect' }, note: 'Slicer that needs pollination (has male flowers).' }],
-   ['Cucumber: Diva', 'cucumber', {}], ['Cucumber: Persian (Beit Alpha)', 'cucumber', { morph: { fruit: { size: 15 } } }],
-   ['Cucumber: English Telegraph', 'cucumber', { morph: { fruit: { size: 34 } } }],
-   ['Cucumber: Lemon', 'cucumber', { photo: { pollination: 'insect' }, morph: { fruit: { shape: 'round', size: 7, color: [236, 214, 90] } } }],
-   ['Zucchini: Black Beauty', 'squash', {}], ['Zucchini: Golden', 'squash', { morph: { fruit: { color: [240, 200, 40] } } }],
-   ['Melon: Cantaloupe', 'melon', {}], ['Melon: Honeydew', 'melon', { morph: { fruit: { color: [214, 226, 160] } } }],
-   ['Melon: Charentais', 'melon', { morph: { fruit: { size: 12 } } }],
-   ['Watermelon: Sugar Baby', 'melon', { photo: { ripenDays: 35 }, morph: { fruit: { size: 20, color: [40, 90, 40] } } }],
    ['Bean: Provider', 'bean', {}], ['Bean: Blue Lake (pole)', 'bean', { growth: { heightA: 14 }, photo: { harvests: 6 } }],
    ['Bean: Yardlong', 'bean', { stages: { veg: { temp: [20, 28, 34] } }, morph: { fruit: { size: 40 } } }],
    ['Pea: Sugar Snap', 'pea', {}], ['Pea: Oregon Sugar Pod', 'pea', {}],
    ['Okra: Clemson Spineless', 'okra', {}], ['Okra: Red Burgundy', 'okra', { morph: { fruit: { color: [140, 30, 50] } } }]
   ].forEach(([n, t, o]) => add(t, n, o, 'Fruiting veg'));
 
+  // Melons, watermelons and cucumbers: the varieties and their genes live in melons.js
+  if (window.MELONS) for (const c in MELONS.C) { const K = MELONS.C[c]; for (const [n, o, x, tier, note] of K.VARS) { const P = K.pheno({ q: Object.fromEntries(Object.entries(K.preset({ id: K.idOf(n) }).q).map(([k, v]) => [k, [v, v]])), g: Object.fromEntries(Object.entries(K.preset({ id: K.idOf(n) }).g).map(([k, v]) => [k, v.split('')])) }), w = c === 'watermelon', cu = c === 'cucumber';
+    const s = add(cu ? 'cucumber' : 'melon', n, Object.assign({ id: K.idOf(n) }, w ? { latin: 'Citrullus lanatus', growth: { heightA: 5.4, maxNodes: 34 } } : {}, { photo: Object.assign({ ripenDays: x.d }, x.harv ? { harvests: x.harv, setDays: 6 } : {}, cu ? { pollination: x.bee ? 'insect' : 'none' } : {}), yield: Object.assign({ fresh: x.fresh || (w ? 40 : cu ? 25 : x.unit ? 22 : 20) }, w ? { label: 'Watermelons' } : {}), morph: { fruit: { shape: P.AS > 2.2 ? 'cuke' : P.AS < 1.3 && cu ? 'round' : 'melon', size: +Math.max(2, P.L).toFixed(1), color: P.c1, unripe: P.un } }, note }, x.fp ? { footprint: x.fp } : {}), 'Melons & cucumbers');
+    if (x.seed) s.seedCost = x.seed; if (w) s.notes = s.notes.filter(t => !/slings/.test(t)).concat('A vine that runs over the floor. Male flowers open first: brush their pollen onto the females, the ones with a tiny melon behind the petals.', 'Ripe when the curl of tendril beside the fruit is dry and the pale patch underneath has turned butter yellow.'); s.melo = c; s.tier = tier; } }
+
   // Pumpkins, squash and corn
-  if (window.GOURDS) for (const [n, sp, o, x, note] of GOURDS.VARS) { const P = GOURDS.pheno(GOURDS.preset({ id: slug('squash_' + sp + '_' + n) })), m = GOURDS.MORE[n] || [2, ''];
-    const s = add('squash_' + sp, n, { photo: Object.assign({ ripenDays: x.d }, x.harv ? { harvests: x.harv } : {}), growth: P.bush ? { maxNodes: 20 } : {}, yield: Object.assign({ label: n.split(':')[0] === 'Pumpkin' ? 'Pumpkins' : n.split(':')[0] === 'Gourd' ? 'Gourds' : 'Squash', hi: 0.6 * (x.y || 1) }, x.fresh ? { fresh: x.fresh } : {}), footprint: x.fp || base('squash_' + sp).footprint * (P.bush ? 0.75 : 1), morph: { fruit: { size: Math.round(10 * Math.cbrt(P.KG * 1.9)), color: P.c1, unripe: P.un } }, note }, 'Pumpkins & corn');
-    if (x.seed) s.seedCost = x.seed; s.gourd = 1; s.tier = m[0]; }
+  if (window.GOURDS) for (const [n, sp, o, x, note] of GOURDS.VARS) { const P = GOURDS.pheno(GOURDS.preset({ id: GOURDS.idOf(sp, n) })), m = GOURDS.MORE[n] || [2, ''];
+    const s = add('squash_' + sp, n, { id: GOURDS.idOf(sp, n), photo: Object.assign({ ripenDays: x.d }, x.harv ? { harvests: x.harv } : {}), growth: P.bush ? { maxNodes: 20 } : {}, yield: Object.assign({ label: n.split(':')[0] === 'Pumpkin' ? 'Pumpkins' : n.split(':')[0] === 'Gourd' ? 'Gourds' : n.split(':')[0] === 'Zucchini' ? 'Zucchini' : 'Squash', hi: 0.6 * (x.y || 1) }, x.fresh ? { fresh: x.fresh } : {}), footprint: x.fp || base('squash_' + sp).footprint * (P.bush ? 0.75 : 1), morph: { fruit: { size: Math.round(10 * Math.cbrt(P.KG * 1.9)), color: P.c1, unripe: P.un } }, note }, 'Pumpkins & corn');
+    if (x.seed) s.seedCost = x.seed; s.gourd = 1; s.tier = m[0]; if (x.zuc) { s.zuc = 1; s.yield.fresh = 22; s.notes = [note, 'Pick them young, every two or three days: the plant stops flowering once one fruit is left to grow old.', 'Male and female flowers on one plant. Indoors, pick a male, peel back its petals and dab the females.', 'Huge, prickly leaves: one plant fills a square metre.']; } }
   if (window.MAIZE) for (const [n, o, x, note] of MAIZE.VARS) { const G = MAIZE.preset({ id: KEEP_ID['corn|' + n] || slug('corn_' + n) }), m = MAIZE.MORE[n] || [2, ''], sw = x.kind === 'sweet';
     const s = add('corn', n, { photo: { ripenDays: x.d }, growth: { heightA: 14 * (o.HT || 1) }, yield: { hi: 0.55 * (x.y || 1), fresh: sw ? 8 : 1.6 }, morph: { fruit: { size: o.EL || 17, color: MAIZE.pheno(G).pal[0].c.map(Math.round) } }, note }, 'Pumpkins & corn');
     s.maize = 1; s.tier = m[0]; if (sw) s.notes.unshift('Sweet corn: pick it when the silks turn brown and a kernel squirts milk.'); else s.notes.unshift('Dry corn: leave the ears on until the husks are papery.'); }
@@ -739,7 +736,7 @@
     [/^cannabis_photo_hops/, 2.4], [/^cannabis_photo|^hemp/, 1.3], [/^cannabis_auto/, 1.3],
     [/^tomato_dwarf/, 1.45], [/^tomato_det/, 1.7], [/^tomato_/, 1.55],
     [/^pepper_pubescens/, 1.25], [/^pepper_baccatum/, 1.15], [/^pepper_/, 1.2],
-    [/^eggplant/, 1.6], [/^cucumber/, 3.6], [/^squash_(maxima|moschata|pepo)/, 1.6], [/^corn_/, 2.2], [/^squash/, 3.2], [/^melon/, 2.8], [/^okra/, 3],
+    [/^eggplant/, 1.6], [/^cucumber/, 3.6], [/^squash_(maxima|moschata|pepo|zucchini)/, 1.6], [/^melon_watermelon/, 1.6], [/^corn_/, 2.2], [/^squash/, 3.2], [/^melon/, 2.8], [/^okra/, 3],
     [/bean_provider/, 2.5], [/^bean_/, 5], [/pea_sugar_snap/, 5], [/^pea_/, 3.8],
     [/thyme/, 1.2], [/chives/, 1.3], [/lemongrass/, 4], [/stevia/, 2.8], [/rosemary/, 2.6], [/lemon_balm/, 2.3], [/dill/, 3.5],
     [/^basil_genovese_(kale|collard)/, 2.3], [/^basil_genovese_swiss_chard/, 1.9], [/^basil_genovese_(arugula|mizuna)/, 1.25], [/watercress/, 1],
@@ -758,5 +755,5 @@
     if (/^herb_tropical_dragon/.test(p.id)) p.training = (p.training || []).filter(t => t !== 'lst');
     if (/^herb_tropical_banana/.test(p.id) && !p.training.includes('sucker')) p.training.push('sucker');
   });
-  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Pumpkins & corn', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Flowers', 'Medicinal & ethnobotanical', 'Cannabis'];
+  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Melons & cucumbers', 'Pumpkins & corn', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Flowers', 'Medicinal & ethnobotanical', 'Cannabis'];
 })();
