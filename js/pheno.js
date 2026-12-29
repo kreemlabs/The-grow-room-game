@@ -179,6 +179,7 @@
   ];
   const mr = (p, i) => { let h = Math.imul((p.id * 2654435761 + 97) ^ (i * 40503 + 0x9e3779b9), 2246822519); h ^= h >>> 15; h = Math.imul(h, 3266489917); h ^= h >>> 16; h = Math.imul(h ^ ((p.seed || 0) * 1e6 | 0), 668265263); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
   function rollMut(p, S, r) {
+    if (S.bloom) return []; // their surprises are in blooms.js
     const out = [], k = S.category !== 'Cannabis' ? 1.4 : p.od ? 2.2 : S.wild ? 1.2 : 0.6; // about one bought cannabis seed in fifteen, twice that in a wild lot
     let sh = 0; for (const ch of S.id) sh = (sh * 31 + ch.charCodeAt(0)) % 100003;
     MUT.forEach((m, i) => { if (m.who(S) && mr(p, i + sh * 13) < m.p * k) out.push(m.k); });
@@ -197,6 +198,7 @@
   function profile(S) {
     if (S.category === 'Cannabis' && S.wild) return { drift: 'high', why: 'A wild lot: open-pollinated seed with no fixed line, so every seed is its own plant. Sisters differ in smell, frame, colour, buds and flowering, and some carry hidden traits (colours, mutations, rares) that only show when two carriers meet.', canna: true, wild: true };
     if (S.category === 'Cannabis') return { drift: /^hemp/.test(S.id) ? 'moderate' : 'high', why: /^hemp/.test(S.id) ? 'Hemp seed is open-pollinated, so plants differ in aroma and structure.' : 'Cannabis seed is a mix of its parents\' genes. Sisters from one packet can differ in aroma (terpenes and sulfur compounds), leaf shape, height, colour and bud density. Growers "pheno hunt" to find a keeper, then clone it.', canna: true };
+    if (S.bloom) return { drift: 'high', why: S.bloom === 'rose' ? 'Garden roses are crosses of crosses. A bush from the nursery is a copy, but every seed is a new rose.' : 'Orchid hybrids carry many species in their family tree. A division is a copy, but every seedling from a flask is new.', list: [['Its own flower', 1, {}]] };
     for (const [re, fn] of RULES) if (re.test(S.id)) return fn(S);
     return { drift: 'low', why: 'Mostly uniform from seed.', list: [['True to type', 1, {}]] };
   }
@@ -304,7 +306,7 @@
   ];
   const rareOf = k => RARE.find(x => x.k === k);
   function rollRare(p, S, pr) {
-    if (pr.drift === 'none' && !pr.canna) return null;
+    if (S.bloom || pr.drift === 'none' && !pr.canna) return null;
     const r = k => hash(Math.floor(p.seed * 4294967295) | 0, 700 + k * 29);
     const chance = pr.canna ? (p.od ? (pr.wild ? 0.2 : 0.16) : pr.wild ? 0.1 : 0.05) : ({ low: 0.04, moderate: 0.07, high: 0.1 }[pr.drift] || 0.04);
     if (r(1) >= chance) return null;
@@ -332,6 +334,7 @@
     p.ph.form = rollForm(p, S, pr.drift); p.ph.rare = rollRare(p, S, pr); p.ph.x = 2; applyRare(p, S);
     if (window.CAPS && CAPS.is(S)) CAPS.attach(p, S); // chillies: real colour, heat and pod-shape genes (capsicum.js)
     if (window.CROSS && CROSS.of(S)) CROSS.attach(p, S); // crops on the crossing engine (cross.js)
+    if (window.BLOOM && BLOOM.is(S)) BLOOM.attach(p, S); // roses, orchids: petal colour, markings and form (blooms.js)
     return p.ph;
   }
   const ensure = (p, S) => {
@@ -345,6 +348,7 @@
     }
     if (!p.ph.cap && window.CAPS && CAPS.is(S)) CAPS.attach(p, S); // saves from before the chilli genes
     if (!p.ph.gx && window.CROSS && CROSS.of(S)) CROSS.attach(p, S);
+    if (!p.ph.bloom && window.BLOOM && BLOOM.is(S)) BLOOM.attach(p, S);
     return p.ph;
   };
   /* ---------- how far along the plant is, for revealing traits: -1 seed, 0 seedling, 1 veg, 2 early flower, 3 mid flower / fruit set, 4 late flower / colouring, 5 ripe ---------- */
@@ -368,6 +372,7 @@
     if (ph.aroma && S.category === 'Cannabis') { const sc = rv >= 4 && window.SCENT ? SCENT.of(p, S) : null; base = sc && sc.blend ? sc.blend[0].toUpperCase() + sc.blend.slice(1) + ' pheno' : rv >= 2 ? (TERP.find(x => x.k === ph.aroma[0]) || {}).name + ' pheno' : `Pheno #${tagOf(p)}`; }
     else if (ph.cap && window.CAPS && CAPS.is(S)) base = CAPS.nameOf(p, S, rv) || `Pheno #${tagOf(p)}`;
     else if (ph.gx && window.CROSS && CROSS.of(S)) base = CROSS.nameOf(p, S, rv) || `Pheno #${tagOf(p)}`;
+    else if (ph.bloom && window.BLOOM) base = BLOOM.nameOf(p, S, rv) || `Pheno #${tagOf(p)}`;
     else base = rv >= ((ph.fruitCol || ph.petal || (ph.heat && ph.heat !== 1)) ? 3 : 1) ? ph.name : `Pheno #${tagOf(p)}`;
     return rOk ? `${R0.name} · ${base}` : base;
   }
@@ -388,6 +393,7 @@
       return `${loud[0].toUpperCase() + loud.slice(1)}: ${a.note}, with ${b.note} underneath. Chemistry: mostly ${a.chem}.${G && G.C && !G.C.co2 && t > 0.7 ? ' A carbon filter is doing real work now.' : ''}`;
     }
     if (/^cannabis_photo_hops/.test(S.id)) return p.stage === 'flower' ? (/cascade/.test(S.id) ? 'Cones smell of grapefruit and flowers (myrcene, linalool, geraniol); sticky yellow lupulin inside.' : 'Cones smell herbal, spicy and earthy (humulene, farnesene).') : 'Leaves smell faintly green and bitter.';
+    if (ph.bloom && window.BLOOM) return BLOOM.smell(p, S);
     const sm = ph.smell;
     if (S.category === 'Tomatoes') return `Brush the stems: the sharp, green "tomato vine" smell (2-isobutylthiazole) is strong.${p.stage === 'fruit' ? ` Ripe fruit: ${sm || 'sweet-tart'}.` : ''}`;
     if (S.category === 'Peppers') return `Leaves smell faintly green.${p.stage === 'fruit' ? ` Cut a ripe pod: ${window.SCENT && SCENT.of(p, S).kind === 'chilli' ? SCENT.joinW(SCENT.of(p, S).nose) : sm || 'grassy'}${ph.heat > 1.2 ? '; even the fumes catch your throat' : ph.heat < 0.7 ? '; surprisingly mild' : ''}.` : ''}`;
@@ -428,6 +434,7 @@
       const purple = t > 0.6 ? ({ purple: ' Sugar leaves and calyxes are turning purple.', black: ' Calyxes are going a deep purple-black.', red: ' Calyxes are blushing red.', ghost: ' The buds are pale, almost white.' }[ph.colour] || '') : '';
       return `Buds feel ${firm}.${sticky}${purple}${p.mold > 1 ? ` Some inner buds feel damp${HC() ? '' : ': check for grey mould'}.` : ''}`;
     }
+    if (ph.bloom && window.BLOOM && p.stage === 'fruit') return BLOOM.feel(p, S);
     if (p.stage === 'fruit') { const r = p.ripe || 0; return r < 0.5 ? 'Fruit is hard and unripe.' : r < 0.9 ? 'Fruit is starting to colour and soften.' : r <= 1.1 ? 'Fruit is ripe: full colour, gives slightly when pressed.' : 'Overripe: soft, some splitting.'; }
     if (S.yield.part === 'leaf' || S.lifecycle === 'head') return p.tipburn > 0.2 ? 'Inner leaves have brown, papery edges' + (HC() ? '.' : ' (tipburn).') : 'Leaves are crisp and full.';
     return 'Stems are firm.';
@@ -440,7 +447,7 @@
   }
   function senses(p, S, G) {
     const ms = (ensure(p, S).mut || []).map(mutOf).filter(Boolean);
-    return (ms.length ? [['Unusual', ms.map(m => m.seen).join(' ')]] : []).concat([['Smell', aromaText(p, S, G)], ['Soil and roots', moisture(p)], ['Leaves', leafFeel(p, S)], [S.yield.part === 'flower' ? 'Buds' : S.lifecycle === 'fruiting' ? 'Fruit' : 'Growth', density(p, S)], ['Stem', stem(p)]]);
+    return (ms.length ? [['Unusual', ms.map(m => m.seen).join(' ')]] : []).concat([['Smell', aromaText(p, S, G)], ['Soil and roots', moisture(p)], ['Leaves', leafFeel(p, S)], [S.yield.part === 'flower' ? 'Buds' : S.bloom ? 'Flowers' : S.lifecycle === 'fruiting' ? 'Fruit' : 'Growth', density(p, S)], ['Stem', stem(p)]]);
   }
   const STAGE_TXT = ['once true leaves form', 'in veg', 'in early flower', 'from mid flower', 'late in flower', 'at harvest'];
   function card(p, S) {
@@ -467,6 +474,8 @@
     } else if (ph.cap && window.CAPS && CAPS.is(S)) {
       CAPS.cardLines(p, S, gate);
       if (ph.yieldMul > 1.05 || ph.yieldMul < 0.9) gate(3, ph.yieldMul > 1.05 ? 'Heavy cropper: sets more pods than its sisters' : 'Shy cropper: sets fewer pods', 'pod set');
+    } else if (ph.bloom && window.BLOOM) {
+      BLOOM.cardLines(p, S, gate);
     } else if (ph.gx && window.CROSS && CROSS.of(S)) {
       CROSS.cardLines(p, S, gate); if (rv >= 3 && ph.smell) gate(5, `Aroma: ${ph.smell}`, 'aroma');
       if (ph.yieldMul > 1.08 || ph.yieldMul < 0.9) gate(3, ph.yieldMul > 1.08 ? 'Heavy cropper' : 'Shy cropper: fewer fruit than usual', 'crop size');
@@ -533,7 +542,7 @@
     for (const t of out) if (!t.seen) { t.v = 'Not showing yet'; t.tone = ''; }
     return out;
   }
-  const valOf = p => { const R0 = p.ph && p.ph.rare && rareOf(p.ph.rare); return (R0 ? R0.val : 1) * (p.ph && p.ph.cap && window.CAPS ? CAPS.val(p) : 1) * (p.ph && p.ph.gx && window.CROSS ? CROSS.val(p) : 1); };
+  const valOf = p => { const R0 = p.ph && p.ph.rare && rareOf(p.ph.rare); return (R0 ? R0.val : 1) * (p.ph && p.ph.cap && window.CAPS ? CAPS.val(p) : 1) * (p.ph && p.ph.bloom && window.BLOOM ? BLOOM.val(p) : 1) * (p.ph && p.ph.gx && window.CROSS ? CROSS.val(p) : 1); };
   const mulOf = (p, key) => (p.ph && p.ph.mut || []).reduce((a, k) => { const m = mutOf(k); return a * (m && m[key] || 1); }, 1);
   /* what drifts off the plant into the air now: words, a colour and how loud (0 none .. 1 fills the room) */
   const TCOL = { fruit: '#ee8fbf', citrus: '#f2d14b', gas: '#b9a8e0', pine: '#86cf92', earth: '#c19a6b', spice: '#e08a52', floral: '#cfa6f2', haze: '#9fdccc', skunk: '#cfd06a', dessert: '#f3cf9e' };

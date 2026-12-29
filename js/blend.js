@@ -20,7 +20,7 @@
     [/hops|valerian/, 'sleepy'],
     [/^hemp|charlotte|acdc|harlequin|cannatonic|ringo|pennywise|sour_tsunami|remedy|harle_tsu|valentine|cbd/, 'cbd'],
     [/^cannabis/, 'thc'],
-    [/lemon_balm|chamomile|lavender|passionflower|st_john|holy_basil/, 'calm'],
+    [/lemon_balm|chamomile|lavender|passionflower|st_john|holy_basil|bloom_rose/, 'calm'],
     [/peppermint|spearmint|lemongrass|cucumber|feverfew/, 'cool'],
     [/calendula|aloe|yarrow|gotu_kola|echinacea|leafy_herb_(sage|thyme|oregano)|cornflower/, 'mend'],
     [/camellia|coffee|yerba|ginseng|meyer_lemon|calamansi|kumquat|key_lime|yuzu|rosemary/, 'bright'],
