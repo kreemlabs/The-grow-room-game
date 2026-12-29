@@ -108,10 +108,11 @@
     const ph = window.PHENO ? PHENO.ensure(p, S) : p.ph; if (!ph) return null;
     if (ph.gn) return upgrade(ph.gn, p, S);
     const h = PHENO.hidden(p, S), f = ph.form || {}, b = f.bud || {}, R = rng((p.seed || ph.seed || 0.5) * 0.7131 + 0.11);
-    const name = (S.name + ' ' + (S.notes || []).join(' ')).toLowerCase();
+    const name = (S.name + ' ' + ((S.notes || [])[0] || '')).toLowerCase(); // only the strain's own note: the general cannabis notes mention purple, which made every strain a likely carrier
     const g = {}, W = !!S.wild; // a wild lot hides far more: carriers everywhere, two different copies of most genes
     // colour: the shown colour is homozygous; genes above it in priority are not; the rest may hide carriers
     const shown = ph.colour || 'green', bias = W ? { GH: 0.12, PU: 0.38, RD: 0.3, LM: 0.32, FT: 0.32 } : { GH: 0.05, PU: /purple|grape|blue|punch|granddaddy|black|dark|cookies|gsc/.test(name) ? 0.45 : 0.14, RD: /cherry|red|strawberr|ruby|pink|watermelon/.test(name) ? 0.35 : 0.08, LM: 0.15, FT: 0.18 };
+    if (/^(rainbow zest|chewy fruit)/.test(name)) Object.assign(bias, { PU: 0.6, RD: 0.55, LM: 0.45 }); // the candy-colour parents
     let above = true;
     for (const L of COL) {
       const isIt = L.col === shown || (shown === 'black' && L.col === 'purple');
@@ -218,7 +219,7 @@
     const vf = varFrac(gn), cut = poolCut(vf), Q = k => mean(gn.q[k] || [1, 1]);
     const ck = chemo(gn).k, X = gn.base.thc * Q('pt') * (0.88 + resin * 0.05) * cut, C = gn.base.cbd * cut;
     const o = { thc: X, cbd: Math.max(0.05, C * 0.6), cbg: (0.3 + resin * 0.12) * Q('cbg') };
-    if (ck === 'bal') { o.thc = X * 0.46; o.cbd = X * 0.52; }
+    if (ck === 'bal') { const rich = C > X * 1.1; o.thc = rich ? X * 0.95 : X * 0.46; o.cbd = rich ? C * 0.95 : X * 0.52; } // a CBD-leaning line (Harlequin, Pennywise) makes what its packet says; it used to read a quarter of it
     if (ck === 'cbd') { o.thc = Math.min(0.9, X * 0.04); o.cbd = Math.max(X, C) * 0.82; }
     if (ck === 'thcg') { o.thc = X * 0.86; o.cbg = 1.2 + X * 0.06; }
     if (ck === 'cbdg') { o.cbd = Math.max(X, C) * 0.7; o.thc = Math.min(0.9, X * 0.04); o.cbg = 1.2 + X * 0.06; }
