@@ -17,7 +17,7 @@ window.BLOOM3D = { init(X, K) {
   const pal = (hu, ca, gr) => { const o = new Float32Array(195); for (let i = 0; i <= 64; i++) { const c = BL.pigment(i / 64, hu, ca, gr); for (let k = 0; k < 3; k++) o[i * 3 + k] = c[k]; } return o; };
   /* one petal. q: the colour traits, plus sp (freckles), eye.. All markings follow the veins, which fan out from the foot */
   function cell(D, W, H, x0, w, q, sd) {
-    const N = noise(), P = pal(q.hu, q.ca, q.gr), Pc = pal(q.hu, Math.max(q.ca, 0.45 * (q.claw > 0.05 ? 1 : 0)), q.gr + (q.claw > 0.3 ? 0.12 : 0)), Pe = pal(q.eyh, 0.05, 0), Ps = pal(q.an > 0.35 ? clamp(q.hu + 0.06, 0, 1) : q.hu < 0.2 ? 0.2 : q.hu, q.ca * 0.6, 0), Pt = pal(q.shu, 0.1, 0), ox = hash(sd, 1), oy = hash(sd, 2);
+    const N = noise(), P = pal(q.hu, q.ca, q.gr), Pc = pal(q.hu, Math.max(q.ca, 0.45 * (q.claw > 0.05 ? 1 : 0)), q.gr + (q.claw > 0.3 ? 0.12 : 0)), Pe = pal(q.eyh, 0.05, 0), Ps = pal(q.an > 0.35 ? clamp(q.hu + 0.06, 0, 1) : q.hu < 0.2 ? 0.2 : q.hu, q.ca * 0.6, 0), Pt = pal(q.shu, 0.1, 0), Pw = q.dip > 0 || q.pli > 0 || q.chi > 0 ? pal(q.hu, q.pli > 0 ? q.ca : 0.05, 0) : P, Pg = q.obk > 0 || q.gre > 0 || q.thr > 0 ? pal(0.45, 0.25, 1) : P, Py = q.gold > 0 ? pal(0.1, 0.72, 0) : P, ox = hash(sd, 1), oy = hash(sd, 2);
     const ns = q.spt > 0 ? Math.round(lerp(15, 6, step(0.55, 1, q.spt))) : q.tes > 0 ? 9 : 0, C = []; for (let j = 0; j < ns * 2; j++) for (let i = 0; i < ns; i++) C.push((i + 0.1 + 0.8 * hash(i + sd * 7, j)) / ns, (j + 0.1 + 0.8 * hash(j + sd * 5, i + 90)) / ns, 0.35 + hash(i * 31 + j, sd + 4) * 0.85);
     for (let y = 0; y < H; y++) {
       const u = 1 - (y + 0.5) / H, fan = 0.55 + 0.45 * u;
@@ -27,13 +27,20 @@ window.BLOOM3D = { init(X, K) {
         const vx = (v * fan * 6.5 + (n1 - 0.5) * 0.9), d1 = Math.abs(vx - Math.round(vx)), vy = vx * 2 + 0.5, d2 = Math.abs(vy - Math.round(vy)) * 0.5, ln = Math.max(1 - d1 * 7, u > 0.4 ? (1 - d2 * 11) * step(0.35, 0.7, u) * 0.8 : 0), vn = ln > 0 ? ln : 0;
         let a = q.an * (1 + q.grad * (u - 0.45) * 1.35 + (n1 - 0.5) * 0.22), P0 = P, k = 0, Pk = P;
         if (q.claw > 0) { k = q.claw * 1.25 * Math.exp(-u * u * 18 * (1 - q.claw * 0.6)); a *= 1 - Math.min(0.9, k); Pk = Pc; }
+        if (q.mid > 0) a *= 1 - q.mid * 0.75 * Math.exp(-v * v * 260) * (1 - u * 0.3); // a pale line down the middle
+        if (q.pli > 0) { const e = 1 - Math.min(1 - av, (1 - u) * 1.4) * lerp(3.6, 1.7, q.pli), st = step(0.05, 0.9, e + (n2 - 0.5) * 1.5 + vn * 0.5 - 0.3), hf = u < 0.4 ? vn * (1 - u / 0.4) * 0.6 : 0; P0 = P; a = Math.max(q.an * st, q.an * hf, 0.015); } // stitching: dots and dashes that thicken to the rim
+        if (q.haf > 0) { const h = q.haf * step(0.62, 0.12, u) * step(0.3, 0.75, vn + (n3 - 0.5) * 0.4); a = lerp(a * (1 - 0.7 * q.haf * step(0.5, 0.1, u)), 0.72, h * 0.85); } // the veined throat of an iris
+        if (q.chi > 0) a = lerp(0.02, 0.74, step(0.46, 0.3, av + (n1 - 0.5) * 0.12)) * (u > 0.04 ? 1 : 0.6);
         if (q.vein > 0) a += vn * q.vein * (q.an < 0.25 ? 0.62 : 0.3) * (q.vein > 0.35 ? 1 : Math.min(1, q.an * 7)) * (1 - 0.35 * av);
         if (q.edge) { const e = 1 - Math.min(1 - av, (1 - u) * 1.6) * 3.2 + (n3 - 0.5) * 0.7, ek = step(0.1, 0.95, e); if (q.edge > 0) a += q.edge * ek * 0.5; else a *= 1 + q.edge * ek * 0.95; }
         if (q.tes > 0) { const s = net(C, ns, (v + 1) / 2, u, 1); a = a * (1 - q.tes * 0.42) + q.tes * 0.4 * (1 - step(0.05, 0.3, s)); }
         if (q.str > 0) { const f = n2 + (n1 - 0.5) * 0.35 - (0.72 - q.str * 0.3); if (f > 0) { const g = step(0, 0.05, f); a = lerp(a, Math.min(0.82, q.an + 0.55), g * (0.75 + 0.25 * n3)); if (g > 0.5 && q.an < 0.4) P0 = Ps; } }
         if (q.spt > 0) { const big = step(0.6, 1, q.spt), s = net(C, ns, (v + 1) / 2 + (n3 - 0.5) * 0.05, u + (n1 - 0.5) * 0.05, 0), rr = (0.12 + q.spt * 0.42) * (big > 0.3 ? 1.12 + (n1 - 0.45) * 1.3 : 0.75 - 0.3 * u), g = 1 - step(rr * 0.8, rr, s); if (g > 0) { a = lerp(a, 0.68 + 0.2 * n1, g); if (g > 0.5) P0 = Ps; } }
-        if (q.eye > 0) { const g = 1 - step(q.eye * 0.82, q.eye * 1.12, u + (n2 - 0.5) * 0.16 + av * av * 0.12); if (g > 0) { k = g; Pk = Pe; a = lerp(a, q.eya, g * (0.88 + 0.12 * n3)); } }
+        if (q.eye > 0) { let g = 1 - step(q.eye * 0.82, q.eye * 1.12, u + (n2 - 0.5) * 0.16 + av * av * 0.12); if (q.ein) g *= step(q.ein - 0.1, q.ein + 0.06, u); if (g > 0.02) { k = g; Pk = Pe; a = lerp(a, q.eya, g * (0.88 + 0.12 * n3)); } }
         if (q.spl > 0) { const g = step(1.02 - q.spl * 0.42, 1.12 - q.spl * 0.35, u + (n2 - 0.5) * 0.2 + (0.5 - av) * 0.16); if (g > 0) { k = g; Pk = Pt; a = lerp(a, q.san, g); } }
+        if (q.dip > 0) { const g = q.dip * step(0.6, 0.76, u + (n2 - 0.5) * 0.18 - av * 0.05); if (g > 0) { k = g; Pk = Pw; a = lerp(a, 0.01, g); } }
+        if (q.thr > 0) { const g = 1 - step(0.06 + q.thr * 0.12, 0.2 + q.thr * 0.2, u + av * 0.05); if (g > 0) { const z = g * (0.45 + 0.55 * q.thr); if (z > k * 0.6) { k = Math.max(k, z); Pk = Pg; } a *= 1 - g * 0.9; } }
+        if (q.gold > 0 || q.gre > 0) { const w = q.gold > 0 ? 9 : 4.5, e = 1 - Math.min(1 - av, (1 - u) * 1.8) * w + (n3 - 0.5) * 0.8, g = step(0, 0.6, e) * Math.max(q.gold || 0, q.gre || 0); if (g > 0) { k = g; Pk = q.gold > 0 ? Py : Pg; a *= 1 - g * 0.85; } }
         a = a < 0 ? 0 : a > 0.999 ? 0.999 : a; const f = a * 64, i0 = (f | 0) * 3, fr = f - (f | 0), vel = 0.855 * (0.965 + 0.07 * n3) * (1 - 0.045 * vn) * (1 - 0.05 * Math.exp(-v * v * 900) * (1 - u)), o = (y * W + x0 + x) * 4;
         for (let c = 0; c < 3; c++) { let z = P0[i0 + c] + (P0[i0 + 3 + c] - P0[i0 + c]) * fr; if (k > 0) { const z2 = Pk[i0 + c] + (Pk[i0 + 3 + c] - Pk[i0 + c]) * fr; z += (z2 - z) * (k > 1 ? 1 : k); } D[o + c] = z * vel; } D[o + 3] = 255;
       }
@@ -103,7 +110,7 @@ window.BLOOM3D = { init(X, K) {
     const c = Object.assign({}, t); if (t.age > 0.2) { const k = age / 2; c.an = lerp(t.an, 0.78, Math.pow(k, 1.2) * t.age); c.ca = lerp(t.ca, t.ca * 0.35, k * t.age); c.hu = lerp(t.hu, 0.45, k); } if (half) { if (t.half > 0) { c.an = clamp(t.half, 0, 0.95); c.hu = clamp(t.hu * 0.6 + 0.2, 0, 1); c.ca = t.ca * 0.4; } else { c.an = 0.05; c.ca = 0.25; } }
     return c;
   }
-  const cid = t => ['an', 'hu', 'ca', 'gr', 'eye', 'eya', 'eyh', 'edge', 'str', 'vein', 'spt', 'grad', 'rev', 'tes', 'claw', 'lan', 'lhu', 'lca', 'spl'].map(k => t[k] == null ? '' : Math.round(t[k] * 50)).join('.');
+  const cid = t => ['an', 'hu', 'ca', 'gr', 'eye', 'eya', 'eyh', 'edge', 'str', 'vein', 'spt', 'grad', 'rev', 'tes', 'claw', 'lan', 'lhu', 'lca', 'spl', 'mid', 'pli', 'haf', 'chi', 'dip', 'thr', 'gold', 'gre', 'fan', 'fhu', 'fca', 'kan', 'khu', 'kca', 'half'].map(k => t[k] == null ? '' : Math.round(t[k] * 50)).join('.');
   function roseMat(t, sd, age, half) { const c = roseCol(t, age, half); if (LV > 2) { c.str = c.str > 0.4 ? c.str : 0; c.vein = 0; } return petalMat('r' + sd % 97 + '.' + cid(c), [0, 1, 2, 3].map(i => spec(c, { an: clamp(c.an * (1 + (i - 1.5) * 0.035), 0, 1) })), { sd: sd % 97, under: underOf(c, c.rev) }); }
 
   const thorn = () => geo('thorn', () => { const g = tube([V(0, 0, -0.1), V(0, 0.04, 0.45), V(0, -0.12, 0.85), V(0, -0.34, 1.12)], 0.42, 0.02, LV > 1 ? 4 : 7), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i); P.setY(i, P.getY(i) * (z < 0.3 ? 1.5 : 1)); P.setX(i, P.getX(i) * 0.55); } g.computeVertexNormals(); return bake([[g, null, 0.5]]); });
@@ -205,7 +212,7 @@ window.BLOOM3D = { init(X, K) {
       g.putImageData(I, 0, 0); const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 4; const q = new T.MeshStandardMaterial({ map: t, roughness: 0.52, vertexColors: true, side: T.DoubleSide, bumpMap: mat('fp_petal').bumpMap, bumpScale: 0.012 }); q.userData.flesh = { g: 0.16, w: 0.25 }; q.envMapIntensity = 0.45; return q; })];
   }
   function plant(b, lv, c) {
-    B = b; K.enter(b, lv); LV = lv; const { p, S, R, H, droop, OFF, col, tips, shoots } = c, kind = S.bkind, t = BL.of(p, S).t, age = p.ageH / 24, dead = p.health <= 0, seedG = S.start && !p.raw ? 1 : 0, m = clamp(0.32 + 0.68 * (seedG ? 0.55 + age / 120 : (age - 25) / 300), 0.14, 1), out = { kind, t, sd: Math.floor((p.ph.seed || 0.5) * 9973), m, sp: [] };
+    B = b; K.enter(b, lv); LV = lv; if (SET[c.S.bloom]) return SET[c.S.bloom].plant(b, lv, c); const { p, S, R, H, droop, OFF, col, tips, shoots } = c, kind = S.bkind, t = BL.of(p, S).t, age = p.ageH / 24, dead = p.health <= 0, seedG = S.start && !p.raw ? 1 : 0, m = clamp(0.32 + 0.68 * (seedG ? 0.55 + age / 120 : (age - 25) / 300), 0.14, 1), out = { kind, t, sd: Math.floor((p.ph.seed || 0.5) * 9973), m, sp: [] };
     const [lk0, lm] = leafSkin(t.mot * (kind === 'paph' ? 1 : 0.8), 0), red = clamp(t.lred, 0, 1); let nL = 0;
     const leaf = (O, d, up, Ln, W, bend, fold, i, frac, shape, twist) => { // one long leaf, its colour what the plant is living through
       const lk = 'R.' + nL++; if (OFF && OFF.has(lk)) return; const top = frac > 0.75, gc = L(col(frac, top)), v = 0.9 + R(731, i) * 0.2, wl = 1 + (R(733, i) - 0.5) * 0.2, bd = bend + droop * 0.7, bl = [1 + red * 0.35, 1 - red * 0.2, 1];
@@ -262,8 +269,8 @@ window.BLOOM3D = { init(X, K) {
       }
     }
   }
-  const at = null;
+  const at = null, SET = window.BLOOMSET3D ? BLOOMSET3D.init(X, K, { petalMat, keep, spec, shade, grid, recell, underOf, cid, lin, nz, noise, step, pal, net }) : {}; // daylilies, irises and the rest (js/bloomset3d.js)
   function has(S) { return !!(BL && S.bloom); }
-  function grow(b, lv, c) { B = b; LV = lv; K.enter(b, lv); if (c.S.bloom === 'rose') growRose(c); else growOrchid(c); return true; }
+  function grow(b, lv, c) { B = b; LV = lv; K.enter(b, lv); if (SET[c.S.bloom]) SET[c.S.bloom].grow(b, lv, c); else if (c.S.bloom === 'rose') growRose(c); else growOrchid(c); return true; }
   return { has, grow, plant };
 } };

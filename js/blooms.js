@@ -83,7 +83,7 @@
     rose: t => t.np < 9 ? 'single' : t.np < 20 ? 'semi-double' : t.qu > 0.5 ? (t.np > 90 ? 'packed rosette' : 'quartered cup') : t.hc > 0.6 ? 'high-pointed' : t.np > 70 ? 'full globe' : t.cup > 0.6 ? 'cupped' : 'loose double',
     orchid: t => t.pel > 0.4 ? 'three-lipped' : t.pw > 1.12 ? 'full, round' : t.pw < 0.8 ? 'starry' : 'open' };
   function marks(t) {
-    const m = []; if (t.half) m.push('split half and half'); if (t.str > 0.2) m.push(t.str > 0.55 ? 'boldly striped' : 'flecked with stripes'); if (t.spt > 0.15) m.push(t.spt > 0.72 ? 'blotched' : 'freckled'); if (t.eye > 0.15) m.push('dark-eyed'); if (t.tes > 0.4) m.push('netted'); if (t.spl > 0.3) m.push('splashed at the tips');
+    const m = []; if (t.half) m.push('split half and half'); if (t.str > 0.2) m.push(t.str > 0.55 ? 'boldly striped' : 'flecked with stripes'); if (t.spt > 0.15) m.push(t.spt > 0.72 ? 'blotched' : 'freckled'); if (t.eye > 0.15) m.push('dark-eyed'); if (t.pli > 0.3) m.push('stitched round the edge'); if (t.chi > 0.4) m.push('pinwheel-striped'); if (t.obk > 0.3) m.push('green-edged'); if (t.dip > 0.4) m.push('white-tipped'); if (t.gold > 0.4) m.push('gold-edged'); if (t.tes > 0.4) m.push('netted'); if (t.spl > 0.3) m.push('splashed at the tips');
     if (t.vein > 0.65) m.push('striped along the veins'); else if (t.vein > 0.35) m.push('veined'); if (t.edge > 0.4) m.push('dark-edged'); else if (t.edge < -0.4) m.push('white-edged'); if (t.age > 0.3) m.push('changing colour as it ages'); if (t.rev > 0.65) m.push('pale behind'); return m;
   }
 
@@ -173,14 +173,20 @@
   };
   const TALL = { phal: 2.6, catt: 1.7, paph: 1.9, vand: 3.4, onci: 2.9, dend: 2.9, cymb: 3, drac: 1.3 }; // height with the flower spikes, next to a bare tuft of leaves
   const clone = o => JSON.parse(JSON.stringify(o)), VAR = {};
-  for (const [g, id, name, latin, t, note, x] of LIST) {
+  Object.assign(GENUS.rose, { tDays: 48, econ: 38, size: 8.5, hours: [16, 'Roses flower on new growth: 14\u201316 hours of strong light keeps the buds coming.'], why: 'Garden roses are crosses of crosses. A bush from the nursery is a copy, but every seed is a new rose.', feel: ['petals like soft cloth', 'petals drop when you brush them'] });
+  Object.assign(GENUS.orchid, { tDays: 78, econ: 30.5, size: 8, hours: [13, 'Orchids live under trees: 12\u201314 hours of soft light. More burns the leaves.'], why: 'Orchid hybrids carry many species in their family tree. A division is a copy, but every seedling from a flask is new.', feel: ['petals waxy and firm', 'the oldest flowers are going thin and papery'] });
+  // what a plant's colours are called; a genus can have its own way of saying it
+  const word = (t, g) => GENUS[g] && GENUS[g].word ? GENUS[g].word(t) : colourWord(t.an, t.hu, t.ca, t.gr);
+  const colour = (t, g) => GENUS[g].paint ? GENUS[g].paint(t) : pigment(t.an, t.hu, t.ca, t.gr);
+  function build(list, extra) { for (const [g, id, name, latin, t, note, x] of list) {
     const Gn = GENUS[g], S = clone(Gn.sim), o = x || {}; S.id = `bloom_${g}_${id}`; S.name = name; S.latin = o.latin || latin; S.category = Gn.cat; S.template = 'bloom_' + g; S.bloom = g; S.bkind = o.kind || g; S.notes = [note].concat(Gn.notes);
-    if (o.cost) S.seedCost = o.cost; if (o.tall) S.growth.heightA *= o.tall; if (TALL[o.kind]) S.growth.heightA *= TALL[o.kind]; if (o.small) { S.growth.heightA *= o.small; S.footprint *= 0.4; S.growth.startMass *= 0.4; }
-    const ex = EXTRA[id]; if (ex) { S.unlock = { lv: ex.lv }; if (ex.gift) S.unlock.gift = ex.gift; if (ex.from) S.unlock.from = ex.from; S.cool = ex.cool || 0; if (ex.origin) S.origin = ex.origin; S.diff = ex.lv < 2 ? 1 : ex.lv < 5 ? 1 + (g === 'orchid' ? 1 : 0) : ex.lv < 8 ? 2 : 3; }
-    const tr = def(g, t), c = pigment(tr.an, tr.hu, tr.ca, tr.gr); S.morph.fruit.color = c.map(Math.round); S.morph.fruit.size = +((g === 'rose' ? 8.5 : 8) * tr.sz).toFixed(1); S.traits = { bloom: tr }; S.traits.type = `${cap1(colourWord(tr.an, tr.hu, tr.ca, tr.gr))}, ${FORM[g](tr)}`; S.tDays = g === 'rose' ? 48 : 78; S.econK = +((o.small ? 100 : g === 'rose' ? 38 : 30.5) * (1 + 0.04 * ((ex && ex.lv || 1) - 1))).toFixed(1); if (ex) S.brings = { tease: ex.tease, cross: ex.cross, colour: `Often ${colourWord(tr.an, tr.hu, tr.ca, tr.gr)}${marks(tr).length ? '. Can carry on being ' + marks(tr).slice(0, 2).join(' and ') : ''}.`, nose: scent(tr, S) ? `Often ${scent(tr, S)}.` : 'Hardly any scent.' };
+    if (o.cost) S.seedCost = o.cost; if (o.tall) S.growth.heightA *= o.tall; if (Gn.tall) S.growth.heightA *= Gn.tall(def(g, t)); if (TALL[o.kind]) S.growth.heightA *= TALL[o.kind]; if (o.small) { S.growth.heightA *= o.small; S.footprint *= 0.4; S.growth.startMass *= 0.4; }
+    const ex = extra[id]; if (ex) { S.unlock = { lv: ex.lv }; if (ex.gift) S.unlock.gift = ex.gift; if (ex.from) S.unlock.from = ex.from; S.cool = ex.cool || 0; if (ex.origin) S.origin = ex.origin; S.diff = ex.lv < 2 ? (Gn.easy ? 0 : 1) : ex.lv < 5 ? 1 + (g === 'orchid' ? 1 : 0) : ex.lv < 8 ? 2 : 3; }
+    const tr = def(g, t), c = colour(tr, g), cw = word(tr, g), mk = marks(tr); S.morph.fruit.color = c.map(Math.round); S.morph.fruit.size = +(Gn.size * tr.sz).toFixed(1); S.traits = { bloom: tr }; S.traits.type = `${cap1(cw)}, ${FORM[g](tr)}`; S.tDays = Gn.tDays; S.econK = +((o.econ || (g === 'rose' && o.small ? 100 : Gn.econ)) * (1 + 0.04 * ((ex && ex.lv || 1) - 1))).toFixed(1); if (ex) S.brings = { tease: ex.tease, cross: ex.cross, colour: `Often ${cw}${mk.length ? '. Can carry on being ' + mk.slice(0, 2).join(' and ') : ''}.`, nose: scent(tr, S) ? `Often ${scent(tr, S)}.` : 'Hardly any scent.' };
     const r = Gn.raw; if (S.start) S.raw = { kind: r.kind, days: r.days, add: Math.max(0, r.days - S.photo.flowerAtDay), cost: r.cost, note: r.note };
     S.look = Object.assign({}, Gn.look, o.small ? { cm: Gn.look.cm * 0.42, stems: 9, nodeCm: 2.4, sr: 1.1 } : null, o.tall ? { stems: 5, sideL: 1.9 } : null, o.look); PLANTS.push(S); VAR[S.id] = S;
-  }
+  } }
+  build(LIST, EXTRA);
 
   /* ---------- one plant's own traits ---------- */
   const is = S => !!(S && S.bloom);
@@ -198,20 +204,23 @@
   }
   function attach(p, S) { const ph = p.ph; if (!ph.bloom) ph.bloom = roll(S, seedOf(p), !S.start || !!p.raw); dress(p, S); return ph.bloom; }
   function set(p, S, t, rare) { p.ph.bloom = { g: S.bloom, t: def(S.bloom, t), rare: rare || null, bred: 1 }; dress(p, S); return p.ph.bloom; } // for breeding
-  function dress(p, S) { const t = p.ph.bloom.t; p.ph.petal = pigment(t.an, t.hu, t.ca, t.gr).map(Math.round); p.ph.smell = scent(t, S); }
+  function dress(p, S) { const t = p.ph.bloom.t; p.ph.petal = colour(t, S.bloom).map(Math.round); p.ph.smell = scent(t, S); }
   const of = (p, S) => (p.ph && p.ph.bloom || (p.ph ? attach(p, S) : roll(S, 7, false)));
 
-  const word = t => colourWord(t.an, t.hu, t.ca, t.gr);
-  const nameOf = (p, S, rv) => { const b = of(p, S); if (rv < 3) return null; const m = marks(b.t), r = b.rare && rareOf(S, b.rare); return `${r ? r.n + ' \u00b7 ' : ''}${cap1(word(b.t))}${m.length ? ', ' + m[0] : ', ' + FORM[S.bloom](b.t)}`; };
+  const nameOf = (p, S, rv) => { const b = of(p, S); if (rv < 3) return null; const m = marks(b.t), r = b.rare && rareOf(S, b.rare); return `${r ? r.n + ' \u00b7 ' : ''}${cap1(word(b.t, S.bloom))}${m.length ? ', ' + m[0] : ', ' + FORM[S.bloom](b.t)}`; };
   const rareOf = (S, k) => (RARE[S.bloom] || []).find(r => r.k === k);
   function cardLines(p, S, gate) {
-    const b = of(p, S), t = b.t, r = b.rare && rareOf(S, b.rare), m = marks(t), rose = S.bloom === 'rose';
+    const b = of(p, S), t = b.t, r = b.rare && rareOf(S, b.rare), m = marks(t), rose = S.bloom === 'rose', Gn = GENUS[S.bloom];
     if (rose) { gate(1, `Stems: ${t.th < 0.08 ? 'smooth, no thorns' : t.th > 1 ? 'heavily thorned' : t.th < 0.35 ? 'a few small thorns' : 'thorned'}${t.moss > 0.4 ? ', mossy round the buds' : ''}`, 'thorns'); gate(1, `New leaves: ${t.lred > 0.55 ? 'wine red, turning green' : t.lred > 0.25 ? 'bronze, turning green' : 'fresh green'}`, 'young leaf colour'); }
+    else if (Gn.leaves) gate(1, `Leaves: ${Gn.leaves(t)}`, 'leaves');
     else gate(1, `Leaves: ${t.mot > 0.45 ? 'marbled light and dark' : 'plain green'}${t.lred > 0.45 ? ', wine red underneath' : ''}`, 'leaves');
     if (r && r.t) gate(3, `Rare: ${r.n}. ${r.t}`, 'something unusual');
-    gate(3, `Colour: ${word(t)}${m.length ? '; ' + m.join(', ') : ''}`, 'flower colour');
+    gate(3, `Colour: ${word(t, S.bloom)}${m.length ? '; ' + m.join(', ') : ''}`, 'flower colour');
+    if (Gn.lines) Gn.lines(t).forEach(([k, a, hid]) => gate(k, a, hid));
+    else {
     gate(3, rose ? `Form: ${FORM.rose(t)}, about ${Math.round(t.np)} petals${t.ruf > 0.5 ? ', ruffled' : ''}` : `Form: ${FORM.orchid(t)}${t.lsz > 1.3 ? ', big lip' : ''}${t.pru > 0.45 ? ', frilled petals' : ''}; lip ${colourWord(t.lan, t.lhu, t.lca, 0)}`, 'flower form');
     gate(3, rose ? `Stems carry ${t.cl < 1.8 ? 'one bloom each' : t.cl < 5 ? 'small sprays' : 'big clusters'}` : `${Math.round(t.nf)} bloom${t.nf >= 1.5 ? 's' : ''} to a spike${t.ns > 1.5 ? `, ${Math.round(t.ns)} spikes at once` : ''}`, 'blooms per stem');
+    }
     gate(4, `Scent: ${t.sc < 0.12 ? 'none to speak of' : (t.sc > 0.7 ? 'strong, ' : t.sc > 0.35 ? 'clear, ' : 'faint, ') + scent(t, S)}`, 'scent');
   }
   const val = p => { const b = p.ph && p.ph.bloom; if (!b) return 1; const t = b.t; return clamp((b.rare ? 1.5 : 1) * (0.92 + (t.sz - 1) * 0.15 + t.sc * 0.14), 0.7, 2); }; // what a florist pays, next to an ordinary one
@@ -219,7 +228,9 @@
   // what a grower notices in each stage; the sim calls the open stage 'fruit'
   const STG = { flower: 'In bud', fruit: 'In bloom' }, stage = (S, st) => is(S) ? STG[st] || null : null;
   const smell = (p, S) => { const t = of(p, S).t, sc = scent(t, S); if (p.stage !== 'fruit' || (p.ripe || 0) < 0.25) return p.stage === 'flower' ? 'The buds are still shut. Only a green, leafy smell.' : 'A faint green smell. The scent is in the flowers.'; return sc ? `${t.sc > 0.7 ? 'Strong' : t.sc > 0.35 ? 'Clear' : 'Faint'}: ${sc}.${t.sc > 0.7 ? ' You notice it from across the room.' : ''}` : 'Hardly any scent, even with your nose in the flower.'; };
-  const feel = (p, S) => { const r = p.ripe || 0, rose = S.bloom === 'rose'; return r < 0.3 ? 'Buds are firm, with colour showing.' : r < 0.9 ? 'The first flowers are open and cool to the touch.' : r <= 1.1 ? (rose ? 'Full bloom: petals like soft cloth.' : 'Full bloom: petals waxy and firm.') : rose ? 'Past their best: petals drop when you brush them.' : 'The oldest flowers are going thin and papery.'; };
+  const feel = (p, S) => { const r = p.ripe || 0, f = GENUS[S.bloom].feel; return r < 0.3 ? 'Buds are firm, with colour showing.' : r < 0.9 ? 'The first flowers are open and cool to the touch.' : r <= 1.1 ? `Full bloom: ${f[0]}.` : `Past their best: ${f[1]}.`; };
 
-  window.BLOOM = { stage, smell, feel, is, SCHEMA, RARE, THROW, VAR, def, roll, attach, set, of, rareOf, pigment, hue, colourWord, word, marks, FORM, scent, nameOf, cardLines, val, hash };
+  window.BLOOM = { stage, smell, feel, is, SCHEMA, RARE, THROW, VAR, def, roll, attach, set, of, rareOf, pigment, hue, colourWord, word, marks, FORM, scent, nameOf, cardLines, val, hash,
+    // js/blooms2.js adds more genera with these
+    GENUS, SCN, COL, T, E, build, r01 };
 })();

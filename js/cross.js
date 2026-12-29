@@ -169,7 +169,8 @@
     const D = of(S); if (!D || typeof seed !== 'string' || !/^bank:/.test(seed)) return; const id = +seed.slice(5), B = bank(G), e = B.find(x => x.id === id && x.n > 0 && x.gx === D.id); if (!e) return;
     if (!p.ph && window.PHENO) PHENO.assign(p, S); const k = e.kind === 'cut' ? { G: copy(e.mom.gx), cross: e.cross ? copy(e.cross) : null } : seedling(D, e, Math.random);
     p.ph.gx = k.G; p.ph.rare = null; if (k.cross) p.ph.cross = k.cross; p.ph.drift = 'high'; p.bred = e.id; p.seedType = e.kind === 'cut' ? 'cut' : 'bred'; if (e.fs != null) p.seed = e.fs; apply(p, S);
-    if (e.kind === 'cut') { delete p.germ; delete p.germH; Object.assign(p, { stage: 'veg', stageH: 0, ageH: 24 * 21, biomass: 1.2, leaf: 0.6, height: 10, baseH: 10, natH: 10, nodes: 4, nodeProg: 4 }); } // a rooted cutting: no seedling stage e.n--; if (e.n <= 0) B.splice(B.indexOf(e), 1);
+    if (e.kind === 'cut') { delete p.germ; delete p.germH; Object.assign(p, { stage: 'veg', stageH: 0, ageH: 24 * 21, biomass: 1.2, leaf: 0.6, height: 10, baseH: 10, natH: 10, nodes: 4, nodeProg: 4 }); } // a rooted cutting: no seedling stage
+    e.n--; if (e.n <= 0) B.splice(B.indexOf(e), 1);
   }
   const swap = D => !D.swap ? [] : (window.PLANTS || []).filter(s => D.is(s) && D.swap.test(s.name) && (!window.STRAINS || !STRAINS.open || STRAINS.open((window.GAME && GAME.main && GAME.main()) || (window.GAME && GAME.get && GAME.get()), s))).map(s => ({ sp: s.id, name: s.name, cost: 6 + Math.round((s.seedCost || 3) * 2) }));
   function buyPollen(G, spId) {
