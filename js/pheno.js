@@ -156,7 +156,7 @@
     [/tea_camellia/, () => ({ drift: 'moderate', why: 'Seed-grown tea bushes vary; named cultivars are cuttings.', list: [['Fine-leaf, floral', 2, { aroma: 'fresh-cut grass; floral when withered' }], ['Broad-leaf, brisk', 2, { aroma: 'grassy and brisk', leafW: 1.15 }]] })],
     [/tobacco/, () => ({ drift: 'low', why: 'Self-pollinating seed is mostly uniform.', list: [['Typical', 1, { aroma: 'green hay; sweet when cured' }]] })],
     [/durian/, (S) => NONE('Named durians are grafted clones of one mother tree.', /musang|d197/.test(S.id) ? 'bittersweet custard with a sulfurous punch' : /red_prawn|d175/.test(S.id) ? 'sweet, sticky and mild' : /black_thorn|d200/.test(S.id) ? 'rich, bittersweet and creamy' : 'sweet, custardy and sulfurous')],
-    [/^tree_|^herb_tropical|strawberry|blueberry|aloe|moringa|yerba|gotu|damiana/, (S) => NONE(/strawberry/.test(S.id) && !/alpine/.test(S.id) ? 'Strawberries are propagated from runners, so each plant is a clone.' : /alpine/.test(S.id) ? 'Alpine strawberries come true from seed.' : 'Grown from grafts, cuttings, suckers or offsets, so plants match the parent.', null)],
+    [/^tree_|^herb_tropical|strawberry|blueberry|aloe|moringa|yerba|gotu|damiana/, (S) => NONE(/strawberry/.test(S.id) && !(window.STRAWB && !STRAWB.preset(S).clone) && !/alpine/.test(S.id) ? 'Strawberries are propagated from runners, so each plant is a clone.' : /strawberry/.test(S.id) ? 'Alpine and wild strawberries come true from seed.' : 'Grown from grafts, cuttings, suckers or offsets, so plants match the parent.', null)],
   ];
 
 

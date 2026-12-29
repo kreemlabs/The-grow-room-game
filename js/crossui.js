@@ -12,6 +12,7 @@ window.CROSSUI = { make(U) {
     if (cs) out.push(`<p class="sub">${esc(cs.txt)}</p>`);
     if (D.model) out.push(btn('xcut', `${ic('leaf')} Pick a ${esc(D.fruit)} to cut${D.test ? ' and test' : ''}`, p.stage === 'fruit' ? null : `No ${fr} yet.`, 'ghost'));
     out.push(btn('xsave', `${ic('sprout')} Save seeds`, C.canSave(W, p), 'pri')); out.push(p.fxBag ? btn('xunbag', 'Take the bag off', null, 'ghost') : btn('xbag', `Bag some flowers · $${C.BAG_COST}`, C.canBag(W, p), 'ghost')); out.push(btn('xcoll', `${ic('drop')} Collect pollen`, C.canCollect(W, p), 'ghost'));
+    if (D.clone) { const w = C.canClone(W, p); out.push(btn('xclone', `${ic('sprout')} ${esc(D.clone.label)}`, w, 'ghost')); if (!w) out.push(`<p class="sub">${esc(D.clone.txt(P))}</p>`); }
     if (p.ph.gx.tested) { const c = C.carriers(D, p.ph.gx); out.push(`<p class="sub">Gene test: ${c.length ? 'carries hidden ' + esc(c.join(', ')) : 'no hidden traits'}.</p>`); } else out.push(btn('xtest', `${ic('search')} Gene test · $${C.TEST_COST}`, C.canTest(W, p), 'ghost'));
     if (p.ph.cross) out.push(p.ph.cross.named ? `<p class="sub">Your own line: <b>${esc(p.ph.cross.line)}</b>.</p>` : btn('xname', `${ic('star')} Name this line`, C.canName(p), 'ghost'));
     const why = C.canCross(W, p), pol = C.pollenFor(MAIN(), D, p);
@@ -93,6 +94,7 @@ window.CROSSUI = { make(U) {
       case 'xsave': if (p) { const r = C.saveSeeds(W, p, W); say(r, `Saved ${r.n} seeds to your seed vault.`); live(); } break;
       case 'xbag': if (p) { say(C.bag(W, p), 'Bagged. Those flowers will give pure seed.'); live(); } break; case 'xunbag': if (p) { C.unbag(W, p); live(); } break;
       case 'xcoll': if (p) { const r = C.collect(W, p); say(r, `Collected pollen: ${r.g} doses in the fridge.`); live(); } break;
+      case 'xclone': if (p) { const r = C.takeClone(W, p); say(r, `${r.n} copies are in your seed vault.`); live(); } break;
       case 'xtest': if (p) { const r = C.test(W, p); say(r, r.length ? `Carries hidden ${Array.isArray(r) ? r.join(', ') : ''}.` : 'No hidden traits.', 'buy'); live(); } break;
       case 'xodds': oddsOf = +d.pid; openSheet(oddsSheet); break; case 'xcross': if (p) { if (say(C.cross(W, p, +d.pid), `Crossed and tagged. Watch for the ${D.fruit} to swell.`)) closeSheet(); live(); } break;
       case 'xswap': swapCrop = d.crop || swapCrop; openSheet(swapSheet); break; case 'xbuy': { const r = C.buyPollen(W, d.sp); say(r, `Bought ${r.label}.`, 'buy'); renderSheet(true); live(); } break;

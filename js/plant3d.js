@@ -35,6 +35,8 @@
   /* ---------- leaf outlines (leaf-local: base at 0, tip at -L, half-width Wd) ---------- */
   // one side of a lobed leaflet: n lobes that point forward, cut to depth d at the base and less towards the tip
   function tomLeaf(t, n, d, pw) { const e = Math.pow(Math.sin(Math.PI * Math.pow(t, pw)), 0.8) * (1 - 0.42 * Math.pow(Math.max(0, (t - 0.6) / 0.4), 0.9)), f = (t * n + 0.12) % 1, l = f < 0.68 ? Math.pow(f / 0.68, 0.55) : 1 - Math.pow((f - 0.68) / 0.32, 1.4), k = d * Math.pow(1 - t, 0.75) + d * 0.12; return e * (1 - k * (1 - l)); }
+  // half width of a strawberry leaflet: widest at m, n round-shouldered teeth from a third of the way up, each pointing forward
+  function strawLeaf(t, m, n) { const e = t < m ? Math.pow(Math.sin(Math.PI / 2 * Math.pow(t / m, 0.82)), 0.9) : Math.pow(Math.max(0, 1 - Math.pow((t - m) / (1 - m), 2.3)), 0.56), u = Math.max(0, (t - 0.24) / 0.76), f = (u * n) % 1, tooth = f < 0.72 ? Math.sqrt(1 - Math.pow(1 - f / 0.72, 2)) : 1 - (f - 0.72) / 0.28; return e * (1 - (u > 0 ? 0.13 * Math.min(1, u * 7) * (1 - tooth) : 0)); }
   const SHAPES = {
     lance:   { a: 0.15, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 1.15), serr: 0.16, teeth: 24 },
     oval:    { a: 0.34, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.8), serr: 0.07, teeth: 9, lobe: 0.08 },
@@ -63,6 +65,10 @@
     needle:  { a: 0.075, prof: t => Math.min(1, t * 7) * Math.pow(Math.max(0, 1 - Math.pow(t, 4)), 0.45), serr: 0, teeth: 0 },
     oblong:  { a: 0.3, prof: t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.42) * (1 - 0.25 * Math.pow(Math.max(0, (t - 0.75) / 0.25), 1.5)), serr: 0.03, teeth: 30, wave: true },
     thread:  { a: 0.38, fern: true, thin: true },
+    // strawberry leaflets: broad towards the tip, wedge-shaped and plain at the foot, big rounded teeth. The side ones, the slim and the round leaf
+    straw:   { a: 0.41, n: 150, prof: t => strawLeaf(t, 0.6, 9), serr: 0, teeth: 0, ribs: 9 },
+    strawW:  { a: 0.5, n: 150, prof: t => strawLeaf(t, 0.52, 10), serr: 0, teeth: 0, ribs: 10 },
+    strawN:  { a: 0.29, n: 150, prof: t => strawLeaf(t, 0.62, 9), serr: 0, teeth: 0, ribs: 9 },
     // tomato leaflets: deeply cut at the base and toothed, the plain-edged potato leaf, lacy carrot leaf, and thread-thin heart-type leaf
     tomat:   { a: 0.36, n: 150, prof: t => tomLeaf(t, 4.2, 0.56, 0.62), serr: 0.05, teeth: 21 },
     tomatB:  { a: 0.32, n: 150, prof: t => tomLeaf(t, 3.3, 0.48, 0.74), serr: 0.06, teeth: 16 },
@@ -273,6 +279,11 @@
         if (S.lobed) for (const a of [-1.25, -0.62, 0.62, 1.25]) { ctx.beginPath(); ctx.moveTo(0, -L * 0.05); ctx.quadraticCurveTo(Math.sin(a) * Wd * 0.4, -L * 0.3, Math.sin(a) * Wd * 0.95, -L * 0.5 - Math.cos(a) * L * 0.42); ctx.stroke(); }
         return;
       }
+      if (S.ribs) { // strawberry: straight side veins, one to each tooth, sunk so deep that the leaf looks pleated
+        const rib = (dy, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); for (let i = 0; i < S.ribs - 1; i++) { const t1 = 0.24 + 0.76 * (i + 0.62) / S.ribs, t0 = 0.03 + 0.8 * Math.pow((i + 0.3) / S.ribs, 1.12), e = Wd * S.prof(Math.min(0.99, t1)) * 0.97; for (const s of [-1, 1]) { ctx.moveTo(0, -L * (t0 + dy)); ctx.quadraticCurveTo(s * e * 0.5, -L * (lerp(t0, t1, 0.55) + dy), s * e, -L * (t1 + dy)); } } ctx.stroke(); };
+        if (ctx === g) { ctx.save(); ctx.filter = 'blur(' + (3.2 * sc).toFixed(1) + 'px)'; rib(0.034, css(shade(col, 0.13), 0.42), L * 0.034); rib(-0.02, css(shade(col, -0.24), 0.4), L * 0.028); ctx.restore(); } else { ctx.save(); ctx.filter = 'blur(' + (5 * sc).toFixed(1) + 'px)'; rib(0, '#828282', L * 0.03); ctx.restore(); return; }
+        rib(0, c2, w2 * 1.3); return;
+      }
       ctx.strokeStyle = c2; ctx.lineWidth = w2; ctx.beginPath();
       const nv = k === 'rosette' ? 6 : k === 'ovate' || k === 'cotyl' ? 7 : Math.round(clamp(L / 34, 6, 16) * (k === 'lance' || k === 'bleaf' ? 1.4 : 1));
       for (let i = 1; i <= nv; i++) {
@@ -291,12 +302,12 @@
     // bump: leaf body raised, veins sunk (drawn here, where vein() lives: v1.03 called it from outside this block, so every
     // leaf that isn't a cannabis leaflet threw and the whole room, garden and kitchen fell back to the flat drawings)
     b.save(); outline(b, k, L, Wd); b.fillStyle = '#9a9a9a'; b.fill();
-    b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; vein(b, '#6a6a6a', '#888888', Math.max(2.4, Wd * 0.06), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore();
+    b.clip(); b.filter = 'blur(' + (1.4 * sc).toFixed(1) + 'px)'; if (S.ribs) b.filter = 'blur(' + (3.4 * sc).toFixed(1) + 'px)'; vein(b, S.ribs ? '#848484' : '#6a6a6a', '#888888', Math.max(2.4, Wd * (S.ribs ? 0.035 : 0.06)), Math.max(1, Wd * 0.02)); b.filter = 'none'; b.restore();
     }
     g.restore();
     // pigment, fading and damage recolour the painted leaf from within, before the resin goes on top
     if (fx && window.LEAFPAINT) LEAFPAINT.apply(g, b, { L, Wd, Ww, Hh, col, prof: S.prof ? t => S.prof(t) * (1 + (S.serr || 0) * 0.5) : null, seed: k.length * 11 + Math.round(S.a * 100), step: fx.tone && fx.tone.soft && !fx.hurt ? (fx.tone.rk ? 2 : 4) : HI ? 2 : 1.5,
-      lat: S.fern || S.lobed || !S.prof ? null : cn ? { n: S.teeth, slope: Wd / L * (k === 'bleaf' ? 1 : 1.25), off: -0.8 } : { n: (k === 'rosette' ? 6 : k === 'ovate' || k === 'cotyl' ? 7 : Math.round(clamp(L / 34, 6, 16) * (k === 'lance' || k === 'bleaf' ? 1.4 : 1))) + 1, slope: 0.1, off: 0 } }, fx);
+      lat: S.fern || S.lobed || !S.prof ? null : cn ? { n: S.teeth, slope: Wd / L * (k === 'bleaf' ? 1 : 1.25), off: -0.8 } : { n: S.ribs ? S.ribs + 1 : (k === 'rosette' ? 6 : k === 'ovate' || k === 'cotyl' ? 7 : Math.round(clamp(L / 34, 6, 16) * (k === 'lance' || k === 'bleaf' ? 1.4 : 1))) + 1, slope: 0.1, off: 0 } }, fx);
     // Mutation patterns are painted within each blade, not as a whole-leaf colour swap.
     // This gives variegated/albino plants recognisable sectoring and webbed leaves their fused tissue detail.
     const mm = /\|mut:([^|]+)/.exec(sig), muts = new Set(mm ? mm[1].split(',') : []);
@@ -1997,6 +2008,13 @@
           if (i < pairs) for (const sd of [-1, 1]) blade('oval', c.getPoint(t + 0.08), rotAround(tan, up, sd * 1.2), up, L * 0.35, frac, top, 0.1, 0.1, 0, info);
         }
       } else if (M.leaf === 'trifoliate') {
+        const SX = GP && GP.fx && GP.fx.crop === 'strawberry' ? GP.fx : null; if (SX) { // a long hairy stalk, then three leaflets on short stalks of their own, the side ones lopsided; one or five where the genes say so
+          const ln = leafN, sw = side.clone().multiplyScalar((R(414, ln) - 0.5) * 0.3 * size), T3 = O.clone().addScaledVector(d, size * (0.62 + R(413, ln) * 0.2)).addScaledVector(UP, size * (0.5 + R(412, ln) * 0.24)).add(sw), kk = SX.LFW < 0.87 ? 'strawN' : SX.LFW > 1.12 || SX.leaf === 'one' ? 'strawW' : 'straw', cup = 0.3 + 0.35 * R(415, ln);
+          stemTube(bez(O, O.clone().addScaledVector(UP, size * 0.42).addScaledVector(d, size * 0.08), T3.clone().addScaledVector(d, -size * 0.2).addScaledVector(UP, -size * 0.03), T3), Math.max(0.07, size * 0.018), Math.max(0.05, size * 0.012), 8, 6, PH.redstem ? null : [1.02, 0.98, 0.9], 0, lkS);
+          const A = SX.leaf === 'one' ? [[0, 0.72, 0]] : SX.leaf === 'five' ? [[0, 0.5, 0.05], [-0.82, 0.46, 0.03], [0.82, 0.46, 0.03], [-1.75, 0.27, 0.02], [1.75, 0.27, 0.02]] : [[0, 0.56, 0.05], [-1.12, 0.51, 0.02], [1.12, 0.51, 0.02]];
+          for (const [a, l, st] of A) { let dir = rotAround(d, up, a + (R(416, leafN) - 0.5) * 0.16); dir = rotAround(dir, new T.Vector3().crossVectors(dir, up), -0.12 - R(417, leafN) * 0.24 - droop * 0.45); const Q = T3.clone().addScaledVector(dir, size * st); if (st && HI && FAR < 2) stemTube(bez(T3, T3.clone().addScaledVector(dir, size * st * 0.4), Q.clone().addScaledVector(dir, -size * st * 0.3), Q), Math.max(0.05, size * 0.01), Math.max(0.045, size * 0.008), 3, 5, null, 0, lkS);
+            blade(kk, Q, dir, up, size * l * (0.94 + R(418, leafN) * 0.12), frac, top, cup, 0.12 + 0.25 * R(419, leafN) + droop * 0.4, 0.28, info); }
+          return; }
         const top3 = O.clone().addScaledVector(d, size * 0.7).addScaledVector(UP, size * 0.6);
         stemTube(bez(O, O.clone().addScaledVector(UP, size * 0.4), top3.clone().addScaledVector(d, -size * 0.2), top3), Math.max(0.06, size * 0.03), Math.max(0.04, size * 0.02), 6, 5, null, 0, lkS);
         for (const a of [-0.95, 0, 0.95]) {
@@ -2161,7 +2179,7 @@
         }
         // runners: thin red stolons arch out over the rim, each with a baby plant at a node; cutting them clears them for a while
         const hr = (window.GAME && GAME.get && GAME.get().hour) || p.ageH, since = (hr - ((p.train || {}).runnerH || -9999)) / 24, grownD = Math.min(p.ageH / 24 - 25, since);
-        const nr = /alpine|vesca/.test(S.id) ? 0 : Math.min(4, Math.floor(grownD / 6));
+        const rnK = GP && GP.fx && GP.fx.run != null ? GP.fx.run : /alpine|vesca/.test(S.id) ? 0 : 0.7, nr = rnK ? Math.min(Math.round(1 + rnK * 5), Math.floor(grownD / (9 - rnK * 5))) : 0;
         const runM = solid('runner', () => new T.MeshStandardMaterial({ color: col3([150, 70, 60]), roughness: 0.5, vertexColors: true }));
         for (let k = 0; k < nr; k++) {
           const az = R(130, k) * TAU, o = V(Math.cos(az), 0, Math.sin(az)), L = 14 + Math.min(16, (grownD - k * 6) * 1.2) + R(131, k) * 6;
@@ -2276,7 +2294,7 @@
         else if (k === 'tuber') { ell(x, sy - c * 0.22, z, c * 0.5, c * 0.32, c * 0.36, 0.1, 0.1, seedMat); }
         else if (k === 'rhizome') for (let e = 0; e < 4; e++) ell(x + (e - 1.5) * c * 0.22, sy - c * 0.06, z + (R(94, e) - 0.5) * c * 0.3, c * 0.2, c * 0.13, c * 0.15, 0, (R(95, e) - 0.5), seedMat); // rhizome pieces lie just under the surface
         else if (k === 'cutting') { const cg = tube([V(x, -1, z), V(x, cm * 0.5, z), V(x + 0.2, cm, z)], sd.cactus ? 1.3 : 0.35, sd.cactus ? 1.2 : 0.3, sd.cactus ? 3 : 7); B.add('seed' + sd.col.join(), seedMat, null, cg, ID, [1, 1, 1]); }
-        else if (k === 'crown') { const n = 7 + Math.round(a * 4); for (let i = 0; i < n; i++) { const az = i * 2.39996, el = lerp(0.35, 1.2, i / n); blade(M.leaf === 'trifoliate' ? 'trif' : 'strap', V(x, sy, z), V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)), UP, cm * (0.5 + 0.5 * (1 - i / n)), 0.5, true, 0.5, 0.3, 0, { frac: 0.5, kind: 'top' }); } }
+        else if (k === 'crown' && !(p.seedType === 'bred' || window.STRAWB && /^strawberry/.test(S.id) && !STRAWB.preset(S).clone)) { const n = 7 + Math.round(a * 4); for (let i = 0; i < n; i++) { const az = i * 2.39996, el = lerp(0.35, 1.2, i / n); blade(M.leaf === 'trifoliate' ? 'trif' : 'strap', V(x, sy, z), V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)), UP, cm * (0.5 + 0.5 * (1 - i / n)), 0.5, true, 0.5, 0.3, 0, { frac: 0.5, kind: 'top' }); } }
         else ell(x, sy + c * 0.15, z, c * 0.36, c * 0.3, c * 0.5, 0.25, 0.1, seedMat, sd.mot ? [0.9 + R(96, 1) * 0.2, 0.95, 0.9] : [1, 1, 1]); // teardrop
       };
       const tray = M.phyllo === 'tray';

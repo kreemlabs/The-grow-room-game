@@ -41,7 +41,7 @@
     'Leafy greens': [
       ['Butterhead lettuce', 'Lettuce: Oakleaf', 'Arugula', 'Kale: Red Russian'], ['Lettuce: Romaine (Parris Island)', 'Lettuce: Little Gem', 'Spinach: Bloomsdale', 'Bok choy', 'Mizuna', 'Collard greens'],
       ['Lettuce: Lollo Rosso', 'Kale: Lacinato (Dinosaur)', 'Lettuce: Iceberg'], ['Swiss chard: Bright Lights', 'Napa cabbage', 'Watercress']],
-    Fruit: [['Strawberry (day-neutral)', 'Strawberry: Alpine (Fragaria vesca)', 'Strawberry: Seascape'], ['Strawberry: Albion'], ['Strawberry: San Andreas'], ['Strawberry: Mara des Bois']],
+    Strawberries: [['Strawberry (day-neutral)', 'Strawberry: Alpine (Fragaria vesca)', 'Strawberry: Seascape'], ['Strawberry: Albion'], ['Strawberry: San Andreas'], ['Strawberry: Mara des Bois']],
     'Fruiting veg': [
       ['Bean: Provider', 'Cucumber: Marketmore 76', 'Zucchini: Black Beauty', 'Pea: Sugar Snap'], ['Bean: Blue Lake (pole)', 'Pea: Oregon Sugar Pod', 'Eggplant: Black Beauty', 'Zucchini: Golden', 'Cucumber: Diva', 'Cucumber: Persian (Beit Alpha)'],
       ['Eggplant: Fairy Tale', 'Okra: Clemson Spineless', 'Cucumber: Lemon', 'Cucumber: English Telegraph', 'Melon: Cantaloupe', 'Bean: Yardlong'], ['Eggplant: Ping Tung Long', 'Eggplant: Thai Green', 'Melon: Honeydew', 'Watermelon: Sugar Baby'], ['Melon: Charentais', 'Okra: Red Burgundy']],

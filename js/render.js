@@ -421,7 +421,7 @@
 
   /* ---------- plant drawing ---------- */
   function leafColor(S, p, frac, top) {
-    let c = S.morph.leafColor.slice(); if (p.ph && p.ph.fx && p.ph.fx.woolly) c = [128, 148, 122];
+    let c = S.morph.leafColor.slice(); if (p.ph && p.ph.fx && p.ph.fx.woolly) c = [128, 148, 122]; if (p.ph && p.ph.fx && p.ph.fx.leafC) c = p.ph.fx.leafC.slice();
     const lower = 1 - frac;
     const fade = (p.stage === 'flower' && S.yield.part === 'flower') ? clamp(p.stageH / (S.photo.flowerDays * 24) - 0.6, 0, 0.6) : 0;
     // N is mobile: oldest leaves go evenly pale-yellow first, the line climbs as it worsens

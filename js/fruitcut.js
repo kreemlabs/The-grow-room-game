@@ -3,7 +3,7 @@
 (function () {
   const T = window.THREE; if (!T || !window.PLANT3D || !PLANT3D._pod) return;
   const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hash = (a, b) => CROSS.hash(a, b), HOT = { roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12 };
-  const SKIN = { fruit_tom: { roughness: 0.26, clearcoat: 0.75, clearcoatRoughness: 0.16 }, fruit_wax: { roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.22 }, fruit_velvet: { roughness: 0.85, clearcoat: 0, sheen: 0.8 }, fruit_satin: { roughness: 0.44, clearcoat: 0.25 }, fruit_matte: { roughness: 0.75, clearcoat: 0 } };
+  const SKIN = { fruit_wet: { roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.2 }, fruit_tom: { roughness: 0.26, clearcoat: 0.75, clearcoatRoughness: 0.16 }, fruit_wax: { roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.22 }, fruit_velvet: { roughness: 0.85, clearcoat: 0, sheen: 0.8 }, fruit_satin: { roughness: 0.44, clearcoat: 0.25 }, fruit_matte: { roughness: 0.75, clearcoat: 0 } };
   const lin = v => { v = clamp(v / 255, 0, 1); return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   function grid(n, m, fn, flip) { // fn(i, j) -> [x, y, z, r, g, b]
     const p = [], c = [], I = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const q = fn(i, j); p.push(q[0], q[1], q[2]); c.push(q[3], q[4], q[5]); }
@@ -13,10 +13,10 @@
   const phys = o => new T.MeshPhysicalMaterial(Object.assign({ vertexColors: true, side: T.DoubleSide }, o));
   const O = { x: 0, y: 0, z: 0, ao: 1, n: 0.5 }, C = [0, 0, 0];
   function shell(M, P, v, rp, from, a0, a1) { // the skin from t = from down, between two angles
-    const at = M.at(P, v), pt = M.paint(P, rp, v, { cracks: P.SK > 0.4 && rp > 0.6 ? P.SK * 0.5 : 0 }), full = a1 - a0 > 6.2, nA = full ? 128 : 72, nS = 80;
+    const at = M.at(P, v), pt = M.paint(P, rp, v, { cracks: P.SK > 0.4 && rp > 0.6 ? P.SK * 0.5 : 0 }), full = a1 - a0 > 6.2, nA = (full ? 128 : 72) * (M.fine ? 1.5 : 1), nS = M.fine ? 120 : 80;
     const g = grid(nS, nA, (i, j) => { const u = i / nS, t = from + (1 - from) * (from > 0 ? u : (u * 0.55 + (0.5 - 0.5 * Math.cos(Math.PI * u)) * 0.45)), a = a0 + (a1 - a0) * (full && j === nA ? 0 : j / nA); at(t, a, O); pt(t, ((a / TAU) % 1 + 1) % 1, O.n, C); const k = 0.45 + 0.55 * O.ao; return [O.x, O.y, O.z, C[0] * k, C[1] * k, C[2] * k]; });
     if (full) { const n = g.attributes.normal, W = nA + 1; for (let i = 0; i <= nS; i++) { const a = i * W, b = a + nA, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); } }
-    return new T.Mesh(g, phys(SKIN[M.skin(P)] || SKIN.fruit_satin));
+    const ms = new T.Mesh(g, phys(SKIN[M.skin(P)] || SKIN.fruit_satin)); if (M.dress) ms.add(M.dress(T, P, v, rp, from, a0, a1)); return ms; // seeds that sit on the skin
   }
   function calyx(M, P, v, half) { // the leafy star and a stub of stalk
     const G = new T.Group(), k = M.sepal; if (!k) return G; const at = M.at(P, v), n = k.n + (hash(v, 61) < 0.3 ? 1 : 0), W = P.EL > 1 ? 1 / P.EL : 1, len = k.len(P) * Math.max(W, 0.42), c0 = [58, 104, 40].map(lin), c1 = [118, 156, 76].map(lin), mat = phys({ roughness: 0.6, clearcoat: 0.05 });

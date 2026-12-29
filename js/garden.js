@@ -28,10 +28,10 @@
     mite: { name: 'Spider mites', seen: 'Fine pale speckling on leaves, then fine webbing at the tips.', hit: 'leaf', cats: { Cannabis: 1.3, Herbs: 0.9, Tomatoes: 0.8, Peppers: 0.8, 'Leafy greens': 0.6 } },
     whitefly: { name: 'Whitefly', seen: 'Clouds of tiny white moths fly up when you brush the plant.', hit: 'leaf', cats: { Tomatoes: 1.3, Peppers: 1.1, Herbs: 0.6, Cannabis: 0.5, 'Leafy greens': 0.7 } },
     thrips: { name: 'Thrips', seen: 'Silvery streaks and black specks on leaves.', hit: 'leaf', cats: { Cannabis: 1, Peppers: 1, Tomatoes: 0.8, 'Leafy greens': 0.7 } },
-    slug: { name: 'Slugs and snails', seen: 'Holes eaten from leaf edges overnight and silvery slime trails.', hit: 'leaf', cats: { 'Leafy greens': 1.6, Microgreens: 1.5, Herbs: 0.8, Fruit: 0.7, Tomatoes: 0.5 } },
-    bird: { name: 'Birds', seen: 'Pecked fruit and missing seedlings.', hit: 'fruit', cats: { Fruit: 1.4, Tomatoes: 1, Peppers: 0.6, Microgreens: 1 } },
-    fly: { name: 'Fruit flies', seen: 'Tiny sting marks on fruit that soften and rot from inside.', hit: 'fruit', cats: { Fruit: 1.4, Tomatoes: 1.2, Peppers: 1.1 } },
-    mammal: { name: 'Rats, squirrels and monkeys', seen: 'Fruit stolen overnight; stems snapped.', hit: 'fruit', cats: { Fruit: 1.3, Tomatoes: 0.8 } },
+    slug: { name: 'Slugs and snails', seen: 'Holes eaten from leaf edges overnight and silvery slime trails.', hit: 'leaf', cats: { 'Leafy greens': 1.6, Microgreens: 1.5, Herbs: 0.8, Strawberries: 0.7, Tomatoes: 0.5 } },
+    bird: { name: 'Birds', seen: 'Pecked fruit and missing seedlings.', hit: 'fruit', cats: { Strawberries: 1.4, Tomatoes: 1, Peppers: 0.6, Microgreens: 1 } },
+    fly: { name: 'Fruit flies', seen: 'Tiny sting marks on fruit that soften and rot from inside.', hit: 'fruit', cats: { Strawberries: 1.4, Tomatoes: 1.2, Peppers: 1.1 } },
+    mammal: { name: 'Rats, squirrels and monkeys', seen: 'Fruit stolen overnight; stems snapped.', hit: 'fruit', cats: { Strawberries: 1.3, Tomatoes: 0.8 } },
   };
   const PKEYS = Object.keys(PESTS);
 
