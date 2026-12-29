@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.79';
+  const APP_VERSION = 'v1.81';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -338,8 +338,7 @@
     else if (lc === 'micro') { hours = 16; why = 'Microgreens need gentle, long days for 7–14 days. More light makes them shorter and greener.'; }
     else if (lc === 'leafy') { hours = 16; why = 'Leaf crops like long days. Very long days push some greens like lettuce and spinach to bolt.'; }
     else if (lc === 'head') { hours = 14; why = 'Head and root crops: moderate days. Too long and some bolt instead of bulking.'; }
-    else if (S.bloom === 'orchid') { hours = 13; why = 'Orchids live under trees: 12–14 hours of soft light. More burns the leaves.'; }
-    else if (S.bloom) { hours = 16; why = 'Roses flower on new growth: 14–16 hours of strong light keeps the buds coming.'; }
+    else if (S.bloom && window.BLOOM) { [hours, why] = BLOOM.GENUS[S.bloom].hours; }
     else if (lc === 'fruiting') { hours = 16; why = 'Fruiting plants that ignore day length: 14–16 hours drives flowering and fruit set without wasting power.'; }
     const target = (env.ppfd[0] + env.ppfd[1]) / 2;
     const dli = [env.ppfd[0] * hours * 0.0036, env.ppfd[1] * hours * 0.0036];

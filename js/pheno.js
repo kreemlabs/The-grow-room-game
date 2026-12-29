@@ -198,7 +198,7 @@
   function profile(S) {
     if (S.category === 'Cannabis' && S.wild) return { drift: 'high', why: 'A wild lot: open-pollinated seed with no fixed line, so every seed is its own plant. Sisters differ in smell, frame, colour, buds and flowering, and some carry hidden traits (colours, mutations, rares) that only show when two carriers meet.', canna: true, wild: true };
     if (S.category === 'Cannabis') return { drift: /^hemp/.test(S.id) ? 'moderate' : 'high', why: /^hemp/.test(S.id) ? 'Hemp seed is open-pollinated, so plants differ in aroma and structure.' : 'Cannabis seed is a mix of its parents\' genes. Sisters from one packet can differ in aroma (terpenes and sulfur compounds), leaf shape, height, colour and bud density. Growers "pheno hunt" to find a keeper, then clone it.', canna: true };
-    if (S.bloom) return { drift: 'high', why: S.bloom === 'rose' ? 'Garden roses are crosses of crosses. A bush from the nursery is a copy, but every seed is a new rose.' : 'Orchid hybrids carry many species in their family tree. A division is a copy, but every seedling from a flask is new.', list: [['Its own flower', 1, {}]] };
+    if (S.bloom) return { drift: 'high', why: BLOOM.GENUS[S.bloom].why, list: [['Its own flower', 1, {}]] };
     for (const [re, fn] of RULES) if (re.test(S.id)) return fn(S);
     return { drift: 'low', why: 'Mostly uniform from seed.', list: [['True to type', 1, {}]] };
   }

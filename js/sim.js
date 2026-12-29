@@ -261,7 +261,7 @@
   function frostHardy(S) {
     const id = S.id;
     if (/garlic|chive|kale|spinach|parsley|pea_|carrot|leek|onion|brassica|cabbage/.test(id)) return 5;
-    if (/lettuce|strawberry|cilantro|mint|lemon_balm|chamomile|calendula|yarrow|lavender|feverfew|echinacea|thyme|sage|oregano|dill|blueberry|fig|hops|bloom_rose/.test(id)) return 3;
+    if (/lettuce|strawberry|cilantro|mint|lemon_balm|chamomile|calendula|yarrow|lavender|feverfew|echinacea|thyme|sage|oregano|dill|blueberry|fig|hops|bloom_rose|bloom_daylily|bloom_iris/.test(id)) return 3;
     if (/potato|cannabis|bean|beet/.test(id)) return 0.5;
     return 0;
   }
@@ -278,7 +278,7 @@
   /* ---------- hardy perennials: outdoors they go dormant for winter and come back in spring ---------- */
   // [pattern, frost hardiness when dormant in °C below zero, 'herb' dies back to the roots / 'woody' keeps its frame]
   const PEREN = [[/^strawberry_dn/, 15, 'herb'], [/peppermint|spearmint|lemon_balm|oregano|chives/, 20, 'herb'], [/rosemary/, 7, 'woody'], [/thyme|sage|lavender/, 14, 'woody'],
-    [/fig_chicago/, 20, 'woody'], [/fig_/, 9, 'woody'], [/blueberry|bloom_rose/, 25, 'woody'], [/echinacea|yarrow|feverfew/, 25, 'herb'], [/hops_/, 25, 'herb']];
+    [/fig_chicago/, 20, 'woody'], [/fig_/, 9, 'woody'], [/blueberry|bloom_rose/, 25, 'woody'], [/echinacea|yarrow|feverfew/, 25, 'herb'], [/hops_/, 25, 'herb'], [/bloom_daylily|bloom_iris/, 25, 'herb'], [/bloom_dahlia/, 4, 'herb']]; // dahlia tubers only sleep through a mild winter
   function perennial(S) { const m = PEREN.find(([re]) => re.test(S.id)); return m ? { hard: m[1], kind: m[2] } : null; }
   function dormancy(G, p, S, hours) { // returns true while the plant is resting
     const pe = G.outdoor && perennial(S); if (!pe) return false;
