@@ -116,6 +116,7 @@
   const RULES = [
     [/^cannabis_photo_hops/, () => NONE('Hops are grown from rhizome cuttings of a named female plant, so every plant is a copy of the same genetics.', null)],
     [/^leaf_shrub_(kratom|coca|salvia|kanna)|wild_dagga|poppy/, () => ({ drift: 'none', why: 'Usually grown from cuttings, so plants are copies of one parent.', list: [['True to type', 1, {}]] })],
+    [/^basil_genovese_.*basil|^leafy_herb_.*mint/, S => ({ drift: 'moderate', why: S.origin === 'Wild' || S.origin === 'Landrace' ? 'Local and wild seed: every plant leans its own way in scent, leaf and habit.' : 'Seed is mostly true to its packet, with small differences in scent, leaf and size. Some plants carry a hidden trait.', list: [['Typical', 1, {}]] })],
     [/basil_genovese_purple/, () => ({ drift: 'high', why: 'Purple basil from seed is famously unstable: many seedlings revert, showing green blotches or turning fully green.', list: [['Deep purple', 5, { aroma: BASIL_CH.linalool, tint: [1.0, 0.8, 1.05] }], ['Purple with green blotches', 3, { aroma: BASIL_CH.linalool }], ['Reverted to green', 2, { aroma: BASIL_CH.linalool + ', a little sharper', tint: [0.95, 1.08, 0.95] }]] })],
     [/holy_basil/, () => ({ drift: 'moderate', why: 'Tulsi seed is diverse; aroma ranges from clove to lemony.', list: [['Clove-forward (eugenol)', 5, { aroma: BASIL_CH.eugenol }], ['Lemony', 2, { aroma: 'lemon and mint' }], ['Purple-stemmed Krishna type', 2, { aroma: BASIL_CH.eugenol + ' and pepper', tint: [1, 0.9, 1] }]] })],
     [/basil_genovese_thai/, () => ({ drift: 'low', why: 'Thai basil seed is fairly uniform.', list: [['Anise-forward', 1, { aroma: BASIL_CH.anise }]] })],
@@ -477,7 +478,7 @@
     } else if (ph.bloom && window.BLOOM) {
       BLOOM.cardLines(p, S, gate);
     } else if (ph.gx && window.CROSS && CROSS.of(S)) {
-      CROSS.cardLines(p, S, gate); if (rv >= 3 && ph.smell) gate(5, `Aroma: ${ph.smell}`, 'aroma');
+      CROSS.cardLines(p, S, gate); if (rv >= 3 && ph.smell && !CROSS.of(S).leaf) gate(5, `Aroma: ${ph.smell}`, 'aroma');
       if (ph.yieldMul > 1.08 || ph.yieldMul < 0.9) gate(3, ph.yieldMul > 1.08 ? 'Heavy cropper' : 'Shy cropper: fewer fruit than usual', 'crop size');
     } else {
       const late = ph.fruitCol || ph.petal || (ph.heat && ph.heat !== 1) ? 3 : 1;

@@ -61,7 +61,7 @@
       if (c === 'Leafy greens') t.add('greens');
       if (c === 'Microgreens') t.add('micro');
       if (c === 'Herbs' || has(/holy_basil/)) t.add('herb');
-      if (has(/peppermint|spearmint|lemon_balm|rosemary|thyme|lemongrass|basil|sage|oregano|lavender|chamomile/)) t.add('aromatic');
+      if (has(/leafy_herb_.*mint|lemon_balm|rosemary|thyme|lemongrass|basil|sage|oregano|lavender|chamomile/)) t.add('aromatic');
       if (has(/mint|lemon_balm/)) t.add('mint');
       if (S.template === 'flower_herb' || S.bloom === 'rose') t.add('flowerherb');
       if (has(/carrot|beet|radish|turnip|potato/)) t.add('root');
@@ -102,7 +102,9 @@
     [/lavender_munstead/, 0.012, 0.12, 'True lavender (L. angustifolia): sweet and floral. Inhaled, it has modest evidence for easing anxiety and helping sleep.'],
     [/lavender_grosso/, 0.025, 0.045, 'Lavandin: twice the oil of true lavender but sharper, with more camphor. The workhorse of soaps and detergents.'],
     [/peppermint/, 0.004, 0.045, 'Menthol makes it cooling. Rubbed on the temples it helps tension headaches; in coated capsules it eases IBS.'],
-    [/spearmint/, 0.004, 0.04, 'Carvone gives the softer, sweet mint of chewing gum and toothpaste.'],
+    [/leafy_herb_(black|swiss|white_pepp)/, 0.005, 0.05, 'A menthol mint grown for its oil: sharp, clean and cooling.'],
+    [/leafy_herb_(orange|lavender|lime|basil_mint|grapefruit)/, 0.004, 0.05, 'Linalool and citrus notes instead of menthol: close to bergamot, and a favourite in soaps.'],
+    [/leafy_herb_.*mint/, 0.004, 0.04, 'Carvone gives the softer, sweet mint of chewing gum and toothpaste.'],
     [/rosemary/, 0.008, 0.035, 'Cineole and camphor: sharp and stimulating. Popular in hair and scalp products.'],
     [/lemongrass/, 0.006, 0.03, 'Citral gives a strong lemon smell; used in soaps and as an insect repellent.'],
     [/holy_basil/, 0.002, 0.2, 'Tulsi oil is rich in eugenol, which smells clove-like.'],
