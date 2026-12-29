@@ -197,7 +197,7 @@
     gate(1, `Habit: ${P.bush ? 'bush: stays in a tidy clump' : P.VN > 0.8 ? 'a long, rambling vine' : P.VN > 0.45 ? 'a running vine' : 'a short vine'}`, 'vine habit');
     gate(1, `Leaves: ${P.silver ? 'splashed with silver along the veins' : 'plain deep green'}`, 'leaf marks');
     gate(3, `Fruit: ${P.shape}${P.RN && P.RD > 0.12 ? `, ${P.RN} ${P.RD > 0.65 ? 'deep' : P.RD > 0.3 ? 'clear' : 'faint'} ribs` : ', no ribs'}`, 'fruit shape');
-{ const R = preset(S).q, k0 = kgOf(Math.pow(2, R.LZ[0]), R.AS[0]); gate(3, `Size: ${wt(P.KG)} when it has the vine to itself${P.KG > k0 * 1.35 ? ', big for its variety' : P.KG < k0 * 0.68 ? ', small for its variety' : ''}`, 'fruit size'); }
+    { const R = preset(S).q, k0 = kgOf(Math.pow(2, R.LZ[0]), R.AS[0]); gate(3, `Size: ${wt(P.KG)} when it has the vine to itself${P.KG > k0 * 1.35 ? ', big for its variety' : P.KG < k0 * 0.68 ? ', small for its variety' : ''}`, 'fruit size'); }
     const sk = [P.WT > 0.55 ? 'covered in warts' : P.WT > 0.18 ? 'a few warts' : '', P.BL > 0.5 ? 'blistered all over' : P.BL > 0.12 ? 'lightly pebbled' : '', P.CK > 0.3 ? 'crusted with corky peanuts' : '', P.WG > 0.3 ? 'horned' : '', P.BM > 0.5 ? 'heavy powdery bloom' : P.BM > 0.22 ? 'a light bloom' : '', P.GL > 0.7 ? 'glossy' : ''].filter(Boolean);
     gate(3, `Skin: ${sk.length ? sk.join(', ') : 'smooth, satin'}`, 'skin');
     gate(4, `Ripe colour: ${P.cname}${P.PW > 0.25 && P.pats.length ? ', ' + P.pats.map((k, i) => PAT[k](C2NAME[P.p2[Math.min(1, i)]])).join(', ') : ''}`, 'ripe colour');
