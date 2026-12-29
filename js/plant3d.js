@@ -70,9 +70,9 @@
     carro:   { a: 0.4, n: 170, prof: t => tomLeaf(t, 6.3, 0.9, 0.7), serr: 0.12, teeth: 26 },
     wisp:    { a: 0.17, n: 110, prof: t => tomLeaf(t, 2.6, 0.4, 0.8), serr: 0.04, teeth: 13 },
   };
-  function outline(g, k, L, Wd) {
+  function outline(g, k, L, Wd, more) { // more: add it to the path already begun
     const S = SHAPES[k];
-    g.beginPath();
+    if (!more) g.beginPath();
     if (S.lobed) {
       const Rr = L * 0.5;
       for (let i = 0; i <= 90; i++) {
@@ -253,7 +253,8 @@
     g.fillStyle = base; g.fill();
     g.save(); g.clip();
     const cn = !!lk.cn && (k === 'lance' || k === 'bleaf');
-    if (cn) cannaPaint(g, b, k, col, L, Wd, Ww, Hh, sc, S); else {
+    if (cn) cannaPaint(g, b, k, col, L, Wd, Ww, Hh, sc, S); else if (S.herb && lk.hb) HERB3D.paint(g, b, { L, Wd, Ww, Hh, sc, col, base: lk.base, S, k: lk.hb, v: lk.v, y: lk.y, edge: (c, more) => outline(c, k, L, Wd, more) }); // basil and mint (herb3d.js)
+    else {
     let gr = g.createLinearGradient(0, 0, 0, -L);
     gr.addColorStop(0, css(shade(col, 0.12), 0.6)); gr.addColorStop(0.25, css(col, 0)); gr.addColorStop(0.85, css(shade(col, -0.12), 0.35)); gr.addColorStop(1, css(shade(col, -0.2), 0.5));
     g.fillStyle = gr; g.fillRect(-Ww, -Hh, Ww * 2, Hh * 2);
@@ -347,7 +348,7 @@
     const map = new T.CanvasTexture(cv); map.encoding = T.sRGBEncoding; map.anisotropy = HI ? 8 : 4;
     const bump = new T.CanvasTexture(bv);
     const gl = lk.gloss != null ? lk.gloss : gloss ? 0.5 : 0.1;
-    const mat = new T.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: (HI ? 0.35 : 0.55) * (cn ? (LEAF_HD ? 0.3 : 1.15) : 1), alphaTest: 0.45, alphaToCoverage: true, side: T.DoubleSide, roughness: cn ? (k === 'bleaf' ? 0.7 : 0.64) : 0.82 - gl * 0.4, metalness: 0, vertexColors: true }); // cannabis leaves have a soft satin sheen that shows the quilting
+    const mat = new T.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: (HI ? 0.35 : 0.55) * (cn ? (LEAF_HD ? 0.3 : 1.15) : S.herb ? 0.45 : 1), alphaTest: 0.45, alphaToCoverage: true, side: T.DoubleSide, roughness: cn ? (k === 'bleaf' ? 0.7 : 0.64) : 0.82 - gl * 0.4, metalness: 0, vertexColors: true }); // cannabis leaves have a soft satin sheen that shows the quilting
     // the underside: paler and duller on most leaves, gold-bronze on durian. Shaded in windify() via gl_FrontFacing
     const tu = fx && fx.tone && fx.tone.u, un = lk.under || tu || shade(col, 0.28), uk = lk.under ? (lk.uk || 0.6) : tu ? 0.15 + 0.35 * fx.tone.k : k === 'bleaf' ? 0.2 : 0.55;
     mat.userData.under = [0, 1, 2].map(i => clamp(1 + (Math.min(lin(un[i]) / lin(col[i]), lk.under ? 14 : 3.2) - 1) * uk, 0.4, 14));
@@ -380,7 +381,8 @@
     // the full 18 x 32 surface is for Inspect; at room distance 8 x 16 gives the same cupped shape for a fraction of the triangles
     const sx = FAR ? FARC[FAR].sx : cannabis ? (HI ? (LEAF_HD ? 18 : 8) : 6) : (HI ? (ruffle > 1 ? 22 : ruffle > 0.5 ? 12 : 6) : (ruffle > 1 ? 10 : ruffle > 0.5 ? 6 : 3));
     const sy = FAR ? FARC[FAR].sy : cannabis ? (HI ? (LEAF_HD ? 32 : 16) : 12) : (HI ? (ruffle > 1 ? 40 : ruffle > 0.5 ? 24 : 16) : (ruffle > 1 ? 18 : ruffle > 0.5 ? 10 : 6));
-    g = lite && !FAR ? new T.PlaneGeometry(1, 1, 4, 8) : new T.PlaneGeometry(1, 1, sx, sy); // lite: leaflets a couple of cm long
+    const HB = morph && morph[0] === '@' ? HERB3D.parse(morph) : null, hm = HB && !FAR && HERB3D.mesh(HB, HI, lite); // a basil or mint leaf: spoon, swellings and frills
+    g = hm ? new T.PlaneGeometry(1, 1, hm[0], hm[1]) : lite && !FAR ? new T.PlaneGeometry(1, 1, 4, 8) : new T.PlaneGeometry(1, 1, sx, sy); // lite: leaflets a couple of cm long
     const P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
       let x = P.getX(i) * aspect; const y = P.getY(i) + 0.5, ax = Math.min(1, Math.abs(x) / Math.max(0.01, aspect / 2));
@@ -398,13 +400,13 @@
         + ruffle * Math.sin(y * 15 + x * 7) * ax * ax * 0.1 - ruffle * ax * ax * 0.03
         + (ruffle > 0.9 ? (ruffle - 0.9) * Math.sin(y * 36 + x * 19) * ax * ax * ax * 0.16 : 0)
         + (morph === 'freak' ? Math.sin(y * 27 + x * 17) * ax * ax * 0.028 : 0)
-        + (morph === 'webbed' ? Math.sin(y * 12) * ax * 0.012 : 0);
+        + (morph === 'webbed' ? Math.sin(y * 12) * ax * 0.012 : 0) + (HB ? HERB3D.bend(x, y, ax, aspect, HB) : 0);
       P.setXYZ(i, x, y * (1 - bend * 0.12), z);
     }
     g.computeVertexNormals();
-    if (HI && !FAR) { // the same leaf with fewer triangles over the same points, for Inspect while the whole plant is in view (merge, drawInspect)
-      const h = sx / 2, st = h >= 9 && h % 3 === 0 ? 3 : h >= 6 ? 2 : 1, cl = []; for (let c = 0; c < h; c += st) cl.push(c); const cols = cl.concat(h, cl.map(c => sx - c).reverse()), ix = []; // always a column on the midrib, where the leaf folds
-      for (let y = 0; y < sy; y += 2) for (let c = 0; c < cols.length - 1; c++) { const a = y * (sx + 1) + cols[c], b = (y + 2) * (sx + 1) + cols[c], d = (y + 2) * (sx + 1) + cols[c + 1], e = y * (sx + 1) + cols[c + 1]; ix.push(a, b, e, b, d, e); }
+    if (HI && !FAR && !(hm && lite)) { // the same leaf with fewer triangles over the same points, for Inspect while the whole plant is in view (merge, drawInspect)
+      const sx1 = hm ? hm[0] : sx, sy1 = hm ? hm[1] : sy, h = sx1 / 2, st = h >= 9 && h % 3 === 0 ? 3 : h >= 6 ? 2 : 1, cl = []; for (let c = 0; c < h; c += st) cl.push(c); const cols = cl.concat(h, cl.map(c => sx1 - c).reverse()), ix = []; // always a column on the midrib, where the leaf folds
+      for (let y = 0; y < sy1; y += 2) for (let c = 0; c < cols.length - 1; c++) { const a = y * (sx1 + 1) + cols[c], b = (y + 2) * (sx1 + 1) + cols[c], d = (y + 2) * (sx1 + 1) + cols[c + 1], e = y * (sx1 + 1) + cols[c + 1]; ix.push(a, b, e, b, d, e); }
       g.userData.lo = ix;
     }
     geoCache.set(key, g); return g;
@@ -1695,8 +1697,10 @@
     if (window.PHENO && !(p.ph && p.ph.form)) PHENO.ensure(p, S);
     const SD = p.ph && p.ph.seed != null ? Math.floor(p.ph.seed * 999983) : p.id * 97;
     const R = (k, i) => hash(SD + k * 7, i);
-    const M = S.morph, dead = p.health <= 0, LK = S.look || {};
+    const M = S.morph, dead = p.health <= 0, LK = window.HERB3D && HERB3D.look(p, S) || S.look || {};
+    if (LK.hb) LK.leaf = HERB3D.shape(LK.hb, SHAPES);
     const LKT = { id: LK.leaf || LK.vein || LK.under || LK.gloss != null ? S.id.slice(0, 18) : '', vein: LK.vein, vk: LK.vk, gloss: LK.gloss, under: LK.under, uk: LK.uk, prom: LK.prom };
+    const LKH = LK.hb ? [0, 1, 2, 3].map(i => Object.assign({}, LKT, { id: LK.hbId + i, hb: LK.hb, base: LK.base, v: i % 2, y: i > 1 })) : null; // basil and mint: two paintings of old leaves, two of young ones
     const LKC = Object.assign({}, LKT, { cn: 1 }); // cannabis: the detailed leaflet painting
     const CN = M.flower === 'cola' && M.leaf === 'palmate';
     const GS = window.SIM && SIM.growthStage ? SIM.growthStage(p) : p.stage; // seed, germ, sprout or the sim stage
@@ -1754,6 +1758,7 @@
     const leafSz = (LK.cm || LEAF_CM[M.leaf] || 9) * sizeK * (M.tree ? 0.8 : 1) * FM.size * (CARE.light < 0.7 ? 1.12 : 1); // shade leaves grow bigger and thinner
     let stemCol = M.tree ? (LK.bark ? mix(LK.bark, [96, 116, 62], 0.35) : [112, 90, 66]) : M.leaf === 'palmate' ? [108, 138, 72] : [104, 146, 70];
     if (!M.tree) stemCol = mix(stemCol, [124, 56, 98], clamp((sym.p || 0) * 0.6 + (sym.cold || 0) * 0.5, 0, 0.7));
+    if (LK.stemC) stemCol = mix(LK.stemC, stemCol, 0.08);
     if (dead) stemCol = [112, 96, 66];
     const gloss = M.leaf === 'ovate' || M.leaf === 'trifoliate';
     const B = SKEL ? { add() { } } : new Batches();
@@ -1857,11 +1862,12 @@
           }
         }
       } else if (budW && k === 'bleaf') { tone = LEAFPAINT.wayTone(budW.W, budW.k, budW.l, c); tone.W = budW.W; c = r6(mix(tone.g, tone.d, tone.k * 0.6));
+      } else if (LK.hb) { // herb3d.js paints the colour itself
       } else if (!tone && window.LEAFPAINT && !dead) { tone = LEAFPAINT.toneOf(c, k === 'bleaf' ? 0.74 : 0.62, colOver ? null : pat && pat.g); if (!tone && pat && pat.cold > 0.15) tone = { d: [92, 52, 104], m: [146, 104, 140], g: c, k: pat.cold * 0.8 }; }
       const fr = k === 'bleaf' ? Math.round(clamp(leafFrost * 1.1, 0, 1.5) * 4) / 4 : !colOver && leafFrost > 0 && (top || frac > 0.55) ? (f => FINE ? Math.round(f * 4) / 4 : INSP ? Math.round(f / 0.75) * 0.75 : Math.round(f * 2) / 2)(Math.min(1.5, leafFrost * 1.5 * clamp((frac - 0.45) * 2.2, 0, 1))) : 0; // leaves up among the colas carry real resin
       const sc = k === 'cotyl' || !window.SIM || !SIM.scarAt ? null : SIM.scarAt(p, frac); // old damage that has not healed: only leaves that were there at the time
       const mutMark = CN && !young ? [...MU].sort().join(',') : '', fx = window.LEAFPAINT ? leafFx(k, fb, top, c, pat, sc, tone) : null;
-      return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + (mutMark ? '|mut:' + mutMark : ''), fx, gloss, k === 'cotyl' ? null : CN ? LKC : LKT);
+      return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + (mutMark ? '|mut:' + mutMark : ''), fx, gloss, k === 'cotyl' ? null : CN ? LKC : LKH ? LKH[(top ? 2 : 0) + (FAR > 1 || R(49, leafN) < 0.5 ? 0 : 1)] : LKT);
     };
     let leafRed = null; // tint of the leaf being drawn
     let leafN = 0, leafKey = null; // leafKey: the name of the fan leaf being drawn, so one leaf can be taken off by hand
@@ -1880,7 +1886,7 @@
       if (vg) { const base = window.RENDER ? RENDER.leafColor(S, p, Math.round(clamp(frac, 0, 1) * 4) / 4, top) : M.leafColor; colOver = mix(base, MU.has('variegated') ? [232, 226, 160] : [240, 240, 220], MU.has('variegated') ? 0.45 + R(69, leafN % 3) * 0.2 : 0.8).map(v => Math.round(v / 6) * 6); }
       const t = leafMat(k, frac, top); colOver = prevC;
       const hot = heat * clamp((frac - 0.55) * 3, 0, 1), dry = own ? 0 : Math.round(dmg * 3) / 3 * (0.5 + 0.5 * Math.round(R(48, leafN) * 2) / 2); // dead margins shrink, so the leaf folds, curls down and crimps
-      const fk = !young && MU.has('freak') && R(61, leafN) < 0.82, wm = !young && MU.has('webbed'), morph = fk ? 'freak' : wm ? 'webbed' : ''; let g = own || leafGeo(t.aspect * (fk ? 0.62 + R(62, leafN) * 0.9 : wm ? 1.12 : 1), clamp((fold || 0.22) + hot * 1.1 + dry * 0.35 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0) + (wm ? 0.12 : 0), -1.2, 1.6), clamp((bend || 0.2) + dry * 0.38 + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + dry * 0.35 + (fk ? 0.75 : wm ? 0.16 : 0), CN && k === 'lance', morph, k === 'tomatB' && !morph);
+      const fk = !young && MU.has('freak') && R(61, leafN) < 0.82, wm = !young && MU.has('webbed'), morph = fk ? 'freak' : wm ? 'webbed' : LK.hb && k !== 'cotyl' ? LK.bendK : ''; let g = own || leafGeo(t.aspect * (fk ? 0.62 + R(62, leafN) * 0.9 : wm ? 1.12 : 1), clamp((fold || 0.22) + hot * 1.1 + dry * 0.35 + (fk ? (R(63, leafN) - 0.3) * 1.2 : 0) + (wm ? 0.12 : 0), -1.2, 1.6), clamp((bend || 0.2) + dry * 0.38 + (fk ? (R(64, leafN) - 0.5) * 0.9 : 0), -0.6, 1.4), (ruffle || 0) + dry * 0.35 + (fk ? 0.75 : wm ? 0.16 : 0), CN && k === 'lance', morph, k === 'tomatB' && !morph || LK.hb && (LK.small || L < 2.2));
       if (!own && R(55, leafN) < 0.5) g = flipGeo(g); // every second leaf wears its painting mirrored
       const rxz = Math.hypot(O.x, O.z) + L * 0.5, ao = clamp(0.42 + 0.45 * rxz / Math.max(6, H * 0.4) + 0.3 * O.y / H, 0.42, 1.04);
       const ln = leafN, tn = tints(40, leafN++);
@@ -6136,5 +6142,5 @@
   const loseCtx = () => { const x = RR && RR.getContext().getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!x; };
   // where each main stem of an untouched plant goes from paired to single branches: kept when hand training starts, so the first leaf or cut never rearranges the plant
   function altOf(p) { const alt = {}; try { build(Object.assign({}, p, { train: Object.assign({}, p.train, { hand: null }) }), SIM.species(p.sp), { skel: true, alt }); } catch (e) { return null; } return alt; }
-  window.PLANT3D = { ok: true, altOf, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { shape: podShape, calA: () => 40, renderTo: podRender, podSpec, podGeo, podCol, podLoose, podPreview: podLoose, skinTex, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, filmOpen, filmLoad, filmFrame, filmClose, filmCanvas: () => IR && IR.domElement, visitOpen, visitShot, visitClose, handInfo, inspectHand, inspectHandBusy, inspectHandCancel, _hand: () => state && state.hand && { job: !!state.job, marks: state.hand.marks.map(m => ({ id: m.q.id, s: m.s, tie: m.tie, at: scr(m.P) })), stem: (id, u) => { const q = state.hand.sh.find(x => x.id === id); return q && scr(q.c.getPointAt(u)); }, ids: state.hand.sh.map(q => q.id), ms: lightMs } };
+  window.PLANT3D = { ok: true, _leaf: { SHAPES, outline }, altOf, inspectLook, lookHeavy: LOWMEM, _bract: foldHi, _mem: () => RR ? Object.assign({ programs: (RR.info.programs || []).length }, RR.info.memory) : null, _comp: { compGeo, clumpGeo, clumpMat }, _stat: STAT, _pod: { shape: podShape, calA: () => 40, renderTo: podRender, podSpec, podGeo, podCol, podLoose, podPreview: podLoose, skinTex, stripeTex, hi: v => { HI = !!v; } }, memInfo, lodStat, loseCtx, panBy, sprite, build, room, lab, inspectOpen, inspectUpdate, inspectClose, inspectHome, inspectBox, inspectTrack, inspectShift, inspectPicked, inspectScan, inspectView, inspectFruit, filmOpen, filmLoad, filmFrame, filmClose, filmCanvas: () => IR && IR.domElement, visitOpen, visitShot, visitClose, handInfo, inspectHand, inspectHandBusy, inspectHandCancel, _hand: () => state && state.hand && { job: !!state.job, marks: state.hand.marks.map(m => ({ id: m.q.id, s: m.s, tie: m.tie, at: scr(m.P) })), stem: (id, u) => { const q = state.hand.sh.find(x => x.id === id); return q && scr(q.c.getPointAt(u)); }, ids: state.hand.sh.map(q => q.id), ms: lightMs } };
 })();

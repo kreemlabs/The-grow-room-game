@@ -51,14 +51,17 @@
   /* ---------- the view ---------- */
   let cur = null, cv = null; const kill = g => g.traverse(o => { if (o.geometry && o.geometry !== seedG) o.geometry.dispose(); if (o.material) o.material.dispose(); });
   const mid = (g, k) => { g.scale.setScalar(k); g.updateMatrixWorld(true); const b = new T.Box3().setFromObject(g), c = b.getCenter(new T.Vector3()), s = b.getSize(new T.Vector3()), w = new T.Group(); g.position.sub(c); w.add(g); return { w, s }; };
-  function whole(M, P, v, rp) { const g = new T.Group(); g.add(shell(M, P, v, rp, 0, 0, TAU), calyx(M, P, v)); return g; }
+  function whole(M, P, v, rp) { if (M.whole) return M.whole(P, v); /* leaf crops bring their own sprig */ const g = new T.Group(); g.add(shell(M, P, v, rp, 0, 0, TAU), calyx(M, P, v)); return g; }
   function lights(sc) { const k = new T.DirectionalLight(0xfff0dc, 1.35), hs = new T.HemisphereLight(0xeef4ff, 0x4a382c, 0.55), rim = new T.DirectionalLight(0xbfe2ff, 0.8), fill = new T.DirectionalLight(0xffe2c0, 0.4); k.position.set(-3, 6, 6); rim.position.set(5, 3, -5); fill.position.set(6, -1, 5); sc.add(k, hs, rim, fill); }
   function scene(o) {
+    if (o.model.whole) return pairOf(o);
     const sc = new T.Scene(), M = o.model, a = o.fruit, b = o.mate, ac = o.way !== 'along'; lights(sc); const A = mid(half(M, a.P, a.v, o.rp, ac ? 'across' : 'along'), a.P.L / 2), B = mid(whole(M, b.P, b.v, o.rp), b.P.L / 2);
     const wA = Math.max(A.s.x, A.s.z), wB = Math.max(B.s.x, B.s.z), gap = 0.1 * Math.max(wA, wB), hA = ac ? Math.max(A.s.z, A.s.y) : A.s.y; A.w.position.x = -(wB + gap) / 2; B.w.position.x = (wA + gap) / 2; sc.add(A.w, B.w); return { sc, A: A.w, B: B.w, w: wA + wB + gap, h: Math.max(hA, B.s.y), d: wA, ac, ry: 0, rx: 0 };
   }
+  function pairOf(o) { const sc = new T.Scene(), M = o.model, a = o.fruit, b = o.mate; lights(sc); const A = mid(whole(M, a.P, a.v), 1), B = mid(whole(M, b.P, b.v), 1), wA = A.s.x, wB = B.s.x, gap = 0.04 * Math.max(wA, wB); A.w.position.x = -(wB + gap) / 2; B.w.position.x = (wA + gap) / 2; sc.add(A.w, B.w); return { sc, A: A.w, B: B.w, w: wA + wB + gap, h: Math.max(A.s.y, B.s.y), d: wA, leaf: 1, ry: 0, rx: 0 }; }
   function draw() {
-    if (!cur || !cv || !cv.width) return; const W = cv.width, H = cv.height, S = cur.S; S.A.rotation.set((S.ac ? 1.12 : 0.1) + S.rx, S.ac ? 0 : S.ry - 0.1, 0); if (S.ac) S.A.children[0].rotation.y = S.ry; S.B.rotation.set(0.32 + S.rx, S.ry + 0.5, 0);
+    if (!cur || !cv || !cv.width) return; const W = cv.width, H = cv.height, S = cur.S;
+    if (S.leaf) { S.A.rotation.set(0.7 + S.rx, S.ry, 0.06); S.B.rotation.set(0.7 + S.rx, S.ry + 0.4, -0.06); } else S.A.rotation.set((S.ac ? 1.12 : 0.1) + S.rx, S.ac ? 0 : S.ry - 0.1, 0); if (S.ac) S.A.children[0].rotation.y = S.ry; if (!S.leaf) S.B.rotation.set(0.32 + S.rx, S.ry + 0.5, 0);
     const cam = new T.PerspectiveCamera(20, W / H, 0.1, 500), dist = Math.max(S.h / 2, S.w / 2 / (W / H)) * 1.06 / Math.tan(10 * Math.PI / 180) + S.d / 2; cam.position.set(0, 0, dist); cam.near = dist * 0.3; cam.far = dist * 3; cam.updateProjectionMatrix(); PLANT3D._pod.renderTo(cv, S.sc, cam);
   }
   function wire() {
@@ -75,7 +78,7 @@
   // a small still picture of one whole fruit, kept by key: trial rows and lists use it
   const shots = new Map();
   function photo(key, model, P, v, rp, size) {
-    if (shots.has(key)) return shots.get(key); const c = document.createElement('canvas'), n = size || 160; c.width = c.height = n; const sc = new T.Scene(); lights(sc); const q = mid(whole(model, P, v, rp), 1); q.w.rotation.set(0.42, 0.5, 0); sc.add(q.w); const cam = new T.PerspectiveCamera(20, 1, 0.1, 50), d = 1.28 / Math.tan(10 * Math.PI / 180); cam.position.set(0, 0, d); cam.updateProjectionMatrix(); PLANT3D._pod.renderTo(c, sc, cam); kill(sc); if (shots.size > 90) shots.delete(shots.keys().next().value); shots.set(key, c); return c;
+    if (shots.has(key)) return shots.get(key); const c = document.createElement('canvas'), n = size || 160; c.width = c.height = n; const sc = new T.Scene(); lights(sc); const q = mid(whole(model, P, v, rp), 1); q.w.rotation.set(0.42, 0.5, 0); if (model.whole) { q.w.rotation.set(0.8, 0.3, 0.12); q.w.updateMatrixWorld(true); const bx = new T.Box3().setFromObject(q.w), z = bx.getSize(new T.Vector3()); q.w.position.sub(bx.getCenter(new T.Vector3())); q.w.scale.setScalar(1); const gz = 2.2 / Math.max(z.x, z.y, 0.01); q.w.scale.setScalar(gz); q.w.position.multiplyScalar(gz); } sc.add(q.w); const cam = new T.PerspectiveCamera(20, 1, 0.1, 50), d = 1.28 / Math.tan(10 * Math.PI / 180); cam.position.set(0, 0, d); cam.updateProjectionMatrix(); PLANT3D._pod.renderTo(c, sc, cam); kill(sc); if (shots.size > 90) shots.delete(shots.keys().next().value); shots.set(key, c); return c;
   }
   window.FRUITCUT = { mount, close, photo, key: () => cur && cur.key, turn: (ry, rx) => { if (cur) { cur.S.ry = ry; if (rx != null) cur.S.rx = rx; draw(); } }, _half: half, _whole: whole, _lights: lights, _mid: mid };
 })();

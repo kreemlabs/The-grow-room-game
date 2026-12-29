@@ -476,6 +476,11 @@
 
   // Herbs and greens
   [['Thai basil', [90, 120, 60]], ['Purple basil (Dark Opal)', [90, 40, 70]], ['Lemon basil', [110, 160, 70]], ['Holy basil (Tulsi)', [80, 120, 60]], ['Cinnamon basil', [80, 120, 70]]].forEach(([n, c]) => add('basil_genovese', n, { morph: { leafColor: c }, category: n.includes('Tulsi') ? 'Medicinal & ethnobotanical' : 'Herbs' }));
+  // v1.83 basils: colours, shapes and scents come from their genes in js/herbs.js. [price against sweet basil, days to first cut, latin when it is another species]
+  const OC = 'Ocimum ';
+  [['Greek bush basil', 1.02, 34], ['Lettuce leaf basil', 1, 35], ['Lime basil', 1.05, 34, OC + 'americanum'], ['Wild hill basil', 0.98, 34, OC + 'americanum var. pilosum'], ['Mammoth basil', 1.05, 36], ['Red Rubin basil', 1.08, 35], ['Green Ruffles basil', 1.06, 36], ['Persian basil (Reyhan)', 1.1, 34], ['Royal Thai basil', 1.12, 35], ['Greek column basil', 1.1, 37], ['Holy basil (Rama)', 1.15, 34, OC + 'tenuiflorum'], ['Holy basil (Krishna)', 1.25, 35, OC + 'tenuiflorum'], ['Holy basil (Vana, wild)', 1.3, 38, OC + 'tenuiflorum'], ['Holy basil (Temperate)', 1.15, 32, OC + 'tenuiflorum'],
+   ['Purple Ruffles basil', 1.18, 37], ['Cream-edged basil', 1.2, 38], ['Turkish rose basil', 1.18, 35], ['Mrihani basil', 1.18, 36], ['Crimson plume basil', 1.12, 34], ['Golden basil', 1.2, 36], ['Camphor basil', 1.18, 40, OC + 'kilimandscharicum'], ['Patchwork basil', 1.22, 36], ['Clove tree basil', 1.28, 42, OC + 'gratissimum'], ['African blue basil', 1.28, 38, OC + 'kilimandscharicum × basilicum']]
+    .forEach(([n, k, d, latin]) => add('basil_genovese', n, Object.assign({ seedCost: Math.round(2 + (k - 0.95) * 9), econK: +(49.5 * k).toFixed(1), tDays: d }, latin ? { latin } : {}), /^Holy/.test(n) ? 'Medicinal & ethnobotanical' : 'Herbs'));
   const herbs = [
     ['Peppermint', 'Mentha × piperita', 'Lamiaceae', 'opposite', [56, 112, 56], 'Spreads aggressively; give it its own pot.'],
     ['Spearmint', 'Mentha spicata', 'Lamiaceae', 'opposite', [72, 136, 60], ''],
@@ -490,6 +495,12 @@
     ['Lemongrass', 'Cymbopogon citratus', 'Poaceae', 'rosette', [110, 160, 80], 'Tropical grass; loves heat.']
   ];
   herbs.forEach(([n, latin, fam, phy, col, note]) => add('leafy_herb', n, { latin, family: fam, morph: { phyllo: phy, leafColor: col, leaf: n === 'Chives' || n === 'Lemongrass' ? 'strap' : n === 'Parsley' ? 'fern' : 'ovate', flower: 'none' }, yield: { label: 'Fresh herbs', price: 0.03 }, note: note || undefined }, 'Herbs'));
+  // v1.83 mints, the same way. All of them flower now, late in long days
+  const MN = 'Mentha ';
+  [['Water mint', 'aquatica', 0.98, 38], ['Corn mint', 'arvensis', 1, 38], ['Horse mint', 'longifolia', 0.98, 39], ['Apple mint', 'suaveolens', 1.03, 38], ['Moroccan mint', 'spicata', 1.05, 38], ['Mojito mint', '× villosa', 1.08, 38], ['Curly mint', 'spicata var. crispa', 1.06, 38], ['White peppermint', '× piperita', 1.05, 38], ['Pineapple mint', "suaveolens 'Variegata'", 1.12, 39], ['Persian mint (Nana)', 'spicata', 1.05, 37], ['Chocolate mint', '× piperita', 1.15, 38], ['Orange mint', '× piperita var. citrata', 1.12, 38], ['Julep mint', 'spicata', 1.08, 38], ['Ginger mint', '× gracilis', 1.15, 38],
+   ['Strawberry mint', 'spicata', 1.18, 40], ['Lime mint', '× piperita var. citrata', 1.15, 38], ['Black Mitcham peppermint', '× piperita', 1.2, 39], ['Banana mint', 'arvensis', 1.18, 40], ['Swiss alpine mint', 'longifolia', 1.2, 39], ['Basil mint', '× piperita var. citrata', 1.2, 38], ['Lavender mint', '× piperita var. citrata', 1.22, 38], ['Grapefruit mint', '× villosa', 1.22, 39], ['Corsican mint', 'requienii', 1.28, 42]]
+    .forEach(([n, l, k, d]) => add('leafy_herb', n, { latin: MN + l, family: 'Lamiaceae', seedCost: Math.round(2 + (k - 0.95) * 9), econK: +(82.5 * k).toFixed(1), tDays: d, morph: { phyllo: 'opposite', leaf: 'ovate', leafColor: [72, 128, 60], flower: 'spike' }, yield: { label: 'Fresh mint', price: 0.03 }, note: 'Mints spread by runners. Give each its own pot.' }, 'Herbs'));
+  PLANTS.forEach(s => { if (/^leafy_herb_.*mint/.test(s.id)) s.photo = Object.assign({}, s.photo, { boltAboveHours: 15, boltAge: 60, boltRest: 25 }); }); // cut or pinched, a mint stays leafy for weeks
   add('basil_genovese', 'Cilantro', { latin: 'Coriandrum sativum', family: 'Apiaceae', photo: { boltAboveHours: 13, boltAge: 30 }, stages: { veg: { temp: [12, 19, 25] } }, morph: { leaf: 'fern', phyllo: 'alternate', leafColor: [70, 140, 60] }, note: 'Bolts quickly with long days or heat. Sow every 2–3 weeks.' }, 'Herbs');
   add('basil_genovese', 'Dill', { latin: 'Anethum graveolens', family: 'Apiaceae', photo: { boltAboveHours: 14, boltAge: 40 }, morph: { leaf: 'fern', phyllo: 'alternate', leafColor: [90, 140, 80] } }, 'Herbs');
   const greens = [

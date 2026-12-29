@@ -278,7 +278,7 @@
 
   /* ---------- hardy perennials: outdoors they go dormant for winter and come back in spring ---------- */
   // [pattern, frost hardiness when dormant in °C below zero, 'herb' dies back to the roots / 'woody' keeps its frame]
-  const PEREN = [[/^strawberry_dn/, 15, 'herb'], [/peppermint|spearmint|lemon_balm|oregano|chives/, 20, 'herb'], [/rosemary/, 7, 'woody'], [/thyme|sage|lavender/, 14, 'woody'],
+  const PEREN = [[/^strawberry_dn/, 15, 'herb'], [/^leafy_herb_.*mint|lemon_balm|oregano|chives/, 20, 'herb'], [/rosemary/, 7, 'woody'], [/thyme|sage|lavender/, 14, 'woody'],
     [/fig_chicago/, 20, 'woody'], [/fig_/, 9, 'woody'], [/blueberry|bloom_rose/, 25, 'woody'], [/echinacea|yarrow|feverfew/, 25, 'herb'], [/hops_/, 25, 'herb']];
   function perennial(S) { const m = PEREN.find(([re]) => re.test(S.id)); return m ? { hard: m[1], kind: m[2] } : null; }
   function dormancy(G, p, S, hours) { // returns true while the plant is resting
@@ -512,7 +512,7 @@
     }
     if (S.risks.mildew) {
       const swing = R.rh > 62 && !on ? 1 : 0;
-      p.pm = clamp(p.pm + (swing ? 0.012 * S.risks.mildew * air * clamp(la / 0.3, 0.3, 1.5) : -0.004), 0, 3);
+      p.pm = clamp(p.pm + (swing ? 0.012 * S.risks.mildew * (p.ph && p.ph.fx && p.ph.fx.pm || 1) * air * clamp(la / 0.3, 0.3, 1.5) : -0.004), 0, 3);
       if (p.pm > 1.5) s.mildew = (p.pm - 1.5) * 0.15;
     }
     { const aD = C.air / Math.max(1, Math.sqrt(area(G) / 1.44)); if (!G.outdoor && aD > 2.4 && (p.stage === "seedling" || p.height < 12)) s.windburn = (aD - 2.4) * 0.3; } // a strong fan right on a seedling
@@ -608,7 +608,7 @@
       if (p.stage === 'fruit') p.ripe = clamp(days / (S.photo.ripenDays * ((p.ph && ((p.ph.pod && p.ph.pod.days) || (p.ph.fx && p.ph.fx.days))) || 1)), 0, 1.3);
     }
     if (S.lifecycle === 'leafy') {
-      if (p.stage === 'veg' && hours >= S.photo.boltAboveHours && age >= S.photo.boltAge && G.hour - p.train.lastPinch > 24 * 7) return go('flower', `${S.name} is bolting: flower spikes forming. Leaves will turn bitter; pinch the spikes off.`);
+      if (p.stage === 'veg' && hours >= S.photo.boltAboveHours && age >= S.photo.boltAge * (p.ph && p.ph.fx && p.ph.fx.bolt || 1) && G.hour - p.train.lastPinch > 24 * (S.photo.boltRest || 7)) return go('flower', `${S.name} is bolting: flower spikes forming. Leaves will turn bitter; pinch the spikes off.`);
     }
     if (S.lifecycle === 'head') {
       // bolting builds up over weeks of heat (hotter = faster), and young plants resist it

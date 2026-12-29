@@ -388,7 +388,7 @@
         terps: [], sd: Math.floor(r(99) * 1e6) + 1, comp: 'capsaicin (heat), esters and pyrazines (aroma)', lab: { nose: 'Whole pod', brk: 'Cut open', inh: 'First bite', exh: 'Heat', fin: 'Finish' } };
     }
     const fx = ph.fx && window.CROSS && CROSS.of(S), gid = fx && fx.scentId ? fx.scentId(ph.fx) : id; // a bred plant smells of its own genes, not of its mother's variety
-    const g = (GROUPS.find(([re]) => re.test(gid)) || [null, null])[1];
+    const own0 = fx && fx.scentG && fx.scentG(ph.fx), g = own0 ? G(...own0) : (GROUPS.find(([re]) => re.test(gid)) || [null, null])[1]; // leaf crops describe their whole scent themselves (js/herbs.js)
     const lab = { nose: 'Nose', brk: g ? g.x : 'Crushed', inh: 'First taste', exh: 'Mid palate', fin: 'Finish' };
     if (!g) return { kind: 'plain', fam: [], nose: ['soft green', 'earthy'], brk: ['green sap'], inh: ['mild'], exh: ['green'], fin: 'clean finish', feel: 'crisp', terps: [], lab, twist: null, blend: null };
     let own = ph.smell ? String(ph.smell).replace(/\s*\([^)]*\)/g, '').trim() : null; // this pheno's own chemotype leads
