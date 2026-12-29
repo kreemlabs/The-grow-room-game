@@ -57,7 +57,9 @@
       if (c === 'Peppers') { t.add('pepper'); t.add(S.traits && S.traits.shu === 0 ? 'sweetpep' : 'chili'); }
       if (c === 'Tomatoes') t.add('tomato');
       if (has(/cucumber/)) t.add('cuke');
-      if (has(/eggplant|squash|bean_|pea_|okra/)) t.add('veg');
+      if (S.gourd) t.add('pumpkin');
+      if (S.maize) { const v = window.MAIZE && MAIZE.VARS.find(x => x[0] === S.name), k = v && v[2].kind; t.add(k === 'sweet' ? 'sweetcorn' : 'corn'); if (k === 'pop') t.add('popcorn'); }
+      if (!S.gourd && !S.maize && has(/eggplant|squash|bean_|pea_|okra/)) t.add('veg');
       if (c === 'Leafy greens') t.add('greens');
       if (c === 'Microgreens') t.add('micro');
       if (c === 'Herbs' || has(/holy_basil/)) t.add('herb');
@@ -87,6 +89,7 @@
   /* fresh shelf life in days, by kind */
   function rawShelf(S) {
     const t = tagsOf(S);
+    if (t.has('pumpkin')) return 120; if (t.has('corn')) return 365; if (t.has('sweetcorn')) return 5;
     if (t.has('dry')) return t.has('cannabis') || t.has('hemp') ? 240 : 365;
     if (t.has('coffee')) return 3; if (t.has('durian')) return 4; if (t.has('micro')) return 5;
     if (t.has('greens') || t.has('herb') || t.has('veg') || t.has('avocado')) return 7;
@@ -161,7 +164,7 @@
     how: 'Frozen solid, then the ice is pulled straight to vapour under vacuum over about 30 hours.', fx: S => /durian/.test(S.id) ? 'Crunchy and much less smelly: freeze-dried durian is a big export snack from Malaysia and Thailand.' : 'Keeps most of the vitamins and the original shape; light and crunchy.' });
 
   // jars and ferments
-  rec({ id: 'pickle', name: 'Pickles', grp: 'Jars & ferments', eq: [['canner']], in: it => isRaw(it, 'cuke', 'veg', 'pepper', 'root', 'allium'), y: 1.5, extra: 0.003, hrs: 48, shelf: 365, mult: 1.5, floor: 0.012,
+  rec({ id: 'pickle', name: 'Pickles', grp: 'Jars & ferments', eq: [['canner']], in: it => isRaw(it, 'cuke', 'veg', 'pepper', 'root', 'allium', 'sweetcorn', 'pumpkin'), y: 1.5, extra: 0.003, hrs: 48, shelf: 365, mult: 1.5, floor: 0.012,
     how: 'Packed in jars with hot vinegar brine (at least 5% acidity) and water-bath processed. Jars come out about 60% vegetable, 40% brine.', fx: 'Vinegar keeps the pH under 4.6, which stops botulism; that is why tested recipes matter.' });
   rec({ id: 'ferment', name: 'Lacto-fermented vegetables', grp: 'Jars & ferments', eq: [['crock']], in: it => isRaw(it, 'greens', 'cuke', 'root', 'veg', 'sweetpep'), y: 0.95, extra: 0.0005, hrs: 7 * H, shelf: 180, mult: 2.2, floor: 0.014,
     how: 'Salted at about 2% of the weight and kept under brine. Lactic acid bacteria turn sugars into acid over 1–4 weeks.', fx: 'Sour and tangy, with live lactic acid bacteria. Store cold.' });
@@ -181,6 +184,20 @@
     how: 'Boiled with about 3 parts sugar to 4 parts fruit until it sets, then jarred.', fx: 'About 65% sugar preserves it; fruit pectin and acid set the gel. Low-pectin fruit like strawberry needs lemon.' });
   rec({ id: 'passata', name: 'Tomato passata', grp: 'Kitchen', eq: [['stove'], ['canner']], in: it => isRaw(it, 'tomato'), y: S => /san_marzano|roma|amish/.test(S.id) ? 0.75 : 0.6, extra: 0.001, hrs: 4, shelf: 365, mult: 1.6, floor: 0.008,
     how: 'Cooked, sieved, acidified with lemon juice and water-bath canned.', fx: 'Paste tomatoes (San Marzano, Roma) give a thicker sauce with less boiling. Cooking makes lycopene easier to absorb.' });
+  rec({ id: 'puree', name: 'Pumpkin puree', grp: 'Kitchen', eq: [['stove'], ['blender']], in: it => isRaw(it, 'pumpkin'), y: S => /spaghetti|howden|carving|atlantic|crown/.test(S.id) ? 0.4 : 0.6, extra: 0.0006, hrs: 4, shelf: 180, mult: 1.5, floor: 0.009,
+    how: 'Halved, roasted until the skin slumps, scooped, blended smooth and frozen in tubs. Low-acid, so it is never water-bath canned.', fx: S => /kuri|kabocha|buttercup|honeynut|butternut|sugar|provence|cheese|lakota|futsu/.test(S.id) ? 'Dense, sweet flesh: the kind good pie is made of. Rich in beta-carotene.' : 'Wetter, paler flesh: drain it overnight or it makes a soggy pie.' });
+  rec({ id: 'pepitas', name: 'Roasted pumpkin seeds', grp: 'Drying', eq: [['dehydrator', 'dehydrator_pro']], in: it => isRaw(it, 'pumpkin'), y: S => /styrian/.test(S.id) ? 0.045 : 0.022, extra: 0.0002, hrs: 14, shelf: 240, mult: 1.25, floor: 0.03, dry: 1,
+    how: 'Seeds rinsed free of the strings, salted, dried and toasted. A pumpkin gives 2 to 4% of its weight in seeds.', fx: S => /styrian/.test(S.id) ? 'Dark green, with no hulls at all. Rich in magnesium and zinc.' : 'Crisp, nutty and full of magnesium. The hulls are fine to eat.' });
+  rec({ id: 'seedoil', name: 'Pumpkin seed oil', grp: 'Kitchen', unit: 'mL', eq: [['rosinpress']], in: it => isProd(it, 'pepitas') && /styrian/.test(it.sp), y: 0.42, hrs: 3, shelf: 300, mult: 1.7, floor: 0.06, q: 1.02,
+    how: 'Hull-less seeds are ground, warmed gently and pressed. About 2.5 kg of seed makes a litre.', fx: 'So green it looks black, red at the edges, and tastes of toasted nuts. Small trials show a gentle benefit for an enlarged prostate.' });
+  rec({ id: 'popcorn', name: 'Popcorn', grp: 'Kitchen', eq: [['stove']], in: it => isRaw(it, 'popcorn'), y: 0.82, extra: 0.004, hrs: 1, shelf: 20, mult: 1.7, floor: 0.025,
+    how: 'Kernels at 13 to 14% moisture hit hot fat. The water inside turns to steam and the hull bursts at about 180 \u00b0C.', fx: S => /glass_gem/.test(S.id) ? 'The colours stay on the scraps of hull: every one pops white.' : 'A whole grain with plenty of fibre. Kernels that dried too far never pop.' });
+  rec({ id: 'cornmeal', name: 'Fresh-ground cornmeal', grp: 'Drying', eq: [['blender']], in: it => isRaw(it, 'corn'), y: 0.9, hrs: 3, shelf: 180, mult: 1.7, floor: 0.012, dry: 1,
+    how: 'Bone-dry kernels milled in short bursts so they never warm up, then sifted.', fx: S => /hopi|blue|aztec/.test(S.id) ? 'Blue meal: nutty, a little sweet, with more protein than yellow corn. Lime water turns it bluer still.' : /oaxacan|green/.test(S.id) ? 'Green meal, the old choice for green-dough tamales.' : /butcher/.test(S.id) ? 'Pink-flecked meal with a deep, sweet corn flavour.' : /kculli/.test(S.id) ? 'Violet flour that stains everything it touches.' : 'Fresh-ground meal keeps its germ, so it tastes of corn and goes stale sooner.' });
+  rec({ id: 'purplecorn', name: 'Spiced purple corn drink', grp: 'Kitchen', unit: 'mL', eq: [['stove']], in: it => isRaw(it, 'corn') && /kculli|aztec|dakota/.test(it.sp), y: 6, extra: 0.004, hrs: 3, shelf: 7, mult: 1.6, floor: 0.004,
+    how: 'Dark ears simmered with pineapple peel, cinnamon and clove, strained, then sharpened with lime. The lime flips it from violet to ruby.', fx: 'An old drink from the Andes. Purple corn is packed with anthocyanins; small trials show slightly lower blood pressure.' });
+  rec({ id: 'silktea', name: 'Corn silk tea', grp: 'Teas & blends', eq: [['dehydrator', 'dehydrator_pro'], ['teakit']], in: it => isRaw(it, 'corn', 'sweetcorn'), y: 0.02, hrs: 10, shelf: 365, mult: 1.4, floor: 0.09, dry: 1,
+    how: 'The silks are pulled from the ears, dried in the shade and cut fine.', fx: 'Mild, sweet and grassy. A folk remedy for the bladder in Korea, China and Mexico; it is a gentle diuretic, though trials are small.' });
   rec({ id: 'pesto', name: 'Pesto', grp: 'Kitchen', eq: [['blender']], in: it => isRaw(it, 'herb') && /basil/.test(it.sp), y: 2.2, extra: 0.012, hrs: 1, shelf: 10, mult: 1.3, floor: 0.03,
     how: 'Basil blended with olive oil, pine nuts, garlic and cheese. Basil is about 45% of the jar.', fx: 'Browns fast once cut; a film of oil on top slows it. Keep cold.' });
   rec({ id: 'herboil', name: 'Infused cooking oil', grp: 'Kitchen', eq: [['stove', 'infuser']], in: it => isRaw(it, 'herb', 'chili', 'allium') || isProd(it, 'dryherb', 'drychili'), y: 4, extra: 0.008, hrs: 3, shelf: 90, mult: 1.3, floor: 0.02,
@@ -299,7 +316,7 @@
   }
   function market(G, it) { return marketAt(G, marketKey(it), G.hour / H); }
   function hist(G, k, n, step) { const d1 = G.hour / H; step = step || 1; return Array.from({ length: n }, (_, i) => marketAt(G, k, d1 - (n - 1 - i) * step)); }
-  const KEY_NAME = { cannabis: ['Cannabis flower', 'CNB'], hemp: ['Hemp flower', 'HMP'], hops: ['Hops', 'HOP'], tobacco: ['Tobacco leaf', 'TBC'], pepper: ['Peppers', 'PEP'], chili: ['Chillies', 'CHL'], sweetpep: ['Sweet peppers', 'SWP'], tomato: ['Tomatoes', 'TOM'], cuke: ['Cucumbers', 'CUK'], veg: ['Vegetables', 'VEG'], greens: ['Salad greens', 'GRN'], micro: ['Microgreens', 'MCR'], herb: ['Fresh herbs', 'HRB'], mint: ['Mint', 'MNT'], flowerherb: ['Herbal flowers', 'FLH'], root: ['Root veg', 'ROT'], allium: ['Onions & garlic', 'ALM'], garlic: ['Garlic', 'GRL'], spiceroot: ['Ginger & turmeric', 'SPR'], medroot: ['Medicinal roots', 'MDR'], fruit: ['Fruit', 'FRT'], citrus: ['Citrus', 'CIT'], durian: ['Durian', 'DUR'], coffee: ['Coffee', 'COF'], cacao: ['Cacao', 'CAC'], vanilla: ['Vanilla', 'VAN'], tea: ['Tea', 'TEA'], tealeaf: ['Herbal tea leaf', 'HTL'], produce: ['Produce', 'PRD'], blend: ['Your blends', 'BLD'] };
+  const KEY_NAME = { cannabis: ['Cannabis flower', 'CNB'], hemp: ['Hemp flower', 'HMP'], hops: ['Hops', 'HOP'], tobacco: ['Tobacco leaf', 'TBC'], pepper: ['Peppers', 'PEP'], chili: ['Chillies', 'CHL'], sweetpep: ['Sweet peppers', 'SWP'], tomato: ['Tomatoes', 'TOM'], pumpkin: ['Pumpkins & squash', 'PMK'], corn: ['Dry corn', 'CRN'], sweetcorn: ['Sweetcorn', 'SWC'], popcorn: ['Popcorn', 'POP'], cuke: ['Cucumbers', 'CUK'], veg: ['Vegetables', 'VEG'], greens: ['Salad greens', 'GRN'], micro: ['Microgreens', 'MCR'], herb: ['Fresh herbs', 'HRB'], mint: ['Mint', 'MNT'], flowerherb: ['Herbal flowers', 'FLH'], root: ['Root veg', 'ROT'], allium: ['Onions & garlic', 'ALM'], garlic: ['Garlic', 'GRL'], spiceroot: ['Ginger & turmeric', 'SPR'], medroot: ['Medicinal roots', 'MDR'], fruit: ['Fruit', 'FRT'], citrus: ['Citrus', 'CIT'], durian: ['Durian', 'DUR'], coffee: ['Coffee', 'COF'], cacao: ['Cacao', 'CAC'], vanilla: ['Vanilla', 'VAN'], tea: ['Tea', 'TEA'], tealeaf: ['Herbal tea leaf', 'HTL'], produce: ['Produce', 'PRD'], blend: ['Your blends', 'BLD'] };
   function keyInfo(k) { const r = R.find(x => x.id === k); if (r) { const w = r.name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean); return [r.name, (w.length > 1 ? w.slice(0, 3).map(x => x[0]).join('') : w[0].slice(0, 3)).toUpperCase()]; } return KEY_NAME[k] || [k, k.slice(0, 3).toUpperCase()]; }
   function keyOfSp(S) { return [...tagsOf(S)].find(x => x !== 'dry' && x !== 'aromatic' && x !== 'nopro') || 'produce'; }
   function keysInPlay(G) {

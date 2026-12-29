@@ -17,7 +17,8 @@
     'cannabis_photo|Silk Web': 'cannabis_photo_charlotte_s_web', 'cannabis_auto|GG4 Auto': 'cannabis_auto_gorilla_glue_auto',
     'cannabis_auto|Rainbow Zest Auto': 'cannabis_auto_zkittlez_auto', 'cannabis_auto|Silk Web Auto': 'cannabis_auto_cbd_charlotte_auto',
     'pepper_chinense|Carolina Stinger': 'pepper_chinense_carolina_reaper', 'pepper_chinense|Carolina Stinger (yellow)': 'pepper_chinense_carolina_reaper_yellow',
-    'pepper_chinense|Chocolate Stinger': 'pepper_chinense_chocolate_reaper', 'pepper_chinense|Inferno X': 'pepper_chinense_pepper_x'
+    'pepper_chinense|Chocolate Stinger': 'pepper_chinense_chocolate_reaper', 'pepper_chinense|Inferno X': 'pepper_chinense_pepper_x',
+    'corn|Corn: Strawberry Popcorn': 'corn_corn_ruby_popcorn' // 'strawberry' in an id means the fruit
   };
   function add(tplId, name, over, cat) {
     const s = merge(clone(base(tplId)), over || {});
@@ -86,6 +87,21 @@
   };
   T.squash = merge(clone(T.cucumber), { latin: 'Cucurbita pepo', photo: { flowerAtNodes: 7, setDays: 5, ripenDays: 8, pollination: 'insect', harvests: 5 }, footprint: 0.8, growth: { heightA: 9, heightB: 0.36, maxNodes: 20 }, yield: { label: 'Zucchini', fresh: 22, price: 0.004 }, training: ['pollinate', 'defoliate'], morph: { branchiness: 0.1, fruit: { shape: 'cuke', size: 22, color: [44, 84, 40] } }, notes: ['Separate male and female flowers; indoors you must hand-pollinate.', 'Huge leaves; one plant fills a 1 m² footprint.'] });
   T.melon = merge(clone(T.cucumber), { latin: 'Cucumis melo', photo: { flowerAtNodes: 9, setDays: 8, ripenDays: 40, pollination: 'insect', harvests: 1 }, footprint: 0.8, yield: { label: 'Melons', hi: 0.55, fresh: 12, price: 0.004 }, training: ['pollinate', 'sucker'], stages: { fruit: { temp: [22, 28, 33], night: 20, rh: [50, 65] } }, morph: { fruit: { shape: 'melon', size: 15, color: [210, 184, 110], unripe: [90, 130, 60] } }, notes: ['Needs hand pollination and support slings for the fruit.', 'Cut back water as fruit ripens to concentrate sugar.'] });
+  // Pumpkins, winter squash and corn: the varieties and their genes live in gourds.js and maize.js
+  T.squash_maxima = merge(clone(T.squash), { latin: 'Cucurbita maxima', seedCost: 4, footprint: 0.9, photo: { flowerAtNodes: 10, setDays: 8, ripenDays: 55, pollination: 'insect', harvests: 1 }, growth: { heightA: 5.4, maxNodes: 34, internodeHours: 40 }, yield: { label: 'Pumpkins', hi: 0.6, fresh: 36, price: 0.004 }, risks: { mildew: 1.1 }, training: ['pollinate', 'defoliate'], morph: { fruit: { shape: 'melon', size: 25, color: [224, 108, 20], unripe: [200, 190, 100] } }, notes: ['A vine: it runs over the rim of the pot and lies on the floor, with the fruit beside it.', 'Male flowers open first. Hand-pollinate the females (the ones with a tiny fruit behind the flower) indoors.', 'Fewer fruit means bigger fruit. Leave the stem on when you pick, and cure it warm and dry.'] });
+  T.squash_moschata = merge(clone(T.squash_maxima), { latin: 'Cucurbita moschata', stages: { veg: { temp: [21, 27, 34] }, flower: { temp: [21, 27, 34] }, fruit: { temp: [20, 27, 34] } }, risks: { mildew: 0.7 }, notes: ['Loves heat and shrugs off vine borers and mildew better than other squash.', 'Ripe when the green has gone from the skin and a thumbnail no longer marks it.'] });
+  T.squash_pepo = merge(clone(T.squash_maxima), { latin: 'Cucurbita pepo', seedCost: 3, footprint: 0.75, photo: { flowerAtNodes: 8, ripenDays: 46 }, growth: { maxNodes: 28 }, notes: ['Quicker than other pumpkins, but the first to catch mildew: keep air moving.', 'The five-sided stem is prickly. Cut it long and never carry the fruit by it.'] });
+  T.corn = {
+    id: 'corn', name: 'Corn', latin: 'Zea mays', family: 'Poaceae', lifecycle: 'fruiting', category: 'Pumpkins & corn',
+    photo: { flowerAtNodes: 13, setDays: 8, ripenDays: 42, pollination: 'wind', harvests: 1 }, seedCost: 2, footprint: 0.35,
+    stages: { seedling: E([18, 26, 34], 20, [50, 70], [0.6, 1.1], [250, 400, 900], [1.0, 1.6], [1, 0.8, 0.9, 0.7]), veg: E([18, 28, 35], 20, [50, 70], [0.8, 1.4], [450, 800, 1500], [1.8, 2.6], [1.6, 0.7, 1, 0.8]), flower: E([18, 27, 33], 19, [50, 70], [0.8, 1.4], [500, 900, 1600], [1.8, 2.6], [1.4, 0.9, 1.3, 0.8]), fruit: E([17, 26, 33], 18, [45, 65], [0.8, 1.5], [500, 900, 1600], [1.6, 2.4], [1.1, 0.9, 1.5, 0.8]) },
+    ph: { soil: [5.8, 7.0], coco: [5.8, 6.4], hydro: [5.8, 6.3] },
+    growth: { lue: 0.75, isat: 1400, sla: 0.022, heightA: 14, heightB: 0.48, stretch: 1, internodeHours: 62, maxNodes: 16 },
+    yield: { part: 'fruit', label: 'Ears', hi: 0.55, unit: 'g', fresh: 1.35, price: 0.02 },
+    risks: { botrytis: 0.3, mildew: 0.2, tipburn: 0, ber: 0 }, training: ['pollinate'],
+    morph: { leaf: 'strap', phyllo: 'alternate', leafColor: [66, 118, 44], flower: 'pod', branchiness: 0, fruit: { shape: 'long', size: 18, color: [236, 190, 70], unripe: [210, 214, 150] } },
+    notes: ['The tassel at the top drops pollen onto the silks. Each silk leads to one kernel, so every bare patch on the ear is a silk that caught nothing.', 'One plant alone pollinates poorly: grow a few together, run a fan, or shake the tassel over the silks.', 'Hungry for nitrogen and strong light.']
+  };
   T.bean = {
     id: 'bean', name: 'Bush bean', latin: 'Phaseolus vulgaris', family: 'Fabaceae', lifecycle: 'fruiting', category: 'Fruiting veg',
     photo: { flowerAtNodes: 6, setDays: 6, ripenDays: 12, pollination: 'self', harvests: 4 }, seedCost: 1, footprint: 0.2,
@@ -471,6 +487,14 @@
    ['Okra: Clemson Spineless', 'okra', {}], ['Okra: Red Burgundy', 'okra', { morph: { fruit: { color: [140, 30, 50] } } }]
   ].forEach(([n, t, o]) => add(t, n, o, 'Fruiting veg'));
 
+  // Pumpkins, squash and corn
+  if (window.GOURDS) for (const [n, sp, o, x, note] of GOURDS.VARS) { const P = GOURDS.pheno(GOURDS.preset({ id: slug('squash_' + sp + '_' + n) })), m = GOURDS.MORE[n] || [2, ''];
+    const s = add('squash_' + sp, n, { photo: Object.assign({ ripenDays: x.d }, x.harv ? { harvests: x.harv } : {}), growth: P.bush ? { maxNodes: 20 } : {}, yield: Object.assign({ label: n.split(':')[0] === 'Pumpkin' ? 'Pumpkins' : n.split(':')[0] === 'Gourd' ? 'Gourds' : 'Squash', hi: 0.6 * (x.y || 1) }, x.fresh ? { fresh: x.fresh } : {}), footprint: x.fp || base('squash_' + sp).footprint * (P.bush ? 0.75 : 1), morph: { fruit: { size: Math.round(10 * Math.cbrt(P.KG * 1.9)), color: P.c1, unripe: P.un } }, note }, 'Pumpkins & corn');
+    if (x.seed) s.seedCost = x.seed; s.gourd = 1; s.tier = m[0]; }
+  if (window.MAIZE) for (const [n, o, x, note] of MAIZE.VARS) { const G = MAIZE.preset({ id: KEEP_ID['corn|' + n] || slug('corn_' + n) }), m = MAIZE.MORE[n] || [2, ''], sw = x.kind === 'sweet';
+    const s = add('corn', n, { photo: { ripenDays: x.d }, growth: { heightA: 14 * (o.HT || 1) }, yield: { hi: 0.55 * (x.y || 1), fresh: sw ? 8 : 1.6 }, morph: { fruit: { size: o.EL || 17, color: MAIZE.pheno(G).pal[0].c.map(Math.round) } }, note }, 'Pumpkins & corn');
+    s.maize = 1; s.tier = m[0]; if (sw) s.notes.unshift('Sweet corn: pick it when the silks turn brown and a kernel squirts milk.'); else s.notes.unshift('Dry corn: leave the ears on until the husks are papery.'); }
+
   // Strawberries
   [['Albion', 1, 3.2], ['Seascape', 1, 3.0], ['San Andreas', 1.05, 3.3], ['Mara des Bois', 0.85, 2.4], ['Alpine (Fragaria vesca)', 0.6, 1.4]].forEach(([n, y, sz]) => add('strawberry_dn', 'Strawberry: ' + n, { yield: { hi: 0.4 * y, price: n.includes('Alpine') || n.includes('Mara') ? 0.04 : 0.02 }, morph: { fruit: { shape: 'berry', size: sz, color: [200, 22, 34] } } }, 'Fruit'));
 
@@ -715,7 +739,7 @@
     [/^cannabis_photo_hops/, 2.4], [/^cannabis_photo|^hemp/, 1.3], [/^cannabis_auto/, 1.3],
     [/^tomato_dwarf/, 1.45], [/^tomato_det/, 1.7], [/^tomato_/, 1.55],
     [/^pepper_pubescens/, 1.25], [/^pepper_baccatum/, 1.15], [/^pepper_/, 1.2],
-    [/^eggplant/, 1.6], [/^cucumber/, 3.6], [/^squash/, 3.2], [/^melon/, 2.8], [/^okra/, 3],
+    [/^eggplant/, 1.6], [/^cucumber/, 3.6], [/^squash_(maxima|moschata|pepo)/, 1.6], [/^corn_/, 2.2], [/^squash/, 3.2], [/^melon/, 2.8], [/^okra/, 3],
     [/bean_provider/, 2.5], [/^bean_/, 5], [/pea_sugar_snap/, 5], [/^pea_/, 3.8],
     [/thyme/, 1.2], [/chives/, 1.3], [/lemongrass/, 4], [/stevia/, 2.8], [/rosemary/, 2.6], [/lemon_balm/, 2.3], [/dill/, 3.5],
     [/^basil_genovese_(kale|collard)/, 2.3], [/^basil_genovese_swiss_chard/, 1.9], [/^basil_genovese_(arugula|mizuna)/, 1.25], [/watercress/, 1],
@@ -734,5 +758,5 @@
     if (/^herb_tropical_dragon/.test(p.id)) p.training = (p.training || []).filter(t => t !== 'lst');
     if (/^herb_tropical_banana/.test(p.id) && !p.training.includes('sucker')) p.training.push('sucker');
   });
-  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Flowers', 'Medicinal & ethnobotanical', 'Cannabis'];
+  window.PLANT_CATEGORIES = ['Peppers', 'Tomatoes', 'Fruiting veg', 'Pumpkins & corn', 'Leafy greens', 'Herbs', 'Microgreens', 'Roots & tubers', 'Fruit', 'Fruit & trees', 'Flowers', 'Medicinal & ethnobotanical', 'Cannabis'];
 })();

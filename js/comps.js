@@ -9,13 +9,14 @@
   const hashF = (n) => { let x = (n | 0) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967295; };
   const back = S => window.ORDERS && ORDERS.clinicOnly ? ORDERS.clinicOnly(S) : S.category === 'Cannabis';
   const fruitSet = p => (p.yieldMass || 0) > 0 && (p.stage === 'fruit' || p.stage === 'flower') && (p.fruitSet || 0) > 0 || p.stage === 'fruit';
-  const GROUPS = [['tomato', 'Tomato'], ['pepper', 'Pepper'], ['melon', 'Melon'], ['squash', 'Squash'], ['cucumber', 'Cucumber'], ['eggplant', 'Aubergine'], ['strawberr', 'Strawberry']];
+  const GROUPS = [['tomato', 'Tomato'], ['pepper', 'Pepper'], ['melon', 'Melon'], ['gourd', 'Pumpkin'], ['squash', 'Zucchini'], ['cucumber', 'Cucumber'], ['eggplant', 'Aubergine'], ['strawberr', 'Strawberry']];
   const SWEET = [['tomato', 'Tomato', 6], ['strawberr', 'Strawberry', 8], ['melon', 'Melon', 11], ['blueberr', 'Blueberry', 12], ['fig', 'Fig', 16], ['grape', 'Grape', 17]];
-  const inGroup = (S, k) => S.id.includes(k) || S.name.toLowerCase().includes(k);
+  const inGroup = (S, k) => k === 'gourd' ? !!S.gourd : k === 'squash' && S.gourd ? false : S.id.includes(k) || S.name.toLowerCase().includes(k);
 
   /* ---------- what each class measures ---------- */
   function fruitG(p, S, raw) { // the heaviest single fruit on the plant, in grams
     const F = (S.morph && S.morph.fruit) || { size: 3, shape: 'round' }; const pod = p.ph && p.ph.pod, fx = !raw && p.ph && p.ph.fx;
+    if (S.gourd && window.GOURDS && !raw) return Math.max(0, ...GOURDS.weights(p, S).map(x => x.kg)) * 1000; // a pumpkin goes on the scales as it is
     let L = pod && pod.L ? pod.L : fx && fx.L ? fx.L : F.size, g;
     if (pod) g = 0.5 * L * Math.pow(Math.max(0.12, pod.W || 0.18) * L, 2) * 0.55; // hollow pod
     else if (fx && fx.EL) { const w = fx.EL > 1 ? L / fx.EL : L, t = fx.EL > 1 ? L : L * fx.EL; g = 0.52 * w * w * t * (1 - (fx.HOL || 0) * 0.45); }
@@ -85,6 +86,7 @@
   // the typical value for a class, so rivals are set against what that crop normally does
   function typical(c, PL) {
     const T = TYPES[c.type]; if (!T.rel) return 1;
+    if (c.type === 'giant' && c.cls === 'gourd') return [3200, 7000, 11500][c.tier]; // local tables see 4 kg pumpkins; at the national weigh-off only the giants place
     const pool = PL.filter(S => eligible(c, S)); if (!pool.length) return 1;
     if (c.type === 'giant') { const v = pool.map(S => fruitG({ id: 0, health: 100 }, S, true)).sort((a, b) => a - b); return v[Math.floor(v.length * 0.85)]; } // set against the big-fruited types: a cherry tomato can't win a heavyweight class
     const row = SWEET.find(([k]) => k === c.cls); return row ? row[2] : 8;
@@ -129,7 +131,7 @@
   function prep(M, p, S, kind, W) {
     const T = Object.values(TYPES).find(x => x.prep[0] === kind); if (!T) return 'Unknown.';
     if (p.comp && p.comp.prep) return 'Already prepped.';
-    if (kind === 'thin') { if (!fruitSet(p)) return 'Wait for fruit to set.'; p.yieldMass *= 0.4; }
+    if (kind === 'thin') { if (!fruitSet(p)) return 'Wait for fruit to set.'; if (S.gourd && window.GOURDS) { p.yieldMass *= GOURDS.count(p, S) > 1 ? 0.72 : 1; GOURDS.thin(p); } else p.yieldMass *= 0.4; }
     if (kind === 'heat' || kind === 'dry') { if (!fruitSet(p)) return 'Wait for fruit to set.'; p.health = Math.max(1, p.health - (kind === 'heat' ? 3 : 2)); if (p.rz) p.rz.water = Math.min(p.rz.water, p.rz.cap * 0.35); }
     if (kind === 'cure' && !(p.stage === 'flower' && p.stageH >= 24 * 35)) return 'Do this in late flower.';
     if (kind === 'notes' && !(p.ph && p.ph.cross && !p.ph.cross.self)) return 'Only for plants from your own crosses.';

@@ -590,12 +590,12 @@
     if (S.lifecycle === 'fruiting') {
       const pol = S.photo.pollination || 'buzz';
       const ready = S.photo.flowerAtDay ? age >= S.photo.flowerAtDay + (p.juv || 0) : p.nodes >= S.photo.flowerAtNodes;
-      if (p.stage === 'veg' && ready && !p.rest) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', S.bloom ? `${S.name} is setting buds.` : `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
+      if (p.stage === 'veg' && ready && !p.rest) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', S.bloom ? `${S.name} is setting buds.` : `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'wind' ? ' The tassel sheds pollen onto the silks: it needs moving air, or a shake.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
       if (p.stage === 'flower') {
         const fan = (G.C || cap(G)).air > 0;
         const sx = window.BREED && BREED.fruitKind(BREED.kind(S)) ? p.sex : null; // separate-sex fruit trees
         if (sx === 'm') { p.pollen = 0; if (days >= S.photo.setDays) { p.stageH = 0; if (!p.maleNote) { p.maleNote = 1; log(G, `${S.name} is a male tree: it keeps flowering but sets no fruit.`, 'warn'); } } return; }
-        p.pollen = clamp(p.pollen + (pol === 'none' ? 1 : pol === 'self' ? 0.02 : pol === 'buzz' ? (fan ? 0.006 : 0.0012) : 0.0005) * (sx === 'f' ? 0.25 : 1), 0, 1); // a female needs pollen from another tree (or a brush)
+        p.pollen = clamp(p.pollen + (pol === 'none' ? 1 : pol === 'self' ? 0.02 : pol === 'buzz' || pol === 'wind' ? (fan ? 0.006 : 0.0012) : 0.0005) * (sx === 'f' ? 0.25 : 1), 0, 1); // a female needs pollen from another tree (or a brush)
         const fe = S.stages.flower || S.stages.veg;
         const night = !G.room.on, hot = G.room.t > fe.temp[2] + 2, cold = night && G.room.t < fe.temp[0] - 4;
         if (hot || cold) p.setFail++;
@@ -659,7 +659,7 @@
       else if (S.category === 'Tomatoes' && tr.includes('top')) add(S, ['lst', 'lollipop', 'trellis']);
       else if (S.category === 'Tomatoes' && !/dwarf/.test(id)) add(S, ['lollipop']);
       else if (/^eggplant_/.test(id)) add(S, ['lst', 'lollipop']);
-      if (/^(cucumber_|melon_|squash_|bean_|pea_)|passionfruit|dragon_fruit|vanilla/.test(id)) add(S, ['trellis']);
+      if (/^(cucumber_|melon_|squash_zucchini|bean_|pea_)|passionfruit|dragon_fruit|vanilla/.test(id)) add(S, ['trellis']);
       if (S.category === 'Cannabis' && S.lifecycle === 'auto') add(S, ['lollipop', 'scrog']);
     }
   })();
@@ -768,7 +768,7 @@
      plant3d.js build() draws the plant from this and measures k and r (PLANT3D.handInfo). */
   // what can be done to a plant by hand: 'stem' plants take every tool, 'leaf' plants are all leaves from one crown, 'arm' is dragon fruit. null: trays of microgreens
   const isCanna = S => S.morph.flower === 'cola' && S.morph.leaf === 'palmate';
-  const handKind = p => { const S = species(p.sp), M = S && S.morph, K = (S && S.look) || {}; if (!M || M.phyllo === 'tray') return null; return K.habit === 'clump' ? (K.cl === 'basal' || K.cl === 'grass' ? 'leaf' : 'stem') : K.habit === 'vine' || K.habit === 'cane' ? 'stem' : M.leaf === 'cactus' ? 'arm' : M.phyllo === 'rosette' ? 'leaf' : 'stem'; };
+  const handKind = p => { const S = species(p.sp), M = S && S.morph, K = (S && S.look) || {}; if (!M || M.phyllo === 'tray' || K.habit === 'trail' || K.habit === 'maize') return null; return K.habit === 'clump' ? (K.cl === 'basal' || K.cl === 'grass' ? 'leaf' : 'stem') : K.habit === 'vine' || K.habit === 'cane' ? 'stem' : M.leaf === 'cactus' ? 'arm' : M.phyllo === 'rosette' ? 'leaf' : 'stem'; };
   const handTools = p => (species(p.sp).look || {}).habit === 'vine' ? ['top', 'pinch', 'leaf'] : ({ stem: ['top', 'pinch', 'prune', 'leaf', 'bend'], leaf: ['leaf'], arm: ['prune'] })[handKind(p)] || []; // a vine wound round its pole can't be bent, and has no side branches to take off
   const handOk = p => { const k = handKind(p); return !!k && p.health > 0 && p.stage !== 'seedling' && !sprouting(p) && (k !== 'stem' || p.nodes >= 4 || !!p.train.hand || (!!(species(p.sp).look || {}).habit && (p.natH || p.height) >= 20)); }; // trees count few nodes: their size tells
   const handH = p => { const h = p.train.hand; return h.H + Math.max(0, (p.natH || h.N) - h.N) * h.keep; };

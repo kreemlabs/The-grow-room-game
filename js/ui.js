@@ -6,7 +6,7 @@
   const money = v => '$' + Math.round(v).toLocaleString();
   const SAVE_KEY = 'growroom.save.v4';
   // Shown on the title screen and in Settings. Keep in step with VERSION in sw.js (growroom-v56 = v0.56, growroom-v100 = v1.00).
-  const APP_VERSION = 'v1.80';
+  const APP_VERSION = 'v1.82';
   const APP_BUILD = 'DELICATE-BRACTS / GLASS-FROST-142';
   let verNew = null, verMsg = '';
   function checkVersion(manual) {
@@ -2460,7 +2460,7 @@
     else if (/wine|ale|brandy|botanical|vodka|liqueur|kombucha|juice|citruswine/.test(pr)) g = `<path d="M27 8h10v10c6 3 8 7 8 13v25H19V31c0-6 2-10 8-13z" fill="${c[2]}"/><rect x="21" y="34" width="22" height="13" fill="${c[0]}"/><rect x="27" y="4" width="10" height="5" fill="${c[1]}"/>`;
     else if (/eo|tincture|vanillaext/.test(pr)) g = `<rect x="23" y="22" width="18" height="34" rx="3" fill="#7a4a1e"/><rect x="26" y="12" width="12" height="11" rx="2" fill="${c[1]}"/><rect x="25" y="34" width="14" height="10" fill="${c[0]}"/>`;
     else if (/soap/.test(pr)) g = `<rect x="12" y="26" width="40" height="22" rx="7" fill="${c[2]}"/><rect x="16" y="30" width="32" height="14" rx="5" fill="${c[0]}" opacity=".35"/>${leaf(32, 37, 6, 0)}`;
-    else if (/tea|blend|provence|dryherb|digest|sleep|bathsoak|rootpowder|drychili|dryfruit|coffee|nibs|cacao/.test(pr)) g = `<path d="M16 16h32l-2 42H18z" fill="${c[3]}"/><rect x="16" y="12" width="32" height="6" fill="${c[1]}" opacity=".6"/><rect x="21" y="28" width="22" height="16" fill="${c[0]}"/>${leaf(32, 36, 5, 20)}`;
+    else if (/tea|blend|provence|pepitas|popcorn|cornmeal|dryherb|digest|sleep|bathsoak|rootpowder|drychili|dryfruit|coffee|nibs|cacao/.test(pr)) g = `<path d="M16 16h32l-2 42H18z" fill="${c[3]}"/><rect x="16" y="12" width="32" height="6" fill="${c[1]}" opacity=".6"/><rect x="21" y="28" width="22" height="16" fill="${c[0]}"/>${leaf(32, 36, 5, 20)}`;
     else if (pr) g = `<rect x="18" y="20" width="28" height="36" rx="5" fill="${col}" opacity=".85"/><rect x="17" y="13" width="30" height="8" rx="2" fill="${c[1]}"/><rect x="21" y="30" width="22" height="14" fill="${c[0]}"/>`;
     else g = `<circle cx="26" cy="38" r="12" fill="${col}"/><circle cx="39" cy="40" r="10" fill="${col}" opacity=".85"/><circle cx="32" cy="28" r="9" fill="${col}" opacity=".7"/>${leaf(33, 18, 6, -20)}`;
     return `<svg viewBox="0 0 64 64" class="wart">${g}</svg>`;
@@ -4302,7 +4302,7 @@
     const N = NW(), free = NURSERY.cap(N) - N.plants.length;
     return `${sheetHead('tray', 'Sow seeds', `${free} free cell${free === 1 ? '' : 's'} · seed plus a plug`)}${sowBody()}`;
   }
-  const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
+  const CAL_IDS = ['tomato_cherry', 'pepper_cayenne_jalapeno', 'pepper_chinense_habanero_orange', 'eggplant_eggplant_black_beauty', 'cucumber_cucumber_marketmore_76', 'squash_zucchini_black_beauty', 'squash_pepo_pumpkin_small_sugar', 'corn_corn_golden_bantam', 'melon_watermelon_sugar_baby', 'bean_bean_provider', 'pea_pea_sugar_snap', 'lettuce_butter', 'lettuce_butter_lettuce_romaine_parris_island', 'basil_genovese_kale_lacinato_dinosaur', 'basil_genovese', 'strawberry_dn', 'root_carrot_nantes', 'root_potato_yukon_gold', 'root_garlic_hardneck', 'cannabis_photo_blue_dream', 'cannabis_auto_northern_lights_auto'];
   function sheetCal() {
     const W = GW(), C = GARDEN.climate(W), m0 = Math.floor(GARDEN.doy(W) / 30.42) % 12;
     const list = CAL_IDS.map(id => PLANTS.find(p => p.id === id)).filter(Boolean);

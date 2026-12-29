@@ -1,5 +1,5 @@
 /* Cut any fruit open, in 3D: drag to turn it, cut it across or from stem to tip. Works for every crop on the crossing engine that
- * gives a model (see js/tomshape.js): at(P, v) the outside, paint(P, rip, v) its skin, inside(P, v, rip) what the knife shows. */
+ * gives a model (see js/tomshape.js; optional: grid(P) = rows and columns of points, mid(P) = where to cut across): at(P, v) the outside, paint(P, rip, v) its skin, inside(P, v, rip) what the knife shows. */
 (function () {
   const T = window.THREE; if (!T || !window.PLANT3D || !PLANT3D._pod) return;
   const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hash = (a, b) => CROSS.hash(a, b), HOT = { roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12 };
@@ -13,7 +13,7 @@
   const phys = o => new T.MeshPhysicalMaterial(Object.assign({ vertexColors: true, side: T.DoubleSide }, o));
   const O = { x: 0, y: 0, z: 0, ao: 1, n: 0.5 }, C = [0, 0, 0];
   function shell(M, P, v, rp, from, a0, a1) { // the skin from t = from down, between two angles
-    const at = M.at(P, v), pt = M.paint(P, rp, v, { cracks: P.SK > 0.4 && rp > 0.6 ? P.SK * 0.5 : 0 }), full = a1 - a0 > 6.2, nA = full ? 128 : 72, nS = 80;
+    const at = M.at(P, v), pt = M.paint(P, rp, v, { cracks: P.SK > 0.4 && rp > 0.6 ? P.SK * 0.5 : 0 }), full = a1 - a0 > 6.2, fine = M.grid ? M.grid(P) : [80, 128], nA = Math.round(fine[1] * (full ? 1 : 0.5625)), nS = fine[0];
     const g = grid(nS, nA, (i, j) => { const u = i / nS, t = from + (1 - from) * (from > 0 ? u : (u * 0.55 + (0.5 - 0.5 * Math.cos(Math.PI * u)) * 0.45)), a = a0 + (a1 - a0) * (full && j === nA ? 0 : j / nA); at(t, a, O); pt(t, ((a / TAU) % 1 + 1) % 1, O.n, C); const k = 0.45 + 0.55 * O.ao; return [O.x, O.y, O.z, C[0] * k, C[1] * k, C[2] * k]; });
     if (full) { const n = g.attributes.normal, W = nA + 1; for (let i = 0; i <= nS; i++) { const a = i * W, b = a + nA, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); } }
     return new T.Mesh(g, phys(SKIN[M.skin(P)] || SKIN.fruit_satin));
@@ -34,7 +34,7 @@
   function half(M, P, v, rp, way) {
     const G = new T.Group(), In = M.inside(P, v, rp), at = M.at(P, v), o = { c: C, h: 0, w: 0 }, V = (x, y, z) => new T.Vector3(x, y, z);
     if (way === 'across') {
-      const tc = 0.5, N = 220, R = [], cen = [0, 0, 0]; for (let j = 0; j <= N; j++) { at(tc, j / N * TAU, O); R.push([O.x, O.y, O.z]); if (j < N) { cen[0] += O.x / N; cen[1] += O.y / N; cen[2] += O.z / N; } }
+      const tc = M.mid ? M.mid(P) : 0.5, N = 220, R = [], cen = [0, 0, 0]; for (let j = 0; j <= N; j++) { at(tc, j / N * TAU, O); R.push([O.x, O.y, O.z]); if (j < N) { cen[0] += O.x / N; cen[1] += O.y / N; cen[2] += O.z / N; } }
       G.add(shell(M, P, v, rp, tc, 0, TAU)); const pos = (q, a) => { const f = ((a / TAU) % 1 + 1) % 1 * N, i = Math.floor(f), u = f - i, A = R[i], B = R[Math.min(N, i + 1)]; return [cen[0] + (A[0] + (B[0] - A[0]) * u - cen[0]) * q, cen[1] + (A[1] + (B[1] - A[1]) * u - cen[1]) * q, cen[2] + (A[2] + (B[2] - A[2]) * u - cen[2]) * q]; };
       G.add(new T.Mesh(grid(96, N, (i, j) => { const q = i / 96, p = pos(q, j / N * TAU); In.across(q, j / N * TAU, o); return [p[0], p[1] + (q > 0.985 ? 0 : o.h), p[2], C[0], C[1], C[2]]; }), phys(HOT)));
       G.add(seedsOn(In.seeds('across'), s => { const p = pos(s.q, s.a); In.across(s.q, s.a, o); return [V(p[0], p[1] + Math.max(o.h, -0.3) + s.k * 0.05, p[2]), V(Math.cos(s.turn), 0, Math.sin(s.turn)), V(0, 1, 0)]; }, In)); G.userData.face = V(0, 1, 0);
