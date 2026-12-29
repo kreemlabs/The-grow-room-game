@@ -18,8 +18,12 @@
     LZ: [-0.3, 3.25, 1.75, 0.015], EL: [0.72, 2.3, 1.22, 0.015], TIP: [0, 1, 0.45, 0.03], SHO: [0, 1, 0.4, 0.03], NK: [0, 1, 0.12, 0.02], FAN: [0, 1, 0.05, 0.01], FUR: [0, 1, 0.15, 0.03], IR: [0, 1, 0.25, 0.04],
     SD: [0, 1, 0.5, 0.03], SX: [0, 1, 0.25, 0.03], PIG: [0, 1, 0.5, 0.03], FL: [0, 1, 0.45, 0.04], BLU: [0, 1, 0.25, 0.05], HU: [-1, 1, 0, 0.04], WS: [0, 1, 0.2, 0.04], GLS: [0, 1, 0.6, 0.04],
     BX: [4, 17, 8.5, 0.03], AC: [0, 1, 0.5, 0.05], PER: [0, 1, 0.45, 0.05], FM: [0, 1, 0.5, 0.05], HOL: [0, 1, 0.12, 0.03], TR: [3, 26, 8, 0.03], DAYS: [22, 42, 30, 0.02], HB: [0.45, 1.7, 1, 0.03],
-    RUN: [0, 1, 0.5, 0.05], CAL: [0, 1, 0.4, 0.05], LFW: [0.7, 1.35, 1, 0.03], LFG: [0, 1, 0.4, 0.05], PKS: [0, 1, 0.5, 0.05], PET: [0.6, 1.5, 1, 0.04]
+    RUN: [0, 1, 0.5, 0.05], CAL: [0, 1, 0.4, 0.05], LFW: [0.7, 1.35, 1, 0.03], LFG: [0, 1, 0.4, 0.05], PKS: [0, 1, 0.5, 0.05], PET: [0.6, 1.5, 1, 0.04],
+    // size, sugar and pigment are each spread over four genes: the main one above and three small ones that add to it. Two equal parents can hold different
+    // small ones, so their grandchildren can be bigger, sweeter or darker than either
+LZa: [-0.2, 0.2, 0, 0.012], LZb: [-0.2, 0.2, 0, 0.012], LZc: [-0.2, 0.2, 0, 0.012], BXa: [-0.7, 0.7, 0, 0.02], BXb: [-0.7, 0.7, 0, 0.02], BXc: [-0.7, 0.7, 0, 0.02], PIa: [-0.1, 0.1, 0, 0.02], PIb: [-0.1, 0.1, 0, 0.02], PIc: [-0.1, 0.1, 0, 0.02]
   };
+  const POLY = { LZ: ['LZa', 'LZb', 'LZc'], BX: ['BXa', 'BXb', 'BXc'], PIG: ['PIa', 'PIb', 'PIc'] };
   const AROMA = [
     { k: 'musk', w: 'muscat and honey', txt: 'muscat grape, honey, clove and warm musk' }, { k: 'peach', w: 'peach', txt: 'ripe peach, apricot and cream' }, { k: 'forest', w: 'wild strawberry', txt: 'wild strawberry, rose and violet' },
     { k: 'grape', w: 'grape candy', txt: 'purple grape candy and jam' }, { k: 'pine', w: 'pineapple', txt: 'pineapple, caramel and vanilla' }, { k: 'raspberry', w: 'raspberry', txt: 'raspberry, black cherry and rose petal' },
@@ -86,18 +90,27 @@
   const rowOf = S => { const n = S.name.replace(/^Strawberry: /, ''); return V.find(r => r.n === n); };
   const brOff = lz => 0.55 * (lz - 1.75); // a big berry thins out its sugar
 
-  const cache = {};
+  const cache = {}, WILD = /\(wild\)/;
   function preset(S) {
     if (cache[S.id]) return cache[S.id]; const r = rowOf(S) || V[0], F = (S.morph && S.morph.fruit) || { size: 3 }, q = Object.assign({}, r.q), g = {};
     for (const k in QL) g[k] = QL[k][0]; for (const k of r.g) g[k] = QL[k][0] ? 0 : 1; q.LZ = Math.log2(F.size); q.BX = (q.BX || 8.5) + brOff(q.LZ); if (q.DAYS == null) q.DAYS = (S.photo && S.photo.ripenDays) || 30;
-    return (cache[S.id] = { q, g, ar: r.ar, ar2: r.x.ar2, het: r.x.het, grp: r.x.grp || 'ananassa', clone: !r.x.seed });
+    if (q.PIG == null) q.PIG = QN.PIG[2]; const t = Object.assign({}, q); Object.keys(POLY).forEach((m, i) => POLY[m].forEach((k, j) => { const w = QN[k][1], x = +((hs(S.id, 700 + i * 9 + j) - 0.5) * 1.5 * w).toFixed(3), y = q[m] - x; if (y >= QN[m][0] && y <= QN[m][1]) { q[k] = x; q[m] = +y.toFixed(3); } }));
+    return (cache[S.id] = { t, q, g, ar: r.ar, ar2: r.x.ar2, het: r.x.het, grp: r.x.grp || 'ananassa', clone: !r.x.seed && !WILD.test(S.name), wild: WILD.test(S.name) });
   }
   // garden strawberries are one plant copied by runners, so every plant of a variety has the same genes, and its two sets differ a lot
   const clones = {};
-  function roll(p, S, G) {
-    const R = preset(S); if (!R.clone) return; let c = clones[S.id];
+  // a wild lot is seed gathered off a hillside: every plant differs in size, shade, sugar and scent, and some carry a hidden white, golden or odd-leaved copy
+  const LOT = { LZ: 0.13, DAYS: 0.1, BX: 0.13, PIG: 0.17, HU: 0.14, HB: 0.16, EL: 0.13, FL: 0.1 }, HIDE = { C: 0.1, RN: 0.12, GL: 0.05, VAR: 0.05, DB: 0.06, FV: 0.05, MO: 0.04, MUR: 0.03 };
+  function rollWild(R, G, r0) {
+    let sd = Math.floor(r0(900) * 4294967296) ^ Math.floor(r0(901) * 65536); const r = () => { sd = (sd + 0x6D2B79F5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    for (const k in QN) { const [lo, hi, d0] = QN[k], q = R.q[k] == null ? d0 : R.q[k], w = (LOT[k] || 0.18) * (hi - lo) * (k === 'LZ' ? 0.75 : k === 'PIG' && (!R.g.GP || !R.g.C) ? 0.14 : 1), n = () => (r() + r() + r() - 1.5) / 1.5, plant = n() * w * 1.25; G.q[k] = [0, 1].map(() => { let x = q + plant + n() * w * 1.1; if (x < lo) x = lo + (lo - x) * 0.4; if (x > hi) x = hi - (x - hi) * 0.4; return +clamp(x, lo, hi).toFixed(3); }); }
+    for (const k in HIDE) if (QL[k][0] && G.g[k][0] && G.g[k][1] && r() < HIDE[k]) G.g[k] = [1, 0];
+    const near = ['forest', 'musk', 'pine', 'raspberry', 'banana', 'candy', 'lime', 'peach'], a = () => r() < 0.62 ? R.ar : near[Math.floor(r() * near.length)]; G.ar = [r() < 0.8 ? R.ar : a(), a()];
+  }
+  function roll(p, S, G, r) {
+    const R = preset(S); if (R.wild) return rollWild(R, G, r || Math.random); if (!R.clone) return; let c = clones[S.id];
     if (!c) { c = clones[S.id] = { q: {}, g: {}, ar: [R.ar, R.ar2 || R.ar] }; let i = 0;
-      for (const k in QN) { const [lo, hi, d0] = QN[k], q = R.q[k] == null ? d0 : R.q[k], u = hs(S.id, ++i), d = Math.min((hi - lo) * (0.03 + 0.13 * hs(S.id, i + 200)), q - lo, hi - q) * (u < 0.5 ? -1 : 1); c.q[k] = [+(q + d).toFixed(3), +(q - d).toFixed(3)]; }
+      for (const k in QN) { const [lo, hi, d0] = QN[k], q = R.q[k] == null ? d0 : R.q[k], u = hs(S.id, ++i), d = Math.min((hi - lo) * (0.03 + 0.13 * hs(S.id, i + 200)) * (POLY[k] ? 0.4 : 1), q - lo, hi - q) * (u < 0.5 ? -1 : 1); c.q[k] = [+(q + d).toFixed(3), +(q - d).toFixed(3)]; }
       for (const k in QL) { const g = R.g[k], show = QL[k][0] !== g; c.g[k] = (R.het || []).includes(k) ? [1, 0] : show && !QL[k][0] ? (hs(S.id, ++i) < 0.5 ? [1, 0] : [1, 1]) : [g, g]; } }
     G.q = JSON.parse(JSON.stringify(c.q)); G.g = JSON.parse(JSON.stringify(c.g)); G.ar = c.ar.slice(); G.cl = 1; delete G.f1;
   }
@@ -106,6 +119,7 @@
   const RAMP = [[0, [250, 240, 222]], [0.2, [248, 206, 196]], [0.32, [244, 158, 146]], [0.44, [234, 88, 70]], [0.55, [220, 40, 34]], [0.66, [200, 20, 30]], [0.8, [156, 10, 28]], [0.92, [98, 8, 24]], [1, [54, 8, 20]]];
   const inkOf = x => { for (let i = 1; i < RAMP.length; i++) if (x <= RAMP[i][0]) return mix(RAMP[i - 1][1], RAMP[i][1], (x - RAMP[i - 1][0]) / (RAMP[i][0] - RAMP[i - 1][0])); return RAMP[RAMP.length - 1][1].slice(); };
   function pheno(G, h, P) {
+    for (const m in POLY) P[m] = clamp(P[m] + POLY[m].reduce((x, k) => x + (P[k] || 0), 0), QN[m][0], QN[m][1]);
     const dose = G.g.C[0] + G.g.C[1], K = dose === 2 ? 1 : dose ? 0.72 : 0, ink = K * (0.26 + 0.74 * P.PIG), gp = h.rec('GP') ? 1 : 0, yel = P.HU > 0.35, o = { ink: +ink.toFixed(3), gp };
     let c = inkOf(ink); c = ink < 0.12 ? (yel ? mix(c, [246, 218, 120], clamp((P.HU - 0.1) * 1.2, 0, 1)) : c) : P.HU > 0 ? mix(c, [246, 112, 40], P.HU * 0.34 * (1 - ink)) : mix(c, [176, 14, 74], -P.HU * 0.3 * (1 - ink * 0.6));
     o.cname = ink < 0.12 ? (yel ? 'yellow' : P.BLU > 0.5 ? 'blushed white' : 'white') : ink < 0.27 ? 'pale pink' : ink < 0.38 ? (yel ? 'salmon' : 'pink') : ink < 0.52 ? (yel ? 'orange-red' : 'coral red') : ink < 0.7 ? (P.HU > 0.3 ? 'scarlet' : P.HU < -0.35 ? 'cherry red' : 'red') : ink < 0.83 ? 'crimson' : ink < 0.94 ? 'garnet' : 'black';
@@ -118,7 +132,7 @@
     return o;
   }
   function apply(p, S, P, G) {
-    const ph = p.ph, R = preset(S), load = (Math.pow(2, P.LZ * 2) * P.TR) / (Math.pow(2, R.q.LZ * 2) * (R.q.TR || 8)), eb0 = R.g.EB ? 1 : 0;
+    const ph = p.ph, R = preset(S), load = (Math.pow(2, P.LZ * 2) * P.TR) / (Math.pow(2, R.t.LZ * 2) * (R.t.TR || 8)), eb0 = R.g.EB ? 1 : 0;
     ph.yieldMul = +((ph.yieldMul0 || (ph.yieldMul0 = ph.yieldMul || 1)) * clamp(Math.pow(load, 0.16), 0.7, 1.35) * (P.eb === eb0 ? 1 : P.eb ? 0.92 : 1.1)).toFixed(3); // one big flush, or a lighter crop that keeps coming sooner
     P.days = P.DAYS * (P.eb === eb0 ? 1 : P.eb ? 0.92 : 1.08) / ((S.photo && S.photo.ripenDays) || 30);
     if (window.PHENO) PHENO.hidden(p, S).size = +clamp(P.HB, 0.5, 1.6).toFixed(3);
@@ -154,34 +168,36 @@
     { k: 'stitan', name: 'Titan', val: 1.5, rv: 4, txt: 'Over 8.2 cm. You need two hands to eat it politely.' },
     { k: 'shoney', name: 'Honey Boulder', val: 1.75, rv: 5, txt: 'As big as an egg and as sweet as candy. Size thins out sugar, so this takes generations of picking.' },
     { k: 'scrystal', name: 'Sugar Crystal', val: 1.55, rv: 5, txt: 'Sugar over 15.5 °Bx: every small sweetness gene lined up.' },
-    { k: 'sperfume', name: 'Old Perfume', val: 1.6, rv: 5, txt: 'The lost scent of the musk strawberry in a berry you can actually serve. Musk aroma over 3 cm.' },
+    { k: 'sperfume', name: 'Old Perfume', val: 1.6, rv: 5, txt: 'The lost scent of the musk strawberry in a berry you can actually serve. Musk aroma over 3.4 cm.' },
     { k: 'swindow', name: 'Rose Window', val: 1.45, rv: 3, txt: 'Pink pompoms over painted leaves. Pink, double flowers with golden or splashed leaves.' },
     { k: 'smoonlit', name: 'Moonlit Clover', val: 1.4, rv: 2, txt: 'A plant with golden leaves of an odd number. Gold leaf colour with one or five leaflets.' }
   ];
   function rare(G, P) {
-    if (P.ink < 0.12 && P.fl > 0.42) return 'sember'; if (P.mur && P.L > 2.6) return 'sthorn'; if (P.gp && P.ink > 0.46) return 'swater'; if (P.gp && P.L > 3) return 'sjade'; if (P.aroma === 'musk' && P.L > 3) return 'sperfume'; if (P.L > 5 && P.BX > 12.8) return 'shoney';
-    if (P.FAN > 0.55 && (P.ink < 0.38 || P.ink > 0.88)) return 'sdragon'; if (P.ink < 0.12 && P.sr && P.L > 4.6) return 'ssnowmoon'; if (P.ink > 0.88 && P.EL > 1.6) return 'sobsidian'; if (P.L > 8.2) return 'stitan'; if (P.BX > 15.5) return 'scrystal'; if (P.pk && P.dbl && (P.gold || P.varieg)) return 'swindow'; if (P.gold && P.leaf !== 'three') return 'smoonlit'; return null;
+    if (P.ink < 0.12 && P.fl > 0.66) return 'sember'; if (P.mur && P.L > 2.6) return 'sthorn'; if (P.gp && P.ink > 0.46) return 'swater'; if (P.gp && P.L > 3) return 'sjade'; if (P.aroma === 'musk' && P.L > 3.4) return 'sperfume'; if (P.L > 5.8 && P.BX > 13.8) return 'shoney';
+    if (P.FAN > 0.8 && (P.ink < 0.38 || P.ink > 0.88)) return 'sdragon'; if (P.ink < 0.12 && P.sr && P.L > 4.6) return 'ssnowmoon'; if (P.ink > 0.88 && P.EL > 1.6) return 'sobsidian'; if (P.L > 8.2) return 'stitan'; if (P.BX > 15.5) return 'scrystal'; if (P.pk && P.dbl && (P.gold || P.varieg)) return 'swindow'; if (P.gold && P.leaf !== 'three') return 'smoonlit'; return null;
   }
   const val = P => clamp(0.86 + (score(P) - 52) / 180 + (P.ink < 0.12 || P.ink > 0.88 ? 0.12 : P.ink < 0.4 ? 0.09 : 0) + (P.sr && P.ink < 0.4 ? 0.04 : 0) + (P.gp ? 0.08 : 0) + (P.mur ? 0.12 : 0) + (P.L > 5 ? 0.06 : 0) + (P.pk ? 0.03 : 0), 0.8, 1.45);
   const names = P => [P.gp ? ['Lime', 'Jade', 'Clover', 'Fern'] : P.ink < 0.12 ? (P.HU > 0.35 ? ['Butter', 'Honey', 'Sunbeam', 'Primrose'] : ['Snow', 'Pearl', 'Frost', 'Moon']) : P.ink < 0.4 ? ['Blush', 'Petal', 'Rosy', 'Dawn'] : P.ink < 0.7 ? ['Ruby', 'Scarlet', 'Cherry', 'Summer'] : P.ink < 0.9 ? ['Garnet', 'Velvet', 'Claret', 'Wine'] : ['Midnight', 'Raven', 'Onyx', 'Eclipse'],
     P.mur ? ['Hedgehog', 'Thistle', 'Crown', 'Bramble'] : P.FAN > 0.55 ? ['Fan', 'Comb', 'Shell', 'Ruffle'] : P.EL > 1.7 ? ['Finger', 'Icicle', 'Lantern', 'Bell'] : P.L < 2 ? ['Beads', 'Thimble', 'Button', 'Charm'] : P.L > 5.5 ? ['Goliath', 'Queen', 'Matron', 'Moon'] : P.aroma === 'peach' ? ['Nectar', 'Sorbet', 'Orchard', 'Melba'] : ['Heart', 'Kiss', 'Jewel', 'Valentine']];
 
   /* what a variety is good for in a cross, in plain words, and how far along a grower should be before taking it on (1 easy to 4 wild) */
+  if (window.TIMING) for (const S of window.PLANTS || []) if (/^strawberry/.test(S.id) && !TIMING[S.id]) TIMING[S.id] = 75; // measured with GAME.growTest: 74 to 76 days
   const rec = 'hides in the first cross, back in 1 in 4 grandchildren', half = 'shows in the first cross', mid = 'cross lands between the parents';
   function brings(S) {
-    const R = preset(S), q = R.q, g = R.g, out = [], het = R.het || [], bx = q.BX - brOff(q.LZ), off = k => QL[k][0] ? !g[k] : !!g[k], add = (txt, how) => out.push({ txt, how });
+    const R = preset(S), q = R.t, g = R.g, out = [], het = R.het || [], bx = q.BX - brOff(q.LZ), off = k => QL[k][0] ? !g[k] : !!g[k], add = (txt, how) => out.push({ txt, how });
     if (off('MUR')) add('Leafy, spiky berries', rec); if (off('GP')) add('Fruit that stays green', rec); if (off('C')) add('White skin', 'one copy turns red to coral, two give white: 1 in 4 grandchildren'); if (q.PIG > 0.9) add('Near-black colour', mid); if (off('SR')) add('Red seeds', half); if (off('PK')) add('Pink flowers', half); if (off('DB')) add('Double flowers', rec); if (off('MO')) add('Single-leaflet leaves', rec); if (off('FV')) add('Five leaflets', rec); if (off('GL')) add('Golden leaves', rec); if (off('VAR')) add('Cream-splashed leaves', rec);
     if (R.ar === 'musk') add('Musk perfume', 'the strongest scent gene: about half the seedlings or more'); if (R.ar === 'peach') add('Peach scent', 'one strong gene: often half the seedlings'); if (R.ar === 'grape') add('Grape-candy scent', 'shows over the plainer scents'); if (R.ar === 'raspberry') add('Raspberry scent', 'shows over the plainer scents');
     if ((q.FAN || 0) > 0.6) add('Folded fan shape', mid); if (q.LZ > 2.6) add('Size', mid); if (q.EL > 1.65) add('Length', mid); if (bx > 13) add('Sugar', mid); if ((q.FL || 0) > 0.9) add('Red to the core', mid); if (q.PER > 0.94 && !/musk|peach|grape|raspberry/.test(R.ar)) add('Wild perfume', mid); if (R.ar === 'pine' && out.length < 3) add('Pineapple scent', 'shows over the plainer scents'); if (off('RN')) add('Neat clumps without runners', rec); if ((q.TR || 0) > 10.5) add('Heavy trusses', mid); if (q.DAYS && q.DAYS < 27) add('Early ripening', mid); if (off('EB') && out.length < 3) add('Fruit all season', half);
+    if ((q.RUN || 0) > 0.95) add('Runners everywhere', mid);
     if (het.includes('C') && !off('C')) add('A hidden white copy', 'crossed with a white, half the seedlings can be white'); if (!out.length) add('A steady, plain red parent', 'lets the other parent\'s hidden traits show clearly'); return out;
   }
-  const tier = S => { const R = preset(S), g = R.g; return /moschata|viridis|asian/.test(R.grp) || !g.MUR ? 4 : R.grp === 'vescana' || !g.MO || R.q.PIG > 0.9 || g.PK && !g.DB || R.q.BX > 14 ? 3 : !g.C || !g.GL || !g.VAR || !g.DB || R.q.LZ > 2.3 || R.q.PIG < 0.2 ? 2 : 1; };
+  const tier = S => { const R = preset(S), g = R.g; return /moschata|viridis|asian/.test(R.grp) || !g.MUR ? 4 : R.grp === 'vescana' || !g.MO || R.t.PIG > 0.9 || g.PK && !g.DB || R.t.BX > 14 ? 3 : !g.C || !g.GL || !g.VAR || !g.DB || R.t.LZ > 2.3 || R.t.PIG < 0.2 ? 2 : 1; };
 
-  const PLUS = [['Leafy, spiky berries', 'Can hide for a generation, then come back in spikes. What would it look like on a berry ten times the size?'], ['Fruit that stays green', 'Its green gene often hides. Under red skin it can melt from lime to scarlet, like a watermelon.'], ['Musk perfume', 'A scent most people have never smelled. Getting it into a garden strawberry is the hard part.'], ['Near-black colour', 'Often deepens a cross. Meet it with a white one and the grandchildren can land anywhere from snow to night.'], ['White skin', 'Turns red to coral in the first cross. After that: white, pink, coral, red. Which will you keep?'], ['Pink flowers', 'Often passes pink petals straight on. How dark can you take them?'], ['Double flowers', 'Can tuck extra petals into a flower, two generations on. Try it with pink.'], ['Single-leaflet leaves', 'A 1761 oddity. Its leaf hides, then may turn up on something nobody has seen.'], ['Five leaflets', 'Can add two leaflets to every leaf. Lucky, if you believe in that.'], ['Golden leaves', 'Can light up a whole plant. Red berries on gold, or white?'], ['Cream-splashed leaves', 'Can hide painted leaves for a generation.'], ['Peach scent', 'One strong gene, so the scent often comes through. What colour will your peach berry be?'], ['Grape-candy scent', 'Often gives a cross a purple smell. Does it taste of grape too? Bite one.'], ['Raspberry scent', 'Often adds a dark, raspberry note. Lovely in anything big and plain.'], ['Folded fan shape', 'Can fold a cross into fans. Imagine that in white.'], ['Size', 'Often brings size, though a first cross usually lands in between. Sugar is what you give up for it.'], ['Length', 'Often stretches a round berry into a finger.'], ['Sugar', 'Often adds sweetness. How sweet can a big one get?'], ['Red to the core', 'Can carry red right through a pale heart. Under white skin, that would be something.'], ['Wild perfume', 'Often brings the scent of the hedgerow. The berries shrink; the smell does not.'], ['Red seeds', 'Often passes on red seeds. They stand out best on a white berry.'], ['Neat clumps without runners', 'Can stop a cross from wandering, two generations on.'], ['Heavy trusses', 'Often fills out a shy cropper.'], ['Early ripening', 'Often brings the harvest forward.'], ['Pineapple scent', 'Can lend a tropical note.']];
+  const PLUS = [['Runners everywhere', 'Tough and salty-aired. Often passes on runners by the armful, so a good find can fill a bed by itself.'], ['Leafy, spiky berries', 'Can hide for a generation, then come back in spikes. What would it look like on a berry ten times the size?'], ['Fruit that stays green', 'Its green gene often hides. Under red skin it can melt from lime to scarlet, like a watermelon.'], ['Musk perfume', 'A scent most people have never smelled. Getting it into a garden strawberry is the hard part.'], ['Near-black colour', 'Often deepens a cross. Meet it with a white one and the grandchildren can land anywhere from snow to night.'], ['White skin', 'Turns red to coral in the first cross. After that: white, pink, coral, red. Which will you keep?'], ['Pink flowers', 'Often passes pink petals straight on. How dark can you take them?'], ['Double flowers', 'Can tuck extra petals into a flower, two generations on. Try it with pink.'], ['Single-leaflet leaves', 'A 1761 oddity. Its leaf hides, then may turn up on something nobody has seen.'], ['Five leaflets', 'Can add two leaflets to every leaf. Lucky, if you believe in that.'], ['Golden leaves', 'Can light up a whole plant. Red berries on gold, or white?'], ['Cream-splashed leaves', 'Can hide painted leaves for a generation.'], ['Peach scent', 'One strong gene, so the scent often comes through. What colour will your peach berry be?'], ['Grape-candy scent', 'Often gives a cross a purple smell. Does it taste of grape too? Bite one.'], ['Raspberry scent', 'Often adds a dark, raspberry note. Lovely in anything big and plain.'], ['Folded fan shape', 'Can fold a cross into fans. Imagine that in white.'], ['Size', 'Often brings size, though a first cross usually lands in between. Sugar is what you give up for it.'], ['Length', 'Often stretches a round berry into a finger.'], ['Sugar', 'Often adds sweetness. How sweet can a big one get?'], ['Red to the core', 'Can carry red right through a pale heart. Under white skin, that would be something.'], ['Wild perfume', 'Often brings the scent of the hedgerow. The berries shrink; the smell does not.'], ['Red seeds', 'Often passes on red seeds. They stand out best on a white berry.'], ['Neat clumps without runners', 'Can stop a cross from wandering, two generations on.'], ['Heavy trusses', 'Often fills out a shy cropper.'], ['Early ripening', 'Often brings the harvest forward.'], ['Pineapple scent', 'Can lend a tropical note.']];
   if (window.CROSS) for (const S of window.PLANTS || []) {
     if (!/^strawberry/.test(S.id)) continue; const r = rowOf(S), B = brings(S), t = (PLUS.find(([k]) => B.some(b => b.txt === k)) || [])[1], R = preset(S), one = k => (R.het || []).includes(k) ? [1, 0] : [R.g[k], R.g[k]], gg = {}; for (const k in QL) gg[k] = one(k);
-    const q = {}; for (const k in QN) q[k] = R.q[k] == null ? QN[k][2] : R.q[k]; const P = Object.assign({}, q, pheno({ g: gg }, { dom: k => gg[k][0] || gg[k][1] ? 1 : 0, rec: k => !gg[k][0] && !gg[k][1] }, Object.assign({ grp: R.grp }, q)));
-    S.brings = Object.assign({ tease: t || 'A plain, steady parent. It lets the other side\'s hidden colours show clearly.', nose: `Often ${(AROMA.find(a => a.k === R.ar) || {}).txt}.`, colour: `Usually ${pre(P)}${P.cname}.`, cross: B.slice(0, 3).map(b => `${b.txt}: ${b.how}.`).join(' ') }, S.brings || {});
+    const q = {}; for (const k in QN) q[k] = R.q[k] == null ? QN[k][2] : R.q[k]; Object.assign(q, { grp: R.grp }); const P = Object.assign(q, pheno({ g: gg }, { dom: k => gg[k][0] || gg[k][1] ? 1 : 0, rec: k => !gg[k][0] && !gg[k][1] }, q));
+    S.brings = Object.assign({ tease: (t || 'A plain, steady parent. It lets the other side\'s hidden colours show clearly.') + (R.wild ? ' Gathered in the wild, so no two seeds are quite alike.' : ''), nose: `Often ${(AROMA.find(a => a.k === R.ar) || {}).txt}.`, colour: `Usually ${pre(P)}${P.cname}.`, cross: B.slice(0, 3).map(b => `${b.txt}: ${b.how}.`).join(' ') }, S.brings || {});
     if (r) { if (r.x.origin && !S.origin) S.origin = r.x.origin; if (r.x.lv && !S.unlock) { S.unlock = { lv: r.x.lv }; if (r.x.gift) S.unlock.gift = r.x.gift; if (r.x.from) S.unlock.from = r.x.from.map(n => 'Strawberry: ' + n); } } if (S.cool == null) S.cool = tier(S) - 1;
   }
 
@@ -189,7 +205,7 @@
   const PAIR = { 'ananassa|vescana': 0.7, 'vesca|vescana': 0.42, 'vesca|viridis': 0.45, 'asian|vesca': 0.32, 'asian|viridis': 0.25, 'moschata|viridis': 0.3, 'moschata|vesca': 0.2, 'moschata|vescana': 0.3, 'vescana|viridis': 0.2, 'ananassa|vesca': 0.08, 'ananassa|moschata': 0.08 };
   window.STRAWB = { score, grade, flavour, form, preset, QL, QN, V };
   if (window.CROSS) CROSS.add({
-    id: 'strawberry', noun: 'strawberry', fruit: 'berry', fruits: 'berries', is: S => !!S && /^strawberry/.test(S.id), group: S => preset(S).grp, latin: { ananassa: 'garden strawberry', vesca: 'F. vesca, alpine', moschata: 'F. moschata, musk', viridis: 'F. viridis, hill', asian: 'Asian wild', vescana: 'F. × vescana, bridge' },
+    id: 'strawberry', trim: /^Strawberry: /, noun: 'strawberry', fruit: 'berry', fruits: 'berries', is: S => !!S && /^strawberry/.test(S.id), group: S => preset(S).grp, latin: { ananassa: 'garden strawberry', vesca: 'F. vesca, alpine', moschata: 'F. moschata, musk', viridis: 'F. viridis, hill', asian: 'Asian wild', vescana: 'F. × vescana, bridge' },
     compat: (a, b) => a === b ? 1 : PAIR[[a, b].sort().join('|')] || 0,
     swap: /(royal sovereign|mieze|senga|gariguette|fukuba|white pine|snow giant|blush maiden|peach perfume|midnight|chilean|goliath|cockscomb|red finger|sugar bell|foxy|rose bloom|ruby bloom|virginia|beach|woodland bridge|tortona|hill straw|yunnan|five-leaf|yellow wonder|golden alpine|versailles|double wood|splashed|plymouth|mara des bois)/i,
     selfTxt: 'Bees and wind pollinate strawberries', collectTxt: 'Brushed the open flowers over a dish', QL, QN, AROMA, preset, roll, pheno, apply, short, kind: P => form(P), shape, card, RARES, rare, names, val, brings, tier,

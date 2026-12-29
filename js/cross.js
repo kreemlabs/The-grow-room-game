@@ -27,7 +27,7 @@
  *   val(P, S)                   price multiplier
  *   brings(S) [{ txt, how }], tier(S) 1-4   what a variety adds to a cross, and how hard it is to work with. Read them with CROSS.brings and CROSS.tier
  *   inside(P) [[icon, title, sub]], traits [[head, list]]   lines for the cut view, and which traits are dominant or recessive
- *   clone { label, txt(P), n(P), why(p, P, hours since last), done(P) }   optional: a way to copy the plant itself (strawberry runners). storeTxt(G), cutTxt: words for bought plants and for copies
+ *   clone { label, txt(P), n(P), why(p, P, hours since last), done(P) }   optional: a way to copy the plant itself (strawberry runners). trim: optional regex, the part of a variety name to leave out of cross names. storeTxt(G), cutTxt: words for bought plants and for copies
  *   cut(kit, o)                 the 3D cut view (js/fruitcut.js has the kit; js/tomshape.js an example)
  * On a plant: p.ph.gx = its genes, p.ph.fx = what they look like. */
 (function () {
@@ -115,7 +115,7 @@
 
   /* ---------- pollen, bags and crosses ---------- */
   const inFlower = p => p.health > 0 && (p.stage === 'flower' || p.stage === 'fruit'), copy = o => JSON.parse(JSON.stringify(o));
-  const strainOf = (p, S) => (p.ph && p.ph.cross && p.ph.cross.line) || S.name;
+  const strainOf = (p, S) => (p.ph && p.ph.cross && p.ph.cross.line) || (of(S) && of(S).trim ? S.name.replace(of(S).trim, '') : S.name);
   function snap(p, S) { phOf(p, S); const c = p.ph.cross; return { sp: p.sp, strain: strainOf(p, S), name: window.PHENO ? PHENO.nameOf(p, S) : S.name, gx: copy(p.ph.gx), grp: grp(of(S), S), gen: (c && c.gen) || 0, id: p.id }; }
   const pollen = G => window.BREED ? BREED.pollen(G) : (mainOf(G).pollen = mainOf(G).pollen || []), bank = G => window.BREED ? BREED.bank(G) : (mainOf(G).seeds = mainOf(G).seeds || []);
   const pollenFor = (G, D, p) => pollen(G).filter(e => e.gx === D.id && (!p || e.seed !== p.id));
