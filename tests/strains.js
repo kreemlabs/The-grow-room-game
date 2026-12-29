@@ -55,6 +55,10 @@ const fails = []; const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAI
   await ev(() => { GAME.get().hunt = Object.assign(GAME.get().hunt || {}, { bench: true }); GAME.openSow('Cannabis'); }); await pg.waitForTimeout(500); await ev(() => { const l = [...document.querySelectorAll('.sowr.lk')][0]; if (l) l.scrollIntoView({ block: 'center' }); }); await shot('6-sow');
   await ev(() => GAME.huntSheet()); await pg.waitForTimeout(400); await shot('5-hunt');
 
+  // saved seed runs out as it is sown (crops on js/cross.js)
+  const left = await ev(() => { const G = SIM.newGame(), S = PLANTS.find(s => CROSS.of(s)); G.money = 1e6; const p = SIM.plant(G, S.id, 'coco', 0); p.stage = 'fruit'; p.ripe = 1; p.yieldMass = 50; const e = CROSS.saveSeeds(G, p, G), n = e.n; G.plants = []; for (let i = 0; i < 3; i++) SIM.plant(G, S.id, 'coco', i, null, 'bank:' + e.id); return [n, e.n]; });
+  check(left[1] === left[0] - 3, `planting 3 saved seeds takes 3 from the packet (${left[0]} to ${left[1]})`);
+
   // older saves
   const old = await ev(() => { const M = JSON.parse(JSON.stringify(GAME.get())); delete M.strains; const all = PLANTS.every(S => STRAINS.open(M, S)); M.xp = 0; const G = STRAINS.byName['Gelato']; M.harvests.push({ h: 1, id: G.id, sp: 'Gelato', grade: 'B', grams: 1, unit: 'g' }); STRAINS.turnOn(M); return { all, kept: STRAINS.open(M, G), shut: !STRAINS.open(M, STRAINS.byName['Rainbow Zest']) }; });
   check(old.all && old.kept && old.shut, 'an older save has everything; switching over keeps what it has grown');
