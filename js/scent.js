@@ -285,6 +285,8 @@
     [/feverfew/, G('sharp, bitter, camphor, chrysanthemum', 'pungent sap', 'very bitter, herbal', 'bitter finish', 'parthenolide, camphor', 'Crushed leaf')],
     [/st_john/, G('resinous, dry hay, faint lemon', 'red oil from the flower', 'bitter, astringent', 'drying finish', 'hypericin, hyperforin', 'Crushed flower')],
     [/passionflower/, G('sweet, grassy, faint vanilla', 'green sap', 'mild, grassy', 'soft finish', 'flavonoids', 'Crushed leaf')],
+    [/bloom_rose/, G('damask rose, honey, clove, black tea', 'green sap, raspberry', 'soft, floral, faintly bitter', 'perfumed finish', 'phenylethyl alcohol, geraniol, citronellol', 'Crushed petal')],
+    [/bloom_orchid/, G('lily, vanilla, green apple, clean soap', 'waxy green', 'watery, green', 'faint, clean finish', 'linalool, ocimene, eugenol', 'Up close')],
     [/cornflower|poppy|wild_dagga|flower_herb/, G('soft green, faint honey, hay, wildflower', 'green sap', 'mild, grassy, floral', 'soft finish', 'flavonoids', 'Crushed petal')],
     [/tobacco/, G('green hay, honey, cured leaf, raisin, cedar', 'sticky leaf, sweet hay', 'sweet hay, peppery, earthy', 'peppery finish', 'nicotine, solanone, damascenone', 'Crushed leaf')],
     [/kratom/, G('green tea, cut grass, bitter herb, hay', 'bitter green sap', 'very bitter, grassy, tea-like', 'drying, bitter finish', 'indole alkaloids', 'Crushed leaf')],

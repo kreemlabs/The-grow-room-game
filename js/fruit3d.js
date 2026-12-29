@@ -708,5 +708,6 @@ window.FRUIT3D = { oddAll: false, init(X) {
     [/blueberry/, c => growNode(c, { fruit: FR.blueberry, n: 7, hang: 1, mixed: 0.9, min: 60, fl: FL.bell, flh: 1, fs: 0.55 })]];
   function has(S) { return KINDS.some(([re]) => re.test(S.id)); }
   function grow(b, lv, c) { const k = KINDS.find(([re]) => re.test(c.S.id)); if (!k) return false; B = b; LV = lv; Q = QS[lv]; k[1](c); return true; }
-  return { grow, has, mat, spikes, declip, settle, prof };
+  const kit = { blade, skin, bake, ball, M4, mk, mat, L, mx, ss, flat, leafy, stalk, stalkP, fuzz, geo, put, stamens, res, rnd, at0, enter(b, lv) { B = b; LV = lv; Q = QS[lv]; } }; // for js/bloom3d.js
+  return { grow, has, mat, spikes, declip, settle, prof, kit };
 } };

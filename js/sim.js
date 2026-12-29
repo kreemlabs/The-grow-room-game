@@ -261,7 +261,7 @@
   function frostHardy(S) {
     const id = S.id;
     if (/garlic|chive|kale|spinach|parsley|pea_|carrot|leek|onion|brassica|cabbage/.test(id)) return 5;
-    if (/lettuce|strawberry|cilantro|mint|lemon_balm|chamomile|calendula|yarrow|lavender|feverfew|echinacea|thyme|sage|oregano|dill|blueberry|fig|hops/.test(id)) return 3;
+    if (/lettuce|strawberry|cilantro|mint|lemon_balm|chamomile|calendula|yarrow|lavender|feverfew|echinacea|thyme|sage|oregano|dill|blueberry|fig|hops|bloom_rose/.test(id)) return 3;
     if (/potato|cannabis|bean|beet/.test(id)) return 0.5;
     return 0;
   }
@@ -278,7 +278,7 @@
   /* ---------- hardy perennials: outdoors they go dormant for winter and come back in spring ---------- */
   // [pattern, frost hardiness when dormant in °C below zero, 'herb' dies back to the roots / 'woody' keeps its frame]
   const PEREN = [[/^strawberry_dn/, 15, 'herb'], [/peppermint|spearmint|lemon_balm|oregano|chives/, 20, 'herb'], [/rosemary/, 7, 'woody'], [/thyme|sage|lavender/, 14, 'woody'],
-    [/fig_chicago/, 20, 'woody'], [/fig_/, 9, 'woody'], [/blueberry/, 25, 'woody'], [/echinacea|yarrow|feverfew/, 25, 'herb'], [/hops_/, 25, 'herb']];
+    [/fig_chicago/, 20, 'woody'], [/fig_/, 9, 'woody'], [/blueberry|bloom_rose/, 25, 'woody'], [/echinacea|yarrow|feverfew/, 25, 'herb'], [/hops_/, 25, 'herb']];
   function perennial(S) { const m = PEREN.find(([re]) => re.test(S.id)); return m ? { hard: m[1], kind: m[2] } : null; }
   function dormancy(G, p, S, hours) { // returns true while the plant is resting
     const pe = G.outdoor && perennial(S); if (!pe) return false;
@@ -572,7 +572,7 @@
 
   function stageMachine(G, p, S) {
     const env = S.stages, days = p.stageH / 24, age = p.ageH / 24, hours = (cellOf(G, p.slot) || { hours: 0 }).hours;
-    const go = (st, msg) => { p.stage = st; p.stageH = 0; if (st === 'flower' && handShaped(p)) handMeasure(p); tlEv(G, p, 'Stage: ' + (STAGE_NAME[st] || st), 'stage'); if (msg) log(G, msg); };
+    const go = (st, msg) => { p.stage = st; p.stageH = 0; if (st === 'flower' && handShaped(p)) handMeasure(p); tlEv(G, p, 'Stage: ' + (window.BLOOM && BLOOM.stage(S, st) || STAGE_NAME[st] || st), 'stage'); if (msg) log(G, msg); };
     if (p.stage === 'seedling' && days >= (env.seedling.days || 14)) return go('veg', `${S.name} is in vegetative growth.`);
     if (S.lifecycle === 'shortday') {
       if (p.stage === 'veg' && !p.rest && hours <= S.photo.critical && days >= S.photo.minVegDays) return go('stretch', `${S.name} sensed long nights and started the flowering stretch.`);
@@ -589,7 +589,7 @@
     if (S.lifecycle === 'fruiting') {
       const pol = S.photo.pollination || 'buzz';
       const ready = S.photo.flowerAtDay ? age >= S.photo.flowerAtDay + (p.juv || 0) : p.nodes >= S.photo.flowerAtNodes;
-      if (p.stage === 'veg' && ready && !p.rest) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
+      if (p.stage === 'veg' && ready && !p.rest) { p.pollen = pol === 'none' ? 1 : 0; p.setFail = 0; return go('flower', S.bloom ? `${S.name} is setting buds.` : `${S.name} is flowering.${pol === 'insect' ? ' Indoors there are no pollinators: hand-pollinate.' : pol === 'buzz' ? ' It needs vibration to pollinate: a fan or a shake.' : ''}`); }
       if (p.stage === 'flower') {
         const fan = (G.C || cap(G)).air > 0;
         const sx = window.BREED && BREED.fruitKind(BREED.kind(S)) ? p.sex : null; // separate-sex fruit trees
@@ -600,6 +600,7 @@
         if (hot || cold) p.setFail++;
         if (days >= S.photo.setDays) {
           p.fruitSet = clamp(p.pollen, 0, 1) * clamp(1 - p.setFail / (S.photo.setDays * 24) * 1.6, 0, 1);
+          if (S.bloom) return go('fruit', p.fruitSet < 0.5 ? `${S.name}: temperatures went outside what it tolerates, and many buds dropped.` : `${S.name}: the first buds are opening.`);
           return go('fruit', `${S.name}: ${Math.round(p.fruitSet * 100)}% of flowers set fruit.${p.fruitSet < 0.5 ? (p.setFail > 24 ? ' Poor set: temperatures went outside what the flowers tolerate.' : ' Poor set: pollinate by hand.') : ''}`);
         }
       }
@@ -839,11 +840,11 @@
       return { can: t > 0.6, why: 'Too early: pistils still white, trichomes clear.', grams, q: q * (1 - sd * 0.3), seeded: sd, trich: { clear, cloudy: Math.min(cloudy, 1 - amber), amber }, t, label: 'Harvest, dry and cure' };
     }
     if (S.yield.part === 'fruit') {
-      if (p.stage !== 'fruit') return { can: false, why: p.stage === 'flower' ? 'Flowers still setting fruit.' : 'No fruit yet.' };
+      if (p.stage !== 'fruit') return { can: false, why: S.bloom ? (p.stage === 'flower' ? 'The buds are still closed.' : 'No flowers yet.') : p.stage === 'flower' ? 'Flowers still setting fruit.' : 'No fruit yet.' };
       const ripe = clamp(p.ripe, 0, 1);
       const grams = p.yieldMass * S.yield.fresh * ripe * (1 - p.ber) * (p.ripe > 1.15 ? 0.85 : 1);
       const q = clamp((p.flowerHours ? p.flowerHealth / p.flowerHours / 100 : 1) * (1 - p.ber), 0, 1);
-      return { can: ripe > 0.5, why: 'Fruit still green.', grams, q, ripe, label: 'Pick ripe fruit' };
+      return { can: ripe > 0.5, why: S.bloom ? 'Too few flowers are open.' : 'Fruit still green.', grams, q, ripe, label: S.bloom ? 'Cut flowers' : 'Pick ripe fruit' };
     }
     if (S.yield.part === 'leaf') {
       const take = p.leaf * 0.55, pick = p.leaf * 0.3, ck = cutKind(S);

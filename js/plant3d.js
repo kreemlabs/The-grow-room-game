@@ -467,8 +467,9 @@
     if (m.userData.flesh) { // fruit and petals: light soaks a little way round soft tissue, and the skin mirrors a soft window and the pale sky above (Inspect has no surroundings to reflect)
       const ob = m.onBeforeCompile, fl = m.userData.flesh;
       m.onBeforeCompile = sh => {
-        ob(sh); sh.uniforms.uFG = { value: fl.g }; sh.uniforms.uFW = { value: fl.w };
-        sh.fragmentShader = 'uniform float uFG;\nuniform float uFW;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        ob(sh); sh.uniforms.uFS = { value: fl.s == null ? 1 : fl.s }; sh.uniforms.uFG = { value: fl.g }; sh.uniforms.uFW = { value: fl.w };
+        sh.fragmentShader = 'uniform float uFS;\nuniform float uFG;\nuniform float uFW;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          reflectedLight.directSpecular *= uFS; // velvet petals barely shine
           #if NUM_DIR_LIGHTS > 0
           { vec3 soak = vec3(0.0);
             #pragma unroll_loop_start
@@ -1675,6 +1676,7 @@
     return { banana: 'banana', pineapple: 'pine', bean: 'pod', berry_round: 'bloom', dragon: 'dragon', durian: 'durian', cacao: 'cacao', fig: 'fig', cherry: 'gloss', round: 'gloss' }[F.shape] || 'lent';
   }
   const FR3 = window.FRUIT3D && FRUIT3D.init({ T, hash, V, tube, basis, bez, LOWMEM }); // fruits and blossoms (js/fruit3d.js)
+  const BL3 = FR3 && window.BLOOM3D && window.BLOOM ? BLOOM3D.init({ T, hash, V, tube, basis, bez, LOWMEM, dry: () => DRY }, FR3.kit) : null; // roses, orchids (js/bloom3d.js)
   const roomLo = () => { const g = window.GAME && GAME.get && GAME.get(); return !!(g && g.opt && g.opt.roomLo); };
   const STAT = { n: 0, a: 0 }; // debug: leaf blades and rough leaf area of the last build
   function build(p, S, opt) {
@@ -1853,6 +1855,7 @@
       const mutMark = CN && !young ? [...MU].sort().join(',') : '', fx = window.LEAFPAINT ? leafFx(k, fb, top, c, pat, sc, tone) : null;
       return leafTex(k, c, fb, (fr ? 'f' + fr + '|' : '') + (mutMark ? '|mut:' + mutMark : ''), fx, gloss, k === 'cotyl' ? null : CN ? LKC : LKT);
     };
+    let leafRed = null; // tint of the leaf being drawn
     let leafN = 0, leafKey = null; // leafKey: the name of the fan leaf being drawn, so one leaf can be taken off by hand
     // Cannabis leaves wait here until everything they could touch stands; layLeaves then lays them down one by one, the lowest first
     const LY = CN && !SKEL && FAR < 2 ? new Layer(INSP) : null; let lyQ = [];
@@ -1874,7 +1877,7 @@
       const rxz = Math.hypot(O.x, O.z) + L * 0.5, ao = clamp(0.42 + 0.45 * rxz / Math.max(6, H * 0.4) + 0.3 * O.y / H, 0.42, 1.04);
       const ln = leafN, tn = tints(40, leafN++);
       STAT.n++; STAT.a += L * L * (t.aspect || 0.5);
-      let tc = [tn[0] * ao, tn[1] * ao, tn[2] * ao];
+      let tc = [tn[0] * ao, tn[1] * ao, tn[2] * ao]; if (leafRed) tc = tc.map((x, i) => x * leafRed[i]);
       if (CN && k !== 'cotyl') { // every cannabis leaflet its own shade: a slight warm or cool cast, and a tip lighter or darker than its base
         const hv = (R(41, ln) - 0.5) * 0.16, tip = 1 + (R(42, ln) - 0.5) * 0.28, ag = clamp(0.4 - frac, 0, 0.4) * (0.5 + R(43, ln)) * 0.25; // older, lower leaflets a touch yellower
         const b0 = [tc[0] * (1 + hv + ag), tc[1] * (1 + ag * 0.5), tc[2] * (1 - hv * 1.2 - ag)];
@@ -1949,6 +1952,12 @@
         const end = O.clone().addScaledVector(d, size).addScaledVector(UP, -size * (0.08 + R(413, ln) * 0.16 + droop * 0.35)).addScaledVector(sw, (R(414, ln) - 0.5) * 0.22 * size);
         const c = bez(O, O.clone().addScaledVector(d, size * (0.3 + R(415, ln) * 0.2)).addScaledVector(UP, size * arch).addScaledVector(sw, (R(416, ln) - 0.5) * 0.2 * size), end.clone().addScaledVector(d, -size * (0.15 + R(417, ln) * 0.2)).addScaledVector(sw, (R(418, ln) - 0.5) * 0.16 * size), end);
         stemTube(c, Math.max(0.06, size * 0.02), Math.max(0.03, size * 0.01), 6, 5, null, 0, lkS);
+        if (S.bloom) { // roses: two or three pairs of toothed leaflets and one at the end, the youngest leaves flushed red
+          const np = LK.pairs || 2, bt = GP && GP.bloom && GP.bloom.t, rd = top && bt ? clamp(bt.lred, 0, 1) : 0; if (rd) leafRed = [1 + rd * 2.1, 1 - rd * 0.55, 1 + rd * 0.35];
+          for (let i = 0; i <= np; i++) { const t = 0.42 + i / np * 0.58, P0 = c.getPoint(Math.min(1, t)), tan = c.getTangent(Math.min(1, t)), L = size * (i === np ? 0.5 : 0.36 + i * 0.05); if (i === np) { blade('serrB', P0, tan, up, L, frac, top, 0.25, 0.28 + droop * 0.4, 0.1, info); continue; }
+            for (const sd of [-1, 1]) { let dir = rotAround(tan, up, sd * 1.12); dir = rotAround(dir, new T.Vector3().crossVectors(dir, up), -0.12 - droop * 0.35); blade('serrB', P0, dir, up, L, frac, top, 0.25, 0.24 + droop * 0.4, 0.1, info); } }
+          leafRed = null; return;
+        }
         const pairs = 3;
         for (let i = 0; i <= pairs; i++) {
           const t = 0.32 + i / pairs * 0.66, P0 = c.getPoint(Math.min(1, t)), tan = c.getTangent(Math.min(1, t));
@@ -2027,8 +2036,11 @@
     const blooming = p.stage === 'flower' || p.stage === 'fruit' || p.stage === 'stretch' || p.stage === 'bolt';
     const tFlower = S.yield.part === 'flower' && p.stage === 'flower' ? p.stageH / (S.photo.flowerDays * 24) : 0;
 
+    let bloomP = null; // an orchid's flower spikes, from BL3.plant
     if (GS === 'seed' || GS === 'germ' || GS === 'sprout') {
       seedling0();
+    } else if (LK.habit === 'bloom' && BL3) {
+      if (!SKEL) bloomP = BL3.plant(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, R, H, droop, OFF, tips, shoots, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), col: (frac, top) => { const q = window.RENDER ? RENDER.leafColor(S, p, Math.round(clamp(frac, 0, 1) * 4) / 4, top) : M.leafColor; return dead ? [126, 104, 60] : q; } });
     } else if (LK.habit === 'vine' || LK.habit === 'cane') {
       buildHabit();
     } else if (LK.habit === 'clump') {
@@ -3535,7 +3547,7 @@
           const a0 = Ctop.clone().add(V(Math.cos(a) * size * 0.95, -size * 0.6, Math.sin(a) * size * 0.95)); B.add('mcrack', crm, null, tube([a0, a0.clone().add(V(Math.cos(a + 1.57) * size * 0.3, -size * 0.35, Math.sin(a + 1.57) * size * 0.3)), a0.clone().add(V(Math.cos(a + 1.57) * size * 0.45, -size * 0.8, Math.sin(a + 1.57) * size * 0.45))], size * 0.04, size * 0.02, 3), ID, [1, 1, 1]);
         }
       };
-      const by3 = FR3 && !PD && FR3.has(S) && (dead || (BR && BR.male) || FR3.grow(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, F, R, H, FF, FM, CARE, MU, GP, tips, shoots, pool, site, count, fruiting, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), stemMat, LK }));
+      const G3 = BL3 && BL3.has(S) ? BL3 : FR3, by3 = G3 && !PD && G3.has(S) && (dead || (BR && BR.male) || G3.grow(B, FAR ? FAR + 1 : INSP ? 0 : HI ? 1 : 2, { p, S, F, R, H, FF, FM, CARE, MU, GP, tips, shoots, pool, site, count, fruiting, bl: bloomP, potR: Math.max(8, (window.SIM && SIM.potH ? SIM.potH(p) : 25) * 0.62), stemMat, LK }));
       let made = 0; const podsUp = [];
       for (let i = 0; !by3 && made < count && pool.length && i < 60; i++) {
         const rip = clamp(p.ripe * (1 + (R(16, i) - 0.5) * 0.5 * ((FM.fruit && FM.fruit.ripen) || 1)), 0, 1.2);

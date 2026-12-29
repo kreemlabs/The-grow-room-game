@@ -108,7 +108,7 @@
     [/gotu/, { seed: SEED.tiny, germ: 14, dicot: 1 }],
     [/flower_herb/, { seed: { k: 'tear', cm: 0.25, col: [120, 100, 70] }, germ: 9, dicot: 1 }],
   ];
-  function lookOf(S) { const m = L.find(([re]) => re.test(S.id)); return m ? Object.assign({}, m[1]) : {}; }
+  function lookOf(S) { if (S.bloom) return Object.assign({}, S.look0 || (S.look0 = S.look)); /* js/blooms.js brings its own */ const m = L.find(([re]) => re.test(S.id)); return m ? Object.assign({}, m[1]) : {}; }
   function apply(list) {
     for (const S of list) {
       const lk = lookOf(S);
